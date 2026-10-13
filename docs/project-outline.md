@@ -159,22 +159,26 @@ Room will store user preferences, saved recipes, and relevant application data l
 - **Coroutines/Flow:** Asynchronous operations and reactive data handling.
 - **openai-kotlin:** Candidate LLM client, subject to evaluation.
 
-The overall architecture, Android SDK levels, and dependency versions will be finalized during architecture planning. MVVM is mentioned as a characteristic of the candidate Food-Recipes-App repository; the supplied materials do not yet confirm it as our selected architecture.
+The user has selected a Compose + ViewModel/StateFlow UI with Navigation Compose, minSdk 26 and compile/targetSdk 36. The Week 06 UI prototype is implemented with fixed data; actual services, persistence and production cooking logic remain scheduled. See Technical Decisions for pinned versions.
 
 ## 8. Development Timeline
 
-| Week | Planned Work | Expected Outcome |
-|---|---|---|
-| Week 5 | Finalize UI design, system architecture, and the development plan. Confirm recipe-data support, reuse permissions, and AI service selection. | Confirmed prototype, architecture, and implementation plan. |
-| Weeks 6–7 | Develop recipe browsing and search; connect the speech and AI components. | Demonstrations of connected recipe, voice, and AI features. |
-| Week 8 — Alpha | Integrate the core cooking workflow and conduct initial tests. | An Alpha cooking workflow. |
-| Weeks 9–10 | Review feedback and fix identified issues. | Improved UI and core features. |
-| Weeks 11–12 | Complete remaining features, integration, and testing. | A complete, integrated feature set. |
-| Week 13 — Beta | Complete feature integration and testing; collect feedback and validate the integrated features. | A Beta version for feedback and validation. |
-| Week 14 | Refine the UI and improve usability. | Remaining interaction and usability issues addressed. |
-| Week 15 | Complete final testing, documentation, and demonstration preparation. | The application, project documents, and demonstration ready for submission. |
+The user confirmed a revised ten-week schedule on 2026-10-13, with 8–10 hours per member per week. The [complete plan](../docs_we_add/development-plan.md) specifies each member's implementation details and acceptance criteria.
 
-This table preserves the team's plan in `Project_Overview.pdf` and the milestones in `Outline.pptx`. The teacher's general guidelines give approximate submission windows of weeks 8–9 for Alpha, 11–12 for Beta, and 15–16 for Final. The team's week 13 Beta therefore needs reconciliation with the official course schedule. Exact deadlines will follow the teacher's or Moodle's confirmed instructions; no calendar dates are inferred here.
+| Week | Planned work | Expected outcome |
+|---|---|---|
+| 6 | Engineering/UI skeleton, contracts and service feasibility | Runnable UI plus separate API/AI/voice proofs; only UI is implemented in the current task. |
+| 7 | Real recipe browsing and AI recipe preparation | Inspectable, editable structured recipes. |
+| 8 | Contextual cooking and confirmed step/timer flow | Alpha. |
+| 9 | Preferences, favorites and trustworthy metadata | Persistent choices and combined preference logic. |
+| 10 | Ingredient input and candidate recommendations | Connected What Can I Cook workflow. |
+| 11 | Background timer notifications and spoken reminders | Feature-complete build. |
+| 12 | Lifecycle, failures and integrated validation | Beta validation. |
+| 13 | Feedback and multi-turn stability | Reliable main workflows. |
+| 14 | Accessibility, performance and delivery rehearsal | Refined application and submission materials. |
+| 15 | Final tests, documentation and demonstration | Final delivery. |
+
+This revises the original week-5 start and week-13 Beta plan. Exact deadlines remain subject to teacher/Moodle instructions; this is not a claim of teacher approval or an inferred calendar schedule.
 
 ## 9. Expected Challenges
 
@@ -213,6 +217,12 @@ The project depends on recipe, speech, and LLM components working together. Serv
 **Reason:** Establish a consistent repository description for subsequent development and documentation. This entry records documentation work, not a completed implementation or an approved change to course deadlines.
 
 Any later major change to the project idea or plan should be recorded here with its date, reason, and effect on the proposed work, and communicated to the teaching team as required.
+
+### Update: 2026-10-13 — approved implementation plan
+
+The user confirmed Zhang Bo for API/data, Cao Xiang for AI/voice and Hu Zhuoxu for UI, a week 6–15 schedule, English-first interaction, AI-generated recipe enrichment with review, and background/lock-screen spoken reminders. The core application purpose and features remain as described above.
+
+The user then authorized Hu Zhuoxu's Week 06 UI work. The task includes the minimum engineering/data-fixture support needed to run those screens; it does not mark the other members' real service tasks complete. No message has been sent to the teaching team by the assistant.
 
 ### Source References
 

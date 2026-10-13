@@ -1,0 +1,5 @@
+com.group26.aicooking.PrototypeUiTest:...
+
+Time: 15.824
+
+OK (3 tests)

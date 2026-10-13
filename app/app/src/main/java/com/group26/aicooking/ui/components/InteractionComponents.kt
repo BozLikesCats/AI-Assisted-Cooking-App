@@ -1,0 +1,69 @@
+package com.group26.aicooking.ui.components
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
+    OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().testTag("recipe-search"),
+        label = { Text("Search recipes") }, placeholder = { Text("Try tomato or pasta") }, singleLine = true,
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, shape = MaterialTheme.shapes.medium)
+}
+
+@Composable
+fun PreferenceOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected, onClick, label = { Text(label) })
+}
+
+@Composable
+fun IngredientTag(ingredient: String, onRemove: () -> Unit) {
+    InputChip(true, onRemove, label = { Text(ingredient) },
+        modifier = Modifier.testTag("ingredient-$ingredient"),
+        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove $ingredient", modifier = Modifier.size(18.dp)) })
+}
+
+@Composable
+fun StepCard(instruction: String) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("YOUR CURRENT STEP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Text(instruction, Modifier.testTag("step-instruction"), style = MaterialTheme.typography.titleLarge)
+            Text("Take your time. You decide when to move on.", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Presentation only: the caller supplies status and actions; this component never starts a clock. */
+@Composable
+fun TimerStatusCard(seconds: Int, status: String, actions: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Step timer preview", style = MaterialTheme.typography.titleMedium)
+            Text("%02d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.headlineMedium)
+            Text(status, Modifier.testTag("timer-status"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("No real alarm or spoken reminder is scheduled in this prototype.", style = MaterialTheme.typography.bodySmall)
+            actions()
+        }
+    }
+}
+
+@Composable
+fun ChatBubble(text: String, fromUser: Boolean, assistantLabel: String = "PRESET DEMO") {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
+        Surface(Modifier.widthIn(max = 500.dp),
+            color = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (fromUser) "YOU" else assistantLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(text)
+            }
+        }
+    }
+}

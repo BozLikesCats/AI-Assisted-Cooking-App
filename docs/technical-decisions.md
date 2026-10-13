@@ -7,24 +7,22 @@
 
 ## Current Status
 
-Application development has not started, as confirmed on 2026-10-13. This document records the technical direction in the team's PDF and presentation, the reasons that follow from the proposed workflow, and decisions still to be made. Planned technologies are not yet implemented or validated in the application.
+On 2026-10-13, the user authorized implementation of Hu Zhuoxu's Week 06 UI tasks. A runnable native Android UI prototype now exists under the repository's `app/` directory. It uses original fixed recipe fixtures, preset responses and in-memory choices. Real recipe/LLM services, Room, speech and actual timers are not yet integrated.
+
+The complete approved schedule is in [Development Plan](../docs_we_add/development-plan.md); interfaces, screenshots and reproducible checks are in [Week 06 UI Design](../docs_we_add/week-06-ui-design.md).
 
 ## 1. Application Architecture
 
-**Architecture Used:** To be confirmed during the architecture-planning stage. The project PDF describes MVVM as part of the candidate Food-Recipes-App repository; it does not establish MVVM as our selected architecture.
+**Selected UI architecture:** Single-activity Compose UI, Navigation Compose, screen-specific ViewModels, immutable UiState and explicit UiEvent types, exposed through StateFlow and collected with lifecycle awareness.
 
-**Reason for Selection:** The final architecture should support the connected recipe-discovery and cooking-assistance workflow while keeping the implementation understandable and maintainable. The selected structure will be recorded after evaluating the candidate foundation and the integration requirements.
+**Reason:** Screens can be demonstrated independently of remote services, while data and AI integrations can replace clear boundaries. A single activity owns the prototype ViewModels, retaining choices during navigation and rotation.
 
-The planned responsibilities are:
-
-- Obtain ingredients, preferences, recipe selections, questions, and progress reports through text, voice, and UI controls.
-- Retrieve candidate recipes, match ingredients, combine preferences, and support recommendations.
-- Provide AI responses using the selected recipe and current cooking step.
-- Manage cooking-step state and actual timers within the app.
-- Store preferences, saved recipes, and relevant application data locally.
-- Present recipe results, instructions, conversation responses, timer information, and spoken reminders.
-
-These responsibilities follow the presentation's data-support and voice-guidance workflows. The specific modules, state-management structure, and lifecycle/recovery behavior remain to be designed.
+- `ui/home`, `ui/recipe`, `ui/cooking`, `ui/preferences`, `ui/whatcanicook` contain screens and relevant state/event handling.
+- `domain/model` contains minimal Recipe, Ingredient and Step contracts; `domain/repository/RecipeDataSource` is replaceable.
+- `data/demo/DemoRecipeDataSource` supplies four original fixtures. Screens never perform HTTP calls.
+- `ai`, `voice` and `util` retain documented integration boundaries; runtime implementations are pending.
+- CookingViewModel models UI confirmations only. It does not replace the future production cooking state machine or schedule real alarms.
+- The implementation references F01–F09 for UI/input/control behavior. F10 persistence remains planned.
 
 ## 2. Programming Language and Development Environment
 
@@ -40,10 +38,18 @@ These responsibilities follow the presentation's data-support and voice-guidance
 
 | Tool | Planned Purpose | Status |
 |---|---|---|
-| Android Studio | Develop and build the Android application. | Specified in the project outline; application setup remains pending. |
-| Git / GitHub | Version control, collaboration, progress tracking, and contribution records. | Repository exists; application development has not started. |
+| Android Studio | Develop and build the Android application. | Installed locally; the Week 06 project builds using the versions below. |
+| Git / GitHub | Version control, collaboration, progress tracking, and contribution records. | Used to inspect and maintain the working tree. No commit or push was performed by this implementation task. |
 
-The Android SDK levels, dependency versions, package name, and build configuration will be recorded when the application project is set up.
+The package/application ID is `com.group26.aicooking`; minSdk is 26, compileSdk/targetSdk are 36. The Android project root is `app/`, with application module `app/app/`.
+
+Pinned build choices: JDK 17, Gradle 8.13, AGP 8.11.1, Kotlin/Compose compiler plugin 2.1.20, Compose BOM 2025.04.01, Activity Compose 1.10.1, Lifecycle 2.9.0, Navigation Compose 2.9.0 and Coroutines 1.10.2. Exact dependencies are recorded in the version catalog. Newer-version lint advisories are retained; they are not build failures.
+
+The generated Gradle Wrapper uses the official distribution URL. Its URL-validation probe failed on this machine, so generation used the installed Gradle distribution with URL validation disabled; actual project builds succeeded. Build/cache directories and machine-specific SDK paths are ignored. No machine-specific JDK path is committed.
+
+Follow-up diagnosis on 2026-10-13: Android Studio had opened `Group_26/` as an ordinary Java module with no linked Gradle project, leaving Run unavailable. The correct project root is `Group_26/app/`; its ignored local IDE configuration now links Gradle and selects the installed JDK 17. The debug APK rebuilt successfully and a direct launch on the API 36 phone emulator returned `Status: ok`. The repository and app READMEs now explain the two directory levels and the import/sync steps.
+
+References: [AGP compatibility](https://developer.android.com/build/releases/agp-8-11-0-release-notes), [Compose setup](https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler).
 
 ## 3. Data Storage Decisions
 
@@ -84,21 +90,23 @@ API failures, unavailable speech services, and missing data will need understand
 
 ## 5. Libraries and Open Source Components
 
-The PDF and presentation identify the following technologies and candidates. Their exact versions, compatibility, licenses, and applicable usage terms still require evaluation.
+The PDF and presentation identify the following technologies and candidates. The candidate repositories and future service libraries still require evaluation. Implemented UI dependencies are pinned and their source/license notes are recorded in app/THIRD_PARTY.md.
 
 | Library / Resource | Purpose | Link | License |
 |---|---|---|---|
 | Food-Recipes-App | Candidate foundation for recipe data access, browsing, search, categories, and favorites. | [Repository](https://github.com/samehesmael277/Food-Recipes-App) | To be verified before reuse. |
 | SpeechAndText | Reference for connecting Android speech input and output. | [Repository](https://github.com/ndenicolais/SpeechAndText) | To be verified before reuse. |
 | openai-kotlin | Candidate LLM API client. | [Repository](https://github.com/aallam/openai-kotlin) | To be verified for the selected version. |
-| Jetpack Compose | Build the recipe-discovery, preference, and cooking-assistance interfaces. | Not provided in the supplied outline. | To be verified for the selected dependencies. |
+| Jetpack Compose | Implemented Week 06 UI. | [AndroidX](https://developer.android.com/jetpack/compose) | Apache-2.0; see dependency notes. |
 | Retrofit | Communicate with TheMealDB and other appropriate web APIs. | Not provided in the supplied outline. | To be verified for the selected version. |
 | Room | Store preferences, favorites, and relevant application data locally. | Not provided in the supplied outline. | To be verified for the selected dependencies. |
-| Coroutines / Flow | Support asynchronous operations and reactive data handling. | Not provided in the supplied outline. | To be verified for the selected dependencies. |
+| Coroutines / Flow | Implemented asynchronous sample loading and UI state. | [Kotlin Coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Apache-2.0; see dependency notes. |
 
 ### Modifications Made
 
-No application-code modifications or component integrations are recorded at this stage.
+Week 06 adds original Compose screens, shared components, vector-like Canvas illustrations, fixtures, state/event logic and tests. No source code or assets were copied from the three candidate repositories. Their evaluation remains pending.
+
+AndroidX, Kotlin, Coroutines, Navigation and standard test libraries are declared in the Gradle version catalog. Dependency source/license references are collected in `app/THIRD_PARTY.md`. Retrofit and Room will be added with their actual integration tasks.
 
 The planned additions to any suitable reused foundation are combined preference recommendations, ingredient matching, conversational ingredient input, contextual voice assistance, user-confirmed step control, recipe-based timers, and improvements to the connected UI workflow. Actual reused code, modifications, attribution, and validation results will be recorded when implemented.
 
@@ -106,17 +114,17 @@ The planned additions to any suitable reused foundation are combined preference 
 
 ### Tool Used
 
-Codex has been used in this documentation session to organize the supplied materials and populate repository documents. The app's planned LLM API is a separate runtime feature; its provider and model remain unconfirmed.
+Codex has been used to organize the supplied materials, populate documentation and implement the explicitly authorized Week 06 UI prototype. The app's planned LLM API is a separate runtime feature; its provider and model remain unconfirmed.
 
 ### Purpose
 
-The documentation assistance covers extracting and organizing requirements, aligning the repository outline with the PDF and PPT, identifying unresolved differences, and drafting the development plan and technical decision record.
+Assistance covers requirements extraction, planning, Android scaffolding, Compose components, state/event logic, tests, debugging and documentation. This is AI-assisted work prepared at Hu Zhuoxu's request, not evidence that every member has individually authored or reviewed the code.
 
 ### How It Was Used
 
 The supplied materials were read and compared with the repository templates. Drafted content was checked against the project requirements, with unconfirmed choices and planned work identified explicitly. Markdown changes are reviewed through file readback and Git diff checks.
 
-Application implementation has not started. Code generation, debugging, and runtime-test outcomes are therefore not recorded as completed AI-assisted development activities. Any later use should record the actual task and verification performed. The teaching requirements remain that the team understands, tests, and validates generated or reused code and can explain the submitted implementation.
+The generated implementation was compiled and linted, state behavior was unit-tested, and connected-device UI checks ran on existing phone/tablet emulators. Initial lint configuration problems and screenshot-export issues were corrected. Detailed outcomes and remaining limits are recorded in the Week 06 UI document. No real API, speech, persistent storage or background-timer capability is represented as tested. The teaching requirements remain that the team understands, tests, and validates generated or reused code and can explain the submitted implementation.
 
 ## 7. Important Technical Decisions
 
@@ -142,13 +150,13 @@ Application implementation has not started. Code generation, debugging, and runt
 
 ### Decisions Still Pending
 
-- Overall architecture, Android SDK levels, package name, and dependency versions.
+- Production data/AI repository implementations and the shared cooking state machine; the UI architecture and build versions are already selected.
 - Evaluation of candidate repositories and permission to reuse their code or assets.
 - LLM provider, model, access design, and credential protection.
-- Recipe attributes needed for combined filtering, structured steps, and timer durations.
+- Implementation of AI recipe enrichment with provenance, estimated/unknown values, user review and cooking snapshots. This strategy has been selected, but is not yet connected.
 - Database schema, retained application data, and update rules.
-- Speech-service behavior, supported languages, and error handling.
-- Timer and cooking-session behavior during interruption, app lifecycle changes, and recovery.
+- English-first, button-triggered speech implementation, engine availability and failure handling.
+- Implementing one active timer with background/lock-screen speech, persisted session state, permissions and real-device verification; forced-stop/reboot recovery is outside this iteration.
 
 ## 8. Security and Privacy Considerations
 
@@ -161,11 +169,11 @@ The following requirements come from the teaching materials and will guide imple
 | Permissions | Request permissions appropriate to the selected features, explain their purpose, and handle denial with relevant alternative controls. | Exact permissions and runtime behavior remain to be defined. |
 | API credentials | Protect private credentials and exclude secrets from the repository, shared documentation, and submission materials. | The API access and credential-handling design is pending. |
 | External data transfer | Consider what recipe, preference, and conversation data must be sent to services, use secure transmission, and avoid exposing unnecessary personal information. | Service selection and data-handling details remain to be evaluated. |
-| Validation | Check error handling, permission behavior, persistence, and service interactions as they are implemented. | No application security or runtime checks have been completed. |
+| Validation | Check error handling, permission behavior, persistence, and service interactions as they are implemented. | Build/lint, unit and emulator UI checks are recorded; these are not a security audit or validation of unimplemented services. |
 
 ## 9. Future Improvements
 
-No implemented feature has yet been recorded as omitted because of time limits, since development has not started.
+No implemented feature has yet been recorded as omitted because of time limits, while the implementation remains at the Week 06 UI stage.
 
 The presentation identifies missing-ingredient details as an optional enhancement to meal suggestions. Its scope can be considered after the core recommendation and cooking-assistance workflow is established.
 

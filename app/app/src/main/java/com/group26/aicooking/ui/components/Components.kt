@@ -1,0 +1,158 @@
+package com.group26.aicooking.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.group26.aicooking.domain.model.Recipe
+import kotlin.math.cos
+import kotlin.math.sin
+
+@Composable
+fun ScreenList(tag: String, content: LazyListScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag(tag),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun PageHeading(eyebrow: String, title: String, description: String? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(title, style = MaterialTheme.typography.headlineLarge)
+        description?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable
+fun DemoBanner() {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+        Text("Week 06 prototype · Sample data", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+fun Notice(text: String, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+        Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled, shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) { Text(label) }
+}
+
+@Composable
+fun SecondaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    OutlinedButton(onClick, modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) { Text(label) }
+}
+
+@Composable
+fun LoadingState() {
+    Column(Modifier.fillMaxWidth().padding(32.dp).testTag("loading-state"),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CircularProgressIndicator(Modifier.size(32.dp))
+        Text("Loading sample recipes…")
+    }
+}
+
+@Composable
+fun EmptyState(title: String, message: String) {
+    Surface(Modifier.fillMaxWidth().testTag("empty-state"), shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun ErrorState(onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag("error-state"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EmptyState("Recipes could not be loaded", "Try again to reload the sample collection.")
+        PrimaryAction("Try again", onRetry)
+    }
+}
+
+/** Original vector-like artwork drawn in Compose; no downloaded photos or external assets. */
+@Composable
+fun RecipeArtwork(recipe: Recipe, modifier: Modifier = Modifier) {
+    val soup = recipe.id.contains("soup")
+    val pasta = recipe.id.contains("pasta")
+    val toast = recipe.id.contains("toast")
+    val background = if (soup) Color(0xFFF4E4D5) else if (pasta) Color(0xFFE8E5D8) else Color(0xFFE4EDD9)
+    Canvas(modifier.clip(RoundedCornerShape(20.dp)).background(background)
+        .semantics { contentDescription = "Illustration of ${recipe.title}" }) {
+        val radius = size.minDimension * .37f
+        val center = Offset(size.width * .52f, size.height * .52f)
+        drawCircle(Color(0x19000000), radius * 1.16f, center + Offset(5f, 9f))
+        drawCircle(Color(0xFFFAFAF4), radius * 1.14f, center)
+        drawCircle(Color(0xFFDBDED3), radius * 1.03f, center, style = Stroke(radius * .015f))
+        drawCircle(if (soup) Color(0xFFD76B45) else if (pasta) Color(0xFFDABC7E) else Color(0xFFD8B77A), radius * .9f, center)
+        repeat(9) { index ->
+            val angle = index * 2.4
+            val distance = radius * (0.22f + (index % 3) * .2f)
+            val point = center + Offset(cos(angle).toFloat() * distance, sin(angle).toFloat() * distance)
+            drawOval(if (index % 2 == 0) Color(0xFF47744D) else Color(0xFF709058),
+                topLeft = point - Offset(radius * .13f, radius * .07f),
+                size = androidx.compose.ui.geometry.Size(radius * .28f, radius * .14f))
+        }
+        if (toast) {
+            drawCircle(Color(0xFFFAF7E9), radius * .43f, center)
+            drawCircle(Color(0xFFE2AE37), radius * .21f, center)
+        } else if (!soup) {
+            repeat(4) { index ->
+                val point = center + Offset((index - 1.5f) * radius * .3f, radius * .18f)
+                drawCircle(if (pasta) Color(0xFF8D7356) else Color(0xFFEEE0B5), radius * .14f, point)
+            }
+        }
+    }
+}
+
+@Composable
+fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    ElevatedCard(onClick, modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}"),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RecipeArtwork(recipe, Modifier.fillMaxWidth().height(156.dp))
+            Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("${recipe.category.uppercase()}  ·  ${recipe.minutes} MIN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(recipe.title, style = MaterialTheme.typography.titleLarge)
+                Text(recipe.cuisine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun ConfirmationDialog(title: String, description: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(description) },
+        confirmButton = { TextButton(onConfirm) { Text(confirmLabel, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+}

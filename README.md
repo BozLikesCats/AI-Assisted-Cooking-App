@@ -3,6 +3,12 @@
 
 Project-specific requirements and development constraints are recorded in [Project Requirements](docs_we_add/project-requirements.md). Read this baseline and [AGENTS.md](docs_we_add/AGENTS.md) before development; they preserve the teaching requirements and the team's AI-assisted Cooking App outline, including unresolved differences.
 
+## Open and run the Android app
+
+In Android Studio, choose **File → Open → `Group_26/app`**. This folder contains `settings.gradle.kts` and `gradlew.bat`; its `app` child is the Android application module. The repository root `Group_26` contains course documents and is not itself a Gradle project.
+
+Use **JDK 17** for Gradle, wait for sync to finish, select the **app** run configuration and an Android device, then press Run. If Run is disabled or no app configuration appears, see [Android Studio troubleshooting](app/APP_README.md#android-studio-run-button-is-disabled).
+
 
 ## Project Overview
 

@@ -1,0 +1,80 @@
+{
+  "date": "2026-10-13",
+  "build": {
+    "assembleDebug": "passed",
+    "assembleDebugAndroidTest": "passed"
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 9,
+    "warning_scope": "Dependency version upgrade advisories",
+    "report": "reports/lint-results-debug.txt"
+  },
+  "unit_tests": {
+    "tests": 12,
+    "failures": 0,
+    "errors": 0,
+    "report": "reports/unit-tests.xml"
+  },
+  "device_runs": [
+    {
+      "device": "phone",
+      "api": 36,
+      "font_scale": 1.3,
+      "passed_tests": 4,
+      "log": "phone/instrumentation-large-font.txt",
+      "note": "Final UI component validation"
+    },
+    {
+      "device": "tablet",
+      "api": 36,
+      "font_scale": 1.0,
+      "passed_tests": 4,
+      "log": "tablet/instrumentation-standard.txt",
+      "note": "Final UI component validation"
+    },
+    {
+      "device": "phone",
+      "api": 36,
+      "font_scale": 1.0,
+      "passed_tests": 3,
+      "log": "phone/instrumentation-standard.txt",
+      "note": "Earlier standard-font baseline"
+    }
+  ],
+  "original_png_count": 38,
+  "source_sha256": {
+    "app/src/main/AndroidManifest.xml": "205cee04be402f10e3de00812b14b91e428497e542ce107ca6ded00de60213de",
+    "app/src/main/java/com/group26/aicooking/ai/README.md": "963f58b6215629191605aa1b06b8457a16cbc716b69eb7053ca445a122800128",
+    "app/src/main/java/com/group26/aicooking/data/demo/DemoRecipeDataSource.kt": "acd9124aa84b4651cce8a281459667febd9728f7f39f319cafa5f590fc311a48",
+    "app/src/main/java/com/group26/aicooking/domain/model/Recipe.kt": "72905a6012d994c28e00a7b52fbd53acb4c72e9faefb5b46e27f7bc6aa9db6cf",
+    "app/src/main/java/com/group26/aicooking/domain/repository/RecipeDataSource.kt": "d0057bd5a11ed3ff9a63e204266de5fa344638a1b76507b41fcb57c5c0d30f2d",
+    "app/src/main/java/com/group26/aicooking/MainActivity.kt": "71483f7f54533bfbf8ac9d2e5a7584bc6cbedaad2a02b63a826e39b5cbe3f7a1",
+    "app/src/main/java/com/group26/aicooking/ui/components/Components.kt": "6acd700fc6bd8eafcd203ac9a39cdbe2315ce1565d9dd9eb2d50c201df7fa99a",
+    "app/src/main/java/com/group26/aicooking/ui/components/InteractionComponents.kt": "191d0e1e674a7d66a4c8fb4afb2f719238492a59268c606107ac6fc47cabec96",
+    "app/src/main/java/com/group26/aicooking/ui/cooking/CookingScreen.kt": "c12aa9da2bb89087518c91f25730fb8fea6023918320f51a8af807cfcc1a4b3a",
+    "app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt": "3c7eadd2b0e6d7f2a84fbf3dccbffe18defab4147beb974445db67a49363fa54",
+    "app/src/main/java/com/group26/aicooking/ui/CookingApp.kt": "d4ed8a2dcfe46ca981c59d375febe3b68ed43d394550c25ba369bad3a1369b9f",
+    "app/src/main/java/com/group26/aicooking/ui/home/HomeScreen.kt": "339a2919b64218d76ae38291afb0df8908e32c14061da58206c77c3015a441d9",
+    "app/src/main/java/com/group26/aicooking/ui/preferences/PreferencesScreen.kt": "5b14fb9df395201a2cd322206509212f6ee7cd7dc9509d8fea7f334ceb11cfd5",
+    "app/src/main/java/com/group26/aicooking/ui/preferences/PreferencesViewModel.kt": "6ff43e0e173a477d59776c46edd0b675c5ecaa784c0c28f5d1b44dbc51467315",
+    "app/src/main/java/com/group26/aicooking/ui/recipe/RecipeScreen.kt": "ad8e4c9d9df657f099975c8ce1dae99cf51d21aeed8701d5cad7c5e81931ba3a",
+    "app/src/main/java/com/group26/aicooking/ui/recipe/RecipeViewModel.kt": "c93a463c1533d09d6c1bd9aac8e8ab7df1246c09fcee6aee5a533cc253e4042f",
+    "app/src/main/java/com/group26/aicooking/ui/theme/Theme.kt": "5edf4e181fd42e56d3e790be2dcb48a5613ced619ed1917fac348848851a5b4b",
+    "app/src/main/java/com/group26/aicooking/ui/whatcanicook/IngredientsViewModel.kt": "4fc80d01ed05e8898ec154a8c21c665fb6494840d05536defd9c953233957593",
+    "app/src/main/java/com/group26/aicooking/ui/whatcanicook/WhatCanICookScreen.kt": "5575f96555eb64f4b1850d25c2f4a7a2db875d5ca9dbe4d2d85e6f9da24a392c",
+    "app/src/main/java/com/group26/aicooking/util/README.md": "07c64dd3c609957aac212a1d0e3ca623518309ea6d117565aa45f2920d7fcc0f",
+    "app/src/main/java/com/group26/aicooking/voice/README.md": "6c2f390eaf8c4f98772eddc8b68de1e8b43e07d03669eba8ed4af6469cc45c4c",
+    "app/src/main/res/drawable/ic_cooking.xml": "82980153f038dbece88ea0aa712eba065d40ccbe3ee5eaff6ecf73935b91b7e9",
+    "app/src/main/res/values/strings.xml": "1a14d55ae2e5f74817aa1cc75c1e256bdf8551a889abd7227f7faa2f39fe93fb",
+    "app/src/main/res/values/themes.xml": "a1009a8b117aff10f4e10c8e2b90f6fd3e85fbb25742b0130e44378b10aa26e1",
+    "app/src/main/res/xml/data_extraction_rules.xml": "eda9dddce1e895de1efd716fe75e244187bf8f91a3bb7444c6ea1731e51c74a8"
+  },
+  "limitations": [
+    "Fixed data and preset replies only",
+    "No real API, Room, STT/TTS or background timer validation",
+    "Emulators only; physical devices and API 26 not tested",
+    "Current emulator IME can appear as a compact input toolbar; other IMEs not covered",
+    "In-memory state survives rotation but not process death"
+  ]
+}

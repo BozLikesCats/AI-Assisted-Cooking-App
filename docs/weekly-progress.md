@@ -7,14 +7,14 @@
 
 ## Planning Basis
 
-The plans below follow the team's `Project_Overview.pdf` (page 3) and `Outline.pptx` (slide 12), as recorded in [Project Outline](project-outline.md). As confirmed on 2026-10-13, application development has not started. This initial version records plans only. Completed tasks, actual challenges, individual contributions, and final project status are left blank for later updates. Course week numbers have not been mapped to calendar dates.
+The current [development plan](../docs_we_add/development-plan.md) was confirmed by the user on 2026-10-13: weeks 6–15, 8–10 hours per member per week, Alpha in week 8, feature-complete build in week 11, Beta validation in week 12 and Final in week 15. Official deadlines remain subject to teacher/Moodle instructions.
 
-The team's plan places Alpha in week 8, Beta in week 13, and Final in week 15. The teacher's approximate Beta window is weeks 11–12, so the Beta schedule must be reconciled with the official course instructions. Planned milestones below are not submission or completion records.
+This report records the actual Week 06 UI work prepared with Codex assistance at Hu Zhuoxu's request. Other members' service tasks and future-week outcomes are not marked complete.
 
 ## Initial Development Plan
 
-1. **Week 5:** Finalize the UI design, system architecture, and development plan. Confirm recipe-data support, permissions to reuse candidate components, and AI service selection. The expected outcome is a confirmed prototype and architecture.
-2. **Weeks 6–7:** Develop recipe browsing and search, and connect the speech and AI components. The expected outcome is a demonstration of connected recipe, voice, and AI features.
+1. **Week 6:** Engineering/UI skeleton, shared contracts and separate API/AI/voice feasibility tasks. The current implementation covers the UI task and its minimum scaffolding.
+2. **Week 7:** Connect real recipes and structured AI preparation, then add the recipe review/edit workflow.
 
 ------------------------------------
 
@@ -23,8 +23,9 @@ The team's plan places Alpha in week 8, Beta in week 13, and Final in week 15. T
 ## Overall Progress
 
 **Tasks Completed:**
--
--
+- Created the native Compose project, six screens in five feature packages, navigation, shared components and replaceable fixed recipe data.
+- Implemented UI-only search/filtering, ingredient chips, session-only preferences and confirmed cooking/timer-preview interactions.
+- Built the debug APK, ran lint and 12 state tests, and validated phone/tablet navigation, confirmation, rotation and input flows. Original screenshots and detailed evidence are linked from [Week 06 UI Design](../docs_we_add/week-06-ui-design.md).
 
 ## Individual Contributions
 
@@ -41,20 +42,22 @@ The team's plan places Alpha in week 8, Beta in week 13, and Final in week 15. T
 - **Related Commits / Pull Requests:**
 
 ### Student 3
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+- **Name:** Hu Zhuoxu
+- **GitHub Username:** 24372224
+- **Work Completed:** Week 06 UI prototype and documentation, implemented with Codex assistance at the user's request. Includes minimum build/model/fixture support needed to run the screens. Human review and understanding are still to be recorded by the member.
+- **Related Commits / Pull Requests:** Current working-tree changes; no commit or PR created in this task.
 
 ## Challenges
 
--
+- The repository initially contained no Android project, so a minimal runnable scaffold was required for the UI task.
+- Initial lint failures (an API-27-only style on minSdk 26 and Windows property escaping) were fixed. Emulator screenshot export was adapted because Gradle connected tests remove the app after testing.
+- Real APIs, Room, AI enrichment, voice and actual timers remain unimplemented; prototype labels and handoff documentation make this explicit.
 
 ## Plan for Weeks 8–9
 
 1. In week 8, integrate recipe selection, contextual voice guidance, user-confirmed step control, and recipe-based timers into the core Alpha cooking workflow.
 2. Conduct initial tests of the connected workflow, including the requirement that timers start after the user confirms the starting condition and that step progression remains subject to user confirmation.
-3. In week 9, review available feedback and begin fixing identified issues in the UI and core features.
+3. In week 9, connect preferences/favorites persistence, combined filtering and metadata provenance as specified by the approved plan.
 
 ------------------------------------
 
@@ -92,9 +95,9 @@ The team's plan places Alpha in week 8, Beta in week 13, and Final in week 15. T
 
 ## Plan for Weeks 10–11
 
-1. Continue reviewing feedback and fixing identified UI and core-feature issues in week 10.
-2. In week 11, work on the remaining features within the agreed recipe-discovery and cooking-assistance scope, following the team's weeks 11–12 implementation phase.
-3. Continue integration and testing toward a complete feature set, and reconcile the Beta submission timing with the official course schedule.
+1. In week 10, implement ingredient extraction, candidate retrieval, preference-aware ranking and the connected recommendation UI.
+2. In week 11, connect persisted timer scheduling, lock-screen notifications and direct speech reminders, including permission and notification-return flows.
+3. Reach the feature-complete target for week 12 Beta validation; official submission dates remain subject to course notices.
 
 ------------------------------------
 
@@ -132,9 +135,9 @@ The team's plan places Alpha in week 8, Beta in week 13, and Final in week 15. T
 
 ## Plan for Weeks 12–13
 
-1. In week 12, complete remaining features, integration, and testing toward the planned complete feature set.
-2. Prepare the Beta version for the team's planned week 13 milestone, subject to the confirmed course deadline.
-3. Collect feedback and validate the integrated features, including recipe recommendations, contextual voice guidance, step control, timers, and reminders.
+1. Complete Beta lifecycle/error/integration validation in week 12, following the feature-complete week 11 target.
+2. Use week 13 for feedback, multi-turn stability and regression fixes. Official deadlines remain subject to the course notice.
+3. Validate recipe recommendations, contextual guidance, confirmed step control, timers and spoken reminders.
 
 ------------------------------------
 
