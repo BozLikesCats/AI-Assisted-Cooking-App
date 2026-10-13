@@ -2,9 +2,9 @@
 
 ## Team Information
 
-- **Group Number:**
-- **Project Name:**
-- **Repository Link:**
+- **Group Number: 26**
+- **Project Name: AI-assisted cooking**
+- **Repository Link:** [Group_26](https://github.com/COMP3011J-Android-2026/Group_26)
 
 ---
 

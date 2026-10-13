@@ -1,6 +1,8 @@
 # COMP3011J Mobile Computing  
 # Android Application Term Project
 
+Project-specific requirements and development constraints are recorded in [Project Requirements](docs_we_add/project-requirements.md). Read this baseline and [AGENTS.md](docs_we_add/AGENTS.md) before development; they preserve the teaching requirements and the team's AI-assisted Cooking App outline, including unresolved differences.
+
 
 ## Project Overview
 
