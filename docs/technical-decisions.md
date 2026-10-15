@@ -187,3 +187,124 @@ Further improvements should be recorded from actual testing and feedback, with a
 - The development status confirmed on 2026-10-13 and the documentation work performed in this chat.
 
 Source locations and the complete baseline are recorded in [Project Requirements](../docs_we_add/project-requirements.md). Product scope is detailed in [Project Outline](project-outline.md).
+
+## 10. AI Action, Timer Event and Cooking Context Design
+
+**Decision date:** 2026-10-15
+
+**Status:** Design confirmed by the user; implementation and service-specific validation remain pending.
+**Origin:** These three implementation ideas were proposed by the user and refined into explicit component boundaries and validation rules so that other team members can implement them consistently.
+
+### Decision 3: AI Returns Structured Messages and Proposed Actions
+
+**Problem:** The cooking assistant must sometimes suggest an application operation, such as starting a step timer, while ordinary questions, explanations and repeated instructions must not accidentally change the cooking state. Free-form AI text is not a safe or reliable command interface.
+
+**Chosen Solution:** Ask the AI to return a structured response containing a user-facing `message` and an optional `proposedAction`. The AI may propose an operation, but it does not directly invoke application functions. The response passes through parsing, schema validation, current-session validation, the cooking use case and any required user confirmation before the application performs an operation.
+
+Example response shape:
+
+```json
+{
+  "schemaVersion": 1,
+  "message": "The soup appears ready to simmer. Would you like to start the timer?",
+  "proposedAction": {
+    "type": "START_TIMER",
+    "stepId": "step-3",
+    "timerId": "soup-step-3",
+    "requiresConfirmation": true
+  }
+}
+```
+
+The planned processing boundary is:
+
+```text
+User input
+  -> CookingAssistant builds the request
+  -> AiRepository calls the remote AI data source
+  -> AiResponseParser parses the structured response
+  -> action and session validation
+  -> HandleCookingActionUseCase applies confirmation and state rules
+  -> the relevant application component performs the operation
+```
+
+`AiRepository` is responsible for communicating with the AI data source and converting service failures. `AiResponseParser` is responsible for parsing the structured response. `CookingAssistant` coordinates the request and response flow. Domain use cases and the cooking state machine remain responsible for deciding whether an action is valid and executing it.
+
+Action types must come from an application-defined allowlist, such as `NONE`, `START_TIMER`, `NEXT_STEP`, `PREVIOUS_STEP`, `REPEAT_STEP` and `EXPLAIN_STEP`. Unknown actions, malformed data, stale responses, mismatched recipe/session/step identifiers and actions that conflict with the current state must be rejected without changing cooking progress.
+
+Normal recipe timers use the duration and start condition from the user-reviewed cooking snapshot. An AI response should normally reference a `stepId` or `timerId` instead of inventing a new duration. Any AI-proposed change to a duration or condition requires a separate visible review and confirmation flow. Requests and actions will carry stable identifiers or state versions as needed, and execution must be idempotent so repeated responses or taps cannot start duplicate timers or advance multiple steps.
+
+When the selected AI service is known, its supported structured-output or tool-calling mechanism should be evaluated. Regardless of service capability, application-side parsing, allowlisting, validation and confirmation remain mandatory.
+
+### Decision 4: Timer Expiry Is a Local Event That Can Be Shared with the AI
+
+**Problem:** When a timer finishes, the assistant should know which recipe, step and timer have completed so that it can give a relevant response. However, a safety-relevant timer notification must not depend on network availability, AI latency, service limits or a valid AI response.
+
+**Chosen Solution:** The application handles timer completion locally first. The timer scheduler or receiver identifies the persisted `timerId`, records one idempotent `TIMER_EXPIRED` event, updates the cooking-session timer state, displays the notification and uses the saved reminder text for TTS. It may then send the event to the AI to produce an optional contextual explanation or follow-up message.
+
+Example internal event:
+
+```json
+{
+  "eventType": "TIMER_EXPIRED",
+  "sessionId": "session-12",
+  "recipeId": "recipe-53",
+  "stepId": "step-3",
+  "timerId": "soup-step-3",
+  "durationSeconds": 1200,
+  "currentInstruction": "Simmer the soup for 20 minutes."
+}
+```
+
+This event is application context rather than a visible user message. The basic notification and spoken reminder use persisted content and do not wait for an online AI request. If the AI is unavailable or its response arrives after the user has changed or ended the session, the local reminder still succeeds and the stale AI response is ignored.
+
+Timer expiry and the resulting AI message do not advance the cooking step. The user must still confirm the next state-changing action. A timer-expiry AI request must not be allowed to restart the completed timer or directly perform another state-changing operation. Duplicate broadcasts, page-level expiry checks and retried events for the same `timerId` must produce only one completion transition and one normal reminder.
+
+### Decision 5: Every Cooking Request Includes Explicit Session Context
+
+**Problem:** Sending only the latest speech transcription or text question does not tell the AI which recipe the user selected, which step is active, whether a timer is running or what application actions are currently valid. This can cause irrelevant answers or unsafe action proposals.
+
+**Chosen Solution:** `PromptBuilder` constructs every cooking-assistant request from separate, explicit layers:
+
+1. Stable system instructions defining the assistant's identity, responsibilities and safety/state rules.
+2. The current cooking-session snapshot, including stable recipe/session identifiers.
+3. The selected recipe, ingredients and ordered steps needed for the current conversation.
+4. The current step, its confirmed duration and start condition, and the real application timer state.
+5. The actions currently allowed by the application state.
+6. A bounded recent conversation history or a validated summary when older context is needed.
+7. The user's latest typed input or speech transcription.
+
+Example dynamic context shape:
+
+```json
+{
+  "sessionId": "session-12",
+  "recipe": {
+    "id": "recipe-53",
+    "title": "Tomato Soup",
+    "ingredients": ["tomato", "onion", "garlic"]
+  },
+  "currentStep": {
+    "id": "step-3",
+    "index": 3,
+    "instruction": "Bring the soup to a simmer.",
+    "startCondition": "The soup is visibly simmering.",
+    "timerDurationSeconds": 1200
+  },
+  "timer": {
+    "status": "WAITING_FOR_CONFIRMATION"
+  },
+  "allowedActions": [
+    "NONE",
+    "START_TIMER",
+    "REPEAT_STEP",
+    "EXPLAIN_STEP"
+  ]
+}
+```
+
+The application state is the source of truth for the current step, timer and allowed actions. The AI receives the user-reviewed recipe snapshot used by the active cooking session; later recipe refreshes must not silently change an active session. Starting a different recipe or restarting cooking creates or selects the appropriate session identity so that late responses from an old session cannot affect the new one.
+
+Context should contain enough information for a correct answer without sending unlimited conversation history on every request. Recipe text, remote data and user input are treated as data rather than trusted instructions and cannot override the stable system rules. Speech transcription enters the same text-processing path and retains the existing confirmation rules for ambiguous or state-changing statements.
+
+Together, these decisions establish the following boundary: the AI can interpret context, produce a message and propose an action, while the application owns validation, user confirmation, cooking state, actual timing, reliable reminders and final execution.
