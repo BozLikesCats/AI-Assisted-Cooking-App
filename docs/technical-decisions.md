@@ -308,3 +308,47 @@ The application state is the source of truth for the current step, timer and all
 Context should contain enough information for a correct answer without sending unlimited conversation history on every request. Recipe text, remote data and user input are treated as data rather than trusted instructions and cannot override the stable system rules. Speech transcription enters the same text-processing path and retains the existing confirmation rules for ambiguous or state-changing statements.
 
 Together, these decisions establish the following boundary: the AI can interpret context, produce a message and propose an action, while the application owns validation, user confirmation, cooking state, actual timing, reliable reminders and final execution.
+
+## 11. Initial Retrofit and Room Configuration
+
+**Implementation date:** 2026-10-16
+
+The Android project now declares Retrofit 3.0.0 with the official Kotlin serialization converter, kotlinx.serialization JSON 1.8.1, AndroidX Room 2.7.2 and KSP 2.1.20-1.0.32. Kotlin, Compose and Coroutines/Flow retain their previously pinned versions. These dependencies are registered in the Gradle version catalog rather than repeated across build files.
+
+Room 2.7.2 was selected to remain compatible with the project's Kotlin 2.1.20 toolchain. During validation, Room 2.8.5 reached KSP processing but failed while exporting the database schema because its compiler was built against a newer Kotlin/serialization binary contract. The incompatible version was removed rather than upgrading the whole Kotlin and Compose toolchain as part of this limited data-layer task. Room 2.7.2 is a stable AndroidX release that supports Kotlin 2.0 or later and KSP2.
+
+The following reusable minimum structures now exist:
+
+- `data/remote/themealdb/TheMealDbApi` defines the TheMealDB `lookup.php?i=...` detail request.
+- TheMealDB DTOs represent its core recipe fields and all twenty ingredient/measurement slots. A mapper trims values, filters blank ingredient slots and produces domain `Ingredient` objects without exposing remote DTOs to the UI.
+- `data/local/AppDatabase`, `FavoriteEntity` and `FavoriteDao` define the first Room schema for persistent favorites. DAO reads use Flow and writes use suspend functions.
+- Room schema version 1 is exported under the application module's `schemas` directory for later migration verification.
+- The manifest declares Internet access for future HTTPS API calls.
+
+These are data-layer foundations only. The UI still uses `DemoRecipeDataSource`; no live TheMealDB request is made by the application, no favorite screen is connected to Room, and no production repository or dependency-injection wiring has been added. A later integration task must add error mapping, repository boundaries, real endpoint verification and UI state handling before those features are reported as complete.
+
+Validation completed on 2026-10-16 using JDK 17 and Gradle 8.13:
+
+- Debug application APK assembled successfully.
+- Debug Android-test APK assembled successfully, including Room/KSP generated code.
+- Thirteen JVM tests passed: the existing twelve prototype state tests plus one ingredient/measurement mapping test.
+- Android Lint completed with zero errors and nineteen dependency-version advisories. No source-code warning was reported.
+
+An initial combined rerun encountered a Windows file lock in the previous Lint cache. Stopping the Gradle daemons and running the build/test tasks and Lint separately completed successfully. This environment issue did not require a source or configuration workaround.
+
+## 12. TheMealDB Endpoint Coverage and Exploratory Tests
+
+**Implementation date:** 2026-10-18
+
+The Retrofit interface now covers the free V1 operations needed for F01 and early F03 feasibility work: search by name, list by first letter, lookup by ID, one random meal, detailed categories, category/area/ingredient name lists, and filtering by one main ingredient, category or area. DTOs deliberately distinguish full meal results from the compact `filter.php` result so a filtered card is not mistaken for a complete recipe. Full results retain instructions, source/video links, tags, image metadata and all twenty ingredient/measure pairs. Category and ingredient directory records retain their descriptions and image URLs when supplied.
+
+Meal and ingredient image URL helpers implement the size forms documented by TheMealDB. The API factory accepts an optional OkHttp client so tests and later application wiring can add logging or other client behavior without duplicating Retrofit configuration.
+
+Two different kinds of tests are retained:
+
+- Stable unit tests decode representative fixed JSON, verify missing-search results, ingredient/measure cleanup and image URL construction. They run in the normal test suite without a network.
+- `TheMealDbLiveApiTest` is opt-in through `THEMEALDB_LIVE_TESTS=true`. It calls every implemented endpoint, prints the raw JSON before Retrofit conversion, verifies decoded results and downloads representative meal and ingredient images. It is skipped in normal builds so an external outage does not make the project's deterministic tests fail.
+
+The real-service run on 2026-10-18 completed all twelve exploratory tests. It confirmed that lookup/search results contain free-text instructions, images and ingredient/measure slots; filter results are compact and must be followed by ID lookup for complete cooking data; directories expose categories, areas and ingredients. It also confirmed the known limitation recorded in the requirements: the API does not provide reliable structured cooking steps, standard total time, dietary suitability or timer start conditions. Those values must not be invented by the mapper; the selected AI enrichment and user-review flow remains necessary.
+
+The current UI still uses `DemoRecipeDataSource`. This endpoint work validates and exposes the remote data only; repository error handling, domain mapping and UI integration remain separate tasks.

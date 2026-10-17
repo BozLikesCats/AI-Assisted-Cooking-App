@@ -51,9 +51,25 @@ On the same machine, an attempt to open the correct project through `studio64.ex
 - In-memory preference editing and simple ingredient-name matching against fixtures.
 - ViewModels retain choices during navigation and rotation.
 
-Every screen identifies the sample-data prototype. AI replies are preset, the timer is a static preview and voice buttons explain that voice is not connected. No HTTP, microphone, alarm or notification permission is required. Cold launch/process death resets in-memory choices.
+Every screen identifies the sample-data prototype. AI replies are preset, the timer is a static preview and voice buttons explain that voice is not connected. The data layer can call TheMealDB, but the current screens still use fixed fixtures and make no HTTP requests. No microphone, alarm or notification permission is required. Cold launch/process death resets in-memory choices.
 
-Real TheMealDB/LLM calls, AI enrichment/review, Room, favorites, STT/TTS, real countdowns and background speech remain scheduled work.
+Connecting TheMealDB results to the UI, real LLM calls, AI enrichment/review, Room-backed favorites, STT/TTS, real countdowns and background speech remain scheduled work.
+
+## Explore TheMealDB responses
+
+Normal unit tests use fixed JSON and do not require a network. `TheMealDbLiveApiTest` is an optional exploratory test that calls the real public API, prints each raw JSON response, and then verifies that Retrofit can convert it to the matching DTO. It covers name and first-letter search, ID and random lookup, category/area/ingredient lists, all three free filters, meal images and ingredient images.
+
+In Android Studio, open `TheMealDbLiveApiTest.kt`, set the test run configuration environment variable `THEMEALDB_LIVE_TESTS=true`, and run the class. Expand a test's **Standard output** to see its JSON.
+
+From PowerShell in this directory:
+
+```powershell
+$env:THEMEALDB_LIVE_TESTS = "true"
+.\gradlew.bat :app:testDebugUnitTest --tests "*TheMealDbLiveApiTest" --rerun-tasks --info
+Remove-Item Env:THEMEALDB_LIVE_TESTS
+```
+
+The live tests are skipped during an ordinary build so temporary network or service failures do not make stable unit tests fail. They use the public development key `1`; TheMealDB states that a supporter key is required before public app-store release.
 
 ## Demonstrate
 

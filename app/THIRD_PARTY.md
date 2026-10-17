@@ -15,3 +15,16 @@ Versions are pinned in `gradle/libs.versions.toml`. On 2026-10-13, local Maven P
 | Gradle Wrapper | Reproducible builds | [Gradle](https://github.com/gradle/gradle), generated wrapper retains its Apache 2.0 notice |
 
 This inventories direct dependencies, not every transitive dependency. Preserve applicable notices when distributing. The candidate repositories and future API/content terms still need evaluation before integration.
+
+## Data-layer dependencies added on 2026-10-16
+
+| Dependency | Version | Use | Source and license |
+|---|---:|---|---|
+| Retrofit | 3.0.0 | Type-safe TheMealDB HTTP interface | [Square Retrofit](https://github.com/square/retrofit), Apache 2.0 |
+| Retrofit Kotlin serialization converter | 3.0.0 | Converts HTTP JSON responses to Kotlin DTOs | [Retrofit converters](https://github.com/square/retrofit/tree/trunk/retrofit-converters), Apache 2.0 |
+| kotlinx.serialization JSON | 1.8.1 | Kotlin DTO serialization and tolerant TheMealDB JSON parsing | [Kotlin serialization](https://github.com/Kotlin/kotlinx.serialization), Apache 2.0 |
+| AndroidX Room runtime and KTX | 2.7.2 | Local favorites database and coroutine/Flow access | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room), Apache 2.0 |
+| AndroidX Room compiler and Gradle plugin | 2.7.2 | KSP database implementation generation and schema export | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room), Apache 2.0 |
+| Kotlin Symbol Processing | 2.1.20-1.0.32 | Runs Room's Kotlin code generator | [KSP](https://github.com/google/ksp), Apache 2.0 |
+
+Room 2.7.2 is intentionally aligned with the project's pinned Kotlin 2.1.20 toolchain. A validation attempt with Room 2.8.5 exposed a Kotlin/serialization binary incompatibility in the Room schema processor, so that combination was not retained. The declared Room testing artifact supports later DAO and migration tests; no production database or UI integration is claimed by this dependency inventory.
