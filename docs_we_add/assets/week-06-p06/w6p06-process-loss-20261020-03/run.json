@@ -1,0 +1,34 @@
+{
+  "runId": "w6p06-process-loss-20261020-03",
+  "kind": "process-loss",
+  "originalSettings": {
+    "font": "1.0",
+    "size": "Physical size: 1080x2400\nOverride size: 1080x1920",
+    "density": "Physical density: 420"
+  },
+  "device": "emulator-5554",
+  "api": "36",
+  "sourceHead": "251bcb4a135f0f5ac39cbd1f17c0365eaaac2c14",
+  "sourceSha256": {
+    "app\\src\\main\\java\\com\\group26\\aicooking\\ui\\CookingApp.kt": "30a1aaa4a7e6486766e4630de4397059892133d15eca4f3d7c669b8f14e6df30",
+    "tools\\check_process_restore.py": "2c9f0eba77b23522c8f77daf9ac17253f1fe65712aa87c8c5213842cbfff2cfe"
+  },
+  "apkSha256": "a0b1a7a458715feee53bdfa68630b1a4303e355efbf0c75a477f91cfa66ef236",
+  "result": "passed",
+  "steps": [
+    "Real navigation accepted a recipe and advanced to step 2",
+    "Home, am kill, then pidof confirmed process absent",
+    "Restored route displays expired snapshot, not invented progress",
+    "Recovery action reaches Browse",
+    "Choosing and reviewing again starts a new demo at step 1"
+  ],
+  "actualSettings": {
+    "size": "Physical size: 1080x2400\nOverride size: 945x2100",
+    "font": "1.0"
+  },
+  "pidBefore": "13314",
+  "processAbsentAfterKill": true,
+  "resumeOutput": "Starting: Intent { cmp=com.group26.aicooking/.MainActivity }\nWarning: Activity not started, its current task has been brought to the front\nStatus: ok\nLaunchState: COLD\nActivity: com.group26.aicooking/.MainActivity\nTotalTime: 1951\nWaitTime: 1958\nComplete",
+  "pidAfter": "13641",
+  "restorationErrors": []
+}

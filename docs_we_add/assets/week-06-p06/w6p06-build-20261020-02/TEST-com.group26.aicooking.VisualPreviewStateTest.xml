@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.group26.aicooking.VisualPreviewStateTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-10-20T05:54:06.975Z" hostname="SANDOR24372224" time="0.037">
+  <properties/>
+  <testcase name="failureAndInsufficientSamplesRecoverAndCloseClearsEverything" classname="com.group26.aicooking.VisualPreviewStateTest" time="0.027"/>
+  <testcase name="pauseAndResumeKeepHistoryTimeAndDoNotCheck" classname="com.group26.aicooking.VisualPreviewStateTest" time="0.001"/>
+  <testcase name="layoutRequiresAllThreeMeasuredConditions" classname="com.group26.aicooking.VisualPreviewStateTest" time="0.005"/>
+  <testcase name="openRequiresDisclosureAndNeverChecksAutomatically" classname="com.group26.aicooking.VisualPreviewStateTest" time="0.001"/>
+  <testcase name="newObservationInvalidatesOldDraftAndCallbacks" classname="com.group26.aicooking.VisualPreviewStateTest" time="0.001"/>
+  <testcase name="emptyFeedbackIsBlockedAndActualStepDoesNotRewriteObservationTarget" classname="com.group26.aicooking.VisualPreviewStateTest" time="0.001"/>
+  <testcase name="correctionAfterPauseBelongsToOriginalObservationAndCancelKeepsPriorFeedback" classname="com.group26.aicooking.VisualPreviewStateTest" time="0.0"/>
+  <testcase name="switchingStepsNeverRevivesOldObservationAndNewDemoCloses" classname="com.group26.aicooking.VisualPreviewStateTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

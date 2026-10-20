@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.group26.aicooking.ReviewHandoffTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-10-20T05:20:23.556Z" hostname="SANDOR24372224" time="0.012">
+  <properties/>
+  <testcase name="deletingAndAddingDoesNotShiftOriginalSources" classname="com.group26.aicooking.ReviewHandoffTest" time="0.002"/>
+  <testcase name="doubleClickAndFailedHandoffRetryKeepOneSubmissionAndProgress" classname="com.group26.aicooking.ReviewHandoffTest" time="0.001"/>
+  <testcase name="freshViewModelsHaveNoRecoverableSnapshot" classname="com.group26.aicooking.ReviewHandoffTest" time="0.001"/>
+  <testcase name="returnToSameSourceKeepsDraftAndDifferentSourceRequiresDiscard" classname="com.group26.aicooking.ReviewHandoffTest" time="0.001"/>
+  <testcase name="originalEstimateAndCurrentUserValueAreDistinct" classname="com.group26.aicooking.ReviewHandoffTest" time="0.001"/>
+  <testcase name="editedSnapshotHasIndependentContentAndRepeatUsesEditedInstruction" classname="com.group26.aicooking.ReviewHandoffTest" time="0.001"/>
+  <testcase name="rangeIsNotAutoFilledAndClearingReminderRemovesConditionRequirement" classname="com.group26.aicooking.ReviewHandoffTest" time="0.002"/>
+  <testcase name="cancelReplaceEditAndRestartRejectStaleCallbacksAndConsumedIds" classname="com.group26.aicooking.ReviewHandoffTest" time="0.001"/>
+  <testcase name="invalidAndEmptyStepsKeepDraftAndCanRecover" classname="com.group26.aicooking.ReviewHandoffTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

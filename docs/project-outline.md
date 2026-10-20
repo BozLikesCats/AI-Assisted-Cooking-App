@@ -163,7 +163,9 @@ The user has selected a Compose + ViewModel/StateFlow UI with Navigation Compose
 
 ## 8. Development Timeline
 
-The user confirmed a revised ten-week schedule on 2026-10-13, with 8–10 hours per member per week. The [complete plan](../docs_we_add/development-plan.md) specifies each member's implementation details and acceptance criteria.
+The current team schedule is P06 (2026-10-19); use the [portable execution baseline](../docs_we_add/p06-execution-baseline.md) and [Hu Zhuoxu's approved W6 plan](../docs_we_add/week-06-p06-plan.md). P06 places Alpha in plan week 8 and Beta in plan week 13. On 2026-10-20 the user confirmed deadlines and years: Alpha 2026-10-26, Beta 2026-11-16, Final 2027-01-10. No exact time of day or additional naming, size or submission-owner requirements were supplied; original teacher material requirements remain applicable. This records the user's information, not an assistant inspection of Moodle. Weekly capacity is committed from actual availability, with integration/checking reserves, rather than a fixed 8–10 hour promise.
+
+The following table preserves the superseded 2026-10-13 schedule for traceability only. It must not drive current implementation.
 
 | Week | Planned work | Expected outcome |
 |---|---|---|
@@ -178,7 +180,7 @@ The user confirmed a revised ten-week schedule on 2026-10-13, with 8–10 hours 
 | 14 | Accessibility, performance and delivery rehearsal | Refined application and submission materials. |
 | 15 | Final tests, documentation and demonstration | Final delivery. |
 
-This revises the original week-5 start and week-13 Beta plan. Exact deadlines remain subject to teacher/Moodle instructions; this is not a claim of teacher approval or an inferred calendar schedule.
+That historical revision changed the original week-5 start and week-13 Beta plan. It has since been superseded by P06. None of these team schedules implies teacher approval or a calendar deadline.
 
 ## 9. Expected Challenges
 
@@ -209,6 +211,10 @@ The project depends on recipe, speech, and LLM components working together. Serv
 **Possible solution:** Evaluate the candidate resources and AI service during planning, use asynchronous operations for service calls, provide understandable loading and error feedback, and retain the documented text/button alternatives. Record compatibility, credential protection, and failure-handling decisions before relying on an integration.
 
 ## 10. Project Changes
+
+### Update: 2026-10-20 — P06 implementation baseline
+
+The user approved the complete W6 UI plan, including recipe review snapshots, visual observation/feedback samples, P06 navigation and layout verification. Visual observation is an adopted team feature (P06 F16), not a mandatory teacher feature. Real AI/camera/voice, storage and timers retain their original owners. This task is implementing UI samples; completion and checks are tracked separately in the [implementation record](../docs_we_add/week-06-p06-progress.md). P06 supersedes the older schedule and numbering; no teaching-team message or course submission has been sent.
 
 **Date:** 2026-10-13
 

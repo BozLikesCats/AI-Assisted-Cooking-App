@@ -1,0 +1,15 @@
+{
+  "runId": "w6p06-process-loss-20261020-01",
+  "kind": "process-loss",
+  "originalSettings": {
+    "font": "1.0",
+    "size": "Physical size: 1080x2400\nOverride size: 1080x1920",
+    "density": "Physical density: 420"
+  },
+  "sourceHead": "251bcb4a135f0f5ac39cbd1f17c0365eaaac2c14",
+  "apkSha256": "36faa6cbdd7579b876db5b9b2c31f341738b7aaa455778861397cd924b227d66",
+  "result": "failed",
+  "steps": [],
+  "error": "UI text not reachable: Step 2 of 3",
+  "restorationErrors": []
+}

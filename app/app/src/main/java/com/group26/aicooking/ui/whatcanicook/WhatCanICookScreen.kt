@@ -11,10 +11,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.ui.components.*
+import com.group26.aicooking.ui.prototype.CandidateExplanation
+import com.group26.aicooking.ui.prototype.PrototypeFixtures
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WhatCanICookScreen(state: IngredientsUiState, recipes: List<Recipe>, onEvent: (IngredientsEvent) -> Unit, onRecipe: (Recipe) -> Unit) {
+fun WhatCanICookScreen(state: IngredientsUiState, recipes: List<Recipe>, onEvent: (IngredientsEvent) -> Unit,
+    explanations: List<CandidateExplanation>? = null, onRecipe: (Recipe) -> Unit) {
     ScreenList("ingredients-screen") {
         item { DemoBanner() }
         item { PageHeading("A good place to start", "What can I cook?", "Tell us what you have. We’ll find a little inspiration in the sample collection.") }
@@ -57,7 +60,17 @@ fun WhatCanICookScreen(state: IngredientsUiState, recipes: List<Recipe>, onEvent
         state.results?.let { results ->
             item { Text("${results.size} sample suggestions", style = MaterialTheme.typography.titleLarge) }
             if (results.isEmpty()) item { EmptyState("Nothing in this sample collection", "Try tomato, garlic, egg or mushroom, or change your ingredients.") }
-            results.forEach { recipe -> item(key = recipe.id) { RecipeCard(recipe, { onRecipe(recipe) }) } }
+            results.forEach { recipe -> item(key = recipe.id) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (explanations != null) {
+                        Text("Rule: this candidate matched at least one entered ingredient name.")
+                        val explanation = explanations.firstOrNull { it.recipeId == recipe.id && it.sourceVersion == PrototypeFixtures.VERSION && it.reason.isNotBlank() }
+                        if (explanation != null) Notice("Fixed explanation sample: ${explanation.reason}")
+                        else Notice("No valid explanation for this candidate and source version. The rule and recipe remain available.", Modifier.testTag("explanation-fallback"))
+                    }
+                    RecipeCard(recipe, { onRecipe(recipe) })
+                }
+            } }
         }
     }
 }

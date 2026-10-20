@@ -1,0 +1,141 @@
+{
+  "runId": "w6p06-m3-extended-20261020-02",
+  "screenshots": [
+    {
+      "file": "17-visual-failure.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 126730,
+      "page": {
+        "runId": "w6p06-m3-extended-20261020-02",
+        "frame": "shared-page-frame",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 320,
+        "rootHeightDp": 504,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "m3-condition-error.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 99816,
+      "page": {
+        "runId": "w6p06-m3-extended-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": true
+      }
+    },
+    {
+      "file": "m3-correction-feedback.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 117879,
+      "page": {
+        "runId": "w6p06-m3-extended-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 320,
+        "rootHeightDp": 504,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "m3-correction-keyboard.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 114865,
+      "page": {
+        "runId": "w6p06-m3-extended-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 320,
+        "rootHeightDp": 244.95238,
+        "layoutFontScale": 2,
+        "imeVisible": true
+      }
+    },
+    {
+      "file": "m3-correction-receipt.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 128265,
+      "page": {
+        "runId": "w6p06-m3-extended-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 320,
+        "rootHeightDp": 504,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "m3-instruction-error.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 128644,
+      "page": {
+        "runId": "w6p06-m3-extended-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": true
+      }
+    },
+    {
+      "file": "m3-reminder-error.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 127278,
+      "page": {
+        "runId": "w6p06-m3-extended-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": true
+      }
+    },
+    {
+      "file": "m3-replacement-confirmation.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 109224,
+      "page": {
+        "runId": "w6p06-m3-extended-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    }
+  ]
+}

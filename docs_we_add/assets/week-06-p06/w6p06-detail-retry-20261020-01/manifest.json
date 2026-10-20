@@ -1,0 +1,69 @@
+{
+  "runId": "w6p06-detail-retry-20261020-01",
+  "screenshots": [
+    {
+      "file": "sample-browse-recovered.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 157798,
+      "page": {
+        "runId": "w6p06-detail-retry-20261020-01",
+        "frame": "shared-page-frame",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "sample-image-failure.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 154103,
+      "page": {
+        "runId": "w6p06-detail-retry-20261020-01",
+        "frame": "shared-page-frame",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "sample-preparation-recovered.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 130165,
+      "page": {
+        "runId": "w6p06-detail-retry-20261020-01",
+        "frame": "shared-page-frame",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 360,
+        "rootHeightDp": 688,
+        "layoutFontScale": 1,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "sample-preparing-original.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 149677,
+      "page": {
+        "runId": "w6p06-detail-retry-20261020-01",
+        "frame": "shared-page-frame",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    }
+  ]
+}

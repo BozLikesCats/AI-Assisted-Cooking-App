@@ -1,5 +1,95 @@
 # 第 6 周：界面原型、交互与交接
 
+> 当前正按 [P06 完整计划](week-06-p06-plan.md) 实施，真实进展见 [实施记录](week-06-p06-progress.md)。下方是 2026-10-13 原型的历史交接、测试和截图；其中 Home 导航、按 recipeId 启动及旧样式不再代表当前实现，也不能证明新版本通过。P06 交接表将在相应工作包完成时追加，历史证据保留。
+
+## P06 当前交接（实施中，2026-10-20）
+
+提交的规范性规则见 [完整计划 W6-05](week-06-p06-plan.md)，观察/纠正规则见 W6-06，整页布局和证据见开头最终补充与 W6-08。下面记录当前实际接口和待复核项，不取代规范。
+
+| 事件/输入 | 当前输出/状态变化 | 保留与失败规则 |
+|---|---|---|
+| 详情 `Review & start` → `RecipeReviewViewModel.open(PrototypeRecipe)` | 同 recipeId＋version 保留草稿；新来源创建草稿 | 不同来源且有编辑先确认丢弃；取消保留草稿及 Cooking |
+| 修改指令/提醒/条件、增删步骤 | 草稿变脏，旧待提交对象及已交接标记失效 | 稳定 stepId 对应原文；用户新增无原句；不修改 Cooking 快照 |
+| `beginSubmission()` | 有效草稿生成独立 ReviewedRecipePreview＋UUID；连续调用复用 | 空步骤/空指令/非正整秒/缺条件阻止提交；保留草稿并定位错误 |
+| `CookingViewModel.acceptPreview(preview, replacePreviewId)` | ACCEPTED / ALREADY_ACCEPTED / REPLACE_REQUIRED / EXPIRED / INVALID | 当前相同 ID 不重置；旧已消费 ID 不复活；替换需匹配当前演示 ID |
+| 替换取消/返回/外部关闭 | 待提交失效，下次明确开始使用新 ID | 草稿及旧 Cooking 进度保留 |
+| 接受成功 → `review.accepted(id)` | 清除待交接快照，仅留回执 ID；随后导航 cooking/{previewId} | 接受回执须仍匹配当前 pending；旧确认回调无效 |
+| Cooking 路由/返回 | 仅查现有 accepted snapshot | 不从菜谱列表重建；内存不存在时显示重新选菜入口；`recoverToBrowse()` 清除失效路径，不走标签页 save/restore，避免再次恢复失效栈 |
+| 清空提醒 | 接收后的 Step.timerSeconds / startCondition 均为 null | 条件编辑草稿仍保留；原始范围/来源仍可追溯；不再显示计时入口 |
+
+这些类型是 UI 内部展示契约，不是正式 PreparedRecipe/Session。三个原负责人职责不变。主流程 Review/Cooking/VisualPreview ViewModel 都由 Activity 持有；隔离样例使用 `sample/{scenario}` 导航条目实例，内部页面共享该样例实例。所有整页路由调用相同 `AppPage / AppScaffold`，没有嵌套 Settings 外框；样例目录的选择控件不占目标页面高度。
+
+### 观察/纠正的实际接入
+
+状态实现：`ui/visual/VisualPreviewViewModel.kt`；界面：`ObservationPanel.kt`；主流程接入：`CookingApp.kt`、`CookingScreen.kt`。VisualPreviewViewModel 没有 CookingViewModel 引用，反馈事件不能改变步骤或计时。规范仍以完整计划 W6-06 为准。
+
+| 输入/前置条件 | 当前事件与结果 | 不变字段、清理及恢复 |
+|---|---|---|
+| 关闭且有当前步骤 | Open → 使用说明；AcceptDisclosure → READY | 不自动生成观察；不申请相机/麦克风，不上传 |
+| READY / RESULT / INSUFFICIENT / ERROR | Check → 新本地观察编号、时间、固定结果 | 清理旧纠正/反馈；失败/不足只改变观察，原 Cooking 保留；下一次检查正常样例 |
+| 已打开 | Pause → PAUSED、旧结果历史化 | 保存同一观察的纠正草稿与最近反馈；无后台请求 |
+| PAUSED | Resume → READY | 旧时间/结果仍历史；只有 Check 才换观察 |
+| 页面退出、生命周期 ON_STOP、旋转销毁旧页面 | pause() | 返回不自动恢复；Activity ViewModel 仍保存旧内容 |
+| previewId 不变、stepId 改变 | bind(context) → PAUSED 或保持 CLOSED | 清理旧观察/反馈/纠正；回旧步骤不复活 |
+| previewId 改变、结束、明确 Restart | 新上下文/close() → CLOSED | 重播使用已接受快照；清空视觉内容 |
+| 有保留观察 | Correct 固定三个目标 ID；SelectStep / Note 修改反馈草稿 | 另选实际步骤不改 target.stepId；暂停历史观察仍可纠正 |
+| Submit(target) | 核对目标仍存在，且至少一个有效反馈字段，记录最近一次反馈及“步骤未改变”回执 | 历史反馈标原观察编号；旧回调无效；CancelCorrection 只清未提交编辑 |
+| Close | CLOSED | 清空时间、观察、错误、纠正和反馈；Cooking 不变 |
+
+`CookingRoute` 把显示模式和实际根容器宽高写入测试语义。测量在 AppScaffold padding/系统栏/键盘处理之后、页面 20dp 边距和 760dp 宽度限制之前。只有宽≥840dp、高≥480dp、fontScale≤1.3 三条件同时满足才并列。设备测试还比较左右两个滚动区域的实际位置，不能只凭配置名称认定已覆盖分支。
+
+### 固定样例入口
+
+全部从 Settings → Prototype states 进入。界面标签及恢复说明由 `prototypeScenarios` 提供；下面是对应的稳定场景 ID。状态及选择只作用于独立实例。
+
+| 场景 ID | 使用的实际页面 | 操作/恢复 |
+|---|---|---|
+| review-normal / review-range / review-estimated | RecipeReviewScreen | 正常、只有范围、估算/未知编辑；范围不填默认提醒 |
+| review-empty | RecipeReviewScreen | 尝试开始显示错误，新增有效步骤后继续 |
+| review-handoff-failure | ReviewFlow → CookingRoute | 首次接受前模拟失败，同一 pending 重试成功 |
+| detail-preparation-failure | RecipeDetailScreen → RecipeReviewScreen | 原文保留，手动新增步骤 |
+| detail-preparing | RecipeDetailScreen | 固定整理中展示；原文可读，Show prepared sample 后开放 Review，不发送请求 |
+| detail-image-failure | RecipeDetailScreen | 图片失败仍可查看标题/原文/Review；恢复示意图 |
+| browse-failure | RecipeScreen | 失败后 Retry，保留 tomato 查询 |
+| visual-normal / visual-insufficient / visual-failure | CookingRoute + ObservationPanel | 打开、检查；不足/失败再检查正常，或手动操作 |
+| visual-sampling / visual-analyzing / visual-denied | 同上 | 固定过程/拒权显示，暂停/恢复/关闭可操作 |
+| explanation-normal / explanation-missing / explanation-wrong-id / explanation-old-version | WhatCanICookScreen | 复用本地食材匹配；无效解释不显示，规则说明/候选可选；不解析真实 AI |
+| component-basics / component-timers / component-voice / component-permissions | PrototypeComponentsScreen | 明确记为组件检查，不替代整页验收 |
+
+### 权限交接草案（没有查询或申请实际授权）
+
+| 项目 | 拟展示的限制与恢复入口 | 待复核 |
+|---|---|---|
+| 相机 | 不可用时继续手动步骤；后续设置入口/重新打开观察 | 曹翔确认采样和设备状态 |
+| 麦克风 | 不可用时输入文字、使用按钮；转写须可纠正 | 曹翔确认 STT/TTS 状态及恢复 |
+| 通知 | 后台通知不可用的提示，与精确计时分开 | 张博确认通知与计时流程 |
+| 精确闹钟 | 单独表达授权/受限；未授权不承诺后台准时提醒 | 张博按 P06 第 31 页确认文案和设置恢复入口 |
+
+权限展示页已提供未请求、允许、拒绝、撤销、不适用、未知切换，分别展示四种权限限制。Settings 保留说明入口。组件具备展示/恢复操作，不代表真实授权或设备能力已经接入；设备及布局验证结果另见实施记录。
+
+### 两次复核与阶段材料
+
+| 复核 | 材料与时点 | 原负责人 / 当前状态 |
+|---|---|---|
+| R1 | W6-01 字段、固定样例、ID/来源/状态边界；当前模型及单元测试已可阅读 | 张博：快照/动作；曹翔：整理/设备/错误；均待实际复核 |
+| R2 | 最小路径运行证据、提交表；视觉完成后追加状态转换、反馈归属和权限走查 | 张博、曹翔、胡倬旭全组走查待实际参与；助手验证单独记录 |
+
+用户于 2026-10-20 明确确认两次复核尚未进行，继续保留“待复核”。
+
+| 阶段 | P06 展示范围 | 材料及外部核对 |
+|---|---|---|
+| Alpha（原计划第 8 周） | 核心选菜→指导→确认步骤/计时；视觉技术验证单列，不声称完整推荐/视觉能力 | 用户确认截止日 **2026-10-26**；源代码归档、2–4 页程序说明（首页 GitHub 链接）、MP4、Moodle 提交；具体截止时刻未提供 |
+| Beta（原计划第 13 周） | 按 P06 完整主流程、存储、语音/提醒、真实视觉与后备能力；条件性后台 TTS 单独说明 | 用户确认截止日 **2026-11-16**；同上四类材料，使用该阶段实际版本；不自行换算计划周次 |
+| Final | 同一版本修复、已知限制、更新说明和演示 | 用户确认截止日 **2027-01-10**；同上四类材料；核对版本一致、实际提交回执与团队解释能力 |
+
+日期及年份由用户于 2026-10-20 在本次对话确认，助手未读取 Moodle 原通知。用户说明其他信息没有要求，目前无额外命名、体积或提交负责人规定；不编造账号或提交回执，也不因此取消原资料明确的材料格式。
+
+共享任务记录按 W6-01～08、P06 来源页、主责/复核人、依赖、交付、验收、证据、状态记录在 [实施记录](week-06-p06-progress.md)。真实投入、等待、返工、学习和交接耗时尚无人工记录，不编造数值。未发送团队消息、未提交课程材料、未填写账号凭据。
+
+---
+
+## 2026-10-13 历史交接（以下原文保留）
+
 实施日期：2026-10-13。对应负责人：胡倬旭 Hu Zhuoxu，按用户确认的分工，由 Codex 辅助实施。本文记录可运行的 UI 原型；团队成员的代码理解、人工审查和后续真实服务接入仍须分别完成。
 
 ## 1. 本周交付范围

@@ -1,0 +1,1437 @@
+diff --git a/app/app/src/androidTest/java/com/group26/aicooking/PrototypeUiTest.kt b/app/app/src/androidTest/java/com/group26/aicooking/PrototypeUiTest.kt
+index de73ae6..23b11d2 100644
+--- a/app/app/src/androidTest/java/com/group26/aicooking/PrototypeUiTest.kt
++++ b/app/app/src/androidTest/java/com/group26/aicooking/PrototypeUiTest.kt
+@@ -8,9 +8,14 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
+ import androidx.test.ext.junit.runners.AndroidJUnit4
+ import androidx.test.platform.app.InstrumentationRegistry
+ import java.io.File
++import org.json.JSONObject
+ import org.junit.Rule
+ import org.junit.Test
+ import org.junit.runner.RunWith
++import org.junit.Assert.*
++import androidx.core.view.ViewCompat
++import androidx.core.view.WindowInsetsCompat
++import com.group26.aicooking.ui.cooking.*
+ 
+ @RunWith(AndroidJUnit4::class)
+ class PrototypeUiTest {
+@@ -23,6 +28,9 @@ class PrototypeUiTest {
+ 
+     private fun scrollTo(screen: String, matcher: SemanticsMatcher) {
+         compose.onNodeWithTag(screen).performScrollToNode(matcher)
++        // A lazy item may be taller than the viewport (Review cards and observation).
++        // Bring the actual child into view, not only the beginning of its lazy item.
++        compose.onNode(matcher).performScrollTo()
+         compose.waitForIdle()
+     }
+ 
+@@ -38,17 +46,42 @@ class PrototypeUiTest {
+     private fun capture(name: String) {
+         compose.waitForIdle()
+         val instrumentation = InstrumentationRegistry.getInstrumentation()
+-        val suffix = InstrumentationRegistry.getArguments().getString("screenshotSuffix", "")
+-        val file = File(instrumentation.targetContext.filesDir, "screenshots/$name$suffix.png")
++        instrumentation.uiAutomation.waitForIdle(300, 3_000)
++        val runId = InstrumentationRegistry.getArguments().getString("runId")
++            ?: error("Pass a unique runId to isolate this run's evidence.")
++        require(runId.matches(Regex("[A-Za-z0-9_-]+")))
++        val file = File(instrumentation.targetContext.filesDir, "screenshots/$runId/$name.png")
+         file.parentFile!!.mkdirs()
+         val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+         bitmap.recycle()
++        val configuration = compose.activity.resources.configuration
++        val frame = when {
++            compose.onAllNodesWithTag("component-states").fetchSemanticsNodes().isNotEmpty() -> "component-only"
++            compose.onAllNodesWithTag("isolated-scenario").fetchSemanticsNodes().isNotEmpty() -> "shared-page-frame"
++            else -> "real-route"
++        }
++        val metadata = JSONObject().put("runId", runId).put("frame", frame)
++            .put("screenWidthDp", configuration.screenWidthDp).put("screenHeightDp", configuration.screenHeightDp)
++            .put("fontScale", configuration.fontScale).put("densityDpi", configuration.densityDpi)
++        compose.onAllNodesWithTag("cooking-layout").fetchSemanticsNodes().singleOrNull()?.config?.let { layout ->
++            metadata.put("layoutMode", layout[CookingLayoutMode]).put("rootWidthDp", layout[CookingRootWidth])
++                .put("rootHeightDp", layout[CookingRootHeight]).put("layoutFontScale", layout[CookingFontScale])
++        }
++        compose.runOnUiThread {
++            metadata.put("imeVisible", ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) ?: false)
++        }
++        File(file.parentFile, "$name.json").writeText(metadata.toString(2))
++    }
++
++    private fun confirmReview() {
++        scrollTo("review-screen", hasTestTag("confirm-review"))
++        compose.onNodeWithTag("confirm-review").performClick()
+     }
+ 
+     @Test fun navigationSearchCookingAndTimerConfirmation() {
+         waitForRecipes()
+-        capture("01-home")
++        capture("01-browse")
+         compose.onNodeWithTag("nav-recipes").performClick()
+         compose.onNodeWithTag("recipe-search").performTextInput("tomato")
+         hideKeyboard()
+@@ -58,6 +91,8 @@ class PrototypeUiTest {
+         scrollTo("recipe-detail-screen", hasTestTag("start-cooking"))
+         capture("03-recipe-detail")
+         compose.onNodeWithTag("start-cooking").performClick()
++        capture("03a-review")
++        confirmReview()
+         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
+         capture("04-cooking")
+         scrollTo("cooking-screen", hasText("Explain step"))
+@@ -77,7 +112,7 @@ class PrototypeUiTest {
+         compose.onNodeWithText("Yes, preview timer").performClick()
+         scrollTo("cooking-screen", hasText("Preview timer ending"))
+         compose.onNodeWithText("Preview timer ending").performClick()
+-        compose.onNodeWithTag("timer-status").assertTextEquals("Demo complete · step unchanged")
++        compose.onNodeWithTag("timer-status").assertTextEquals("Reminder reached · check and confirm; step unchanged")
+         scrollTo("cooking-screen", hasTestTag("step-counter"))
+         compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
+     }
+@@ -92,8 +127,8 @@ class PrototypeUiTest {
+         compose.onNodeWithText("Save preferences").performClick()
+         scrollTo("preferences-screen", hasText("Saved for this app session. Permanent storage is not connected yet."))
+         compose.onNodeWithText("Saved for this app session. Permanent storage is not connected yet.").assertIsDisplayed()
+-        compose.onNodeWithTag("nav-home").performClick()
+-        compose.onNodeWithText("What can I cook?").performClick()
++        compose.onNodeWithContentDescription("Back").performClick()
++        compose.onNodeWithTag("nav-whatcanicook").performClick()
+         compose.onNodeWithTag("ingredient-input").performTextInput("tomato")
+         compose.onNodeWithText("Add ingredient").performClick()
+         hideKeyboard()
+@@ -110,9 +145,7 @@ class PrototypeUiTest {
+         compose.waitUntil(10_000) { compose.onAllNodesWithTag("ingredients-screen").fetchSemanticsNodes().isNotEmpty() }
+         hideKeyboard()
+         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("home-screen").fetchSemanticsNodes().isNotEmpty() }
+-        scrollTo("home-screen", hasText("What can I cook?"))
+-        compose.onNodeWithText("What can I cook?").assertIsDisplayed()
++        compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
+         compose.onNodeWithTag("nav-recipes").performClick()
+         compose.onNodeWithTag("recipe-search").performTextInput("zzzz-no-recipe")
+         hideKeyboard()
+@@ -148,10 +181,11 @@ class PrototypeUiTest {
+ 
+     @Test fun cookingInputAndSendRemainReachableWithKeyboard() {
+         waitForRecipes()
+-        scrollTo("home-screen", hasTestTag("recipe-card-demo-tomato-soup"))
++        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+         compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+         scrollTo("recipe-detail-screen", hasTestTag("start-cooking"))
+         compose.onNodeWithTag("start-cooking").performClick()
++        confirmReview()
+         scrollTo("cooking-screen", hasTestTag("cooking-question"))
+         compose.onNodeWithTag("cooking-question").performClick().performTextInput("What does this mean?")
+         compose.onNodeWithTag("cooking-question").assertIsDisplayed()
+@@ -164,4 +198,235 @@ class PrototypeUiTest {
+         scrollTo("cooking-screen", hasTestTag("step-counter"))
+         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
+     }
++
++    @Test fun editedDraftSurvivesPageExitAndIsHandedToCooking() {
++        waitForRecipes()
++        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
++        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
++        scrollTo("recipe-detail-screen", hasTestTag("start-cooking"))
++        compose.onNodeWithTag("start-cooking").performClick()
++        scrollTo("review-screen", hasTestTag("instruction-soup-1"))
++        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("Stir the onions slowly.")
++        hideKeyboard()
++        compose.onNodeWithContentDescription("Back").performClick()
++        scrollTo("recipe-detail-screen", hasTestTag("start-cooking"))
++        compose.onNodeWithTag("start-cooking").performClick()
++        scrollTo("review-screen", hasTestTag("instruction-soup-1"))
++        compose.onNodeWithTag("instruction-soup-1").assertTextContains("Stir the onions slowly.")
++        scrollTo("review-screen", hasTestTag("reminder-soup-1"))
++        compose.onNodeWithTag("reminder-soup-1").performTextReplacement("180")
++        hideKeyboard()
++        scrollTo("review-screen", hasTestTag("condition-soup-1"))
++        compose.onNodeWithTag("condition-soup-1").performTextReplacement("The onions are in the pan.")
++        hideKeyboard()
++        capture("14-edited-review")
++        confirmReview()
++        scrollTo("cooking-screen", hasTestTag("step-instruction"))
++        compose.onNodeWithTag("step-instruction").assertTextEquals("Stir the onions slowly.")
++        scrollTo("cooking-screen", hasTestTag("timer-status"))
++        compose.onNodeWithText("03:00").assertExists()
++        compose.onNodeWithTag("timer-status").assertTextEquals("Waiting for your confirmation")
++        capture("15-edited-cooking")
++        compose.activityRule.scenario.recreate()
++        scrollTo("cooking-screen", hasTestTag("step-instruction"))
++        compose.onNodeWithTag("step-instruction").assertTextEquals("Stir the onions slowly.")
++    }
++
++    private fun openSoupReview() {
++        waitForRecipes()
++        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
++        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
++        scrollTo("recipe-detail-screen", hasTestTag("start-cooking"))
++        compose.onNodeWithTag("start-cooking").performClick()
++    }
++
++    private fun visualScroll(matcher: SemanticsMatcher) {
++        val pane = if (compose.onAllNodesWithTag("visual-screen").fetchSemanticsNodes().isEmpty()) "cooking-screen" else "visual-screen"
++        scrollTo(pane, matcher)
++    }
++
++    private fun openAndCheckVisual() {
++        visualScroll(hasTestTag("visual-open"))
++        compose.onNodeWithTag("visual-open").performClick()
++        compose.onNodeWithText("Open sample").performClick()
++        visualScroll(hasTestTag("visual-check"))
++        compose.onNodeWithTag("visual-check").performClick()
++    }
++
++    private fun openScenario(id: String) {
++        waitForRecipes()
++        compose.onNodeWithTag("nav-settings").performClick()
++        scrollTo("settings-screen", hasText("Prototype states"))
++        compose.onNodeWithText("Prototype states").performClick()
++        scrollTo("prototype-gallery", hasTestTag("scenario-$id"))
++        compose.onNodeWithTag("scenario-$id").performClick()
++    }
++
++    @Test fun visualHistoryAndCorrectionSurvivePageReturnAndRotation() {
++        openSoupReview(); confirmReview(); openAndCheckVisual()
++        visualScroll(hasTestTag("observation-identity"))
++        val identity = compose.onNodeWithTag("observation-identity").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
++        compose.onNodeWithContentDescription("Back").performClick()
++        confirmReview()
++        visualScroll(hasTestTag("visual-status"))
++        compose.onNodeWithTag("visual-status").assertTextEquals("Observation paused")
++        visualScroll(hasTestTag("observation-identity"))
++        compose.onNodeWithTag("observation-identity").assertTextEquals(identity.replace("Sample", "Historical sample"))
++        visualScroll(hasTestTag("visual-correct")); compose.onNodeWithTag("visual-correct").performClick()
++        compose.onNodeWithTag("correction-note").performScrollTo().performTextInput("The pan is empty.")
++        hideKeyboard()
++        compose.activityRule.scenario.recreate()
++        compose.onNodeWithTag("correction-note").performScrollTo().assertTextContains("The pan is empty.")
++        compose.onNodeWithTag("correction-submit").performClick()
++        visualScroll(hasTestTag("visual-feedback"))
++        compose.onNodeWithText("Historical observation #1 feedback").assertExists()
++        compose.onNodeWithText("The pan is empty.").assertExists()
++        capture("16-historical-feedback")
++        visualScroll(hasTestTag("visual-correct")); compose.onNodeWithTag("visual-correct").performClick()
++        compose.onNodeWithText("Cancel").performClick()
++        visualScroll(hasTestTag("visual-feedback")); compose.onNodeWithText("The pan is empty.").assertExists()
++        visualScroll(hasTestTag("visual-resume")); compose.onNodeWithTag("visual-resume").performClick()
++        visualScroll(hasTestTag("visual-check")); compose.onNodeWithTag("visual-check").performClick()
++        compose.onAllNodesWithTag("visual-feedback").assertCountEquals(0)
++        scrollTo("cooking-screen", hasTestTag("step-counter"))
++        compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
++    }
++
++    @Test fun visualFailureRecoversAndStepChangeClearsOldObservation() {
++        openScenario("visual-failure"); openAndCheckVisual()
++        visualScroll(hasTestTag("visual-status"))
++        compose.onNodeWithTag("visual-status").assertTextEquals("Observation failed")
++        capture("17-visual-failure")
++        visualScroll(hasTestTag("visual-check")); compose.onNodeWithTag("visual-check").performClick()
++        visualScroll(hasTestTag("visual-status")); compose.onNodeWithTag("visual-status").assertTextEquals("Sample observation")
++        scrollTo("cooking-screen", hasTestTag("complete-step")); compose.onNodeWithTag("complete-step").performClick()
++        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
++        visualScroll(hasTestTag("visual-status")); compose.onNodeWithTag("visual-status").assertTextEquals("Observation paused")
++        compose.onAllNodesWithTag("observation-identity").assertCountEquals(0)
++        scrollTo("cooking-screen", hasText("Previous step")); compose.onNodeWithText("Previous step").performClick()
++        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
++        visualScroll(hasTestTag("visual-status")); compose.onNodeWithTag("visual-status").assertTextEquals("Observation paused")
++        compose.onAllNodesWithTag("observation-identity").assertCountEquals(0)
++    }
++
++    @Test fun isolatedHandoffFailureKeepsMainDraftAndSnapshot() {
++        openSoupReview()
++        scrollTo("review-screen", hasTestTag("instruction-soup-1"))
++        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("Main accepted instruction."); hideKeyboard(); confirmReview()
++        compose.onNodeWithContentDescription("Back").performClick()
++        scrollTo("review-screen", hasTestTag("instruction-soup-1"))
++        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("Main unsubmitted edit."); hideKeyboard()
++        repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
++        openScenario("review-handoff-failure")
++        confirmReview()
++        scrollTo("review-screen", hasTestTag("review-notice"))
++        compose.onNodeWithTag("review-notice").assertTextEquals("Simulated handoff failure. Your draft and submission ID are kept; try again.")
++        capture("18-handoff-failure")
++        confirmReview()
++        compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
++        repeat(4) { compose.onNodeWithContentDescription("Back").performClick() }
++        scrollTo("recipes-screen", hasText("Return to current demo"))
++        compose.onNodeWithText("Return to current demo").performClick()
++        scrollTo("cooking-screen", hasTestTag("step-instruction"))
++        compose.onNodeWithTag("step-instruction").assertTextEquals("Main accepted instruction.")
++        compose.onNodeWithContentDescription("Back").performClick()
++        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
++        scrollTo("recipe-detail-screen", hasTestTag("start-cooking")); compose.onNodeWithTag("start-cooking").performClick()
++        scrollTo("review-screen", hasTestTag("instruction-soup-1")); compose.onNodeWithTag("instruction-soup-1").assertTextContains("Main unsubmitted edit.")
++    }
++
++    @Test fun rangeAndEmptyStepFixturesAreRecoverable() {
++        openScenario("review-range")
++        scrollTo("review-screen", hasTestTag("reminder-soup-2"))
++        compose.onNodeWithTag("reminder-soup-2").assert(SemanticsMatcher.expectValue(
++            androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
++        capture("19-range-only")
++        confirmReview()
++        scrollTo("cooking-screen", hasTestTag("complete-step")); compose.onNodeWithTag("complete-step").performClick()
++        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
++        compose.onAllNodesWithTag("timer-status").assertCountEquals(0)
++        repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
++        scrollTo("prototype-gallery", hasTestTag("scenario-review-empty")); compose.onNodeWithTag("scenario-review-empty").performClick()
++        confirmReview()
++        scrollTo("review-screen", hasTestTag("review-notice")); compose.onNodeWithTag("review-notice").assertTextEquals("Add at least one valid step before starting.")
++        scrollTo("review-screen", hasTestTag("add-step")); compose.onNodeWithTag("add-step").performClick()
++        scrollTo("review-screen", hasText("Instruction", substring = false))
++        compose.onNode(hasText("Instruction") and hasSetTextAction()).performTextInput("My new step")
++        hideKeyboard(); confirmReview()
++        compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 1")
++    }
++
++    @Test fun reviewErrorsReplacementAndCorrectionRemainReachable() {
++        openSoupReview()
++        scrollTo("review-screen", hasTestTag("instruction-soup-1"))
++        compose.onNodeWithTag("instruction-soup-1").performTextClearance()
++        scrollTo("review-screen", hasTestTag("reminder-soup-1"))
++        compose.onNodeWithTag("reminder-soup-1").performTextReplacement("-1")
++        hideKeyboard(); confirmReview()
++        compose.onNodeWithTag("instruction-soup-1").assertIsFocused().assertIsDisplayed()
++        capture("m3-instruction-error")
++        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("First checked instruction.")
++        hideKeyboard(); confirmReview()
++        compose.onNodeWithTag("reminder-soup-1").assertIsFocused().assertIsDisplayed()
++        capture("m3-reminder-error")
++        compose.onNodeWithTag("reminder-soup-1").performTextReplacement("180")
++        hideKeyboard(); confirmReview()
++        compose.onNodeWithTag("condition-soup-1").assertIsFocused().assertIsDisplayed()
++        capture("m3-condition-error")
++        scrollTo("review-screen", hasTestTag("reminder-soup-1"))
++        compose.onNodeWithTag("reminder-soup-1").performTextClearance()
++        hideKeyboard(); confirmReview()
++        compose.onAllNodesWithTag("timer-status").assertCountEquals(0)
++        compose.onNodeWithContentDescription("Back").performClick()
++        scrollTo("review-screen", hasTestTag("instruction-soup-1"))
++        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("An edit to cancel.")
++        hideKeyboard(); confirmReview()
++        compose.onNodeWithText("Replace & start", useUnmergedTree = true).assertIsDisplayed()
++        compose.onNodeWithText("Cancel", useUnmergedTree = true).assertIsDisplayed()
++        capture("m3-replacement-confirmation")
++        compose.onNodeWithText("Cancel").performClick()
++        scrollTo("review-screen", hasTestTag("instruction-soup-1"))
++        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("New instruction after cancelling.")
++        hideKeyboard(); confirmReview()
++        compose.onNodeWithText("Replace & start").performClick()
++        scrollTo("cooking-screen", hasTestTag("step-instruction"))
++        compose.onNodeWithTag("step-instruction").assertTextEquals("New instruction after cancelling.")
++        openAndCheckVisual()
++        visualScroll(hasTestTag("visual-correct")); compose.onNodeWithTag("visual-correct").performClick()
++        compose.onNodeWithTag("correction-note").performScrollTo().performTextInput("The food is still on the chopping board.")
++        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5_000)
++        compose.onNodeWithTag("correction-note").performScrollTo()
++        compose.onNodeWithTag("correction-submit").assertIsDisplayed()
++        capture("m3-correction-keyboard")
++        compose.onNodeWithTag("correction-submit").performClick()
++        hideKeyboard()
++        visualScroll(hasText("The food is still on the chopping board."))
++        compose.onNodeWithText("The food is still on the chopping board.").assertIsDisplayed()
++        capture("m3-correction-feedback")
++        scrollTo("cooking-screen", hasTestTag("step-counter"))
++        compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
++    }
++
++    @Test fun layoutScreensAndVisualPanel() {
++        waitForRecipes(); capture("layout-browse-top")
++        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
++        scrollTo("recipe-detail-screen", hasTestTag("start-cooking")); capture("layout-detail-action")
++        compose.onNodeWithTag("start-cooking").performClick()
++        capture("layout-review-top")
++        scrollTo("review-screen", hasTestTag("instruction-soup-1")); compose.onNodeWithTag("instruction-soup-1").assertIsDisplayed()
++        confirmReview()
++        scrollTo("cooking-screen", hasTestTag("complete-step")); compose.onNodeWithTag("complete-step").assertIsDisplayed()
++        capture("layout-cooking-action")
++        openAndCheckVisual()
++        visualScroll(hasTestTag("visual-status")); capture("layout-visual-result")
++        val root = compose.onNodeWithTag("cooking-layout").fetchSemanticsNode()
++        val mode = root.config[CookingLayoutMode]
++        InstrumentationRegistry.getArguments().getString("expectedLayout")?.let { assertEquals(it, mode) }
++        if (mode == "side-by-side") {
++            val cookingBounds = compose.onNodeWithTag("cooking-screen").fetchSemanticsNode().boundsInRoot
++            val visualBounds = compose.onNodeWithTag("visual-screen").fetchSemanticsNode().boundsInRoot
++            assertTrue(cookingBounds.right <= visualBounds.left + 1f)
++            assertTrue(visualBounds.width > 0 && visualBounds.height > 0)
++        } else compose.onAllNodesWithTag("visual-screen").assertCountEquals(0)
++    }
+ }
+diff --git a/app/app/src/main/java/com/group26/aicooking/MainActivity.kt b/app/app/src/main/java/com/group26/aicooking/MainActivity.kt
+index 36723a0..ff682b0 100644
+--- a/app/app/src/main/java/com/group26/aicooking/MainActivity.kt
++++ b/app/app/src/main/java/com/group26/aicooking/MainActivity.kt
+@@ -4,13 +4,17 @@ import android.os.Bundle
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
++import androidx.activity.SystemBarStyle
++import android.graphics.Color
+ import com.group26.aicooking.ui.CookingApp
+ import com.group26.aicooking.ui.theme.CookingTheme
+ 
+ class MainActivity : ComponentActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+-        enableEdgeToEdge()
++        // The prototype intentionally uses a light palette even when the system is in dark mode.
++        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
++            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
+         setContent { CookingTheme { CookingApp() } }
+     }
+ }
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/CookingApp.kt b/app/app/src/main/java/com/group26/aicooking/ui/CookingApp.kt
+index d6206d8..3a16d47 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/CookingApp.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/CookingApp.kt
+@@ -3,11 +3,14 @@ package com.group26.aicooking.ui
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.ArrowBack
+-import androidx.compose.material.icons.filled.Home
++import androidx.compose.material.icons.automirrored.filled.List
++import androidx.compose.material.icons.filled.FavoriteBorder
+ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.filled.Settings
++import androidx.compose.material.icons.filled.Person
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
++import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.unit.dp
+@@ -15,81 +18,143 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.lifecycle.viewmodel.compose.viewModel
+ import androidx.navigation.NavGraph.Companion.findStartDestination
+ import androidx.navigation.compose.*
++import com.group26.aicooking.ui.components.*
+ import com.group26.aicooking.ui.cooking.*
+-import com.group26.aicooking.ui.home.HomeScreen
+ import com.group26.aicooking.ui.preferences.*
++import com.group26.aicooking.ui.prototype.*
+ import com.group26.aicooking.ui.recipe.*
++import com.group26.aicooking.ui.review.*
++import com.group26.aicooking.ui.saved.SavedScreen
++import com.group26.aicooking.ui.settings.SettingsScreen
+ import com.group26.aicooking.ui.whatcanicook.*
++import com.group26.aicooking.ui.visual.VisualPreviewViewModel
+ 
++/** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
+ @OptIn(ExperimentalMaterial3Api::class)
++@Composable
++fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit, content: @Composable (PaddingValues) -> Unit) {
++    val root = route in setOf("recipes", "whatcanicook", "saved")
++    Scaffold(
++        modifier = Modifier.fillMaxSize().imePadding(), containerColor = MaterialTheme.colorScheme.background,
++        topBar = {
++            TopAppBar(title = { Text(when {
++                root -> "AI-assisted Cooking"
++                route.startsWith("cooking") -> "Cooking guide"
++                route.startsWith("review") -> "Recipe check"
++                route.startsWith("recipe/") -> "Recipe details"
++                route == "preferences" -> "Preferences"
++                route == "settings" -> "Settings"
++                else -> "Prototype states"
++            }, style = MaterialTheme.typography.titleMedium) },
++                navigationIcon = { if (!root) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
++                actions = { if (root) {
++                    IconButton({ onNavigate("preferences") }, Modifier.testTag("nav-preferences")) { Icon(Icons.Default.Person, "Preferences") }
++                    IconButton({ onNavigate("settings") }, Modifier.testTag("nav-settings")) { Icon(Icons.Default.Settings, "Settings") }
++                } },
++                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
++        },
++        bottomBar = { if (root) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
++            listOf(Triple("recipes", "Browse", Icons.Default.Search),
++                Triple("whatcanicook", "What can I cook", Icons.AutoMirrored.Filled.List),
++                Triple("saved", "Saved", Icons.Default.FavoriteBorder)).forEach { (destination, label, icon) ->
++                NavigationBarItem(route == destination, { onNavigate(destination) },
++                    icon = { Icon(icon, null) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$destination"))
++            }
++        } }, content = content,
++    )
++}
++
++@Composable
++fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit, content: @Composable () -> Unit) {
++    AppScaffold(route, onBack, onNavigate) { padding ->
++        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { content() }
++    }
++}
++
+ @Composable
+ fun CookingApp() {
+     val nav = rememberNavController()
+-    // Activity-scoped ViewModels keep prototype choices during rotation and navigation.
++    // These main-flow instances are Activity-owned, outside all navigation entries.
+     val recipes: RecipeViewModel = viewModel()
+     val preferences: PreferencesViewModel = viewModel()
+     val ingredients: IngredientsViewModel = viewModel()
+     val cooking: CookingViewModel = viewModel()
++    val review: RecipeReviewViewModel = viewModel()
++    val visual: VisualPreviewViewModel = viewModel()
+     val recipeState by recipes.state.collectAsStateWithLifecycle()
+     val preferenceState by preferences.state.collectAsStateWithLifecycle()
+     val ingredientState by ingredients.state.collectAsStateWithLifecycle()
+     val cookingState by cooking.state.collectAsStateWithLifecycle()
+-    val entry by nav.currentBackStackEntryAsState()
+-    val route = entry?.destination?.route ?: "home"
+-    val rootScreen = route in setOf("home", "recipes", "preferences")
+-
+-    Scaffold(
+-        modifier = Modifier.fillMaxSize().imePadding(),
+-        containerColor = MaterialTheme.colorScheme.background,
+-        topBar = {
+-            TopAppBar(
+-                title = { Text(if (rootScreen) "AI-assisted Cooking" else when {
+-                    route.startsWith("cooking") -> "Cooking guide"
+-                    route.startsWith("recipe/") -> "Recipe details"
+-                    else -> "Your ingredients"
+-                }, style = MaterialTheme.typography.titleMedium) },
+-                navigationIcon = {
+-                    if (!rootScreen) IconButton({ nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+-                },
+-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+-            )
+-        },
+-        bottomBar = {
+-            if (rootScreen) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+-                listOf(Triple("home", "Home", Icons.Default.Home), Triple("recipes", "Recipes", Icons.Default.Search),
+-                    Triple("preferences", "Preferences", Icons.Default.Settings)).forEach { (destination, label, icon) ->
+-                    NavigationBarItem(selected = route == destination,
+-                        onClick = { nav.navigate(destination) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } },
+-                        icon = { Icon(icon, contentDescription = null) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$destination"))
+-                }
+-            }
+-        },
+-    ) { padding ->
+-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
+-            composable("home") {
+-                HomeScreen(recipeState, { nav.navigate("recipes") }, { nav.navigate("whatcanicook") },
+-                    { nav.navigate("recipe/${it.id}") }, { recipes.onEvent(RecipeEvent.Retry) })
++    val reviewState by review.state.collectAsStateWithLifecycle()
++    BindVisualContext(cookingState, visual)
++    var requestedRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
++    fun navigate(destination: String) {
++        nav.navigate(destination) {
++            if (destination in setOf("recipes", "whatcanicook", "saved")) {
++                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
++                restoreState = true
+             }
++            launchSingleTop = true
++        }
++    }
++    val back: () -> Unit = { nav.popBackStack() }
++        NavHost(nav, startDestination = "recipes", modifier = Modifier.fillMaxSize()) {
+             composable("recipes") {
+-                RecipeScreen(recipeState, recipes::onEvent) { nav.navigate("recipe/${it.id}") }
++                AppPage("recipes", back, ::navigate) {
++                RecipeScreen(recipeState, recipes::onEvent,
++                    preferenceSummary = "Session preferences: ${preferenceState.saved.time}. Sample search is not personalized.",
++                    currentPreviewId = cookingState.previewId, onResume = { navigate("cooking/$it") },
++                    onRecipe = { navigate("recipe/${it.id}") })
++                }
+             }
+-            composable("preferences") { PreferencesScreen(preferenceState, preferences::onEvent) }
++            composable("preferences") { AppPage("preferences", back, ::navigate) { PreferencesScreen(preferenceState, preferences::onEvent) } }
+             composable("whatcanicook") {
+-                WhatCanICookScreen(ingredientState, recipeState.recipes, ingredients::onEvent) { nav.navigate("recipe/${it.id}") }
++                AppPage("whatcanicook", back, ::navigate) {
++                WhatCanICookScreen(ingredientState, recipeState.recipes, ingredients::onEvent) { navigate("recipe/${it.id}") }
++                }
+             }
++            composable("saved") { AppPage("saved", back, ::navigate) { SavedScreen { navigate("recipes") } } }
++            composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen { navigate("prototype") } } }
++            composable("prototype") { AppPage("prototype", back, ::navigate) { PrototypeGalleryScreen { navigate("sample/$it") } } }
++            composable("sample/{scenario}") { stack -> PrototypeScenarioHost(stack.arguments?.getString("scenario").orEmpty(), back) }
+             composable("recipe/{recipeId}") { backStack ->
++                AppPage("recipe/details", back, ::navigate) {
+                 val recipe = recipeState.recipes.find { it.id == backStack.arguments?.getString("recipeId") }
+                 RecipeDetailScreen(recipe, recipeState.status == ContentStatus.LOADING) { selected ->
+-                    cooking.onEvent(CookingEvent.SelectRecipe(selected))
+-                    nav.navigate("cooking/${selected.id}")
++                    if (review.open(PrototypeFixtures.recipe(selected))) navigate("review/${selected.id}")
++                    else requestedRecipeId = selected.id
++                }
+                 }
+             }
+-            composable("cooking/{recipeId}") { backStack ->
+-                val id = backStack.arguments?.getString("recipeId")
+-                val recipe = recipeState.recipes.find { it.id == id }
+-                LaunchedEffect(recipe?.id) { recipe?.let { cooking.onEvent(CookingEvent.SelectRecipe(it)) } }
+-                CookingScreen(if (cookingState.recipe?.id == id) cookingState else CookingUiState(), cooking::onEvent)
++            composable("review/{recipeId}") { backStack ->
++                AppPage("review/check", back, ::navigate) {
++                if (reviewState.source?.recipe?.id == backStack.arguments?.getString("recipeId")) {
++                    ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") })
++                } else ExpiredPreviewScreen { navigate("recipes") }
++                }
++            }
++            composable("cooking/{previewId}") { backStack ->
++                AppPage("cooking/preview", back, ::navigate) {
++                val id = backStack.arguments?.getString("previewId")
++                if (cookingState.previewId == id && id != null) CookingRoute(cooking, visual)
++                else ExpiredPreviewScreen { navigate("recipes") }
++                }
+             }
+         }
++    requestedRecipeId?.let { id -> ConfirmationDialog("Discard the previous recipe draft?",
++        "Opening a different recipe replaces the editable draft. Your accepted cooking demo is kept.", "Discard & open", {
++            recipeState.recipes.find { it.id == id }?.let {
++                review.open(PrototypeFixtures.recipe(it), discardConfirmed = true)
++                navigate("review/$id")
++            }
++            requestedRecipeId = null
++        }, { requestedRecipeId = null }) }
++}
++
++@Composable
++fun ExpiredPreviewScreen(onBrowse: () -> Unit) {
++    ScreenList("expired-preview") {
++        item { EmptyState("This demo is no longer available", "In-memory drafts and demos cannot be restored after the process ends. Choose a recipe and check it again.") }
++        item { PrimaryAction("Choose a recipe again", onBrowse) }
+     }
+ }
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/components/Components.kt b/app/app/src/main/java/com/group26/aicooking/ui/components/Components.kt
+index 64fc547..6ebc9cb 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/components/Components.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/components/Components.kt
+@@ -2,9 +2,13 @@ package com.group26.aicooking.ui.components
+ 
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.verticalScroll
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.LazyListScope
++import androidx.compose.foundation.lazy.LazyListState
++import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.Composable
+@@ -24,11 +28,12 @@ import kotlin.math.cos
+ import kotlin.math.sin
+ 
+ @Composable
+-fun ScreenList(tag: String, content: LazyListScope.() -> Unit) {
++fun ScreenList(tag: String, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
+     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+         LazyColumn(
+             modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag(tag),
+-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
++            state = state,
++            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+             verticalArrangement = Arrangement.spacedBy(20.dp),
+             content = content,
+         )
+@@ -60,8 +65,9 @@ fun Notice(text: String, modifier: Modifier = Modifier) {
+ }
+ 
+ @Composable
+-fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+-    Button(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled, shape = RoundedCornerShape(16.dp),
++fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
++    minHeight: androidx.compose.ui.unit.Dp = 48.dp) {
++    Button(onClick, modifier.fillMaxWidth().heightIn(min = minHeight), enabled = enabled, shape = RoundedCornerShape(16.dp),
+         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) { Text(label) }
+ }
+ 
+@@ -72,11 +78,11 @@ fun SecondaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Mod
+ }
+ 
+ @Composable
+-fun LoadingState() {
++fun LoadingState(message: String = "Loading sample recipes…") {
+     Column(Modifier.fillMaxWidth().padding(32.dp).testTag("loading-state"),
+         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+         CircularProgressIndicator(Modifier.size(32.dp))
+-        Text("Loading sample recipes…")
++        Text(message)
+     }
+ }
+ 
+@@ -92,10 +98,11 @@ fun EmptyState(title: String, message: String) {
+ }
+ 
+ @Composable
+-fun ErrorState(onRetry: () -> Unit) {
++fun ErrorState(title: String = "Recipes could not be loaded", message: String = "Try again to reload the sample collection.",
++    recoveryLabel: String = "Try again", onRetry: () -> Unit) {
+     Column(Modifier.fillMaxWidth().testTag("error-state"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+-        EmptyState("Recipes could not be loaded", "Try again to reload the sample collection.")
+-        PrimaryAction("Try again", onRetry)
++        EmptyState(title, message)
++        PrimaryAction(recoveryLabel, onRetry)
+     }
+ }
+ 
+@@ -152,7 +159,15 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifie
+ 
+ @Composable
+ fun ConfirmationDialog(title: String, description: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(description) },
++    AlertDialog(onDismissRequest = onDismiss,
++        modifier = Modifier.safeDrawingPadding().imePadding(),
++        properties = androidx.compose.ui.window.DialogProperties(decorFitsSystemWindows = false),
++        text = {
++            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
++                Text(title, style = MaterialTheme.typography.headlineSmall)
++                Text(description)
++            }
++        },
+         confirmButton = { TextButton(onConfirm) { Text(confirmLabel, fontWeight = FontWeight.Bold) } },
+         dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+ }
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/components/InteractionComponents.kt b/app/app/src/main/java/com/group26/aicooking/ui/components/InteractionComponents.kt
+index c13ab24..9968550 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/components/InteractionComponents.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/components/InteractionComponents.kt
+@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
+ 
+ @Composable
+ fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
+@@ -19,7 +20,7 @@ fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
+ 
+ @Composable
+ fun PreferenceOption(label: String, selected: Boolean, onClick: () -> Unit) {
+-    FilterChip(selected, onClick, label = { Text(label) })
++    FilterChip(selected, onClick, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
+ }
+ 
+ @Composable
+@@ -34,7 +35,7 @@ fun StepCard(instruction: String) {
+     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
+         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+             Text("YOUR CURRENT STEP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+-            Text(instruction, Modifier.testTag("step-instruction"), style = MaterialTheme.typography.titleLarge)
++            Text(instruction, Modifier.testTag("step-instruction"), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 30.sp))
+             Text("Take your time. You decide when to move on.", style = MaterialTheme.typography.bodyMedium)
+         }
+     }
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingScreen.kt b/app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingScreen.kt
+index 56af950..397c7d9 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingScreen.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingScreen.kt
+@@ -1,75 +1,89 @@
+ package com.group26.aicooking.ui.cooking
+ 
+ import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyListScope
+ import androidx.compose.material3.*
+-import androidx.compose.runtime.Composable
++import androidx.compose.runtime.*
++import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.testTag
++import androidx.compose.ui.semantics.SemanticsPropertyKey
++import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.unit.dp
++import androidx.lifecycle.Lifecycle
++import androidx.lifecycle.LifecycleEventObserver
++import androidx.lifecycle.compose.LocalLifecycleOwner
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.group26.aicooking.ui.components.*
++import com.group26.aicooking.ui.visual.*
++
++// Test-only semantics record actual route-root constraints, before page padding/max-width.
++val CookingLayoutMode = SemanticsPropertyKey<String>("CookingLayoutMode")
++val CookingRootWidth = SemanticsPropertyKey<Float>("CookingRootWidthDp")
++val CookingRootHeight = SemanticsPropertyKey<Float>("CookingRootHeightDp")
++val CookingFontScale = SemanticsPropertyKey<Float>("CookingFontScale")
++fun cookingUsesColumns(width: Float, height: Float, fontScale: Float): Boolean = width >= 840 && height >= 480 && fontScale <= 1.3f
++
++fun CookingUiState.visualContext(): VisualContext? = if (completed) null else {
++    val snapshot = preview
++    val current = step
++    if (snapshot == null || current == null) null else VisualContext(snapshot.previewId, snapshot.recipe.id,
++        current.id, snapshot.recipe.steps.map { it.id }.toSet())
++}
+ 
+ @Composable
+-fun CookingScreen(state: CookingUiState, onEvent: (CookingEvent) -> Unit) {
+-    ScreenList("cooking-screen") {
+-        item { DemoBanner() }
+-        val recipe = state.recipe
+-        val step = state.step
+-        if (recipe == null || step == null) item { EmptyState("Choose a recipe first", "Open a recipe and tap Start cooking.") }
+-        else if (state.completed) {
+-            item { PageHeading("Nicely done", "Your cooking\nwalkthrough is complete.", recipe.title) }
+-            item { Notice("You have reached the end of this UI demonstration.") }
+-            item { PrimaryAction("Restart walkthrough", { onEvent(CookingEvent.Restart) }) }
+-        } else {
+-            item { PageHeading("Cooking together", recipe.title) }
+-            item {
+-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+-                    Text("Step ${state.stepIndex + 1} of ${recipe.steps.size}", Modifier.testTag("step-counter"), style = MaterialTheme.typography.labelLarge)
+-                    LinearProgressIndicator(progress = { (state.stepIndex + 1f) / recipe.steps.size }, modifier = Modifier.fillMaxWidth())
+-                }
+-            }
+-            item { StepCard(step.instruction) }
+-            item {
+-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+-                    SecondaryAction("Explain step", { onEvent(CookingEvent.Explain) }, Modifier.weight(1f))
+-                    SecondaryAction("Repeat instruction", { onEvent(CookingEvent.Repeat) }, Modifier.weight(1f))
++fun BindVisualContext(state: CookingUiState, visual: VisualPreviewViewModel) {
++    val context = state.visualContext()
++    LaunchedEffect(context) { visual.bind(context) }
++}
++
++/** Used by both the real route and isolated whole-page fixtures. */
++@Composable
++fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
++    val state by cooking.state.collectAsStateWithLifecycle()
++    val visualState by visual.state.collectAsStateWithLifecycle()
++    val lifecycle = LocalLifecycleOwner.current.lifecycle
++    DisposableEffect(lifecycle, visual) {
++        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) visual.pause() }
++        lifecycle.addObserver(observer)
++        onDispose { lifecycle.removeObserver(observer); visual.pause() }
++    }
++    CookingScreen(state, if (visualState.context == state.visualContext()) visualState else VisualPreviewState(), {
++        if (it == CookingEvent.Restart) visual.close()
++        cooking.onEvent(it)
++    }, visual::onEvent)
++}
++
++@Composable
++fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit) {
++    var showHistory by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
++    val fontScale = LocalDensity.current.fontScale
++    BoxWithConstraints(Modifier.fillMaxSize()) {
++        val columns = state.recipe != null && !state.completed && cookingUsesColumns(maxWidth.value, maxHeight.value, fontScale)
++        val root = Modifier.fillMaxSize().testTag("cooking-layout").semantics {
++            this[CookingLayoutMode] = if (columns) "side-by-side" else "single-column"
++            this[CookingRootWidth] = maxWidth.value
++            this[CookingRootHeight] = maxHeight.value
++            this[CookingFontScale] = fontScale
++        }
++        if (columns) {
++            Row(root) {
++                Box(Modifier.weight(1f).fillMaxHeight()) {
++                    ScreenList("cooking-screen") { cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }) }
+                 }
+-            }
+-            if (step.timerSeconds != null) item {
+-                TimerStatusCard(step.timerSeconds, when (state.timer) {
+-                    TimerPreview.WAITING -> "Waiting for your confirmation"
+-                    TimerPreview.ACTIVE -> "Demo active · no countdown is running"
+-                    TimerPreview.FINISHED -> "Demo complete · step unchanged"
+-                }) {
+-                    when (state.timer) {
+-                        TimerPreview.WAITING -> SecondaryAction("Confirm timer condition", { onEvent(CookingEvent.StartTimer) })
+-                        TimerPreview.ACTIVE -> SecondaryAction("Preview timer ending", { onEvent(CookingEvent.PreviewTimerEnd) })
+-                        TimerPreview.FINISHED -> Text("Confirm the step when you are ready to continue.")
+-                    }
++                Box(Modifier.weight(1f).fillMaxHeight()) {
++                    ScreenList("visual-screen") { item { ObservationPanel(visual, state.recipe!!, onVisual) } }
+                 }
+             }
+-            item {
+-                PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step", { onEvent(CookingEvent.Next) }, Modifier.testTag("complete-step"))
+-            }
+-            if (state.stepIndex > 0) item { SecondaryAction("Previous step", { onEvent(CookingEvent.Previous) }) }
+-            item { Text("A little guidance", style = MaterialTheme.typography.titleLarge) }
+-            if (state.messages.isEmpty()) item { Notice("AI and speech are not connected yet. Explain and Repeat show preset guidance for the current step.") }
+-            state.messages.forEachIndexed { index, message -> item(key = "message-$index") {
+-                ChatBubble(message.text, message.fromUser)
+-            } }
+-            item {
+-                OutlinedTextField(state.question, { onEvent(CookingEvent.Question(it)) }, Modifier.fillMaxWidth().testTag("cooking-question"),
+-                    label = { Text("Ask about this step") }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.medium)
+-            }
+-            item {
+-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+-                    SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) }, Modifier.weight(1f))
+-                    PrimaryAction("Send", { onEvent(CookingEvent.Send) }, Modifier.weight(1f), enabled = state.question.isNotBlank())
++        } else Box(root) {
++            ScreenList("cooking-screen") {
++                cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }) {
++                    item { ObservationPanel(visual, state.recipe!!, onVisual) }
+                 }
+             }
+-            state.notice?.let { item { Notice(it) } }
+         }
+     }
+-
+     state.pending?.let { action ->
+         val startingTimer = action == PendingCookingAction.START_TIMER
+         val title = when (action) {
+@@ -85,3 +99,70 @@ fun CookingScreen(state: CookingUiState, onEvent: (CookingEvent) -> Unit) {
+             { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) })
+     }
+ }
++
++private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (CookingEvent) -> Unit,
++    showHistory: Boolean, toggleHistory: () -> Unit, visualPanel: LazyListScope.() -> Unit = {}) {
++    item { DemoBanner() }
++    val recipe = state.recipe
++    val step = state.step
++    if (recipe == null || step == null) item { EmptyState("Choose a recipe first", "Open a recipe and check it before starting.") }
++    else if (state.completed) {
++        item { PageHeading("Nicely done", "Your walkthrough is complete.", recipe.title) }
++        item { Notice("You have reached the end of this UI demonstration.") }
++        item { PrimaryAction("Restart walkthrough", { onEvent(CookingEvent.Restart) }) }
++    } else {
++        item { PageHeading("Cooking together", recipe.title) }
++        item {
++            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
++                Text("Step ${state.stepIndex + 1} of ${recipe.steps.size}", Modifier.testTag("step-counter"), style = MaterialTheme.typography.labelLarge)
++                LinearProgressIndicator(progress = { (state.stepIndex + 1f) / recipe.steps.size }, modifier = Modifier.fillMaxWidth())
++            }
++        }
++        item { StepCard(step.instruction) }
++        if (step.timerSeconds != null) item {
++            TimerStatusCard(step.timerSeconds, when (state.timer) {
++                TimerPreview.WAITING -> "Waiting for your confirmation"
++                TimerPreview.ACTIVE -> "Demo active · no countdown is running"
++                TimerPreview.FINISHED -> "Reminder reached · check and confirm; step unchanged"
++            }) {
++                when (state.timer) {
++                    TimerPreview.WAITING -> PrimaryAction("Confirm timer condition", { onEvent(CookingEvent.StartTimer) }, minHeight = 56.dp)
++                    TimerPreview.ACTIVE -> SecondaryAction("Preview timer ending", { onEvent(CookingEvent.PreviewTimerEnd) })
++                    TimerPreview.FINISHED -> Text("The reminder is not proof that cooking is complete. Check the food and confirm when ready.")
++                }
++            }
++        }
++        item { PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step", { onEvent(CookingEvent.Next) }, Modifier.testTag("complete-step"), minHeight = 56.dp) }
++        if (state.stepIndex > 0) item { SecondaryAction("Previous step", { onEvent(CookingEvent.Previous) }) }
++        state.preview?.stepSources?.get(step.id)?.let { source -> item {
++            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                Text("${source.instructionOrigin.label} · ${source.original?.sourceLocation ?: "User added, no original sentence"}", Modifier.testTag("cooking-source"), style = MaterialTheme.typography.bodyMedium)
++                source.original?.durationRange?.let { Text("Original range: $it. Your reminder is a separate choice.") }
++                if (step.timerSeconds != null) Text("Reminder: ${source.reminderOrigin.label}; original ${source.original?.reminderEvidence?.label ?: "not provided"}.")
++            }
++        } }
++        visualPanel()
++        item { Text("A little guidance", style = MaterialTheme.typography.titleLarge) }
++        item {
++            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                SecondaryAction("Explain step", { onEvent(CookingEvent.Explain) })
++                SecondaryAction("Repeat instruction", { onEvent(CookingEvent.Repeat) })
++            }
++        }
++        if (state.messages.isEmpty()) item { Notice("AI and speech are not connected. Explain and Repeat use the current sample step.") }
++        if (state.messages.size > 2) item { SecondaryAction(if (showHistory) "Hide older messages" else "Show older messages (${state.messages.size - 2})", toggleHistory) }
++        val visible = if (showHistory) state.messages else state.messages.takeLast(2)
++        visible.forEachIndexed { index, message -> item(key = "message-$index") { ChatBubble(message.text, message.fromUser) } }
++        item {
++            OutlinedTextField(state.question, { onEvent(CookingEvent.Question(it)) }, Modifier.fillMaxWidth().testTag("cooking-question"),
++                label = { Text("Ask about this step") }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.medium)
++        }
++        item {
++            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) })
++                PrimaryAction("Send", { onEvent(CookingEvent.Send) }, enabled = state.question.isNotBlank())
++            }
++        }
++        state.notice?.let { item { Notice(it) } }
++    }
++}
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt b/app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt
+index 58ce44c..d4c456e 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt
+@@ -1,7 +1,7 @@
+ package com.group26.aicooking.ui.cooking
+ 
+ import androidx.lifecycle.ViewModel
+-import com.group26.aicooking.domain.model.Recipe
++import com.group26.aicooking.ui.prototype.ReviewedRecipePreview
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.update
+@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.update
+ data class ChatMessage(val text: String, val fromUser: Boolean = false)
+ enum class TimerPreview { WAITING, ACTIVE, FINISHED }
+ enum class PendingCookingAction { NEXT, PREVIOUS, START_TIMER, FINISH }
++enum class PreviewAcceptance { ACCEPTED, ALREADY_ACCEPTED, REPLACE_REQUIRED, EXPIRED, INVALID }
+ 
+ data class CookingUiState(
+-    val recipe: Recipe? = null,
++    val preview: ReviewedRecipePreview? = null,
+     val stepIndex: Int = 0,
+     val messages: List<ChatMessage> = emptyList(),
+     val question: String = "",
+@@ -20,12 +21,13 @@ data class CookingUiState(
+     val completed: Boolean = false,
+     val notice: String? = null,
+ ) {
++    val recipe get() = preview?.recipe
++    val previewId get() = preview?.previewId
+     val step get() = recipe?.steps?.getOrNull(stepIndex)
+     val isLastStep get() = recipe?.steps?.lastIndex == stepIndex
+ }
+ 
+ sealed interface CookingEvent {
+-    data class SelectRecipe(val recipe: Recipe) : CookingEvent
+     data class Question(val value: String) : CookingEvent
+     data object Send : CookingEvent
+     data object Explain : CookingEvent
+@@ -44,11 +46,30 @@ sealed interface CookingEvent {
+ class CookingViewModel : ViewModel() {
+     private val mutableState = MutableStateFlow(CookingUiState())
+     val state = mutableState.asStateFlow()
++    private val consumedIds = mutableSetOf<String>()
++
++    /** Only the review handoff installs a snapshot; navigating to an ID never reloads a recipe. */
++    fun acceptPreview(preview: ReviewedRecipePreview, replacePreviewId: String? = null): PreviewAcceptance {
++        val currentId = state.value.previewId
++        if (currentId == preview.previewId) return PreviewAcceptance.ALREADY_ACCEPTED
++        if (preview.previewId in consumedIds) return PreviewAcceptance.EXPIRED
++        if (preview.previewId.isBlank() || preview.recipe.steps.isEmpty() ||
++            preview.recipe.steps.map { it.id }.distinct().size != preview.recipe.steps.size ||
++            preview.recipe.steps.any { it.instruction.isBlank() || it.id.isBlank() ||
++                (it.timerSeconds != null && (it.timerSeconds <= 0 || it.startCondition.isNullOrBlank())) }) return PreviewAcceptance.INVALID
++        if (currentId != null && replacePreviewId != currentId) return PreviewAcceptance.REPLACE_REQUIRED
++        if (replacePreviewId != null && replacePreviewId != currentId) return PreviewAcceptance.EXPIRED
++        val independent = preview.copy(recipe = preview.recipe.copy(
++            ingredients = preview.recipe.ingredients.map { it.copy() }, steps = preview.recipe.steps.map { it.copy() }),
++            stepSources = preview.stepSources.toMap())
++        consumedIds += preview.previewId
++        mutableState.value = CookingUiState(preview = independent)
++        return PreviewAcceptance.ACCEPTED
++    }
+ 
+     fun onEvent(event: CookingEvent) = mutableState.update { state ->
+         fun reply(text: String) = state.copy(messages = (state.messages + ChatMessage(text)).takeLast(20))
+         when (event) {
+-            is CookingEvent.SelectRecipe -> if (state.recipe?.id == event.recipe.id) state else CookingUiState(recipe = event.recipe)
+             is CookingEvent.Question -> state.copy(question = event.value)
+             CookingEvent.Send -> if (state.question.isBlank()) state else state.copy(
+                 question = "", messages = (state.messages + ChatMessage(state.question.trim(), true) +
+@@ -73,7 +94,7 @@ class CookingViewModel : ViewModel() {
+             }
+             CookingEvent.Dismiss -> state.copy(pending = null)
+             CookingEvent.Voice -> state.copy(notice = "Voice input is not connected yet. Use text or the step buttons.")
+-            CookingEvent.Restart -> CookingUiState(recipe = state.recipe)
++            CookingEvent.Restart -> CookingUiState(preview = state.preview)
+         }
+     }
+ }
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/home/HomeScreen.kt b/app/app/src/main/java/com/group26/aicooking/ui/home/HomeScreen.kt
+index c7aa271..6e7914f 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/home/HomeScreen.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/home/HomeScreen.kt
+@@ -28,7 +28,7 @@ fun HomeScreen(state: RecipeUiState, onBrowse: () -> Unit, onIngredients: () ->
+         item { Text("A little inspiration", style = MaterialTheme.typography.titleLarge) }
+         when (state.status) {
+             ContentStatus.LOADING -> item { LoadingState() }
+-            ContentStatus.ERROR -> item { ErrorState(onRetry) }
++            ContentStatus.ERROR -> item { ErrorState(onRetry = onRetry) }
+             ContentStatus.READY -> {
+                 if (state.recipes.isEmpty()) item { EmptyState("No recipes yet", "The sample collection is empty.") }
+                 state.recipes.take(2).forEach { recipe -> item(key = recipe.id) { RecipeCard(recipe, { onRecipe(recipe) }) } }
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/recipe/RecipeScreen.kt b/app/app/src/main/java/com/group26/aicooking/ui/recipe/RecipeScreen.kt
+index 2302610..a6109fe 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/recipe/RecipeScreen.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/recipe/RecipeScreen.kt
+@@ -10,12 +10,18 @@ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.unit.dp
+ import com.group26.aicooking.domain.model.Recipe
+ import com.group26.aicooking.ui.components.*
++import com.group26.aicooking.ui.prototype.PrototypeFixtures
++import com.group26.aicooking.ui.prototype.PrototypeRecipe
+ 
+ @Composable
+-fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit, onRecipe: (Recipe) -> Unit) {
++fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
++    preferenceSummary: String? = null, currentPreviewId: String? = null, onResume: (String) -> Unit = {},
++    onRecipe: (Recipe) -> Unit) {
+     ScreenList("recipes-screen") {
+         item { DemoBanner() }
+         item { PageHeading("Find your next favorite", "The recipe table", "Simple ideas for everyday cooking.") }
++        preferenceSummary?.let { item { Text(it, style = MaterialTheme.typography.bodyMedium) } }
++        currentPreviewId?.let { item { SecondaryAction("Return to current demo", { onResume(it) }) } }
+         item {
+             RecipeSearchField(state.query) { onEvent(RecipeEvent.Search(it)) }
+         }
+@@ -38,16 +44,32 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit, onRecipe:
+ }
+ 
+ @Composable
+-fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, onStart: (Recipe) -> Unit) {
++fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecipe? = null,
++    imageUnavailable: Boolean = false, onRetryImage: () -> Unit = {},
++    preparing: Boolean = false, onFinishPreparing: () -> Unit = {}, onStart: (Recipe) -> Unit) {
+     ScreenList("recipe-detail-screen") {
+         if (loading) item { LoadingState() }
+         else if (recipe == null) item { EmptyState("Recipe unavailable", "Return to the recipe table and choose a sample recipe.") }
+         else {
+             item { DemoBanner() }
+-            item { RecipeArtwork(recipe, Modifier.fillMaxWidth().height(218.dp)) }
++            item {
++                if (imageUnavailable) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                    EmptyState("Image unavailable · sample", "The recipe title, original text and Review action remain available.")
++                    SecondaryAction("Restore sample illustration", onRetryImage)
++                } else RecipeArtwork(recipe, Modifier.fillMaxWidth().height(218.dp))
++            }
+             item { PageHeading("${recipe.category} · ${recipe.minutes} min · ${recipe.cuisine}", recipe.title, recipe.description) }
+-            item { PrimaryAction("Start cooking", { onStart(recipe) }, Modifier.testTag("start-cooking")) }
++            if (preparing) item {
++                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                    LoadingState("Preparing steps · fixed sample display, no AI request")
++                    SecondaryAction("Show prepared sample", onFinishPreparing)
++                }
++            }
++            item { PrimaryAction("Review & start", { onStart(recipe) }, Modifier.testTag("start-cooking"), enabled = !preparing) }
+             item { Notice("Illustrative recipe and timing for this UI prototype. Live recipes and AI review will be connected later.") }
++            val metadata = source ?: PrototypeFixtures.recipe(recipe)
++            item { Text("${metadata.source}\nVersion: ${metadata.version}", style = MaterialTheme.typography.bodyMedium) }
++            metadata.preparationNotice?.let { item { Notice(it) } }
+             item { Text("On the counter", style = MaterialTheme.typography.titleLarge) }
+             item {
+                 Surface(shape = MaterialTheme.shapes.large) {
+@@ -61,13 +83,8 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, onStart: (Recipe) -> U
+                     }
+                 }
+             }
+-            item { Text("The cooking plan", style = MaterialTheme.typography.titleLarge) }
+-            recipe.steps.forEachIndexed { index, step -> item(key = step.id) {
+-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+-                    Text("%02d".format(index + 1), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+-                    Text(step.instruction, Modifier.weight(1f))
+-                }
+-            } }
++            item { Text("Original sample instructions", style = MaterialTheme.typography.titleLarge) }
++            item { Text(metadata.rawText, Modifier.testTag("detail-original")) }
+         }
+     }
+ }
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/theme/Theme.kt b/app/app/src/main/java/com/group26/aicooking/ui/theme/Theme.kt
+index 79dde95..a76c309 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/theme/Theme.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/theme/Theme.kt
+@@ -14,12 +14,12 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ 
+ private val Palette = lightColorScheme(
+-    primary = Color(0xFF246449), onPrimary = Color.White,
++    primary = Color(0xFF245A42), onPrimary = Color.White,
+     primaryContainer = Color(0xFFE1EDDE), onPrimaryContainer = Color(0xFF183E2C),
+-    secondary = Color(0xFF786349), secondaryContainer = Color(0xFFF1E6D4),
+-    background = Color(0xFFF8F9F4), surface = Color(0xFFFFFFFF),
+-    surfaceVariant = Color(0xFFEDF0E7), onSurface = Color(0xFF202C24),
+-    onSurfaceVariant = Color(0xFF556156), outlineVariant = Color(0xFFDDE3D8),
++    secondary = Color(0xFF9B3F25), secondaryContainer = Color(0xFFF1E6D4),
++    background = Color(0xFFFAF8F2), surface = Color(0xFFFFFFFF),
++    surfaceVariant = Color(0xFFEDF0E7), onSurface = Color(0xFF202B25), onBackground = Color(0xFF202B25),
++    onSurfaceVariant = Color(0xFF526057), outlineVariant = Color(0xFFDDE3D8), error = Color(0xFFB3261E),
+ )
+ 
+ @Composable
+@@ -27,12 +27,15 @@ fun CookingTheme(content: @Composable () -> Unit) {
+     MaterialTheme(
+         colorScheme = Palette,
+         typography = Typography(
+-            headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 39.sp),
+-            headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
+-            titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 29.sp),
+-            titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 23.sp),
++            headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp),
++            headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp),
++            titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp),
++            titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp),
++            bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
++            bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
++            bodySmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+         ),
+-        shapes = Shapes(medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp)),
++        shapes = Shapes(medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(20.dp)),
+         content = content,
+     )
+ }
+diff --git a/app/app/src/main/java/com/group26/aicooking/ui/whatcanicook/WhatCanICookScreen.kt b/app/app/src/main/java/com/group26/aicooking/ui/whatcanicook/WhatCanICookScreen.kt
+index 63b41a0..5358d22 100644
+--- a/app/app/src/main/java/com/group26/aicooking/ui/whatcanicook/WhatCanICookScreen.kt
++++ b/app/app/src/main/java/com/group26/aicooking/ui/whatcanicook/WhatCanICookScreen.kt
+@@ -11,10 +11,13 @@ import androidx.compose.ui.text.input.ImeAction
+ import androidx.compose.ui.unit.dp
+ import com.group26.aicooking.domain.model.Recipe
+ import com.group26.aicooking.ui.components.*
++import com.group26.aicooking.ui.prototype.CandidateExplanation
++import com.group26.aicooking.ui.prototype.PrototypeFixtures
+ 
+ @OptIn(ExperimentalLayoutApi::class)
+ @Composable
+-fun WhatCanICookScreen(state: IngredientsUiState, recipes: List<Recipe>, onEvent: (IngredientsEvent) -> Unit, onRecipe: (Recipe) -> Unit) {
++fun WhatCanICookScreen(state: IngredientsUiState, recipes: List<Recipe>, onEvent: (IngredientsEvent) -> Unit,
++    explanations: List<CandidateExplanation>? = null, onRecipe: (Recipe) -> Unit) {
+     ScreenList("ingredients-screen") {
+         item { DemoBanner() }
+         item { PageHeading("A good place to start", "What can I cook?", "Tell us what you have. We’ll find a little inspiration in the sample collection.") }
+@@ -57,7 +60,17 @@ fun WhatCanICookScreen(state: IngredientsUiState, recipes: List<Recipe>, onEvent
+         state.results?.let { results ->
+             item { Text("${results.size} sample suggestions", style = MaterialTheme.typography.titleLarge) }
+             if (results.isEmpty()) item { EmptyState("Nothing in this sample collection", "Try tomato, garlic, egg or mushroom, or change your ingredients.") }
+-            results.forEach { recipe -> item(key = recipe.id) { RecipeCard(recipe, { onRecipe(recipe) }) } }
++            results.forEach { recipe -> item(key = recipe.id) {
++                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                    if (explanations != null) {
++                        Text("Rule: this candidate matched at least one entered ingredient name.")
++                        val explanation = explanations.firstOrNull { it.recipeId == recipe.id && it.sourceVersion == PrototypeFixtures.VERSION && it.reason.isNotBlank() }
++                        if (explanation != null) Notice("Fixed explanation sample: ${explanation.reason}")
++                        else Notice("No valid explanation for this candidate and source version. The rule and recipe remain available.", Modifier.testTag("explanation-fallback"))
++                    }
++                    RecipeCard(recipe, { onRecipe(recipe) })
++                }
++            } }
+         }
+     }
+ }
+diff --git a/app/app/src/test/java/com/group26/aicooking/PrototypeStateTest.kt b/app/app/src/test/java/com/group26/aicooking/PrototypeStateTest.kt
+index b2c013e..779dfe7 100644
+--- a/app/app/src/test/java/com/group26/aicooking/PrototypeStateTest.kt
++++ b/app/app/src/test/java/com/group26/aicooking/PrototypeStateTest.kt
+@@ -6,6 +6,8 @@ import com.group26.aicooking.ui.cooking.*
+ import com.group26.aicooking.ui.preferences.*
+ import com.group26.aicooking.ui.recipe.*
+ import com.group26.aicooking.ui.whatcanicook.*
++import com.group26.aicooking.ui.prototype.PrototypeFixtures
++import com.group26.aicooking.ui.review.RecipeReviewViewModel
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.ExperimentalCoroutinesApi
+ import kotlinx.coroutines.test.*
+@@ -95,7 +97,10 @@ class PrototypeStateTest {
+         assertTrue(vm.state.value.saved.flavors.isEmpty())
+     }
+ 
+-    private fun cooking() = CookingViewModel().also { it.onEvent(CookingEvent.SelectRecipe(soup)) }
++    private fun preview(recipe: com.group26.aicooking.domain.model.Recipe) = RecipeReviewViewModel().run {
++        open(PrototypeFixtures.recipe(recipe)); checkNotNull(beginSubmission())
++    }
++    private fun cooking() = CookingViewModel().also { it.acceptPreview(preview(soup)) }
+ 
+     @Test fun stepNeedsConfirmationAndDuplicateConfirmationDoesNothing() {
+         val vm = cooking()
+@@ -138,13 +143,13 @@ class PrototypeStateTest {
+         assertEquals(1, vm.state.value.messages.size)
+     }
+ 
+-    @Test fun recipeChangesResetContextButSameRecipeDoesNot() {
++    @Test fun snapshotChangesResetContextButDuplicateSubmissionDoesNot() {
+         val vm = cooking()
+         vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm)
+-        vm.onEvent(CookingEvent.SelectRecipe(soup))
++        vm.acceptPreview(vm.state.value.preview!!)
+         assertEquals(1, vm.state.value.stepIndex)
+         vm.onEvent(CookingEvent.Explain)
+-        vm.onEvent(CookingEvent.SelectRecipe(DemoRecipeDataSource.recipes[1]))
++        vm.acceptPreview(preview(DemoRecipeDataSource.recipes[1]), vm.state.value.previewId)
+         assertEquals(0, vm.state.value.stepIndex)
+         assertTrue(vm.state.value.messages.isEmpty())
+         assertEquals(TimerPreview.WAITING, vm.state.value.timer)
+diff --git a/app/tools/export_screenshots.py b/app/tools/export_screenshots.py
+index 4bffde2..fe19401 100644
+--- a/app/tools/export_screenshots.py
++++ b/app/tools/export_screenshots.py
+@@ -1,4 +1,4 @@
+-"""Export original instrumented-test screenshots without altering images."""
++"""Export only one instrumented run's original PNGs and per-page measurements."""
+ import argparse
+ import json
+ from pathlib import Path
+@@ -10,23 +10,38 @@ parser = argparse.ArgumentParser()
+ parser.add_argument("--adb", required=True)
+ parser.add_argument("--device", required=True)
+ parser.add_argument("--output", required=True, type=Path)
++parser.add_argument("--run-id", required=True)
+ args = parser.parse_args()
++if not re.fullmatch(r"[A-Za-z0-9_-]+", args.run_id):
++    raise ValueError("run-id may only contain letters, digits, underscores and hyphens")
+ base = [args.adb, "-s", args.device, "exec-out", "run-as", "com.group26.aicooking"]
+-names = subprocess.check_output(base + ["ls", "-1", "files/screenshots"], text=True).splitlines()
++remote = f"files/screenshots/{args.run_id}"
++names = subprocess.check_output(base + ["ls", "-1", remote], text=True).splitlines()
+ if not names or any("run-as:" in name or "No such" in name for name in names):
+-    raise RuntimeError("Screenshots are unavailable. Install the APKs and run instrumentation directly before exporting; connectedDebugAndroidTest uninstalls the app afterwards.")
++    raise RuntimeError(f"No evidence for run {args.run_id}; old screenshot directories are never used as fallback")
+ args.output.mkdir(parents=True, exist_ok=True)
+ manifest = []
+ for name in sorted(names):
+-    if not re.fullmatch(r"[a-zA-Z0-9_-]+\.png", name):
++    if not re.fullmatch(r"[A-Za-z0-9_-]+\.png", name):
+         continue
+-    data = subprocess.check_output(base + ["cat", f"files/screenshots/{name}"])
++    target = args.output / name
++    if target.exists():
++        raise FileExistsError(f"Refusing to overwrite evidence: {target}")
++    data = subprocess.check_output(base + ["cat", f"{remote}/{name}"])
+     if data[:8] != b"\x89PNG\r\n\x1a\n":
+-        raise RuntimeError(f"Invalid PNG returned for {name}")
+-    (args.output / name).write_bytes(data)
++        raise RuntimeError(f"Invalid PNG: {name}")
++    target.write_bytes(data)
+     width, height = struct.unpack(">II", data[16:24])
+-    manifest.append({"file": name, "width": width, "height": height, "bytes": len(data)})
++    metadata_name = Path(name).with_suffix(".json").name
++    metadata = json.loads(subprocess.check_output(base + ["cat", f"{remote}/{metadata_name}"], text=True))
++    if metadata.get("runId") != args.run_id:
++        raise RuntimeError(f"Run ID mismatch in {metadata_name}")
++    (args.output / metadata_name).write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
++    manifest.append({"file": name, "width": width, "height": height, "bytes": len(data), "page": metadata})
+ if not manifest:
+-    raise RuntimeError("No screenshot PNGs were found.")
+-(args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+-print(f"Exported {len(manifest)} unchanged PNG screenshots to {args.output}")
++    raise RuntimeError("No PNGs in the requested run")
++manifest_path = args.output / "manifest.json"
++if manifest_path.exists():
++    raise FileExistsError(manifest_path)
++manifest_path.write_text(json.dumps({"runId": args.run_id, "screenshots": manifest}, indent=2) + "\n", encoding="utf-8")
++print(f"Exported {len(manifest)} unchanged screenshots from {args.run_id} to {args.output}")
+diff --git a/app/tools/verify_ui.py b/app/tools/verify_ui.py
+index 431c232..1010a4a 100644
+--- a/app/tools/verify_ui.py
++++ b/app/tools/verify_ui.py
+@@ -1,51 +1,114 @@
+-"""Run emulator UI checks and preserve their original screenshots and output.
+-
+-Requires built debug/test APKs and an existing Android emulator. Font changes are restored.
+-"""
++"""Run selected emulator checks, isolate evidence and restore display/keyboard settings."""
+ import argparse
++import json
++import hashlib
+ from pathlib import Path
++import re
+ import subprocess
+ import sys
++import uuid
+ 
+ parser = argparse.ArgumentParser()
+ parser.add_argument("--adb", required=True)
+ parser.add_argument("--device", required=True)
+-parser.add_argument("--output", type=Path, required=True)
+-parser.add_argument("--large-font", action="store_true")
++parser.add_argument("--output", type=Path, required=True, help="Evidence parent; a new run-id directory is created")
++parser.add_argument("--run-id", default="w6p06-" + uuid.uuid4().hex)
++parser.add_argument("--font-scale", type=float, choices=[1.0, 1.3, 2.0])
++parser.add_argument("--large-font", action="store_true", help="Compatibility alias for --font-scale 1.3")
++parser.add_argument("--size-dp", help="Target window width x height, e.g. 360x800; actual page size is recorded separately")
++parser.add_argument("--class", dest="test_class", default="com.group26.aicooking.PrototypeUiTest",
++                    help="Instrumentation class or class#method")
++parser.add_argument("--kind", choices=["behavior", "layout", "component"], default="behavior")
++parser.add_argument("--expected-layout", choices=["single-column", "side-by-side"], help="Assert the actual Cooking layout branch")
+ args = parser.parse_args()
+ if not args.device.startswith("emulator-"):
+-    raise ValueError("This helper changes emulator display settings; select an emulator device.")
++    raise ValueError("Select an emulator; this helper changes display settings")
++if not re.fullmatch(r"[A-Za-z0-9_-]+", args.run_id):
++    raise ValueError("Invalid run ID")
++if args.large_font and args.font_scale not in (None, 1.3):
++    raise ValueError("--large-font conflicts with --font-scale")
++font_scale = args.font_scale if args.font_scale is not None else (1.3 if args.large_font else 1.0)
++size = None
++if args.size_dp:
++    match = re.fullmatch(r"(\d+)x(\d+)", args.size_dp)
++    if not match or min(map(int, match.groups())) < 240:
++        raise ValueError("size-dp must specify positive dimensions of at least 240dp")
++    size = tuple(map(int, match.groups()))
+ project = Path(__file__).resolve().parents[1]
+ base = [args.adb, "-s", args.device]
++output = args.output / args.run_id
++output.mkdir(parents=True, exist_ok=False)
+ 
+ def adb(*parts):
+     return subprocess.check_output(base + list(parts), text=True, encoding="utf-8", errors="replace").strip()
+ 
++def restore_setting(namespace, key, original):
++    if original == "null":
++        adb("shell", "settings", "delete", namespace, key)
++    else:
++        adb("shell", "settings", "put", namespace, key, original)
++
+ print(adb("install", "-r", str(project / "app/build/outputs/apk/debug/app-debug.apk")), flush=True)
+ print(adb("install", "-r", str(project / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")), flush=True)
+-original_font = adb("shell", "settings", "get", "system", "font_scale")
+-original_keyboard = adb("shell", "settings", "get", "secure", "show_ime_with_hard_keyboard")
+-suffix = "-large-font" if args.large_font else ""
+-args.output.mkdir(parents=True, exist_ok=True)
++original = {
++    "font": adb("shell", "settings", "get", "system", "font_scale"),
++    "keyboard": adb("shell", "settings", "get", "secure", "show_ime_with_hard_keyboard"),
++    "size": adb("shell", "wm", "size"),
++    "density": adb("shell", "wm", "density"),
++}
++metadata = {"runId": args.run_id, "kind": args.kind, "testSelection": args.test_class,
++            "device": args.device, "targetSizeDp": args.size_dp, "fontScale": font_scale, "originalSettings": original}
++metadata["expectedLayout"] = args.expected_layout
++metadata["sourceHead"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=project, text=True).strip()
++metadata["workingTree"] = subprocess.check_output(["git", "status", "--short"], cwd=project, text=True).strip()
++metadata["artifactSha256"] = {str(path.relative_to(project)): hashlib.sha256(path.read_bytes()).hexdigest()
++    for path in [project / "app/build/outputs/apk/debug/app-debug.apk",
++                 project / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"]}
++metadata["sourceSha256"] = {str(path.relative_to(project)): hashlib.sha256(path.read_bytes()).hexdigest()
++    for path in (project / "app/src").rglob("*") if path.is_file()}
++(output / "source.diff").write_bytes(subprocess.check_output(["git", "diff", "--", "app/src", "tools"], cwd=project))
++(output / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
++restore_errors = []
+ try:
+     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
+-    if args.large_font:
+-        adb("shell", "settings", "put", "system", "font_scale", "1.3")
+-    result = adb("shell", "am", "instrument", "-w", "-e", "screenshotSuffix", suffix or "-standard",
++    adb("shell", "settings", "put", "system", "font_scale", str(font_scale))
++    if size:
++        density = int(re.findall(r"(?:Physical|Override) density: (\d+)", original["density"])[-1])
++        pixels = "x".join(str(round(d * density / 160)) for d in size)
++        adb("shell", "wm", "size", pixels)
++    layout_args = ["-e", "expectedLayout", args.expected_layout] if args.expected_layout else []
++    result = adb("shell", "am", "instrument", "-r", "-w", "-e", "runId", args.run_id, "-e", "class", args.test_class, *layout_args,
+                  "com.group26.aicooking.test/androidx.test.runner.AndroidJUnitRunner")
+-    (args.output / f"instrumentation{suffix or '-standard'}.txt").write_text(result + "\n", encoding="utf-8")
++    (output / "instrumentation.txt").write_text(result + "\n", encoding="utf-8")
+     print(result, flush=True)
+-    if "OK (4 tests)" not in result:
+-        raise RuntimeError("Instrumentation did not pass all four tests; see the saved log.")
++    codes = [int(value) for value in re.findall(r"INSTRUMENTATION_STATUS_CODE: (-?\d+)", result)]
++    counts = {"passed": codes.count(0), "failed": codes.count(-2), "errors": codes.count(-1),
++              "skipped": codes.count(-3) + codes.count(-4)}
++    counts["executed"] = counts["passed"] + counts["failed"] + counts["errors"]
++    metadata["counts"] = counts
++    # Export available evidence even when assertions fail, but never claim that run passed.
+     subprocess.run([sys.executable, str(project / "tools/export_screenshots.py"), "--adb", args.adb,
+-                    "--device", args.device, "--output", str(args.output)], check=True)
++                    "--device", args.device, "--output", str(output), "--run-id", args.run_id], check=True)
++    summary = re.search(r"OK \((\d+) tests?\)", result)
++    if not summary or counts["executed"] == 0 or counts["failed"] or counts["errors"] or "FAILURES!!!" in result:
++        raise RuntimeError("Instrumentation failed or no tests executed; see the run log")
++    if int(summary.group(1)) != counts["passed"]:
++        raise RuntimeError("Instrumentation count mismatch")
++    metadata["result"] = "passed"
+ finally:
+-    if original_keyboard == "null":
+-        adb("shell", "settings", "delete", "secure", "show_ime_with_hard_keyboard")
+-    else:
+-        adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", original_keyboard)
+-    if args.large_font:
+-        if original_font == "null":
+-            adb("shell", "settings", "delete", "system", "font_scale")
+-        else:
+-            adb("shell", "settings", "put", "system", "font_scale", original_font)
++    # Independent attempts ensure one failed restoration does not prevent the others.
++    override = re.search(r"Override size: (\d+x\d+)", original["size"])
++    actions = [lambda: restore_setting("system", "font_scale", original["font"]),
++               lambda: restore_setting("secure", "show_ime_with_hard_keyboard", original["keyboard"])]
++    if size:
++        actions.append(lambda: adb("shell", "wm", "size", override.group(1) if override else "reset"))
++    for action in actions:
++        try:
++            action()
++        except Exception as error:
++            restore_errors.append(str(error))
++    metadata["restorationErrors"] = restore_errors
++    metadata.setdefault("result", "failed")
++    (output / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
++    if restore_errors:
++        raise RuntimeError("Display restoration needs attention: " + "; ".join(restore_errors))

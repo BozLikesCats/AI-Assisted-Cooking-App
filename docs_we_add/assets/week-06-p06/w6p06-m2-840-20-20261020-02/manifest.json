@@ -1,0 +1,190 @@
+{
+  "runId": "w6p06-m2-840-20-20261020-02",
+  "screenshots": [
+    {
+      "file": "layout-browse-card.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 284193,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-browse-top.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 284193,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-cooking-action.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 247413,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 956.1905,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-detail-action.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 264424,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-detail-original.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 284972,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-review-reminder.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 258113,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-review-top.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 293152,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-timer-action.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 231595,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 956.1905,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-timer-confirmation.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 238931,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 956.1905,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-visual-controls.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 287646,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 956.1905,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-visual-result.png",
+      "width": 2205,
+      "height": 2888,
+      "bytes": 305267,
+      "page": {
+        "runId": "w6p06-m2-840-20-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 1100,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 956.1905,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    }
+  ]
+}

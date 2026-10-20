@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" tests="12" skipped="12" failures="0" errors="0" timestamp="2026-10-20T05:54:07.147Z" hostname="SANDOR24372224" time="0.322">
+  <properties/>
+  <testcase name="filterByAreaPrintsSummaryJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.298">
+    <skipped/>
+  </testcase>
+  <testcase name="mealAndIngredientImagesAreDownloadable" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.003">
+    <skipped/>
+  </testcase>
+  <testcase name="searchMealByNamePrintsFullJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.003">
+    <skipped/>
+  </testcase>
+  <testcase name="listIngredientsPrintsFullJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.002">
+    <skipped/>
+  </testcase>
+  <testcase name="lookupOneRandomMealPrintsFullJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.002">
+    <skipped/>
+  </testcase>
+  <testcase name="listAreasPrintsFullJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.001">
+    <skipped/>
+  </testcase>
+  <testcase name="filterByMainIngredientPrintsSummaryJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.001">
+    <skipped/>
+  </testcase>
+  <testcase name="listMealsByFirstLetterPrintsFullJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.003">
+    <skipped/>
+  </testcase>
+  <testcase name="filterByCategoryPrintsSummaryJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.003">
+    <skipped/>
+  </testcase>
+  <testcase name="listDetailedCategoriesPrintsFullJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.001">
+    <skipped/>
+  </testcase>
+  <testcase name="lookupMealDetailsByIdPrintsFullJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.001">
+    <skipped/>
+  </testcase>
+  <testcase name="listCategoryNamesPrintsFullJson" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbLiveApiTest" time="0.002">
+    <skipped/>
+  </testcase>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

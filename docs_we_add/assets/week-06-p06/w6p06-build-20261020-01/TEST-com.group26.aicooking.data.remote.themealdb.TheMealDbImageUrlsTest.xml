@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.group26.aicooking.data.remote.themealdb.TheMealDbImageUrlsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-10-20T05:20:23.659Z" hostname="SANDOR24372224" time="0.016">
+  <properties/>
+  <testcase name="ingredientImageUsesUnderscoresAndRequestedSize" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbImageUrlsTest" time="0.008"/>
+  <testcase name="mealImageSizeIsAppendedToApiThumbnailUrl" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbImageUrlsTest" time="0.008"/>
+  <testcase name="blankImageInputProducesNoUrl" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbImageUrlsTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

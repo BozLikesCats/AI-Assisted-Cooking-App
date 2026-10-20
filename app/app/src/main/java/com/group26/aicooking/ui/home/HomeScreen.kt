@@ -28,7 +28,7 @@ fun HomeScreen(state: RecipeUiState, onBrowse: () -> Unit, onIngredients: () -> 
         item { Text("A little inspiration", style = MaterialTheme.typography.titleLarge) }
         when (state.status) {
             ContentStatus.LOADING -> item { LoadingState() }
-            ContentStatus.ERROR -> item { ErrorState(onRetry) }
+            ContentStatus.ERROR -> item { ErrorState(onRetry = onRetry) }
             ContentStatus.READY -> {
                 if (state.recipes.isEmpty()) item { EmptyState("No recipes yet", "The sample collection is empty.") }
                 state.recipes.take(2).forEach { recipe -> item(key = recipe.id) { RecipeCard(recipe, { onRecipe(recipe) }) } }

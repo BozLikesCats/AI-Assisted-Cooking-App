@@ -7,11 +7,13 @@
 
 ## Planning Basis
 
-The current [development plan](../docs_we_add/development-plan.md) was confirmed by the user on 2026-10-13: weeks 6–15, 8–10 hours per member per week, Alpha in week 8, feature-complete build in week 11, Beta validation in week 12 and Final in week 15. Official deadlines remain subject to teacher/Moodle instructions.
+The current [P06 execution baseline](../docs_we_add/p06-execution-baseline.md) supersedes the 2026-10-13 schedule. Hu Zhuoxu's expanded W6 plan was authorized for implementation on 2026-10-20; [ongoing work and actual checks](../docs_we_add/week-06-p06-progress.md) are recorded separately. P06 Beta is plan week 13. On 2026-10-20 the user confirmed calendar deadlines, including years: Alpha 2026-10-26, Beta 2026-11-16, Final 2027-01-10. Exact cutoff times were not provided; the assistant has not read the Moodle notice. The user reported no additional naming, size or submission-owner requirements and confirmed R1/R2 reviews remain pending. The older plan and completed-work entries below remain historical and do not prove this revision complete.
 
 This report records the actual Week 06 UI work prepared with Codex assistance at Hu Zhuoxu's request. Other members' service tasks and future-week outcomes are not marked complete.
 
 ## Initial Development Plan
+
+Historical 2026-10-13 outline (current scope is in P06):
 
 1. **Week 6:** Engineering/UI skeleton, shared contracts and separate API/AI/voice feasibility tasks. The current implementation covers the UI task and its minimum scaffolding.
 2. **Week 7:** Connect real recipes and structured AI preparation, then add the recipe review/edit workflow.

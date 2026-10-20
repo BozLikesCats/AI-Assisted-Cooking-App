@@ -6,6 +6,8 @@ import com.group26.aicooking.ui.cooking.*
 import com.group26.aicooking.ui.preferences.*
 import com.group26.aicooking.ui.recipe.*
 import com.group26.aicooking.ui.whatcanicook.*
+import com.group26.aicooking.ui.prototype.PrototypeFixtures
+import com.group26.aicooking.ui.review.RecipeReviewViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
@@ -95,7 +97,10 @@ class PrototypeStateTest {
         assertTrue(vm.state.value.saved.flavors.isEmpty())
     }
 
-    private fun cooking() = CookingViewModel().also { it.onEvent(CookingEvent.SelectRecipe(soup)) }
+    private fun preview(recipe: com.group26.aicooking.domain.model.Recipe) = RecipeReviewViewModel().run {
+        open(PrototypeFixtures.recipe(recipe)); checkNotNull(beginSubmission())
+    }
+    private fun cooking() = CookingViewModel().also { it.acceptPreview(preview(soup)) }
 
     @Test fun stepNeedsConfirmationAndDuplicateConfirmationDoesNothing() {
         val vm = cooking()
@@ -138,13 +143,13 @@ class PrototypeStateTest {
         assertEquals(1, vm.state.value.messages.size)
     }
 
-    @Test fun recipeChangesResetContextButSameRecipeDoesNot() {
+    @Test fun snapshotChangesResetContextButDuplicateSubmissionDoesNot() {
         val vm = cooking()
         vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm)
-        vm.onEvent(CookingEvent.SelectRecipe(soup))
+        vm.acceptPreview(vm.state.value.preview!!)
         assertEquals(1, vm.state.value.stepIndex)
         vm.onEvent(CookingEvent.Explain)
-        vm.onEvent(CookingEvent.SelectRecipe(DemoRecipeDataSource.recipes[1]))
+        vm.acceptPreview(preview(DemoRecipeDataSource.recipes[1]), vm.state.value.previewId)
         assertEquals(0, vm.state.value.stepIndex)
         assertTrue(vm.state.value.messages.isEmpty())
         assertEquals(TimerPreview.WAITING, vm.state.value.timer)

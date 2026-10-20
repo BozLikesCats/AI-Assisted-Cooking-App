@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
@@ -19,7 +20,7 @@ fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
 
 @Composable
 fun PreferenceOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(selected, onClick, label = { Text(label) })
+    FilterChip(selected, onClick, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
 }
 
 @Composable
@@ -34,7 +35,7 @@ fun StepCard(instruction: String) {
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("YOUR CURRENT STEP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            Text(instruction, Modifier.testTag("step-instruction"), style = MaterialTheme.typography.titleLarge)
+            Text(instruction, Modifier.testTag("step-instruction"), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 30.sp))
             Text("Take your time. You decide when to move on.", style = MaterialTheme.typography.bodyMedium)
         }
     }

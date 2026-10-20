@@ -1,0 +1,229 @@
+{
+  "runId": "w6p06-core-20261020-01",
+  "screenshots": [
+    {
+      "file": "01-browse.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 150515,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "02-recipes.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 155555,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "03-recipe-detail.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 153950,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "03a-review.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 144814,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "04-cooking.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 122749,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "05-timer-confirmation.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 134889,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "06-preferences.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 150661,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "07-ingredients.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 134900,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "08-suggestions.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 150860,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "09-empty-state.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 151072,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "10-error-state.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 144564,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "11-keyboard.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 153442,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "12-landscape.png",
+      "width": 2100,
+      "height": 945,
+      "bytes": 76476,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 800,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "13-cooking-keyboard.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 127176,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "14-edited-review.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 140972,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    },
+    {
+      "file": "15-edited-cooking.png",
+      "width": 945,
+      "height": 2100,
+      "bytes": 126349,
+      "page": {
+        "runId": "w6p06-core-20261020-01",
+        "frame": "real-route",
+        "screenWidthDp": 360,
+        "screenHeightDp": 800,
+        "fontScale": 1,
+        "densityDpi": 420
+      }
+    }
+  ]
+}

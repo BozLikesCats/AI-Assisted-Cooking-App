@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.group26.aicooking.data.remote.themealdb.TheMealDbMappingsTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-10-20T05:20:24.001Z" hostname="SANDOR24372224" time="0.001">
+  <properties/>
+  <testcase name="ingredient mapping trims values and ignores empty slots" classname="com.group26.aicooking.data.remote.themealdb.TheMealDbMappingsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

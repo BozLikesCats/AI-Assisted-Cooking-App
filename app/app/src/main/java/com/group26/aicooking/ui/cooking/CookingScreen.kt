@@ -1,75 +1,89 @@
 package com.group26.aicooking.ui.cooking
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.ui.components.*
+import com.group26.aicooking.ui.visual.*
+
+// Test-only semantics record actual route-root constraints, before page padding/max-width.
+val CookingLayoutMode = SemanticsPropertyKey<String>("CookingLayoutMode")
+val CookingRootWidth = SemanticsPropertyKey<Float>("CookingRootWidthDp")
+val CookingRootHeight = SemanticsPropertyKey<Float>("CookingRootHeightDp")
+val CookingFontScale = SemanticsPropertyKey<Float>("CookingFontScale")
+fun cookingUsesColumns(width: Float, height: Float, fontScale: Float): Boolean = width >= 840 && height >= 480 && fontScale <= 1.3f
+
+fun CookingUiState.visualContext(): VisualContext? = if (completed) null else {
+    val snapshot = preview
+    val current = step
+    if (snapshot == null || current == null) null else VisualContext(snapshot.previewId, snapshot.recipe.id,
+        current.id, snapshot.recipe.steps.map { it.id }.toSet())
+}
 
 @Composable
-fun CookingScreen(state: CookingUiState, onEvent: (CookingEvent) -> Unit) {
-    ScreenList("cooking-screen") {
-        item { DemoBanner() }
-        val recipe = state.recipe
-        val step = state.step
-        if (recipe == null || step == null) item { EmptyState("Choose a recipe first", "Open a recipe and tap Start cooking.") }
-        else if (state.completed) {
-            item { PageHeading("Nicely done", "Your cooking\nwalkthrough is complete.", recipe.title) }
-            item { Notice("You have reached the end of this UI demonstration.") }
-            item { PrimaryAction("Restart walkthrough", { onEvent(CookingEvent.Restart) }) }
-        } else {
-            item { PageHeading("Cooking together", recipe.title) }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Step ${state.stepIndex + 1} of ${recipe.steps.size}", Modifier.testTag("step-counter"), style = MaterialTheme.typography.labelLarge)
-                    LinearProgressIndicator(progress = { (state.stepIndex + 1f) / recipe.steps.size }, modifier = Modifier.fillMaxWidth())
+fun BindVisualContext(state: CookingUiState, visual: VisualPreviewViewModel) {
+    val context = state.visualContext()
+    LaunchedEffect(context) { visual.bind(context) }
+}
+
+/** Used by both the real route and isolated whole-page fixtures. */
+@Composable
+fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
+    val state by cooking.state.collectAsStateWithLifecycle()
+    val visualState by visual.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, visual) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) visual.pause() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); visual.pause() }
+    }
+    CookingScreen(state, if (visualState.context == state.visualContext()) visualState else VisualPreviewState(), {
+        if (it == CookingEvent.Restart) visual.close()
+        cooking.onEvent(it)
+    }, visual::onEvent)
+}
+
+@Composable
+fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit) {
+    var showHistory by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = state.recipe != null && !state.completed && cookingUsesColumns(maxWidth.value, maxHeight.value, fontScale)
+        val root = Modifier.fillMaxSize().testTag("cooking-layout").semantics {
+            this[CookingLayoutMode] = if (columns) "side-by-side" else "single-column"
+            this[CookingRootWidth] = maxWidth.value
+            this[CookingRootHeight] = maxHeight.value
+            this[CookingFontScale] = fontScale
+        }
+        if (columns) {
+            Row(root) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    ScreenList("cooking-screen") { cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }) }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    ScreenList("visual-screen") { item { ObservationPanel(visual, state.recipe!!, onVisual) } }
                 }
             }
-            item { StepCard(step.instruction) }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryAction("Explain step", { onEvent(CookingEvent.Explain) }, Modifier.weight(1f))
-                    SecondaryAction("Repeat instruction", { onEvent(CookingEvent.Repeat) }, Modifier.weight(1f))
+        } else Box(root) {
+            ScreenList("cooking-screen") {
+                cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }) {
+                    item { ObservationPanel(visual, state.recipe!!, onVisual) }
                 }
             }
-            if (step.timerSeconds != null) item {
-                TimerStatusCard(step.timerSeconds, when (state.timer) {
-                    TimerPreview.WAITING -> "Waiting for your confirmation"
-                    TimerPreview.ACTIVE -> "Demo active · no countdown is running"
-                    TimerPreview.FINISHED -> "Demo complete · step unchanged"
-                }) {
-                    when (state.timer) {
-                        TimerPreview.WAITING -> SecondaryAction("Confirm timer condition", { onEvent(CookingEvent.StartTimer) })
-                        TimerPreview.ACTIVE -> SecondaryAction("Preview timer ending", { onEvent(CookingEvent.PreviewTimerEnd) })
-                        TimerPreview.FINISHED -> Text("Confirm the step when you are ready to continue.")
-                    }
-                }
-            }
-            item {
-                PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step", { onEvent(CookingEvent.Next) }, Modifier.testTag("complete-step"))
-            }
-            if (state.stepIndex > 0) item { SecondaryAction("Previous step", { onEvent(CookingEvent.Previous) }) }
-            item { Text("A little guidance", style = MaterialTheme.typography.titleLarge) }
-            if (state.messages.isEmpty()) item { Notice("AI and speech are not connected yet. Explain and Repeat show preset guidance for the current step.") }
-            state.messages.forEachIndexed { index, message -> item(key = "message-$index") {
-                ChatBubble(message.text, message.fromUser)
-            } }
-            item {
-                OutlinedTextField(state.question, { onEvent(CookingEvent.Question(it)) }, Modifier.fillMaxWidth().testTag("cooking-question"),
-                    label = { Text("Ask about this step") }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.medium)
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) }, Modifier.weight(1f))
-                    PrimaryAction("Send", { onEvent(CookingEvent.Send) }, Modifier.weight(1f), enabled = state.question.isNotBlank())
-                }
-            }
-            state.notice?.let { item { Notice(it) } }
         }
     }
-
     state.pending?.let { action ->
         val startingTimer = action == PendingCookingAction.START_TIMER
         val title = when (action) {
@@ -83,5 +97,72 @@ fun CookingScreen(state: CookingUiState, onEvent: (CookingEvent) -> Unit) {
             else "Your step changes only after you confirm."
         ConfirmationDialog(title, description, if (startingTimer) "Yes, preview timer" else "Confirm",
             { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) })
+    }
+}
+
+private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (CookingEvent) -> Unit,
+    showHistory: Boolean, toggleHistory: () -> Unit, visualPanel: LazyListScope.() -> Unit = {}) {
+    item { DemoBanner() }
+    val recipe = state.recipe
+    val step = state.step
+    if (recipe == null || step == null) item { EmptyState("Choose a recipe first", "Open a recipe and check it before starting.") }
+    else if (state.completed) {
+        item { PageHeading("Nicely done", "Your walkthrough is complete.", recipe.title) }
+        item { Notice("You have reached the end of this UI demonstration.") }
+        item { PrimaryAction("Restart walkthrough", { onEvent(CookingEvent.Restart) }) }
+    } else {
+        item { PageHeading("Cooking together", recipe.title) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Step ${state.stepIndex + 1} of ${recipe.steps.size}", Modifier.testTag("step-counter"), style = MaterialTheme.typography.labelLarge)
+                LinearProgressIndicator(progress = { (state.stepIndex + 1f) / recipe.steps.size }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item { StepCard(step.instruction) }
+        if (step.timerSeconds != null) item {
+            TimerStatusCard(step.timerSeconds, when (state.timer) {
+                TimerPreview.WAITING -> "Waiting for your confirmation"
+                TimerPreview.ACTIVE -> "Demo active · no countdown is running"
+                TimerPreview.FINISHED -> "Reminder reached · check and confirm; step unchanged"
+            }) {
+                when (state.timer) {
+                    TimerPreview.WAITING -> PrimaryAction("Confirm timer condition", { onEvent(CookingEvent.StartTimer) }, minHeight = 56.dp)
+                    TimerPreview.ACTIVE -> SecondaryAction("Preview timer ending", { onEvent(CookingEvent.PreviewTimerEnd) })
+                    TimerPreview.FINISHED -> Text("The reminder is not proof that cooking is complete. Check the food and confirm when ready.")
+                }
+            }
+        }
+        item { PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step", { onEvent(CookingEvent.Next) }, Modifier.testTag("complete-step"), minHeight = 56.dp) }
+        if (state.stepIndex > 0) item { SecondaryAction("Previous step", { onEvent(CookingEvent.Previous) }) }
+        state.preview?.stepSources?.get(step.id)?.let { source -> item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${source.instructionOrigin.label} · ${source.original?.sourceLocation ?: "User added, no original sentence"}", Modifier.testTag("cooking-source"), style = MaterialTheme.typography.bodyMedium)
+                source.original?.durationRange?.let { Text("Original range: $it. Your reminder is a separate choice.") }
+                if (step.timerSeconds != null) Text("Reminder: ${source.reminderOrigin.label}; original ${source.original?.reminderEvidence?.label ?: "not provided"}.")
+            }
+        } }
+        visualPanel()
+        item { Text("A little guidance", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryAction("Explain step", { onEvent(CookingEvent.Explain) })
+                SecondaryAction("Repeat instruction", { onEvent(CookingEvent.Repeat) })
+            }
+        }
+        if (state.messages.isEmpty()) item { Notice("AI and speech are not connected. Explain and Repeat use the current sample step.") }
+        if (state.messages.size > 2) item { SecondaryAction(if (showHistory) "Hide older messages" else "Show older messages (${state.messages.size - 2})", toggleHistory) }
+        val visible = if (showHistory) state.messages else state.messages.takeLast(2)
+        visible.forEachIndexed { index, message -> item(key = "message-$index") { ChatBubble(message.text, message.fromUser) } }
+        item {
+            OutlinedTextField(state.question, { onEvent(CookingEvent.Question(it)) }, Modifier.fillMaxWidth().testTag("cooking-question"),
+                label = { Text("Ask about this step") }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.medium)
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) })
+                PrimaryAction("Send", { onEvent(CookingEvent.Send) }, enabled = state.question.isNotBlank())
+            }
+        }
+        state.notice?.let { item { Notice(it) } }
     }
 }

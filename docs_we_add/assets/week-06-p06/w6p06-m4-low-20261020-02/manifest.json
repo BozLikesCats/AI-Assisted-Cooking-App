@@ -1,0 +1,190 @@
+{
+  "runId": "w6p06-m4-low-20261020-02",
+  "screenshots": [
+    {
+      "file": "layout-browse-card.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 77820,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-browse-top.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 81244,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-cooking-action.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 66694,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 248,
+        "layoutFontScale": 1,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-detail-action.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 72905,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-detail-original.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 81026,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-review-reminder.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 79313,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-review-top.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 76680,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-timer-action.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 61838,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 248,
+        "layoutFontScale": 1,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-timer-confirmation.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 92303,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 248,
+        "layoutFontScale": 1,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-visual-controls.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 73117,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 248,
+        "layoutFontScale": 1,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "layout-visual-result.png",
+      "width": 2205,
+      "height": 945,
+      "bytes": 77451,
+      "page": {
+        "runId": "w6p06-m4-low-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 840,
+        "screenHeightDp": 360,
+        "fontScale": 1,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 840,
+        "rootHeightDp": 248,
+        "layoutFontScale": 1,
+        "imeVisible": false
+      }
+    }
+  ]
+}

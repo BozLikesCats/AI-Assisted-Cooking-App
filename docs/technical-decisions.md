@@ -9,7 +9,7 @@
 
 On 2026-10-13, the user authorized implementation of Hu Zhuoxu's Week 06 UI tasks. A runnable native Android UI prototype now exists under the repository's `app/` directory. It uses original fixed recipe fixtures, preset responses and in-memory choices. Real recipe/LLM services, Room, speech and actual timers are not yet integrated.
 
-The complete approved schedule is in [Development Plan](../docs_we_add/development-plan.md); interfaces, screenshots and reproducible checks are in [Week 06 UI Design](../docs_we_add/week-06-ui-design.md).
+Current execution follows the [P06 baseline](../docs_we_add/p06-execution-baseline.md) and [complete W6 plan](../docs_we_add/week-06-p06-plan.md). The previous development plan and UI screenshots remain historical. New implementation and check outcomes are tracked in [P06 progress](../docs_we_add/week-06-p06-progress.md).
 
 ## 1. Application Architecture
 
@@ -311,6 +311,8 @@ Together, these decisions establish the following boundary: the AI can interpret
 
 ## 11. Initial Retrofit and Room Configuration
 
+**Current-state correction (2026-10-20):** the present checkout has Retrofit definitions and declared Room dependencies, but no `data/local/AppDatabase`, `FavoriteEntity`, `FavoriteDao` or exported schema files were found. The historical statements below are not evidence that those structures exist now. This UI task does not recreate the data owner's storage module.
+
 **Implementation date:** 2026-10-16
 
 The Android project now declares Retrofit 3.0.0 with the official Kotlin serialization converter, kotlinx.serialization JSON 1.8.1, AndroidX Room 2.7.2 and KSP 2.1.20-1.0.32. Kotlin, Compose and Coroutines/Flow retain their previously pinned versions. These dependencies are registered in the Gradle version catalog rather than repeated across build files.
@@ -352,3 +354,15 @@ Two different kinds of tests are retained:
 The real-service run on 2026-10-18 completed all twelve exploratory tests. It confirmed that lookup/search results contain free-text instructions, images and ingredient/measure slots; filter results are compact and must be followed by ID lookup for complete cooking data; directories expose categories, areas and ingredients. It also confirmed the known limitation recorded in the requirements: the API does not provide reliable structured cooking steps, standard total time, dietary suitability or timer start conditions. Those values must not be invented by the mapper; the selected AI enrichment and user-review flow remains necessary.
 
 The current UI still uses `DemoRecipeDataSource`. This endpoint work validates and exposes the remote data only; repository error handling, domain mapping and UI integration remain separate tasks.
+
+## 13. P06 Review, Visual Samples and Recovery
+
+**Implementation in progress: 2026-10-20.** The [approved W6 plan](../docs_we_add/week-06-p06-plan.md) governs the UI prototype; [current evidence and remaining acceptance](../docs_we_add/week-06-p06-progress.md) distinguish implemented behavior from verified behavior.
+
+Review, Cooking and VisualPreview use Activity-owned ViewModels in the normal flow. Review owns an editable draft and one pending submission; Cooking alone retains an accepted independent snapshot. Navigation carries its preview ID, not recipe content. Step source mappings follow stable step IDs; original evidence is separate from the current value's origin. A gallery navigation entry owns separate instances of the same ViewModel classes, so sample changes cannot replace the main draft, snapshot or observation.
+
+VisualPreview has no CookingViewModel reference. Feedback is attached to the observation identity frozen when editing opens, and cannot advance a step or start a timer. Its fixed scenarios demonstrate recovery without introducing a simulated network or camera subsystem. Existing Compose, StateFlow and Navigation dependencies suffice; no production persistence or device capabilities are claimed.
+
+Actual process-loss verification exposed a navigation loop: the normal tab save/restore behavior restored an expired Cooking stack when the user chose to browse again. Both expired Review and Cooking routes now call `recoverToBrowse()`, which discards the expired path and creates Browse without restoring that stack. The emulator check proves process disappearance, a new PID, honest expiry, and a newly reviewed demo; it remains separate from Activity recreation checks. Normal tab restoration is unchanged.
+
+Page-level layout checks use the real or shared target page frame. Cooking measures after application/system/IME insets, before its 20dp padding and 760dp column limit. Evidence records actual root dimensions and the rendered layout, with independent font and height fallback cases. Component-gallery checks are labelled separately. The current verification helpers archive source snapshots (including untracked additions), hashes, per-run screenshots and actual execution counts; old failed evidence is retained.

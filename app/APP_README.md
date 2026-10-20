@@ -1,5 +1,7 @@
 # AI-assisted Cooking — Week 06 UI prototype
 
+Current scope: [P06 execution baseline](../docs_we_add/p06-execution-baseline.md), [complete approved plan](../docs_we_add/week-06-p06-plan.md), and [actual implementation/verification record](../docs_we_add/week-06-p06-progress.md). The expanded W6 implementation is in progress; visual/feedback samples and isolated scenarios are implemented, while the full behavior/layout acceptance is still being checked.
+
 Open **this directory** (`Group_26/app`) in Android Studio. It is the Gradle project root; its `app/` child is the application module.
 
 ## Build and run
@@ -12,8 +14,14 @@ Open **this directory** (`Group_26/app`) in Android Studio. It is the Gradle pro
 From this directory, with JAVA_HOME pointing to JDK 17:
 
 ```powershell
-.\gradlew.bat assembleDebug lintDebug testDebugUnitTest
-.\gradlew.bat connectedDebugAndroidTest
+$previousLiveTests = $env:THEMEALDB_LIVE_TESTS
+try {
+    $env:THEMEALDB_LIVE_TESTS = "false"
+    .\gradlew.bat --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug
+} finally {
+    if ($null -eq $previousLiveTests) { Remove-Item Env:THEMEALDB_LIVE_TESTS -ErrorAction SilentlyContinue }
+    else { $env:THEMEALDB_LIVE_TESTS = $previousLiveTests }
+}
 ```
 
 On macOS/Linux use `sh ./gradlew` (or mark the wrapper executable). Versions are pinned in `gradle/libs.versions.toml`. The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`; build outputs, IDE files and machine-specific paths are ignored.
@@ -44,16 +52,20 @@ On the same machine, an attempt to open the correct project through `studio64.ex
 
 ## Implemented now
 
-- Home, recipe search/category filtering, recipe details, cooking walkthrough, preferences and ingredient suggestions.
-- Shared components, six routes, back navigation and loading/empty/error/retry states.
+- Browse, What can I cook and Saved bottom navigation; Preferences/Settings top entries. Saved is a clearly labelled empty skeleton.
+- Recipe search/category filtering, source-labelled details, local Review editing and cooking walkthrough.
+- Shared components, real page frame, back navigation and loading/empty/error/retry states.
 - Four original fixed recipe fixtures and original Compose Canvas illustrations.
 - Explicit cooking-step and timer-preview confirmations. Explain/Repeat/preset answers never advance a step.
 - In-memory preference editing and simple ingredient-name matching against fixtures.
 - ViewModels retain choices during navigation and rotation.
+- Review keeps draft/source provenance by stable step ID. Confirmation hands an independent in-memory snapshot to Cooking; duplicate submissions preserve progress and a new edited demo requires replacement confirmation.
+- Cooking offers a local visual sample, explicit pause/resume/close and feedback tied to one observation. Leaving or rotating pauses observation; feedback never changes the cooking step. Wide layouts depend on measured content space and font scale.
+- Settings → Prototype states opens isolated normal/failure scenarios and timer, voice and permission component displays. They share production page components and page frames, but never the main-flow ViewModels.
 
 Every screen identifies the sample-data prototype. AI replies are preset, the timer is a static preview and voice buttons explain that voice is not connected. The data layer can call TheMealDB, but the current screens still use fixed fixtures and make no HTTP requests. No microphone, alarm or notification permission is required. Cold launch/process death resets in-memory choices.
 
-Connecting TheMealDB results to the UI, real LLM calls, AI enrichment/review, Room-backed favorites, STT/TTS, real countdowns and background speech remain scheduled work.
+Connecting TheMealDB results to the UI, real LLM preparation, Room-backed favorites, STT/TTS, real countdowns and background reminders remain scheduled work. Local sample review is implemented; it is not live AI preparation or persistent recovery.
 
 ## Explore TheMealDB responses
 
@@ -73,10 +85,10 @@ The live tests are skipped during an ordinary build so temporary network or serv
 
 ## Demonstrate
 
-1. Home → Browse recipes → search `tomato` → Garden tomato soup → Start cooking.
+1. Browse → search `tomato` → Garden tomato soup → Review & start → edit an instruction/reminder if desired → Confirm & start demo.
 2. Explain / Repeat: Step 1 stays selected. Complete step → Cancel: no movement. Complete step → Confirm: Step 2.
 3. Confirm timer condition → Yes, preview timer → Preview timer ending: Step 2 remains selected. No countdown or audio runs.
-4. Home → What can I cook? → add `tomato` or `garlic` → Find sample recipes → choose a result.
+4. Bottom What can I cook → add `tomato` or `garlic` → Find sample recipes → choose a result → Review.
 5. Preferences → choose options → Save preferences: session-only feedback is shown.
 6. Recipes → unmatched search → empty state. Preview loading error → Try again → recovery.
 
@@ -86,10 +98,19 @@ Gradle connected tests can uninstall the app and remove its screenshots. Build b
 
 ```powershell
 .\gradlew.bat assembleDebug assembleDebugAndroidTest
-python tools/verify_ui.py --adb "<SDK>/platform-tools/adb.exe" --device emulator-5554 --output ../docs_we_add/assets/week-06/phone
-python tools/verify_ui.py --adb "<SDK>/platform-tools/adb.exe" --device emulator-5554 --output ../docs_we_add/assets/week-06/phone --large-font
+python tools/verify_ui.py --adb "<SDK>/platform-tools/adb.exe" --device emulator-5554 --output ../docs_we_add/assets/week-06-p06 --font-scale 1.0 --size-dp 360x800
 ```
 
-The helper installs this project's debug/test APKs, temporarily enables the soft-keyboard setting, optionally sets font scale to 1.3, runs tests and exports original PNGs. It restores settings in `finally`. Substitute your SDK path and emulator serial. Python 3 standard library is sufficient.
+The helper installs debug/test APKs and generates a unique run ID (or accepts a fresh `--run-id`). Both device and local screenshots are isolated by that ID; existing evidence is not overwritten. It records actual test counts, selected tests, source/APK hashes and per-page measurements, then restores font, size and keyboard settings in `finally`. Font scales 1.0/1.3/2.0 are supported; `--large-font` remains an alias for 1.3. `--class package.Test#method` selects a targeted check and `--kind layout` labels its purpose; this does not by itself prove layout coverage. Target window dimensions do not prove an adaptive-layout branch ran. Python standard library is sufficient.
 
-See [UI design and evidence](../docs_we_add/week-06-ui-design.md), [full development plan](../docs_we_add/development-plan.md) and [dependency notes](THIRD_PARTY.md).
+For Gradle connected tests, supply a fresh `-Pandroid.testInstrumentationRunnerArguments.runId=<unique-id>`; they may uninstall the app and remove device evidence. Prefer the helper when preserving screenshots. Historical screenshot commands and results under `assets/week-06` describe the prior prototype.
+
+To check actual process loss separately from Activity recreation, first install the current debug APK on the selected emulator, then run:
+
+```powershell
+python tools/check_process_restore.py --adb "<SDK>/platform-tools/adb.exe" --device emulator-5554 --output ../docs_we_add/assets/week-06-p06 --run-id "<fresh-run-id>"
+```
+
+This check navigates to an accepted demo, advances to step 2, backgrounds the app and kills only its background process. It verifies that the old PID disappears, the new process shows an expired-demo message, and the recovery action can reach Browse and create a new reviewed demo. It checks the installed APK hash, saves screenshots/UI hierarchies and restores display settings. It does not claim that old in-memory progress was persisted or restored. Use an idle test emulator, not a personal device or an emulator running another UI test.
+
+See [UI design and historical evidence](../docs_we_add/week-06-ui-design.md), [current full W6 plan](../docs_we_add/week-06-p06-plan.md) and [dependency notes](THIRD_PARTY.md).

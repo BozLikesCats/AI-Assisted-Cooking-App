@@ -5,8 +5,9 @@
 ## 开始工作前
 
 - 先完整阅读 `docs_we_add/project-requirements.md`，再阅读本次任务涉及的代码、`docs/technical-decisions.md` 和 `docs/feedback.md` 中的相关内容。
+- 当前团队执行安排为 `docs_we_add/p06-execution-baseline.md` 和 `docs_we_add/week-06-p06-plan.md`，实际进度见 `docs_we_add/week-06-p06-progress.md`。旧 2026-10-13 周计划、F01–F10 编号及历史截图保留作来源，不作为新 P06 工作的当前规则或验证结果。
 - `docs_we_add/project-requirements.md` 是从老师的五份材料、团队 PDF 和 PPT 提取的持久需求记录，包含来源、评分、功能、边界和未决事项。原始文件位置见其中的来源表。
-- 将每次功能开发关联到基线中的功能编号和课程四个方面：数据输入、数据处理、数据存储、数据输出。支持这些目标的必要工程工作属于范围内。
+- 将每次功能开发关联到注明版本的功能编号和课程四个方面：数据输入、数据处理、数据存储、数据输出。P06 的 F01–F16 与旧基线编号不能直接同号套用。支持这些目标的必要工程工作属于范围内。
 - 后续明确的用户指示和老师更新可以修订基线；记录来源、原因和影响。发现冲突时说明具体冲突，不要默默偏离或把猜测写成要求。普通实现选择在既定范围内自行推进。
 
 ## 产品和技术方向
@@ -15,7 +16,7 @@
 - 保持完整流程：偏好与食材输入、菜谱匹配和推荐、选择菜谱、理解菜谱及当前步骤的 AI 语音指导、用户确认控制步骤、步骤计时与提醒。
 - 保留菜谱浏览、搜索、分类/筛选、收藏、偏好本地存储，以及文字和按钮交互后备入口。
 - 按团队概述使用 Kotlin、Jetpack Compose、Retrofit、Room、Coroutines/Flow、Android 语音识别和 TTS，计划接入 TheMealDB 与 LLM API。
-- Food-Recipes-App、SpeechAndText 和 openai-kotlin 是待评估的复用候选；使用前核对版本、许可、兼容性及真实能力。UI 已采用 Compose、ViewModel/StateFlow 与 Navigation Compose；SDK 和依赖版本见工程配置。LLM 提供商、模型和正式服务接入仍待完成。当前周计划见 docs_we_add/development-plan.md，UI 交接见 docs_we_add/week-06-ui-design.md。
+- Food-Recipes-App、SpeechAndText 和 openai-kotlin 是待评估的复用候选；使用前核对版本、许可、兼容性及真实能力。UI 已采用 Compose、ViewModel/StateFlow 与 Navigation Compose；SDK 和依赖版本见工程配置。LLM 提供商、模型和正式服务接入仍待完成。当前周计划见 docs_we_add/week-06-p06-plan.md，UI 交接见 docs_we_add/week-06-ui-design.md。
 - 不得将参考项目的完整离线能力、竞品购物/社交功能或教师举例的登录、地图、传感器等自动扩充为本项目必做项。
 
 ## 烹饪交互不可破坏的约束

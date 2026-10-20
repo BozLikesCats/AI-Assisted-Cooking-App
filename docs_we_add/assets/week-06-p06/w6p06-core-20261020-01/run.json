@@ -1,0 +1,25 @@
+{
+  "runId": "w6p06-core-20261020-01",
+  "kind": "behavior",
+  "testSelection": "com.group26.aicooking.PrototypeUiTest",
+  "device": "emulator-5554",
+  "targetSizeDp": "360x800",
+  "fontScale": 1.0,
+  "originalSettings": {
+    "font": "1.0",
+    "keyboard": "0",
+    "size": "Physical size: 1080x2400\nOverride size: 1080x1920",
+    "density": "Physical density: 420"
+  },
+  "sourceHead": "251bcb4a135f0f5ac39cbd1f17c0365eaaac2c14",
+  "workingTree": "M ../README.md\n M app/src/androidTest/java/com/group26/aicooking/PrototypeUiTest.kt\n M app/src/main/java/com/group26/aicooking/ui/CookingApp.kt\n M app/src/main/java/com/group26/aicooking/ui/components/Components.kt\n M app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt\n M app/src/main/java/com/group26/aicooking/ui/home/HomeScreen.kt\n M app/src/main/java/com/group26/aicooking/ui/recipe/RecipeScreen.kt\n M app/src/main/java/com/group26/aicooking/ui/theme/Theme.kt\n M app/src/test/java/com/group26/aicooking/PrototypeStateTest.kt\n M tools/export_screenshots.py\n M tools/verify_ui.py\n M ../docs/project-outline.md\n M ../docs_we_add/AGENTS.md\n M ../docs_we_add/development-plan.md\n M ../docs_we_add/project-requirements.md\n M ../docs_we_add/week-06-ui-design.md\n?? app/src/main/java/com/group26/aicooking/ui/prototype/\n?? app/src/main/java/com/group26/aicooking/ui/review/\n?? app/src/main/java/com/group26/aicooking/ui/saved/\n?? app/src/main/java/com/group26/aicooking/ui/settings/\n?? app/src/test/java/com/group26/aicooking/ReviewHandoffTest.kt\n?? ../docs_we_add/p06-execution-baseline.md\n?? ../docs_we_add/week-06-p06-plan.md\n?? ../docs_we_add/week-06-p06-progress.md",
+  "counts": {
+    "passed": 0,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "executed": 0
+  },
+  "restorationErrors": [],
+  "result": "failed"
+}

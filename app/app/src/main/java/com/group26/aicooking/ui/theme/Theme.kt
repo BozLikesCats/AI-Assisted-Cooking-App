@@ -14,12 +14,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Palette = lightColorScheme(
-    primary = Color(0xFF246449), onPrimary = Color.White,
+    primary = Color(0xFF245A42), onPrimary = Color.White,
     primaryContainer = Color(0xFFE1EDDE), onPrimaryContainer = Color(0xFF183E2C),
-    secondary = Color(0xFF786349), secondaryContainer = Color(0xFFF1E6D4),
-    background = Color(0xFFF8F9F4), surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFEDF0E7), onSurface = Color(0xFF202C24),
-    onSurfaceVariant = Color(0xFF556156), outlineVariant = Color(0xFFDDE3D8),
+    secondary = Color(0xFF9B3F25), secondaryContainer = Color(0xFFF1E6D4),
+    background = Color(0xFFFAF8F2), surface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFFEDF0E7), onSurface = Color(0xFF202B25), onBackground = Color(0xFF202B25),
+    onSurfaceVariant = Color(0xFF526057), outlineVariant = Color(0xFFDDE3D8), error = Color(0xFFB3261E),
 )
 
 @Composable
@@ -27,12 +27,15 @@ fun CookingTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = Palette,
         typography = Typography(
-            headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 39.sp),
-            headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
-            titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 29.sp),
-            titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 23.sp),
+            headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp),
+            headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp),
+            titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp),
+            titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp),
+            bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+            bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+            bodySmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
         ),
-        shapes = Shapes(medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp)),
+        shapes = Shapes(medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(20.dp)),
         content = content,
     )
 }

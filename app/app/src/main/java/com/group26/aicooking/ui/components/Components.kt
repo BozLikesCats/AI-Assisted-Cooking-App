@@ -2,9 +2,13 @@ package com.group26.aicooking.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -24,11 +28,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun ScreenList(tag: String, content: LazyListScope.() -> Unit) {
+fun ScreenList(tag: String, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag(tag),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+            state = state,
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             content = content,
         )
@@ -60,8 +65,9 @@ fun Notice(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Button(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled, shape = RoundedCornerShape(16.dp),
+fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    minHeight: androidx.compose.ui.unit.Dp = 48.dp) {
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = minHeight), enabled = enabled, shape = RoundedCornerShape(16.dp),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) { Text(label) }
 }
 
@@ -72,11 +78,11 @@ fun SecondaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-fun LoadingState() {
+fun LoadingState(message: String = "Loading sample recipes…") {
     Column(Modifier.fillMaxWidth().padding(32.dp).testTag("loading-state"),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CircularProgressIndicator(Modifier.size(32.dp))
-        Text("Loading sample recipes…")
+        Text(message)
     }
 }
 
@@ -92,10 +98,11 @@ fun EmptyState(title: String, message: String) {
 }
 
 @Composable
-fun ErrorState(onRetry: () -> Unit) {
+fun ErrorState(title: String = "Recipes could not be loaded", message: String = "Try again to reload the sample collection.",
+    recoveryLabel: String = "Try again", onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth().testTag("error-state"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        EmptyState("Recipes could not be loaded", "Try again to reload the sample collection.")
-        PrimaryAction("Try again", onRetry)
+        EmptyState(title, message)
+        PrimaryAction(recoveryLabel, onRetry)
     }
 }
 
@@ -152,7 +159,15 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifie
 
 @Composable
 fun ConfirmationDialog(title: String, description: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(description) },
+    AlertDialog(onDismissRequest = onDismiss,
+        modifier = Modifier.safeDrawingPadding().imePadding(),
+        properties = androidx.compose.ui.window.DialogProperties(decorFitsSystemWindows = false),
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Text(description)
+            }
+        },
         confirmButton = { TextButton(onConfirm) { Text(confirmLabel, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }

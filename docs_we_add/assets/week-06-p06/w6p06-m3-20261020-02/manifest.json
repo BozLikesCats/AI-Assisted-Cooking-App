@@ -1,0 +1,103 @@
+{
+  "runId": "w6p06-m3-20261020-02",
+  "screenshots": [
+    {
+      "file": "m3-condition-error.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 100831,
+      "page": {
+        "runId": "w6p06-m3-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": true
+      }
+    },
+    {
+      "file": "m3-correction-feedback.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 118690,
+      "page": {
+        "runId": "w6p06-m3-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 320,
+        "rootHeightDp": 528,
+        "layoutFontScale": 2,
+        "imeVisible": false
+      }
+    },
+    {
+      "file": "m3-correction-keyboard.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 113817,
+      "page": {
+        "runId": "w6p06-m3-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "layoutMode": "single-column",
+        "rootWidthDp": 320,
+        "rootHeightDp": 268.9524,
+        "layoutFontScale": 2,
+        "imeVisible": true
+      }
+    },
+    {
+      "file": "m3-instruction-error.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 117499,
+      "page": {
+        "runId": "w6p06-m3-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": true
+      }
+    },
+    {
+      "file": "m3-reminder-error.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 107730,
+      "page": {
+        "runId": "w6p06-m3-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": true
+      }
+    },
+    {
+      "file": "m3-replacement-confirmation.png",
+      "width": 840,
+      "height": 1680,
+      "bytes": 109207,
+      "page": {
+        "runId": "w6p06-m3-20261020-02",
+        "frame": "real-route",
+        "screenWidthDp": 320,
+        "screenHeightDp": 640,
+        "fontScale": 2,
+        "densityDpi": 420,
+        "imeVisible": false
+      }
+    }
+  ]
+}

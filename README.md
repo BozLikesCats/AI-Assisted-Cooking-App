@@ -3,6 +3,8 @@
 
 Project-specific requirements and development constraints are recorded in [Project Requirements](docs_we_add/project-requirements.md). Read this baseline and [AGENTS.md](docs_we_add/AGENTS.md) before development; they preserve the teaching requirements and the team's AI-assisted Cooking App outline, including unresolved differences.
 
+Current implementation follows the [P06 execution baseline](docs_we_add/p06-execution-baseline.md) and [Hu Zhuoxu's complete Week 06 plan](docs_we_add/week-06-p06-plan.md). See the [implementation record](docs_we_add/week-06-p06-progress.md) for actual progress and pending verification. Earlier schedules and screenshots remain historical evidence, not the current scope or proof of this revision.
+
 ## Open and run the Android app
 
 In Android Studio, choose **File → Open → `Group_26/app`**. This folder contains `settings.gradle.kts` and `gradlew.bat`; its `app` child is the Android application module. The repository root `Group_26` contains course documents and is not itself a Gradle project.
