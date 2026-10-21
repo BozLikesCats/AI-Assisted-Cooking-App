@@ -1,0 +1,1 @@
+{"schemaVersion":1,"requestId":"fixture-extract-1","retryOfRequestId":null,"operation":"extractIngredients","promptVersion":"w6-text-v1","timeoutMs":30000,"context":{"inputRevision":1},"input":{"description":"tomato","vocabularyVersion":null,"aliasVersion":null}}

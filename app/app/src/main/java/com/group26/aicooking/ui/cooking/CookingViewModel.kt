@@ -1,12 +1,15 @@
 package com.group26.aicooking.ui.cooking
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.group26.aicooking.ai.*
+import kotlinx.serialization.json.*
 import com.group26.aicooking.ui.prototype.ReviewedRecipePreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-data class ChatMessage(val text: String, val fromUser: Boolean = false)
+data class ChatMessage(val text: String, val fromUser: Boolean = false, val label: String = "LOCAL / TIMER DEMO")
 enum class TimerPreview { WAITING, ACTIVE, FINISHED }
 enum class PendingCookingAction { NEXT, PREVIOUS, START_TIMER, FINISH }
 enum class PreviewAcceptance { ACCEPTED, ALREADY_ACCEPTED, REPLACE_REQUIRED, EXPIRED, INVALID }
@@ -20,6 +23,8 @@ data class CookingUiState(
     val timer: TimerPreview = TimerPreview.WAITING,
     val completed: Boolean = false,
     val notice: String? = null,
+    val inputRevision: Long = 0,
+    val contextGeneration: Long = 0,
 ) {
     val recipe get() = preview?.recipe
     val previewId get() = preview?.previewId
@@ -42,11 +47,49 @@ sealed interface CookingEvent {
     data object Restart : CookingEvent
 }
 
-/** UI-only state machine. Never schedules an alarm, runs a countdown or calls an LLM. */
-class CookingViewModel : ViewModel() {
+/** AI can answer; only the existing user-confirmation flow changes step/timer state. */
+class CookingViewModel(private val ai: AiGatewayClient) : ViewModel() {
     private val mutableState = MutableStateFlow(CookingUiState())
     val state = mutableState.asStateFlow()
     private val consumedIds = mutableSetOf<String>()
+    private val task = AiTask(viewModelScope, ai)
+    val aiState = task.state
+    val aiLabel get() = ai.label
+    fun enterPage() = task.enterPage()
+    val attempts = task.attempts
+    fun cancelAi() = task.invalidate("Question cancelled. Your current input is kept.")
+    fun retryAi() = task.retry()
+
+    private fun ask(question: String, clearEditor: Boolean) {
+        if (task.state.value.running) return
+        val snapshot = state.value
+        val preview = snapshot.preview ?: return
+        val step = snapshot.step ?: return
+        if (question.isBlank() || question.length > 1000 || preview.rawText.length > 20_000) {
+            mutableState.update { it.copy(notice = "Use a question of 1–1000 characters and a source of at most 20000 characters. Nothing is truncated.") }; return
+        }
+        mutableState.update { it.copy(question = if (clearEditor) "" else it.question,
+            inputRevision = it.inputRevision + if (clearEditor) 1 else 0,
+            messages = (it.messages + ChatMessage(question, true)).takeLast(20), notice = null) }
+        val editorRevision = state.value.inputRevision
+        val request = AiRequest(operation = "askCooking", context = AiContext(sourceVersion = preview.sourceVersion,
+            previewId = preview.previewId, stepId = step.id, contextGeneration = snapshot.contextGeneration), input = buildJsonObject {
+            put("question", question); put("title", preview.recipe.title); put("rawText", preview.rawText)
+            put("currentInstruction", step.instruction); put("timerStatus", snapshot.timer.name)
+            put("timerIsDemonstration", true); put("startCondition", step.startCondition?.let(::JsonPrimitive) ?: JsonNull)
+            put("timerSeconds", step.timerSeconds?.let(::JsonPrimitive) ?: JsonNull)
+            putJsonArray("ingredients") { preview.recipe.ingredients.forEach { add(buildJsonObject { put("name", it.name); put("amount", it.amount) }) } }
+            putJsonArray("steps") { preview.recipe.steps.forEach { add(buildJsonObject { put("id", it.id); put("instruction", it.instruction) }) } }
+            putJsonArray("history") { snapshot.messages.takeLast(6).forEach { add(buildJsonObject { put("role", if (it.fromUser) "user" else "assistant"); put("text", it.text) }) } }
+        })
+        val current = { state.value.previewId == preview.previewId && state.value.step?.id == step.id &&
+            state.value.contextGeneration == snapshot.contextGeneration && !state.value.completed }
+        task.start(request, current, { current() && state.value.inputRevision == editorRevision }) { reply ->
+            val answer = AiResponseParser.answer(reply, step.id)
+            val text = answer.message + if (answer.proposedAction != null) "\nUse the existing step or timer buttons to confirm any action." else ""
+            mutableState.update { it.copy(messages = (it.messages + ChatMessage(text, label = ai.label)).takeLast(20)) }
+        }
+    }
 
     /** Only the review handoff installs a snapshot; navigating to an ID never reloads a recipe. */
     fun acceptPreview(preview: ReviewedRecipePreview, replacePreviewId: String? = null): PreviewAcceptance {
@@ -63,19 +106,24 @@ class CookingViewModel : ViewModel() {
             ingredients = preview.recipe.ingredients.map { it.copy() }, steps = preview.recipe.steps.map { it.copy() }),
             stepSources = preview.stepSources.toMap())
         consumedIds += preview.previewId
-        mutableState.value = CookingUiState(preview = independent)
+        task.invalidate()
+        mutableState.value = CookingUiState(preview = independent, contextGeneration = state.value.contextGeneration + 1)
         return PreviewAcceptance.ACCEPTED
     }
 
-    fun onEvent(event: CookingEvent) = mutableState.update { state ->
+    fun onEvent(event: CookingEvent) {
+        when (event) {
+            is CookingEvent.Question -> { task.invalidateRetry(); mutableState.update { it.copy(question = event.value, inputRevision = it.inputRevision + 1) }; return }
+            CookingEvent.Send -> { ask(state.value.question.trim(), true); return }
+            CookingEvent.Explain -> { ask("Please explain the current step.", false); return }
+            else -> Unit
+        }
+        val generation = state.value.contextGeneration
+        mutableState.update { state ->
         fun reply(text: String) = state.copy(messages = (state.messages + ChatMessage(text)).takeLast(20))
         when (event) {
-            is CookingEvent.Question -> state.copy(question = event.value)
-            CookingEvent.Send -> if (state.question.isBlank()) state else state.copy(
-                question = "", messages = (state.messages + ChatMessage(state.question.trim(), true) +
-                    ChatMessage("Preset response: live AI is not connected yet. Use Explain step or Repeat instruction to preview guidance for this step.")).takeLast(20))
-            CookingEvent.Explain -> reply(state.step?.explanation ?: "Select a recipe first.")
-            CookingEvent.Repeat -> reply("Preset instruction: ${state.step?.instruction.orEmpty()}")
+            is CookingEvent.Question, CookingEvent.Send, CookingEvent.Explain -> state // Handled above.
+            CookingEvent.Repeat -> reply("Current instruction: ${state.step?.instruction.orEmpty()}")
             CookingEvent.Next -> if (state.recipe == null || state.completed) state else state.copy(pending =
                 if (state.isLastStep) PendingCookingAction.FINISH else PendingCookingAction.NEXT)
             CookingEvent.Previous -> if (state.stepIndex == 0 || state.completed) state else state.copy(pending = PendingCookingAction.PREVIOUS)
@@ -95,6 +143,11 @@ class CookingViewModel : ViewModel() {
             CookingEvent.Dismiss -> state.copy(pending = null)
             CookingEvent.Voice -> state.copy(notice = "Voice input is not connected yet. Use text or the step buttons.")
             CookingEvent.Restart -> CookingUiState(preview = state.preview)
+        }.let { next ->
+            if (state.stepIndex != next.stepIndex || state.timer != next.timer || state.completed != next.completed || event == CookingEvent.Restart)
+                next.copy(contextGeneration = state.contextGeneration + 1) else next
         }
+        }
+        if (state.value.contextGeneration != generation) task.invalidate()
     }
 }

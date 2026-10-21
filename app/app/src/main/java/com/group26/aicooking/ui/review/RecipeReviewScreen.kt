@@ -16,6 +16,7 @@ import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.prototype.*
 import com.group26.aicooking.ui.cooking.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.group26.aicooking.ui.recipe.RecipeSourceInput
 
 @Composable
 fun RecipeReviewScreen(
@@ -28,6 +29,7 @@ fun RecipeReviewScreen(
     onStart: () -> Unit,
     onConfirmReplacement: (String, String) -> Unit,
     onCancelReplacement: () -> Unit,
+    preparationControls: @Composable () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var showOriginal by rememberSaveable(state.source?.recipe?.id, state.source?.version) { mutableStateOf(false) }
@@ -44,7 +46,7 @@ fun RecipeReviewScreen(
     ScreenList("review-screen", listState) {
         item(key = "review-header") {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                DemoBanner()
+                DemoBanner(state.source?.preparationLabel ?: "Local original / fixed sample")
                 PageHeading("Check before you begin", "Review & start", state.source?.recipe?.title)
                 Text(state.source?.source.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                 Text("Source version: ${state.source?.version.orEmpty()}", style = MaterialTheme.typography.bodyMedium)
@@ -52,6 +54,7 @@ fun RecipeReviewScreen(
                 state.source?.preparationNotice?.let { Notice(it) }
                 SecondaryAction(if (showOriginal) "Hide original text" else "Read original text", { showOriginal = !showOriginal })
                 if (showOriginal) Text(state.source?.rawText.orEmpty(), Modifier.testTag("review-original"))
+                preparationControls()
                 state.notice?.let { Text(it, Modifier.testTag("review-notice"), color = MaterialTheme.colorScheme.error) }
             }
         }
@@ -68,7 +71,10 @@ fun RecipeReviewScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Step ${index + 1}", style = MaterialTheme.typography.titleLarge)
                     Text(draft.original?.sourceLocation ?: "User added · no original sentence", Modifier.testTag("source-${draft.stepId}"))
-                    draft.original?.let { Text("Original: ${it.step.instruction}", style = MaterialTheme.typography.bodyMedium) }
+                    draft.original?.let {
+                        Text("Source quotation: ${it.originalQuote ?: it.step.instruction}", style = MaterialTheme.typography.bodyMedium)
+                        Text("Initial instruction: ${it.step.instruction}", style = MaterialTheme.typography.bodyMedium)
+                    }
                     OutlinedTextField(draft.instruction, { onInstruction(draft.stepId, it) }, fieldModifier("instruction"),
                         label = { Text("Instruction") }, minLines = 2, isError = errors.instruction != null,
                         supportingText = { Text(errors.instruction ?: "${draft.instructionOrigin.label}; original: ${draft.original?.instructionEvidence?.label ?: "none"}") })
@@ -105,9 +111,12 @@ fun RecipeReviewScreen(
 /** Main and isolated hosts share the exact same submit/replace behavior. */
 @Composable
 fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccepted: (String) -> Unit,
-    failFirstHandoff: Boolean = false) {
+    failFirstHandoff: Boolean = false, sourceInput: RecipeSourceInput? = null) {
     val state by review.state.collectAsStateWithLifecycle()
     var shouldFail by rememberSaveable { mutableStateOf(failFirstHandoff) }
+    val aiState by review.aiState.collectAsStateWithLifecycle()
+    var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
+    AiPageOperations(review::enterPage)
     fun submit(id: String, replaceId: String? = null) {
         val pending = review.state.value.pending?.takeIf { it.previewId == id } ?: return
         if (shouldFail) {
@@ -130,5 +139,16 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
         } else review.beginSubmission()?.let { submit(it.previewId) }
     }, { id, activeId ->
         if (review.state.value.replacementForId == id && review.state.value.replacementOfId == activeId) submit(id, activeId)
-    }, review::cancelReplacement)
+    }, review::cancelReplacement, preparationControls = {
+        if (sourceInput != null) {
+            SecondaryAction("Organize steps with AI", { review.prepare(sourceInput) }, enabled = !aiState.running)
+            AiRequestPanel(aiState, review::cancelAi, review::retryAi)
+            state.preparedCandidate?.takeIf { it.sourceKey == sourceInput.key }?.let { candidate ->
+                SecondaryAction("Use organized draft", { if (!review.open(candidate)) requestedDraft = candidate })
+            }
+        }
+    })
+    requestedDraft?.let { target -> ConfirmationDialog("Replace the editable draft?",
+        "The organized candidate replaces your draft. Your accepted cooking snapshot is kept.", "Replace draft",
+        { review.open(target, discardConfirmed = true); requestedDraft = null }, { requestedDraft = null }) }
 }

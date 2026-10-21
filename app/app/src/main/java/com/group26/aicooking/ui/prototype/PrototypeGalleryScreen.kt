@@ -8,6 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.group26.aicooking.ai.FixedAiGatewayClient
 import androidx.navigation.compose.*
 import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.ui.AppPage
@@ -43,6 +46,8 @@ val prototypeScenarios = listOf(
     PrototypeScenario("explanation-missing", "Recommendation: missing reason", "whatcanicook", "Rule explanation and candidates remain selectable."),
     PrototypeScenario("explanation-wrong-id", "Recommendation: wrong recipe ID", "whatcanicook", "Reject the unrelated explanation, preserve the candidate."),
     PrototypeScenario("explanation-old-version", "Recommendation: old version", "whatcanicook", "Reject stale explanation, preserve the candidate."),
+    PrototypeScenario("explanation-fact-conflict", "Recommendation: fact conflict", "whatcanicook", "A manually reviewed conflicting reason falls back to the rule."),
+    PrototypeScenario("explanation-unknown-certain", "Recommendation: unknown as certain", "whatcanicook", "A manually reviewed unsupported claim falls back to the rule."),
     PrototypeScenario("component-basics", "Components: basic states", "components", "Switch normal, disabled, loading, empty, error and long text."),
     PrototypeScenario("component-timers", "Components: timer states", "components", "Display pause/resume/cancel/expiry without running a clock."),
     PrototypeScenario("component-voice", "Components: voice states", "components", "Correct a sample transcript; preview speech/interruption and fallback."),
@@ -68,11 +73,12 @@ fun PrototypeGalleryScreen(onScenario: (String) -> Unit) {
 fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
     val scenario = prototypeScenarios.firstOrNull { it.id == scenarioId }
     if (scenario == null) { ExpiredPreviewScreen(onExit); return }
-    val review: RecipeReviewViewModel = viewModel()
-    val cooking: CookingViewModel = viewModel()
+    val fixedAi = remember { FixedAiGatewayClient() }
+    val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(fixedAi) } })
+    val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(fixedAi) } })
     val visual: VisualPreviewViewModel = viewModel()
     val recipes: RecipeViewModel = viewModel()
-    val ingredients: IngredientsViewModel = viewModel()
+    val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(fixedAi) } })
     val preferences: PreferencesViewModel = viewModel()
     val cookingState by cooking.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
@@ -133,7 +139,10 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                     }
                     else -> scenario.page
                 }
-                nav.navigate(initial) { popUpTo("entry") { inclusive = true } }
+                if (scenario.page == "cooking") {
+                    nav.navigate("review/${source.recipe.id}") { popUpTo("entry") { inclusive = true } }
+                    nav.navigate(initial)
+                } else nav.navigate(initial) { popUpTo("entry") { inclusive = true } }
             }
         }
         composable("review/{id}") { stack -> AppPage("review/check", back, ::navigate) {
@@ -160,12 +169,17 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
             val explanations = if (!scenarioId.startsWith("explanation-")) null else listOf(CandidateExplanation(
                 if (scenarioId == "explanation-wrong-id") "unrelated-recipe" else candidate.id,
                 if (scenarioId == "explanation-old-version") "old-version" else PrototypeFixtures.VERSION,
-                if (scenarioId == "explanation-missing") "" else "The tomato ingredient matched this sample recipe."))
+                when (scenarioId) {
+                    "explanation-missing" -> ""
+                    "explanation-fact-conflict" -> "The verified match is beef."
+                    "explanation-unknown-certain" -> "Definitely meets every dietary preference."
+                    else -> "The tomato ingredient matched this sample recipe."
+                }, if (scenarioId in setOf("explanation-fact-conflict", "explanation-unknown-certain")) "Invalid claim marked by fixture review; not automated semantic verification." else null))
             WhatCanICookScreen(ingredientState, DemoRecipeDataSource.recipes, ingredients::onEvent, explanations) { navigate("recipe/${it.id}") }
         } }
         composable("preferences") { AppPage("preferences", back, ::navigate) { PreferencesScreen(preferenceState, preferences::onEvent) } }
         composable("saved") { AppPage("saved", back, ::navigate) { SavedScreen { navigate("recipes") } } }
-        composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(onExit) } }
+        composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(onPrototypeStates = onExit) } }
         composable("components") { AppPage("prototype", back, ::navigate) { PrototypeComponentsScreen(scenarioId) } }
     }
     requestedRecipeId?.let { id -> ConfirmationDialog("Discard this sample draft?", "The current sample Cooking snapshot is kept.", "Discard & open", {

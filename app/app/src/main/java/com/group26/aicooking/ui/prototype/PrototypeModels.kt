@@ -4,10 +4,11 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.Step
 
 /** Proposed W6 UI contracts, not the production PreparedRecipe or persistence schema. */
-enum class Evidence(val label: String) { KNOWN("Explicit sample value"), ESTIMATED("Estimated sample value"), UNKNOWN("Unknown") }
-enum class ValueOrigin(val label: String) { ORIGINAL("Original value"), USER_SET("User set"), USER_CLEARED("User cleared") }
+enum class Evidence(val label: String) { KNOWN("Explicit source evidence"), ESTIMATED("AI estimated / sample estimate"), UNKNOWN("Unknown") }
+enum class ValueOrigin(val label: String) { ORIGINAL("Unchanged initial value"), USER_SET("User set"), USER_CLEARED("User cleared") }
 
-data class CandidateExplanation(val recipeId: String, val sourceVersion: String, val reason: String)
+data class CandidateExplanation(val recipeId: String, val sourceVersion: String, val reason: String,
+    val reviewedRejection: String? = null)
 
 data class OriginalStep(
     val step: Step,
@@ -16,6 +17,7 @@ data class OriginalStep(
     val reminderEvidence: Evidence = Evidence.UNKNOWN,
     val conditionEvidence: Evidence = Evidence.UNKNOWN,
     val durationRange: String? = null,
+    val originalQuote: String? = null,
 )
 
 data class PrototypeRecipe(
@@ -25,6 +27,9 @@ data class PrototypeRecipe(
     val rawText: String,
     val originals: Map<String, OriginalStep>,
     val preparationNotice: String? = null,
+    val sourceKey: String = recipe.id,
+    val preparationId: String = version,
+    val preparationLabel: String = "Local original / fixed sample",
 )
 
 data class StepDraft(

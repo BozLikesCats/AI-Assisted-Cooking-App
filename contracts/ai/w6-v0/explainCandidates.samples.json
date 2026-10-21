@@ -1,0 +1,12 @@
+{
+  "status":"W6 draft, no live explanation call; tag/alias definitions and team review pending",
+  "input":{"requestId":"explain-1","inputVersion":"i1","preferenceVersion":"p1","candidateVersion":"c1","ingredients":["tomato"],"preferences":{},"candidates":[{"id":"demo-tomato-soup","facts":{"matchedIngredient":"tomato","dietarySuitability":null}}]},
+  "cases":[
+    {"name":"normal","inputVersion":"i1","preferenceVersion":"p1","candidateVersion":"c1","recipeId":"demo-tomato-soup","reason":"The tomato ingredient matched this sample recipe.","expected":"display"},
+    {"name":"missing-reason","inputVersion":"i1","preferenceVersion":"p1","candidateVersion":"c1","recipeId":"demo-tomato-soup","reason":"","expected":"fallback"},
+    {"name":"wrong-id","inputVersion":"i1","preferenceVersion":"p1","candidateVersion":"c1","recipeId":"other","reason":"Matches tomato.","expected":"fallback"},
+    {"name":"old-version","inputVersion":"old","preferenceVersion":"p1","candidateVersion":"c1","recipeId":"demo-tomato-soup","reason":"Matches tomato.","expected":"fallback"},
+    {"name":"fact-conflict","inputVersion":"i1","preferenceVersion":"p1","candidateVersion":"c1","recipeId":"demo-tomato-soup","reason":"The verified match is beef.","expected":"fallback"},
+    {"name":"unknown-as-certain","inputVersion":"i1","preferenceVersion":"p1","candidateVersion":"c1","recipeId":"demo-tomato-soup","reason":"Definitely meets every dietary preference.","expected":"fallback"}
+  ]
+}

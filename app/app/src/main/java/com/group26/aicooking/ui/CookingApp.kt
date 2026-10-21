@@ -18,6 +18,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.voice.VoiceControls
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.group26.aicooking.ui.components.*
@@ -76,22 +80,22 @@ fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit, con
 }
 
 @Composable
-fun CookingApp() {
+fun CookingApp(dependencies: AppDependencies) {
     val nav = rememberNavController()
     // These main-flow instances are Activity-owned, outside all navigation entries.
     val recipes: RecipeViewModel = viewModel()
     val preferences: PreferencesViewModel = viewModel()
-    val ingredients: IngredientsViewModel = viewModel()
-    val cooking: CookingViewModel = viewModel()
-    val review: RecipeReviewViewModel = viewModel()
-    val visual: VisualPreviewViewModel = viewModel()
+    val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(dependencies.ai) } })
+    val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(dependencies.ai) } })
+    val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
     val recipeState by recipes.state.collectAsStateWithLifecycle()
     val preferenceState by preferences.state.collectAsStateWithLifecycle()
     val ingredientState by ingredients.state.collectAsStateWithLifecycle()
     val cookingState by cooking.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
-    BindVisualContext(cookingState, visual)
-    var requestedRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
+    val ingredientAi by ingredients.aiState.collectAsStateWithLifecycle()
+    val preparationAi by review.aiState.collectAsStateWithLifecycle()
+    var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
     fun navigate(destination: String) {
         nav.navigate(destination) {
             if (destination in setOf("recipes", "whatcanicook", "saved")) {
@@ -109,57 +113,73 @@ fun CookingApp() {
         }
     }
     val back: () -> Unit = { nav.popBackStack() }
+    fun openReview(target: PrototypeRecipe) {
+        if (review.open(target)) navigate("review/${target.sourceKey}") else requestedDraft = target
+    }
         NavHost(nav, startDestination = "recipes", modifier = Modifier.fillMaxSize()) {
             composable("recipes") {
                 AppPage("recipes", back, ::navigate) {
                 RecipeScreen(recipeState, recipes::onEvent,
                     preferenceSummary = "Session preferences: ${preferenceState.saved.time}. Sample search is not personalized.",
                     currentPreviewId = cookingState.previewId, onResume = { navigate("cooking/$it") },
-                    onRecipe = { navigate("recipe/${it.id}") })
+                    onRecipe = { recipe -> recipes.sourceFor(recipe)?.let { navigate("recipe/${it.key}") } })
                 }
             }
             composable("preferences") { AppPage("preferences", back, ::navigate) { PreferencesScreen(preferenceState, preferences::onEvent) } }
             composable("whatcanicook") {
+                AiPageOperations(ingredients::enterPage)
                 AppPage("whatcanicook", back, ::navigate) {
-                WhatCanICookScreen(ingredientState, recipeState.recipes, ingredients::onEvent) { navigate("recipe/${it.id}") }
+                WhatCanICookScreen(ingredientState, recipeState.recipes, ingredients::onEvent,
+                    aiTask = ingredientAi, aiLabel = ingredients.aiLabel, onCancelAi = ingredients::cancelAi, onRetryAi = ingredients::retryAi,
+                    voiceControls = { VoiceControls(dependencies, "ingredients-${ingredientState.inputRevision}",
+                        { ingredients.onEvent(IngredientsEvent.Description(it)) }) }) { recipe -> recipes.sourceFor(recipe)?.let { navigate("recipe/${it.key}") } }
                 }
             }
             composable("saved") { AppPage("saved", back, ::navigate) { SavedScreen { navigate("recipes") } } }
-            composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen { navigate("prototype") } } }
+            composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(dependencies = dependencies, onRegisterSource = recipes::registerSource) { navigate("prototype") } } }
             composable("prototype") { AppPage("prototype", back, ::navigate) { PrototypeGalleryScreen { navigate("sample/$it") } } }
             composable("sample/{scenario}") { stack -> PrototypeScenarioHost(stack.arguments?.getString("scenario").orEmpty(), back) }
             composable("recipe/{recipeId}") { backStack ->
+                AiPageOperations(review::enterPage)
                 AppPage("recipe/details", back, ::navigate) {
-                val recipe = recipeState.recipes.find { it.id == backStack.arguments?.getString("recipeId") }
-                RecipeDetailScreen(recipe, recipeState.status == ContentStatus.LOADING) { selected ->
-                    if (review.open(PrototypeFixtures.recipe(selected))) navigate("review/${selected.id}")
-                    else requestedRecipeId = selected.id
+                val input = backStack.arguments?.getString("recipeId")?.let(recipes::source)
+                val prepared = reviewState.preparedCandidate?.takeIf { it.sourceKey == input?.key }
+                RecipeDetailScreen(input?.recipe, recipeState.status == ContentStatus.LOADING, source = input?.reviewSource(),
+                    rawSourceTags = input?.rawTags,
+                    preparationControls = {
+                        if (input != null) {
+                            PrimaryAction("Organize steps with AI", { review.prepare(input) }, enabled = !preparationAi.running)
+                            AiRequestPanel(preparationAi, review::cancelAi, review::retryAi)
+                            if (prepared != null) SecondaryAction("Review organized steps", { openReview(prepared) })
+                        }
+                    }) {
+                    input?.let { openReview(prepared ?: it.reviewSource()) }
                 }
                 }
             }
             composable("review/{recipeId}") { backStack ->
                 AppPage("review/check", back, ::navigate) {
-                if (reviewState.source?.recipe?.id == backStack.arguments?.getString("recipeId")) {
-                    ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") })
+                if (reviewState.source?.sourceKey == backStack.arguments?.getString("recipeId")) {
+                    ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") }, sourceInput = reviewState.source?.sourceKey?.let(recipes::source))
                 } else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }
             composable("cooking/{previewId}") { backStack ->
                 AppPage("cooking/preview", back, ::navigate) {
                 val id = backStack.arguments?.getString("previewId")
-                if (cookingState.previewId == id && id != null) CookingRoute(cooking, visual)
+                if (cookingState.previewId == id && id != null) LiveCookingRoute(cooking, dependencies)
                 else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }
         }
-    requestedRecipeId?.let { id -> ConfirmationDialog("Discard the previous recipe draft?",
+    requestedDraft?.let { target -> ConfirmationDialog("Discard the previous recipe draft?",
         "Opening a different recipe replaces the editable draft. Your accepted cooking demo is kept.", "Discard & open", {
-            recipeState.recipes.find { it.id == id }?.let {
-                review.open(PrototypeFixtures.recipe(it), discardConfirmed = true)
-                navigate("review/$id")
-            }
-            requestedRecipeId = null
-        }, { requestedRecipeId = null }) }
+            if (recipes.source(target.sourceKey) != null) {
+                review.open(target, discardConfirmed = true)
+                navigate("review/${target.sourceKey}")
+            } else review.showNotice("The source is no longer available. Open it again from Browse.")
+            requestedDraft = null
+        }, { requestedDraft = null }) }
 }
 
 @Composable

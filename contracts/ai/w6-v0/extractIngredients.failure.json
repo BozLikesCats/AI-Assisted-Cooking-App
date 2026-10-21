@@ -1,0 +1,1 @@
+{"schemaVersion":1,"requestId":"fixture-extract-1","operation":"extractIngredients","promptVersion":"w6-text-v1","context":{"inputRevision":1},"model":"fixed-offline-fixture","finishReason":"stop","content":{"ingredients":[{"name":"onion","quote":"onion","canonicalName":null}]}}

@@ -1,0 +1,1 @@
+{"schemaVersion":1,"requestId":"fixture-prepare-1","operation":"prepareRecipe","promptVersion":"w6-text-v1","context":{"sourceKey":"fixture-source","sourceVersion":"fixture-v1"},"model":"fixed-offline-fixture","finishReason":"stop","content":{"steps":[{"instruction":"Wait.","quote":{"paragraphId":"p9999","text":"Invented sentence"},"instructionEvidence":"EXPLICIT"}],"checks":[]}}

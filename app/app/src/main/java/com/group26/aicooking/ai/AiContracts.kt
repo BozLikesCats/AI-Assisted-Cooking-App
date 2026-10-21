@@ -1,0 +1,90 @@
+package com.group26.aicooking.ai
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import java.util.UUID
+
+const val AI_PROMPT_VERSION = "w6-text-v1"
+const val AI_RESPONSE_LIMIT = 262_144L
+
+@Serializable
+data class AiContext(
+    val sourceKey: String? = null,
+    val sourceVersion: String? = null,
+    val inputRevision: Long = 0,
+    val draftRevision: Long = 0,
+    val previewId: String? = null,
+    val stepId: String? = null,
+    val contextGeneration: Long = 0,
+)
+
+@Serializable
+data class AiRequest(
+    val schemaVersion: Int = 1,
+    val requestId: String = UUID.randomUUID().toString(),
+    val retryOfRequestId: String? = null,
+    val operation: String,
+    val promptVersion: String = AI_PROMPT_VERSION,
+    val timeoutMs: Long = if (operation == "prepareRecipe") 60_000 else 30_000,
+    val context: AiContext,
+    val input: JsonObject,
+)
+
+@Serializable
+data class AiReply(
+    val schemaVersion: Int,
+    val requestId: String,
+    val operation: String,
+    val promptVersion: String,
+    val context: AiContext,
+    val model: String,
+    val finishReason: String,
+    val content: JsonObject,
+    val usage: AiUsage? = null,
+)
+@Serializable data class AiUsage(val inputTokens: Long? = null, val outputTokens: Long? = null)
+
+@Serializable data class ExtractedIngredient(val name: String, val quote: String, val canonicalName: String? = null)
+@Serializable data class IngredientExtractionDraft(val ingredients: List<ExtractedIngredient>)
+@Serializable data class SourceQuote(val paragraphId: String, val text: String)
+@Serializable enum class ContentEvidence { EXPLICIT, ESTIMATED, UNKNOWN }
+@Serializable data class PreparedStepDraft(
+    val instruction: String,
+    val quote: SourceQuote,
+    val instructionEvidence: ContentEvidence,
+    val minSeconds: Int? = null,
+    val maxSeconds: Int? = null,
+    val durationEvidence: ContentEvidence = ContentEvidence.UNKNOWN,
+    val startCondition: String? = null,
+    val conditionEvidence: ContentEvidence = ContentEvidence.UNKNOWN,
+)
+@Serializable data class PreparedRecipeDraft(val steps: List<PreparedStepDraft>, val checks: List<String>)
+@Serializable data class ProposedAction(val type: String, val stepId: String, val requiresConfirmation: Boolean)
+@Serializable data class CookingAnswer(val message: String, val proposedAction: ProposedAction? = null)
+
+class AiFailure(val code: String, override val message: String, val retryable: Boolean = false) : java.io.IOException(message)
+
+interface AiGatewayClient {
+    val label: String
+    suspend fun extractIngredients(request: AiRequest): AiReply
+    suspend fun prepareRecipe(request: AiRequest): AiReply
+    suspend fun askCooking(request: AiRequest): AiReply
+}
+
+/** Line IDs belong only to this exact source version. Offsets use Kotlin/UTF-16 [start,end). */
+data class SourceParagraph(val id: String, val text: String, val start: Int)
+fun referenceText(raw: String) = raw.replace("\r\n", "\n").replace('\r', '\n')
+fun sourceParagraphs(raw: String): List<SourceParagraph> {
+    var start = 0
+    return referenceText(raw).split('\n').mapIndexed { index, line ->
+        SourceParagraph("p${(index + 1).toString().padStart(4, '0')}", line, start).also { start += line.length + 1 }
+    }
+}
+fun locateQuote(raw: String, quote: SourceQuote): IntRange {
+    val paragraph = sourceParagraphs(raw).singleOrNull { it.id == quote.paragraphId }
+        ?: throw AiFailure("INVALID_QUOTE", "The source paragraph is missing.")
+    val offset = paragraph.text.indexOf(quote.text)
+    if (quote.text.isBlank() || offset < 0 || paragraph.text.indexOf(quote.text, offset + 1) >= 0)
+        throw AiFailure("INVALID_QUOTE", "The source quotation is missing or ambiguous.")
+    return (paragraph.start + offset) until (paragraph.start + offset + quote.text.length)
+}

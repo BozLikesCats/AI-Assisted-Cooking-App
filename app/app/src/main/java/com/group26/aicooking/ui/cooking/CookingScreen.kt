@@ -17,6 +17,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.visual.*
+import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.ai.AiTaskState
+import com.group26.aicooking.camera.CameraPreviewPanel
+import com.group26.aicooking.voice.VoiceControls
 
 // Test-only semantics record actual route-root constraints, before page padding/max-width.
 val CookingLayoutMode = SemanticsPropertyKey<String>("CookingLayoutMode")
@@ -43,6 +47,8 @@ fun BindVisualContext(state: CookingUiState, visual: VisualPreviewViewModel) {
 fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
     val state by cooking.state.collectAsStateWithLifecycle()
     val visualState by visual.state.collectAsStateWithLifecycle()
+    val ai by cooking.aiState.collectAsStateWithLifecycle()
+    AiPageOperations(cooking::enterPage)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, visual) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) visual.pause() }
@@ -52,11 +58,27 @@ fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
     CookingScreen(state, if (visualState.context == state.visualContext()) visualState else VisualPreviewState(), {
         if (it == CookingEvent.Restart) visual.close()
         cooking.onEvent(it)
-    }, visual::onEvent)
+    }, visual::onEvent, aiState = ai, aiLabel = cooking.aiLabel, onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi)
 }
 
 @Composable
-fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit) {
+fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
+    val state by cooking.state.collectAsStateWithLifecycle()
+    val ai by cooking.aiState.collectAsStateWithLifecycle()
+    AiPageOperations(cooking::enterPage)
+    val identity = "${state.previewId}|${state.contextGeneration}"
+    CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, aiState = ai, aiLabel = cooking.aiLabel,
+        onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi,
+        devicePanel = { CameraPreviewPanel(dependencies, identity) },
+        voiceControls = { VoiceControls(dependencies, "$identity|${state.inputRevision}",
+            { cooking.onEvent(CookingEvent.Question(it)) }, listOf("Read current step" to state.step?.instruction.orEmpty(),
+                "Read latest answer" to state.messages.lastOrNull { !it.fromUser }?.text.orEmpty())) })
+}
+
+@Composable
+fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit,
+    aiState: AiTaskState = AiTaskState(), aiLabel: String = "Fixed AI sample", onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
+    devicePanel: (@Composable () -> Unit)? = null, voiceControls: (@Composable () -> Unit)? = null) {
     var showHistory by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -70,16 +92,16 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
         if (columns) {
             Row(root) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    ScreenList("cooking-screen") { cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }) }
+                    ScreenList("cooking-screen") { cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }, aiState, aiLabel, onCancelAi, onRetryAi, voiceControls) }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    ScreenList("visual-screen") { item { ObservationPanel(visual, state.recipe!!, onVisual) } }
+                    ScreenList("visual-screen") { item { if (devicePanel != null) devicePanel() else ObservationPanel(visual, state.recipe!!, onVisual) } }
                 }
             }
         } else Box(root) {
             ScreenList("cooking-screen") {
-                cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }) {
-                    item { ObservationPanel(visual, state.recipe!!, onVisual) }
+                cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }, aiState, aiLabel, onCancelAi, onRetryAi, voiceControls) {
+                    item { if (devicePanel != null) devicePanel() else ObservationPanel(visual, state.recipe!!, onVisual) }
                 }
             }
         }
@@ -101,8 +123,9 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
 }
 
 private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (CookingEvent) -> Unit,
-    showHistory: Boolean, toggleHistory: () -> Unit, visualPanel: LazyListScope.() -> Unit = {}) {
-    item { DemoBanner() }
+    showHistory: Boolean, toggleHistory: () -> Unit, aiState: AiTaskState, aiLabel: String,
+    onCancelAi: () -> Unit, onRetryAi: () -> Unit, voiceControls: (@Composable () -> Unit)?, visualPanel: LazyListScope.() -> Unit = {}) {
+    item { DemoBanner("${state.preview?.source ?: "No recipe"} · $aiLabel · Static timer demonstration") }
     val recipe = state.recipe
     val step = state.step
     if (recipe == null || step == null) item { EmptyState("Choose a recipe first", "Open a recipe and check it before starting.") }
@@ -149,18 +172,19 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 SecondaryAction("Repeat instruction", { onEvent(CookingEvent.Repeat) })
             }
         }
-        if (state.messages.isEmpty()) item { Notice("AI and speech are not connected. Explain and Repeat use the current sample step.") }
+        item { Notice("$aiLabel answers use this accepted snapshot. Repeat reads the current instruction locally. AI does not advance steps or start timers.") }
+        item { AiRequestPanel(aiState, onCancelAi, onRetryAi) }
         if (state.messages.size > 2) item { SecondaryAction(if (showHistory) "Hide older messages" else "Show older messages (${state.messages.size - 2})", toggleHistory) }
         val visible = if (showHistory) state.messages else state.messages.takeLast(2)
-        visible.forEachIndexed { index, message -> item(key = "message-$index") { ChatBubble(message.text, message.fromUser) } }
+        visible.forEachIndexed { index, message -> item(key = "message-$index") { ChatBubble(message.text, message.fromUser, message.label) } }
         item {
             OutlinedTextField(state.question, { onEvent(CookingEvent.Question(it)) }, Modifier.fillMaxWidth().testTag("cooking-question"),
                 label = { Text("Ask about this step") }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.medium)
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) })
-                PrimaryAction("Send", { onEvent(CookingEvent.Send) }, enabled = state.question.isNotBlank())
+                if (voiceControls != null) voiceControls() else SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) })
+                PrimaryAction("Send", { onEvent(CookingEvent.Send) }, enabled = state.question.isNotBlank() && !aiState.running)
             }
         }
         state.notice?.let { item { Notice(it) } }

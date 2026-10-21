@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
         // The prototype intentionally uses a light palette even when the system is in dark mode.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
-        setContent { CookingTheme { CookingApp() } }
+        val dependencies = AppDependencyProvider.current()
+        setContent { CookingTheme { CookingApp(dependencies) } }
     }
 }

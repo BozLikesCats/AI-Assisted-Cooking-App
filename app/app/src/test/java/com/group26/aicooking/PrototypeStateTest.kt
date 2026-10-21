@@ -61,7 +61,7 @@ class PrototypeStateTest {
     }
 
     @Test fun ingredientNormalizationDeduplicationAndRemoval() {
-        val vm = IngredientsViewModel()
+        val vm = IngredientsViewModel(com.group26.aicooking.ai.FixedAiGatewayClient())
         vm.onEvent(IngredientsEvent.Input("  ToMaTo  "))
         vm.onEvent(IngredientsEvent.Add)
         vm.onEvent(IngredientsEvent.AddSuggestion("tomato"))
@@ -74,7 +74,7 @@ class PrototypeStateTest {
     }
 
     @Test fun emptyAndUnmatchedIngredientsAreExplicit() {
-        val vm = IngredientsViewModel()
+        val vm = IngredientsViewModel(com.group26.aicooking.ai.FixedAiGatewayClient())
         vm.onEvent(IngredientsEvent.Add)
         assertNotNull(vm.state.value.message)
         vm.onEvent(IngredientsEvent.Find(DemoRecipeDataSource.recipes))
@@ -97,10 +97,10 @@ class PrototypeStateTest {
         assertTrue(vm.state.value.saved.flavors.isEmpty())
     }
 
-    private fun preview(recipe: com.group26.aicooking.domain.model.Recipe) = RecipeReviewViewModel().run {
+    private fun preview(recipe: com.group26.aicooking.domain.model.Recipe) = RecipeReviewViewModel(com.group26.aicooking.ai.FixedAiGatewayClient()).run {
         open(PrototypeFixtures.recipe(recipe)); checkNotNull(beginSubmission())
     }
-    private fun cooking() = CookingViewModel().also { it.acceptPreview(preview(soup)) }
+    private fun cooking() = CookingViewModel(com.group26.aicooking.ai.FixedAiGatewayClient()).also { it.acceptPreview(preview(soup)) }
 
     @Test fun stepNeedsConfirmationAndDuplicateConfirmationDoesNothing() {
         val vm = cooking()
@@ -115,14 +115,15 @@ class PrototypeStateTest {
         assertEquals(1, vm.state.value.stepIndex)
     }
 
-    @Test fun questionsRepeatAndExplainNeverAdvanceOrStartTimers() {
+    @Test fun questionsRepeatAndExplainNeverAdvanceOrStartTimers() = runTest(dispatcher) {
         val vm = cooking()
         vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm)
-        vm.onEvent(CookingEvent.Explain); vm.onEvent(CookingEvent.Repeat)
+        vm.onEvent(CookingEvent.Explain); advanceUntilIdle(); vm.onEvent(CookingEvent.Repeat)
         vm.onEvent(CookingEvent.Question("What is the next step?")); vm.onEvent(CookingEvent.Send)
+        advanceUntilIdle()
         assertEquals(1, vm.state.value.stepIndex)
         assertEquals(TimerPreview.WAITING, vm.state.value.timer)
-        assertEquals(4, vm.state.value.messages.size)
+        assertEquals(5, vm.state.value.messages.size)
     }
 
     @Test fun timerNeedsAConditionConfirmationAndEndingDoesNotAdvance() {

@@ -1,6 +1,10 @@
 package com.group26.aicooking.ui.review
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.group26.aicooking.ai.*
+import com.group26.aicooking.ui.recipe.RecipeSourceInput
+import kotlinx.serialization.json.*
 import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.ui.prototype.*
 import java.util.UUID
@@ -19,21 +23,45 @@ data class RecipeReviewState(
     val replacementForId: String? = null,
     val replacementOfId: String? = null,
     val validationAttempt: Int = 0,
+    val editRevision: Long = 0,
+    val preparedCandidate: PrototypeRecipe? = null,
 )
 
 /** Activity-owned editable draft. Accepted snapshots belong only to CookingViewModel. */
-class RecipeReviewViewModel : ViewModel() {
+class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     private val mutableState = MutableStateFlow(RecipeReviewState())
     val state = mutableState.asStateFlow()
+    private val task = AiTask(viewModelScope, ai)
+    val aiState = task.state
+    fun enterPage() = task.enterPage()
+    val attempts = task.attempts
+    fun cancelAi() = task.invalidate("Preparation cancelled. Your draft is kept.")
+    fun retryAi() = task.retry()
+
+    fun prepare(input: RecipeSourceInput) {
+        if (input.rawText.isBlank() || input.rawText.length > 20_000) { showNotice("The complete source must contain 1–20000 characters. It is not truncated."); return }
+        val revision = state.value.editRevision
+        val request = AiRequest(operation = "prepareRecipe", context = AiContext(sourceKey = input.key,
+            sourceVersion = input.version, draftRevision = revision), input = buildJsonObject {
+            put("title", input.recipe.title); put("rawText", input.rawText)
+            putJsonArray("paragraphs") { sourceParagraphs(input.rawText).forEach { paragraph -> add(buildJsonObject { put("id", paragraph.id); put("text", paragraph.text) }) } }
+            putJsonArray("ingredients") { input.recipe.ingredients.forEach { ingredient -> add(buildJsonObject { put("name", ingredient.name); put("amount", ingredient.amount) }) } }
+        })
+        task.start(request, { state.value.editRevision == revision }) { reply ->
+            val prepared = preparedRecipeForReview(input, AiResponseParser.prepared(reply, input.rawText), ai.label)
+            mutableState.value = state.value.copy(preparedCandidate = prepared)
+        }
+    }
 
     fun isSameSource(source: PrototypeRecipe): Boolean = state.value.source?.let {
-        it.recipe.id == source.recipe.id && it.version == source.version
+        it.sourceKey == source.sourceKey && it.version == source.version && it.preparationId == source.preparationId
     } == true
 
     fun open(source: PrototypeRecipe, discardConfirmed: Boolean = false): Boolean {
         if (isSameSource(source)) return true
         if (state.value.dirty && !discardConfirmed) return false
-        mutableState.value = RecipeReviewState(source = source, steps = source.recipe.steps.map { step ->
+        task.invalidate()
+        mutableState.value = RecipeReviewState(source = source, editRevision = state.value.editRevision + 1, steps = source.recipe.steps.map { step ->
             StepDraft(step.id, source.originals[step.id], step.instruction,
                 step.timerSeconds?.toString().orEmpty(), step.startCondition.orEmpty())
         })
@@ -41,8 +69,10 @@ class RecipeReviewViewModel : ViewModel() {
     }
 
     private fun edit(steps: List<StepDraft>) {
+        task.invalidate()
         mutableState.value = state.value.copy(steps = steps, dirty = true, errors = emptyMap(), notice = null,
-            pending = null, acceptedId = null, replacementForId = null, replacementOfId = null)
+            pending = null, acceptedId = null, replacementForId = null, replacementOfId = null,
+            editRevision = state.value.editRevision + 1, preparedCandidate = null)
     }
 
     fun instruction(id: String, value: String) = edit(state.value.steps.map { if (it.stepId == id) it.copy(instruction = value) else it })

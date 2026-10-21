@@ -1,0 +1,1 @@
+{"schemaVersion":1,"requestId":"fixture-ask-1","operation":"askCooking","promptVersion":"w6-text-v1","context":{"previewId":"preview-1","stepId":"step-1","contextGeneration":1},"model":"fixed-offline-fixture","finishReason":"stop","content":{"message":"A gentle simmer has small bubbles. Check the food and use the timer confirmation button when ready.","proposedAction":null}}

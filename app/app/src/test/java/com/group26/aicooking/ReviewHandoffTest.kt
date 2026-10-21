@@ -7,7 +7,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewHandoffTest {
-    private fun review(source: PrototypeRecipe = PrototypeFixtures.normal) = RecipeReviewViewModel().also { it.open(source) }
+    @get:org.junit.Rule val mainDispatcher = MainDispatcherRule()
+    private fun review(source: PrototypeRecipe = PrototypeFixtures.normal) = RecipeReviewViewModel(com.group26.aicooking.ai.FixedAiGatewayClient()).also { it.open(source) }
 
     @Test fun editedSnapshotHasIndependentContentAndRepeatUsesEditedInstruction() {
         val review = review()
@@ -15,7 +16,7 @@ class ReviewHandoffTest {
         review.reminder("soup-1", "180")
         review.condition("soup-1", "The onions are in the pan.")
         val submission = review.beginSubmission()!!
-        val cooking = CookingViewModel()
+        val cooking = CookingViewModel(com.group26.aicooking.ai.FixedAiGatewayClient())
         assertEquals(PreviewAcceptance.ACCEPTED, cooking.acceptPreview(submission))
         assertTrue(review.accepted(submission.previewId))
         assertNull(review.state.value.pending)
@@ -26,7 +27,7 @@ class ReviewHandoffTest {
         cooking.onEvent(CookingEvent.Repeat)
         assertTrue(cooking.state.value.messages.last().text.contains("Stir the onions slowly."))
         cooking.onEvent(CookingEvent.Explain)
-        assertTrue(cooking.state.value.messages.last().text.contains("No preset explanation"))
+        assertTrue(cooking.state.value.messages.last().text.contains("Fixed sample"))
         assertEquals(0, cooking.state.value.stepIndex)
     }
 
@@ -36,7 +37,7 @@ class ReviewHandoffTest {
         assertSame(first, review.beginSubmission())
         review.handoffFailed(first.previewId, "failed once")
         assertSame(first, review.beginSubmission())
-        val cooking = CookingViewModel()
+        val cooking = CookingViewModel(com.group26.aicooking.ai.FixedAiGatewayClient())
         cooking.acceptPreview(first)
         cooking.onEvent(CookingEvent.Next); cooking.onEvent(CookingEvent.Confirm)
         assertEquals(PreviewAcceptance.ALREADY_ACCEPTED, cooking.acceptPreview(first))
@@ -49,7 +50,7 @@ class ReviewHandoffTest {
     @Test fun cancelReplaceEditAndRestartRejectStaleCallbacksAndConsumedIds() {
         val review = review()
         val first = review.beginSubmission()!!
-        val cooking = CookingViewModel()
+        val cooking = CookingViewModel(com.group26.aicooking.ai.FixedAiGatewayClient())
         cooking.acceptPreview(first); review.accepted(first.previewId)
         cooking.onEvent(CookingEvent.Next); cooking.onEvent(CookingEvent.Confirm)
         review.instruction("soup-1", "Edited step")
@@ -149,9 +150,9 @@ class ReviewHandoffTest {
     }
 
     @Test fun freshViewModelsHaveNoRecoverableSnapshot() {
-        val cooking = CookingViewModel()
+        val cooking = CookingViewModel(com.group26.aicooking.ai.FixedAiGatewayClient())
         assertNull(cooking.state.value.previewId)
         assertNull(cooking.state.value.recipe)
-        assertNull(RecipeReviewViewModel().state.value.source)
+        assertNull(RecipeReviewViewModel(com.group26.aicooking.ai.FixedAiGatewayClient()).state.value.source)
     }
 }

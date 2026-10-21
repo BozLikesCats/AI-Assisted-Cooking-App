@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import com.group26.aicooking.ui.prototype.PrototypeFixtures
 
 enum class ContentStatus { LOADING, READY, ERROR }
 
@@ -39,6 +40,18 @@ class RecipeViewModel(private val source: RecipeDataSource = DemoRecipeDataSourc
     private val mutableState = MutableStateFlow(RecipeUiState())
     val state = mutableState.asStateFlow()
     private var loadJob: Job? = null
+    private val sources = mutableMapOf<String, RecipeSourceInput>()
+
+    fun source(key: String): RecipeSourceInput? = sources[key]
+    fun sourceFor(recipe: Recipe): RecipeSourceInput? = sources.values.lastOrNull { it.recipe.id == recipe.id }
+    fun registerSource(input: RecipeSourceInput) {
+        require(input.version.isNotBlank() && input.rawText.isNotBlank())
+        val existing = sources[input.key]
+        require(existing == null || existing == input) { "Changed source content requires a new source version." }
+        val frozen = input.copy(recipe = input.recipe.copy(ingredients = input.recipe.ingredients.map { it.copy() }, steps = input.recipe.steps.map { it.copy() }))
+        sources[input.key] = frozen
+        mutableState.update { current -> current.copy(recipes = current.recipes.filterNot { it.id == input.recipe.id } + frozen.recipe) }
+    }
 
     init { load() }
 
@@ -61,7 +74,10 @@ class RecipeViewModel(private val source: RecipeDataSource = DemoRecipeDataSourc
             try {
                 delay(250) // Makes the prototype loading state reviewable; not network latency.
                 val recipes = source.getRecipes()
-                mutableState.update { it.copy(recipes = recipes, status = ContentStatus.READY) }
+                recipes.forEach { recipe ->
+                    if (sourceFor(recipe) == null) registerSource(RecipeSourceInput.sample(PrototypeFixtures.recipe(recipe)))
+                }
+                mutableState.update { it.copy(status = ContentStatus.READY) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
