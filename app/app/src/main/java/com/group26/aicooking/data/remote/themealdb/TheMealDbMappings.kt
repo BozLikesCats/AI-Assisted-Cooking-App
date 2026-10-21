@@ -10,14 +10,14 @@ fun MealDetailDto.toRecipe(): Recipe {
     return Recipe(
         id = id.trim(),
         title = name.trim(),
-        category = category.trimToNull(),
-        cuisine = cuisine.trimToNull(),
+        category = category?.trim().orEmpty(),
+        cuisine = cuisine?.trim().orEmpty(),
         ingredients = toIngredients(),
         alternateTitle = alternateName.trimToNull(),
         country = country.trimToNull(),
         imageUrl = imageUrl.trimToNull(),
         tags = tags.orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).distinct(),
-        // 审核界面和 AI 引用需要准确的来源原文，这里不 trim 或重新拼接换行。
+        // Preserve source text for quote matching.
         rawInstructions = instructions,
         youtubeUrl = youtubeUrl.trimToNull(),
         sourceUrl = sourceUrl.trimToNull(),
@@ -27,7 +27,6 @@ fun MealDetailDto.toRecipe(): Recipe {
     )
 }
 
-/** 搜索、首字母、详情和随机接口的外层结果；未找到时返回空列表。 */
 fun MealDetailResponseDto.toRecipes(): List<Recipe> = meals.orEmpty().map { it.toRecipe() }
 
 fun MealDetailDto.toIngredients(): List<Ingredient> {

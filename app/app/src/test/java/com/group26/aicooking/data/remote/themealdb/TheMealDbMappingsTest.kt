@@ -52,7 +52,6 @@ class TheMealDbMappingsTest {
             creativeCommonsConfirmed = " Yes ",
             dateModified = " 2026-10-21 10:00:00 ",
         )
-        // 覆盖服务器 JSON -> DTO -> domain 对象的完整转换链。
         val responseJson = Json.encodeToString(
             MealDetailResponseDto.serializer(), MealDetailResponseDto(listOf(dto)),
         )
@@ -73,7 +72,6 @@ class TheMealDbMappingsTest {
         assertEquals("https://example.com/image-source", recipe.imageSourceUrl)
         assertEquals("Yes", recipe.creativeCommonsConfirmed)
         assertEquals("2026-10-21 10:00:00", recipe.dateModified)
-        // 文本中的 15 分钟不会被当作总时长或直接变成可执行的计时步骤。
         assertNull(recipe.minutes)
         assertTrue(recipe.steps.isEmpty())
         assertEquals("", recipe.description)
@@ -88,8 +86,8 @@ class TheMealDbMappingsTest {
             dateModified = " ", tags = ", ,",
         ).toRecipe()
 
-        assertNull(recipe.category)
-        assertNull(recipe.cuisine)
+        assertEquals("", recipe.category)
+        assertEquals("", recipe.cuisine)
         assertNull(recipe.country)
         assertNull(recipe.alternateTitle)
         assertNull(recipe.imageUrl)
