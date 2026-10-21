@@ -1,6 +1,34 @@
 package com.group26.aicooking.data.remote.themealdb
 
 import com.group26.aicooking.domain.model.Ingredient
+import com.group26.aicooking.domain.model.Recipe
+
+fun MealDetailDto.toRecipe(): Recipe {
+    require(id.isNotBlank()) { "TheMealDB meal ID must not be blank." }
+    require(name.isNotBlank()) { "TheMealDB meal name must not be blank." }
+
+    return Recipe(
+        id = id.trim(),
+        title = name.trim(),
+        category = category.trimToNull(),
+        cuisine = cuisine.trimToNull(),
+        ingredients = toIngredients(),
+        alternateTitle = alternateName.trimToNull(),
+        country = country.trimToNull(),
+        imageUrl = imageUrl.trimToNull(),
+        tags = tags.orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).distinct(),
+        // 审核界面和 AI 引用需要准确的来源原文，这里不 trim 或重新拼接换行。
+        rawInstructions = instructions,
+        youtubeUrl = youtubeUrl.trimToNull(),
+        sourceUrl = sourceUrl.trimToNull(),
+        imageSourceUrl = imageSourceUrl.trimToNull(),
+        creativeCommonsConfirmed = creativeCommonsConfirmed.trimToNull(),
+        dateModified = dateModified.trimToNull(),
+    )
+}
+
+/** 搜索、首字母、详情和随机接口的外层结果；未找到时返回空列表。 */
+fun MealDetailResponseDto.toRecipes(): List<Recipe> = meals.orEmpty().map { it.toRecipe() }
 
 fun MealDetailDto.toIngredients(): List<Ingredient> {
     val names = listOf(
@@ -25,3 +53,18 @@ fun MealDetailDto.toIngredients(): List<Ingredient> {
         }
     }
 }
+
+fun IngredientDto.toIngredient(): Ingredient {
+    require(id.isNotBlank()) { "TheMealDB ingredient ID must not be blank." }
+    require(name.isNotBlank()) { "TheMealDB ingredient name must not be blank." }
+
+    return Ingredient(
+        id = id.trim(),
+        name = name.trim(),
+        imageUrl = imageUrl.trimToNull(),
+        description = description.trimToNull(),
+        type = type.trimToNull(),
+    )
+}
+
+private fun String?.trimToNull(): String? = this?.trim()?.takeIf(String::isNotEmpty)
