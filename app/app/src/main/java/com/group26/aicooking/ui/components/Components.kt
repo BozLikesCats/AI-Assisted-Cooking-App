@@ -12,18 +12,28 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.R
+import coil3.compose.AsyncImage
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -142,12 +152,26 @@ fun RecipeArtwork(recipe: Recipe, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier) {
+    if (recipe.id.startsWith("demo-")) RecipeArtwork(recipe, modifier)
+    else {
+        var imageState by remember(recipe.imageUrl) { mutableStateOf("Loading image") }
+        AsyncImage(model = recipe.imageUrl, contentDescription = recipe.title,
+        modifier = modifier.clip(RoundedCornerShape(20.dp)).testTag("recipe-image-${recipe.id}")
+            .semantics { stateDescription = imageState }, contentScale = ContentScale.Crop,
+        onSuccess = { imageState = "Image loaded" }, onError = { imageState = "Image unavailable" },
+        placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
+        error = painterResource(R.drawable.ic_cooking), fallback = painterResource(R.drawable.ic_cooking))
+    }
+}
+
+@Composable
 fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifier) {
     ElevatedCard(onClick, modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}"),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            RecipeArtwork(recipe, Modifier.fillMaxWidth().height(156.dp))
+            RecipeImage(recipe, Modifier.fillMaxWidth().height(156.dp))
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${recipe.category.uppercase()}  ·  ${recipe.minutes?.let { "$it MIN" } ?: "TOTAL TIME UNKNOWN"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text(recipe.title, style = MaterialTheme.typography.titleLarge)

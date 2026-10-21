@@ -249,7 +249,7 @@ class AiW6Test {
         val source = RecipeSourceInput.fromMeal(detail, "snapshot-sha-v1", "https://example.org/detail")
         assertNull(source.recipe.minutes); assertTrue(source.recipe.steps.isEmpty())
         assertEquals("Original,Tags", source.rawTags)
-        val recipes = RecipeViewModel(); advanceUntilIdle(); recipes.registerSource(source)
+        val recipes = RecipeViewModel(DemoRecipeDataSource()); advanceUntilIdle(); recipes.registerSource(source)
         assertEquals(source, recipes.source(source.key))
         assertEquals(source.key, recipes.sourceFor(source.recipe)!!.key)
         try { recipes.registerSource(source.copy(rawText = "Changed source.")); fail("Version must change") } catch (_: IllegalArgumentException) { }

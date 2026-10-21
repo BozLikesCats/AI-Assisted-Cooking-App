@@ -25,7 +25,7 @@ class PrototypeStateTest {
     @After fun teardown() { Dispatchers.resetMain() }
 
     @Test fun searchAndCategoryAreCombined() = runTest(dispatcher) {
-        val vm = RecipeViewModel()
+        val vm = RecipeViewModel(DemoRecipeDataSource())
         advanceUntilIdle()
         vm.onEvent(RecipeEvent.Search("  TOMATO  "))
         assertEquals(listOf(soup), vm.state.value.visibleRecipes)
@@ -38,7 +38,7 @@ class PrototypeStateTest {
     @Test fun loadFailureCanBeRetriedWithoutLosingSearch() = runTest(dispatcher) {
         var fail = true
         val vm = RecipeViewModel(object : RecipeDataSource {
-            override suspend fun getRecipes() = if (fail) error("fixture failure") else DemoRecipeDataSource.recipes
+            override suspend fun getRecipes(query: String, category: String) = if (fail) error("fixture failure") else DemoRecipeDataSource.recipes
         })
         advanceUntilIdle()
         assertEquals(ContentStatus.ERROR, vm.state.value.status)
@@ -51,7 +51,7 @@ class PrototypeStateTest {
     }
 
     @Test fun previewErrorCancelsAnInFlightLoad() = runTest(dispatcher) {
-        val vm = RecipeViewModel()
+        val vm = RecipeViewModel(DemoRecipeDataSource())
         vm.onEvent(RecipeEvent.PreviewError)
         advanceUntilIdle()
         assertEquals(ContentStatus.ERROR, vm.state.value.status)

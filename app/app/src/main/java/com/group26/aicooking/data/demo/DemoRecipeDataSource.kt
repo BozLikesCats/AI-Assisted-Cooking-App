@@ -7,7 +7,7 @@ import com.group26.aicooking.domain.repository.RecipeDataSource
 
 /** Original, fixed UI fixtures. No API call, nutritional claim or real cooking validation. */
 class DemoRecipeDataSource : RecipeDataSource {
-    override suspend fun getRecipes() = recipes
+    override suspend fun getRecipes(query: String, category: String) = recipes
 
     companion object {
         val recipes = listOf(

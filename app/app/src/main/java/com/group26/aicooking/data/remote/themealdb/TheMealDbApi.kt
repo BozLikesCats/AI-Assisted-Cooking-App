@@ -7,6 +7,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
+import java.util.concurrent.TimeUnit
 
 interface TheMealDbApi {
     @GET("search.php")
@@ -53,7 +54,7 @@ object TheMealDbServiceFactory {
 
     fun create(
         baseUrl: String = BASE_URL,
-        client: OkHttpClient = OkHttpClient(),
+        client: OkHttpClient = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build(),
     ): TheMealDbApi = Retrofit.Builder()
         .baseUrl(baseUrl)
         .client(client)

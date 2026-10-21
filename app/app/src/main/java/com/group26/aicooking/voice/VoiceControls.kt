@@ -20,7 +20,7 @@ import com.group26.aicooking.ui.components.*
 
 @Composable
 fun VoiceControls(dependencies: AppDependencies, inputIdentity: String, onTranscript: (String) -> Unit,
-    utterances: List<Pair<String, String>> = emptyList()) {
+    utterances: List<Pair<String, String>> = emptyList(), compact: Boolean = false) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val voice = remember(dependencies, lifecycle) { dependencies.createVoice(context.applicationContext) }
@@ -30,6 +30,7 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: String, onTransc
     var round by remember { mutableLongStateOf(0) }
     var pending by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var permissionNotice by remember { mutableStateOf<String?>(null) }
+    var showStatus by remember(inputIdentity) { mutableStateOf(false) }
     fun listen(identity: Pair<Long, String>) {
         if (identity.first != round || identity.second != currentIdentity || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         voice.listen { text ->
@@ -43,19 +44,23 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: String, onTransc
         }
     }
     DisposableEffect(inputIdentity) { round++; pending = null; voice.stop(); onDispose {} }
-    PageOperations({}, { round++; pending = null; voice.stop() })
+    PageOperations({}, { round++; pending = null; showStatus = false; voice.stop() })
     DisposableEffect(voice) { onDispose { round++; pending = null; voice.close() } }
+    val active = state.listening || state.speaking || pending != null
+    val stop = { round++; pending = null; showStatus = false; voice.stop() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SecondaryAction("Use voice", {
-            permissionNotice = null; round++
-            val identity = round to currentIdentity
-            if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(identity)
-            else { pending = identity; permission.launch(Manifest.permission.RECORD_AUDIO) }
-        }, Modifier.testTag("voice-listen"))
+        SecondaryAction(if (compact && active) "Stop voice" else "Use voice", {
+            if (compact && active) stop() else {
+                permissionNotice = null; showStatus = true; round++
+                val identity = round to currentIdentity
+                if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(identity)
+                else { pending = identity; permission.launch(Manifest.permission.RECORD_AUDIO) }
+            }
+        }, Modifier.testTag(if (compact && active) "voice-stop" else "voice-listen"))
         utterances.forEach { (label, text) -> SecondaryAction(label, {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { round++; pending = null; voice.speak(text) }
         }, enabled = text.isNotBlank()) }
-        SecondaryAction("Stop voice", { round++; pending = null; voice.stop() }, Modifier.testTag("voice-stop"))
-        Text(permissionNotice ?: state.status, Modifier.testTag("voice-status"))
+        if (!compact) SecondaryAction("Stop voice", stop, Modifier.testTag("voice-stop"))
+        if (!compact || permissionNotice != null || showStatus) Text(permissionNotice ?: state.status, Modifier.testTag("voice-status"))
     }
 }

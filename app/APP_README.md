@@ -55,7 +55,7 @@ On the same machine, an attempt to open the correct project through `studio64.ex
 - Browse, What can I cook and Saved bottom navigation; Preferences/Settings top entries. Saved is a clearly labelled empty skeleton.
 - Recipe search/category filtering, source-labelled details, local Review editing and cooking walkthrough.
 - Shared components, real page frame, back navigation and loading/empty/error/retry states.
-- Four original fixed recipe fixtures and original Compose Canvas illustrations.
+- Online Browse backed by TheMealDB, including name search, server categories, lazy detail lookup and recipe photos. Fixed recipes and Compose illustrations remain only for explicit tests/prototype scenarios.
 - Explicit cooking-step and timer-preview confirmations. Explain/Repeat/preset answers never advance a step.
 - In-memory preference editing and simple ingredient-name matching against fixtures.
 - ViewModels retain choices during navigation and rotation.
@@ -63,9 +63,17 @@ On the same machine, an attempt to open the correct project through `studio64.ex
 - Cooking offers a local visual sample, explicit pause/resume/close and feedback tied to one observation. Leaving or rotating pauses observation; feedback never changes the cooking step. Wide layouts depend on measured content space and font scale.
 - Settings → Prototype states opens isolated normal/failure scenarios and timer, voice and permission component displays. They share production page components and page frames, but never the main-flow ViewModels.
 
-Every screen identifies the sample-data prototype. AI replies are preset, the timer is a static preview and voice buttons explain that voice is not connected. The data layer can call TheMealDB, but the current screens still use fixed fixtures and make no HTTP requests. No microphone, alarm or notification permission is required. Cold launch/process death resets in-memory choices.
+Production Browse requests TheMealDB immediately, debounces name searches by 300 ms, and cancels superseded requests. Category-only results load full details when opened. Failures show retry controls and never fall back to local recipe samples. The source's exact instructions are preserved; nonempty source paragraphs seed the editable review without inferring times or timer conditions. Cold launch/process death resets in-memory choices.
 
-Connecting TheMealDB results to the UI, real LLM preparation, Room-backed favorites, STT/TTS, real countdowns and background reminders remain scheduled work. Local sample review is implemented; it is not live AI preparation or persistent recovery.
+AI preparation is a separate explicit action using the gateway configured in Settings. The online recipe list and manual review do not require that gateway. Room-backed favorites and production timer/background-reminder integration remain separate work.
+
+Online browsing uses the existing public educational API key. Initial Browse loads the API's default name-search collection, not the full database; name search and category selection make new requests. Ingredient matching currently uses the recipes loaded in the session, not a search of the full remote database. Recipe text is session-only; Coil caches downloaded photos. API results do not provide a verified total cooking time.
+
+Unit tests use an HTTP interceptor or injected fixed source. To opt into the real recipe/image service on an emulator while keeping AI, camera and voice substituted, install both APKs and run:
+
+```powershell
+adb shell am instrument -w -e onlineRecipes true -e runId online-recipes-unique-id -e class com.group26.aicooking.PrototypeUiTest#onlineRecipesSearchCategoryDetailsAndCooking com.group26.aicooking.test/com.group26.aicooking.IsolatedTestRunner
+```
 
 ## Explore TheMealDB responses
 
@@ -85,12 +93,12 @@ The live tests are skipped during an ordinary build so temporary network or serv
 
 ## Demonstrate
 
-1. Browse → search `tomato` → Garden tomato soup → Review & start → edit an instruction/reminder if desired → Confirm & start demo.
+1. Browse → search `Arrabiata` → open an online recipe → Review & start → check the original instructions → Confirm & start demo.
 2. Explain / Repeat: Step 1 stays selected. Complete step → Cancel: no movement. Complete step → Confirm: Step 2.
 3. Confirm timer condition → Yes, preview timer → Preview timer ending: Step 2 remains selected. No countdown or audio runs.
 4. Bottom What can I cook → add `tomato` or `garlic` → Find sample recipes → choose a result → Review.
 5. Preferences → choose options → Save preferences: session-only feedback is shown.
-6. Recipes → unmatched search → empty state. Preview loading error → Try again → recovery.
+6. Browse → unmatched search → empty state. If the network request fails, restore connectivity and choose Try again. Isolated error demonstrations remain in Settings → Developer tools → Prototype states.
 
 ## Reproduce screenshots
 

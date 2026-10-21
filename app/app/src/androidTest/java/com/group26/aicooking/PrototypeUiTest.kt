@@ -23,11 +23,17 @@ class PrototypeUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     private fun waitForRecipes() {
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("loading-state").fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithTag("loading-state").fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().none {
+                    it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription) == "Loading recipes"
+                }
+        }
         compose.waitForIdle()
     }
 
     private fun scrollTo(screen: String, matcher: SemanticsMatcher) {
+        if (screen == "recipes-screen") waitForRecipes()
         compose.onNodeWithTag(screen).performScrollToNode(matcher)
         // A lazy item may be taller than the viewport (Review cards and observation).
         // Bring the actual child into view, not only the beginning of its lazy item.
@@ -133,6 +139,49 @@ class PrototypeUiTest {
         capture("home-list")
     }
 
+    /** Explicit opt-in: only recipe/image HTTP is real; AI, camera and voice stay substituted. */
+    @Test fun onlineRecipesSearchCategoryDetailsAndCooking() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("onlineRecipes") == "true")
+        fun waitForOnlineRecipes() {
+            compose.waitUntil(45_000) {
+                compose.onAllNodesWithTag("loading-state").fetchSemanticsNodes().isEmpty() &&
+                    compose.onAllNodes(hasTestTagPrefix("recipe-card-themealdb-")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onAllNodes(hasTestTagPrefix("recipe-card-demo-")).assertCountEquals(0)
+        }
+        fun openFirstRecipe() {
+            val tag = compose.onAllNodes(hasTestTagPrefix("recipe-card-themealdb-")).fetchSemanticsNodes().first()
+                .config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
+            scrollTo("recipes-screen", hasTestTag(tag)); compose.onNodeWithTag(tag).performClick()
+            compose.waitUntil(45_000) { compose.onAllNodesWithTag("loading-state").fetchSemanticsNodes().isEmpty() }
+            scrollTo("recipe-detail-screen", hasTestTag("detail-original"))
+            compose.onNodeWithTag("detail-original").assertIsDisplayed()
+        }
+        waitForOnlineRecipes()
+        compose.waitUntil(30_000) {
+            compose.onAllNodes(hasTestTagPrefix("recipe-image-") and SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Image loaded"),
+                useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("online-home")
+        scrollTo("recipes-screen", hasTestTag("recipe-search"))
+        compose.onNodeWithTag("recipe-search").performTextInput("Arrabiata")
+        hideKeyboard(); waitForOnlineRecipes(); capture("online-search")
+        openFirstRecipe(); capture("online-original")
+        scrollTo("recipe-detail-screen", hasTestTag("start-cooking"))
+        compose.onNodeWithTag("start-cooking").performClick()
+        confirmReview()
+        scrollTo("cooking-screen", hasTestTag("step-instruction"))
+        compose.onNodeWithTag("step-instruction").assertIsDisplayed(); capture("online-cooking")
+        repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
+        scrollTo("recipes-screen", hasTestTag("clear-recipe-filters"))
+        compose.onNodeWithTag("clear-recipe-filters").performClick(); waitForOnlineRecipes()
+        scrollTo("recipes-screen", hasTestTag("recipe-category-Seafood"))
+        compose.onNodeWithTag("recipe-category-Seafood").performClick(); waitForOnlineRecipes()
+        capture("online-category")
+        openFirstRecipe(); capture("online-lookup")
+    }
+
     @Test fun navigationSearchCookingAndTimerConfirmation() {
         waitForRecipes()
         capture("01-browse")
@@ -197,18 +246,29 @@ class PrototypeUiTest {
         compose.onNodeWithText("Saved for this app session. Permanent storage is not connected yet.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.onNodeWithText("Find recipes").assertIsNotEnabled()
+        capture("ingredients-empty")
+        scrollTo("ingredients-screen", hasTestTag("suggestion-tomato"))
+        compose.onNodeWithTag("suggestion-tomato").performClick().assertIsSelected()
+        scrollTo("ingredients-screen", hasTestTag("suggestion-garlic"))
+        compose.onNodeWithTag("suggestion-garlic").performClick().assertIsSelected()
+        scrollTo("ingredients-screen", hasTestTag("ingredient-tomato"))
+        compose.onNodeWithTag("ingredient-tomato").performClick()
+        scrollTo("ingredients-screen", hasTestTag("suggestion-tomato"))
+        compose.onNodeWithTag("suggestion-tomato").assertIsNotSelected()
+        compose.onNodeWithTag("suggestion-garlic").performClick().assertIsNotSelected()
         scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
         compose.onNodeWithTag("ingredient-input").performTextReplacement("tomato")
         compose.onNodeWithTag("ingredient-input").assertTextContains("tomato")
         hideKeyboard()
-        scrollTo("ingredients-screen", hasText("Add ingredient"))
-        compose.onNodeWithText("Add ingredient").performClick()
+        scrollTo("ingredients-screen", hasTestTag("add-ingredient"))
+        compose.onNodeWithTag("add-ingredient").performClick()
         hideKeyboard()
         scrollTo("ingredients-screen", hasTestTag("ingredient-tomato"))
         compose.onNodeWithTag("ingredient-tomato").assertExists()
         capture("07-ingredients")
-        scrollTo("ingredients-screen", hasText("Find sample recipes"))
-        compose.onNodeWithText("Find sample recipes").performClick()
+        scrollTo("ingredients-screen", hasText("Find recipes"))
+        compose.onNodeWithText("Find recipes").performClick()
         scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))
         capture("08-suggestions")
         compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
@@ -350,11 +410,28 @@ class PrototypeUiTest {
 
     @Test fun extractedCandidatesAreEditableAndJoinTheExistingMatchFlow() {
         waitForRecipes(); compose.onNodeWithTag("nav-whatcanicook").performClick()
-        scrollTo("ingredients-screen", hasTestTag("ingredient-description")); compose.onNodeWithTag("ingredient-description").performTextInput("tomato and garlic")
+        compose.onAllNodesWithTag("ingredient-description").assertCountEquals(0)
+        compose.onAllNodesWithTag("voice-stop").assertCountEquals(0)
+        scrollTo("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
+        compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
+        scrollTo("ingredients-screen", hasTestTag("voice-listen"))
+        compose.onAllNodesWithTag("voice-stop").assertCountEquals(0)
+        compose.onAllNodesWithTag("voice-status").assertCountEquals(0)
+        compose.onNodeWithTag("voice-listen").performClick()
+        scrollTo("ingredients-screen", hasTestTag("ingredient-description"))
+        compose.onNodeWithTag("ingredient-description").assertTextContains("tomato and garlic")
+        compose.onNodeWithTag("ingredient-description").performTextReplacement("tomato and garlic")
         hideKeyboard(); scrollTo("ingredients-screen", hasTestTag("extract-ingredients")); compose.onNodeWithTag("extract-ingredients").performClick()
         scrollTo("ingredients-screen", hasTestTag("ingredient-candidate-0")); compose.onNodeWithTag("ingredient-candidate-0").performTextReplacement(" tomato ")
-        hideKeyboard(); scrollTo("ingredients-screen", hasTestTag("confirm-candidates")); compose.onNodeWithTag("confirm-candidates").performClick()
-        scrollTo("ingredients-screen", hasText("Find sample recipes")); compose.onNodeWithText("Find sample recipes").performClick()
+        hideKeyboard(); scrollTo("ingredients-screen", hasTestTag("confirm-candidates"))
+        capture("ingredients-review")
+        compose.onNodeWithTag("confirm-candidates").performClick()
+        scrollTo("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
+        compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
+        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
+        capture("ingredients-selected")
+        scrollTo("ingredients-screen", hasText("Find recipes"))
+        compose.onNodeWithText("Find recipes").performClick()
         scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertIsDisplayed()
     }
 

@@ -40,7 +40,7 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, null, Modifier.padding(top = 2.dp).size(16.dp),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("Session only · Sample recipes are not personalized yet.",
+                    Text("Session only · Recipe search is not personalized yet.",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

@@ -43,7 +43,6 @@ class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
     val state = mutableState.asStateFlow()
     private val task = AiTask(viewModelScope, ai)
     val aiState = task.state
-    val aiLabel get() = ai.label
     fun enterPage() = task.enterPage()
     val attempts = task.attempts
     fun cancelAi() = task.invalidate("Extraction cancelled. Your description and list are kept.")
@@ -128,7 +127,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
             ingredient.isBlank() -> state.copy(message = "Enter an ingredient before adding it.")
             ingredient.length > 40 -> state.copy(message = "Use a short ingredient name, up to 40 characters.")
             ingredient in state.ingredients -> state.copy(input = "", message = "That ingredient is already in your list.")
-            state.ingredients.size >= 12 -> state.copy(message = "This demo supports up to 12 ingredients.")
+            state.ingredients.size >= 12 -> state.copy(message = "You can add up to 12 ingredients.")
             else -> state.copy(input = "", ingredients = state.ingredients + ingredient, results = null, message = null)
         }
     }

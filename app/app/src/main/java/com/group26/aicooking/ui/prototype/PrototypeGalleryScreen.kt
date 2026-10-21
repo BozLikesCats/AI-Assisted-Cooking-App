@@ -77,7 +77,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(fixedAi) } })
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(fixedAi) } })
     val visual: VisualPreviewViewModel = viewModel()
-    val recipes: RecipeViewModel = viewModel()
+    val recipes: RecipeViewModel = viewModel(factory = viewModelFactory { initializer { RecipeViewModel(DemoRecipeDataSource()) } })
     val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(fixedAi) } })
     val preferences: PreferencesViewModel = viewModel()
     val cookingState by cooking.state.collectAsStateWithLifecycle()

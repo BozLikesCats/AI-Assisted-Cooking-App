@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,7 +40,13 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     val filtered = state.query.isNotBlank() || state.category != "All"
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("recipes-screen"),
+        LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("recipes-screen").semantics {
+            stateDescription = when (state.status) {
+                ContentStatus.LOADING -> "Loading recipes"
+                ContentStatus.READY -> "Recipes loaded"
+                ContentStatus.ERROR -> "Recipes unavailable"
+            }
+        },
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (!filtered) item(key = "ingredients") { IngredientsShortcut(onIngredients) }
@@ -71,14 +79,15 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     Text(if (filtered) "Search results" else "Recipe collection",
                         Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     if (filtered) TextButton({
-                        onEvent(RecipeEvent.Search(""))
-                        onEvent(RecipeEvent.SelectCategory("All"))
+                        onEvent(RecipeEvent.ClearFilters)
                     }, Modifier.testTag("clear-recipe-filters")) { Text("Clear filters") }
+                    else IconButton({ onEvent(RecipeEvent.Retry) }, Modifier.testTag("refresh-recipes"),
+                        enabled = state.status != ContentStatus.LOADING) { Icon(Icons.Default.Refresh, "Refresh recipes") }
                 }
             }
             when (state.status) {
                 ContentStatus.LOADING -> item { LoadingState("Loading recipes…") }
-                ContentStatus.ERROR -> item { ErrorState(message = "Please try again.") { onEvent(RecipeEvent.Retry) } }
+                ContentStatus.ERROR -> item { ErrorState(message = "Check your connection and try again.") { onEvent(RecipeEvent.Retry) } }
                 ContentStatus.READY -> {
                     if (state.visibleRecipes.isEmpty()) item { EmptyState("No recipes found", "Try another name or clear the filters.") }
                     items(state.visibleRecipes, key = { it.id }) { recipe ->
@@ -126,12 +135,12 @@ private fun CollectionRecipeCard(recipe: Recipe, onClick: () -> Unit) {
         BoxWithConstraints(Modifier.padding(12.dp)) {
             if (maxWidth < 300.dp || fontScale > 1.2f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RecipeArtwork(recipe, Modifier.fillMaxWidth().height(120.dp))
+                    RecipeImage(recipe, Modifier.fillMaxWidth().height(120.dp))
                     CollectionRecipeInfo(recipe)
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    RecipeArtwork(recipe, Modifier.size(100.dp))
+                    RecipeImage(recipe, Modifier.size(100.dp))
                     Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe) }
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.primary)
@@ -144,30 +153,33 @@ private fun CollectionRecipeCard(recipe: Recipe, onClick: () -> Unit) {
 @Composable
 private fun CollectionRecipeInfo(recipe: Recipe) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(recipe.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        if (recipe.category.isNotBlank()) Text(recipe.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Text(recipe.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
-        Text("${recipe.cuisine} · ${recipe.minutes?.let { "$it min" } ?: "Time not listed"}",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val metadata = listOfNotNull(recipe.cuisine.takeIf { it.isNotBlank() }, recipe.minutes?.let { "$it min" }).joinToString(" · ")
+        if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecipe? = null,
+    loadFailed: Boolean = false, onRetry: () -> Unit = {},
     imageUnavailable: Boolean = false, onRetryImage: () -> Unit = {},
     preparing: Boolean = false, onFinishPreparing: () -> Unit = {},
     preparationControls: (@Composable () -> Unit)? = null, rawSourceTags: String? = null, onStart: (Recipe) -> Unit) {
     ScreenList("recipe-detail-screen") {
-        if (loading) item { LoadingState() }
-        else if (recipe == null) item { EmptyState("Recipe unavailable", "Return to the recipe table and choose a sample recipe.") }
+        if (loading) item { LoadingState("Loading recipe…") }
+        else if (loadFailed) item { ErrorState("Recipe could not be loaded", "Check your connection and try again.", onRetry = onRetry) }
+        else if (recipe == null) item { EmptyState("Recipe unavailable", "Return to Browse and choose another recipe.") }
         else {
-            item { DemoBanner(source?.source ?: "Local recipe sample") }
+            item { DemoBanner(if (recipe.id.startsWith("themealdb-")) "TheMealDB" else source?.source ?: "Local recipe sample") }
             item {
                 if (imageUnavailable) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     EmptyState("Image unavailable · sample", "The recipe title, original text and Review action remain available.")
                     SecondaryAction("Restore sample illustration", onRetryImage)
                 } else Column {
-                    RecipeArtwork(recipe, Modifier.fillMaxWidth().height(218.dp))
-                    Text("Local illustration · not a source photograph", style = MaterialTheme.typography.labelSmall)
+                    RecipeImage(recipe, Modifier.fillMaxWidth().height(218.dp))
+                    if (recipe.id.startsWith("demo-")) Text("Local illustration · not a source photograph", style = MaterialTheme.typography.labelSmall)
                 }
             }
             item { PageHeading("${recipe.category} · ${recipe.minutes?.let { "$it min" } ?: "Total time unknown"} · ${recipe.cuisine}", recipe.title, recipe.description) }
