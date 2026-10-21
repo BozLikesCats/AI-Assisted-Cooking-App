@@ -1,6 +1,8 @@
 package com.group26.aicooking.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -12,8 +14,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.R
 import com.group26.aicooking.voice.VoiceControls
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
@@ -45,7 +51,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
         modifier = Modifier.fillMaxSize().imePadding(), containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(title = { Text(when {
-                root -> "AI-assisted Cooking"
+                root -> "AI Cooking"
                 route.startsWith("cooking") -> "Cooking guide"
                 route.startsWith("review") -> "Recipe check"
                 route.startsWith("recipe/") -> "Recipe details"
@@ -54,19 +60,39 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                 else -> "Prototype states"
             }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 expandedHeight = appBarHeight,
-                navigationIcon = { if (!root) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = {
+                    if (root) Image(painterResource(R.drawable.ic_cooking), null,
+                        Modifier.padding(start = 20.dp, end = 4.dp).size(32.dp).clip(RoundedCornerShape(10.dp)))
+                    else IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                },
                 actions = { if (root) {
-                    IconButton({ onNavigate("preferences") }, Modifier.testTag("nav-preferences")) { Icon(Icons.Default.Person, "Preferences") }
-                    IconButton({ onNavigate("settings") }, Modifier.testTag("nav-settings")) { Icon(Icons.Default.Settings, "Settings") }
+                    FilledTonalIconButton({ onNavigate("preferences") }, Modifier.testTag("nav-preferences"),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Person, "Preferences") }
+                    FilledTonalIconButton({ onNavigate("settings") }, Modifier.testTag("nav-settings"),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Settings, "Settings") }
+                    Spacer(Modifier.width(12.dp))
                 } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         },
-        bottomBar = { if (root) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-            listOf(Triple("recipes", "Browse", Icons.Default.Search),
-                Triple("whatcanicook", "What can I cook", Icons.AutoMirrored.Filled.List),
-                Triple("saved", "Saved", Icons.Default.FavoriteBorder)).forEach { (destination, label, icon) ->
-                NavigationBarItem(route == destination, { onNavigate(destination) },
-                    icon = { Icon(icon, null) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$destination"))
+        bottomBar = { if (root) Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                listOf(Triple("recipes", "Browse", Icons.Default.Search),
+                    Triple("whatcanicook", "Ingredients", Icons.AutoMirrored.Filled.List),
+                    Triple("saved", "Saved", Icons.Default.FavoriteBorder)).forEach { (destination, label, icon) ->
+                    NavigationBarItem(route == destination, { onNavigate(destination) },
+                        icon = { Icon(icon, null) }, label = { Text(label,
+                            fontWeight = if (route == destination) FontWeight.SemiBold else FontWeight.Medium) },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = MaterialTheme.colorScheme.primary,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                        modifier = Modifier.testTag("nav-$destination"))
+                }
             }
         } }, content = content,
     )
@@ -120,8 +146,8 @@ fun CookingApp(dependencies: AppDependencies) {
             composable("recipes") {
                 AppPage("recipes", back, ::navigate) {
                 RecipeScreen(recipeState, recipes::onEvent,
-                    preferenceSummary = "Session preferences: ${preferenceState.saved.time}. Sample search is not personalized.",
                     currentPreviewId = cookingState.previewId, onResume = { navigate("cooking/$it") },
+                    onIngredients = { navigate("whatcanicook") },
                     onRecipe = { recipe -> recipes.sourceFor(recipe)?.let { navigate("recipe/${it.key}") } })
                 }
             }

@@ -80,6 +80,59 @@ class PrototypeUiTest {
         compose.onNodeWithTag("confirm-review").performClick()
     }
 
+    @Test fun homeMenuFiltersSearchAndRecipeNavigation() {
+        waitForRecipes()
+        capture("home-top")
+        listOf("nav-recipes", "nav-whatcanicook", "nav-saved", "nav-preferences", "nav-settings").forEach {
+            compose.onNodeWithTag(it).assertIsDisplayed().assertHasClickAction()
+        }
+        scrollTo("recipes-screen", hasTestTag("home-ingredients"))
+        compose.onNodeWithTag("home-ingredients").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("ingredients-screen").assertExists()
+        compose.onNodeWithTag("nav-recipes").performClick()
+
+        scrollTo("recipes-screen", hasTestTag("recipe-category-Chicken"))
+        compose.onNodeWithTag("recipe-category-Chicken").performClick().assertIsSelected()
+        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-lemon-chicken"))
+        compose.onNodeWithTag("recipe-card-demo-lemon-chicken").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertDoesNotExist()
+        compose.onNodeWithTag("recipe-card-demo-mushroom-pasta").assertDoesNotExist()
+        compose.onNodeWithTag("recipe-card-demo-egg-toast").assertDoesNotExist()
+        capture("home-category")
+        scrollTo("recipes-screen", hasTestTag("clear-recipe-filters"))
+        compose.onNodeWithTag("clear-recipe-filters").performClick()
+        scrollTo("recipes-screen", hasTestTag("recipe-category-All"))
+        compose.onNodeWithTag("recipe-category-All").assertIsSelected()
+
+        scrollTo("recipes-screen", hasTestTag("recipe-search"))
+        compose.onNodeWithTag("recipe-search").performTextInput("pasta")
+        hideKeyboard()
+        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-mushroom-pasta"))
+        compose.onNodeWithTag("recipe-card-demo-mushroom-pasta").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-card-demo-lemon-chicken").assertDoesNotExist()
+        capture("home-search")
+        scrollTo("recipes-screen", hasTestTag("recipe-search"))
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        compose.onNodeWithTag("recipe-search").assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText,
+            androidx.compose.ui.text.AnnotatedString(""),
+        ))
+        hideKeyboard()
+        scrollTo("recipes-screen", hasTestTag("recipe-category-All"))
+        compose.onNodeWithTag("recipe-category-All").assertIsSelected()
+        compose.onNodeWithTag("clear-recipe-filters").assertDoesNotExist()
+
+        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-detail-screen").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        listOf("demo-tomato-soup", "demo-lemon-chicken", "demo-mushroom-pasta", "demo-egg-toast").forEach { id ->
+            scrollTo("recipes-screen", hasTestTag("recipe-card-$id"))
+            compose.onNodeWithTag("recipe-card-$id").assertIsDisplayed()
+        }
+        capture("home-list")
+    }
+
     @Test fun navigationSearchCookingAndTimerConfirmation() {
         waitForRecipes()
         capture("01-browse")
@@ -171,8 +224,7 @@ class PrototypeUiTest {
         scrollTo("recipes-screen", hasTestTag("empty-state"))
         compose.onNodeWithText("No recipes found").assertIsDisplayed()
         capture("09-empty-state")
-        scrollTo("recipes-screen", hasText("Preview loading error"))
-        compose.onNodeWithText("Preview loading error").performClick()
+        openScenario("browse-failure")
         scrollTo("recipes-screen", hasText("Try again"))
         capture("10-error-state")
         compose.onNodeWithText("Try again").performClick()
@@ -603,7 +655,7 @@ class PrototypeUiTest {
         returnToGallery(); selectScenario("visual-failure"); openAndCheckVisual()
         returnToGallery()
         repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
-        scrollTo("recipes-screen", hasText("Return to current demo")); compose.onNodeWithText("Return to current demo").performClick()
+        scrollTo("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
         visualScroll(hasTestTag("camera-status")); compose.onNodeWithTag("camera-status").assertTextContains("Camera closed", substring = true)
         compose.onAllNodesWithTag("observation-identity").assertCountEquals(0)
         scrollTo("cooking-screen", hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").assertTextContains("Keep main input.")
@@ -676,8 +728,8 @@ class PrototypeUiTest {
         confirmReview()
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
         repeat(4) { compose.onNodeWithContentDescription("Back").performClick() }
-        scrollTo("recipes-screen", hasText("Return to current demo"))
-        compose.onNodeWithText("Return to current demo").performClick()
+        scrollTo("recipes-screen", hasText("Continue cooking"))
+        compose.onNodeWithText("Continue cooking").performClick()
         scrollTo("cooking-screen", hasTestTag("step-instruction"))
         compose.onNodeWithTag("step-instruction").assertTextEquals("Main accepted instruction.")
         compose.onNodeWithContentDescription("Back").performClick()

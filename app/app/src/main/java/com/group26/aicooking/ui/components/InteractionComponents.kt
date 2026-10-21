@@ -1,21 +1,37 @@
 package com.group26.aicooking.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
 fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
-    OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().testTag("recipe-search"),
-        label = { Text("Search recipes") }, placeholder = { Text("Try tomato or pasta") }, singleLine = true,
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, shape = MaterialTheme.shapes.medium)
+    val focus = LocalFocusManager.current
+    OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().testTag("recipe-search")
+        .semantics { contentDescription = "Search recipes" },
+        placeholder = { Text("Search recipes") }, singleLine = true,
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        trailingIcon = { if (query.isNotEmpty()) IconButton({ onQueryChange("") }) { Icon(Icons.Default.Close, "Clear search") } },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.medium)
 }
 
 @Composable

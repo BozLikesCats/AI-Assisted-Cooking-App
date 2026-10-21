@@ -162,7 +162,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                 onStart = { openReview(it.id) })
         } }
         composable("recipes") { AppPage("recipes", back, ::navigate) {
-            RecipeScreen(recipeState, recipes::onEvent) { navigate("recipe/${it.id}") }
+            RecipeScreen(recipeState, recipes::onEvent, onIngredients = { navigate("whatcanicook") }) { navigate("recipe/${it.id}") }
         } }
         composable("whatcanicook") { AppPage("whatcanicook", back, ::navigate) {
             val candidate = DemoRecipeDataSource.recipes.first()
