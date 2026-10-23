@@ -1,0 +1,82 @@
+{
+  "date": "2026-10-24",
+  "verifiedUtc": "2026-10-23T19:53:45.352649+00:00",
+  "baseUrl": "https://bind.bestpresentapp.cn/group26-ai/",
+  "host": "49.233.83.5",
+  "os": "Ubuntu 26.04 LTS",
+  "python": "3.14.4",
+  "caddy": "2.11.7",
+  "sourceBaseline": "2f8cd74",
+  "additionalSourceChanges": "closed deployment mode and its tests/configuration; not committed",
+  "service": "group26-gateway.service",
+  "serviceActive": true,
+  "autoStartConfigured": true,
+  "wholeServerRebootTested": false,
+  "loopbackPort": 18026,
+  "release": "/opt/group26-gateway/releases/20261024-635f7da2",
+  "sourceArchiveSha256": "635f7da2f510dae56bc1fe986306978857a5ac9330c940ce4064129f99c300b4",
+  "sourceFilesHashVerified": 17,
+  "gatewayOfflineTests": {
+    "passed": 26,
+    "failed": 0,
+    "executedOnServer": true
+  },
+  "checks": [
+    {
+      "method": "GET",
+      "path": "health",
+      "status": 200,
+      "response": {
+        "status": "ok",
+        "operation": "askCooking",
+        "mode": "closed-no-model",
+        "ledgerReady": false
+      }
+    },
+    {
+      "method": "POST",
+      "path": "v1/ai/askCooking",
+      "status": 401
+    },
+    {
+      "method": "GET",
+      "path": "docs",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "openapi.json",
+      "status": 404
+    },
+    {
+      "method": "POST",
+      "path": "admin/stop",
+      "status": 404
+    },
+    {
+      "method": "POST",
+      "path": "v1/ai/prepareRecipe",
+      "status": 404
+    }
+  ],
+  "tlsCertificateVerified": true,
+  "redirectsFollowed": false,
+  "serviceRestartVerified": true,
+  "migratedLedgerSha256": "c89b1e18e64f9b64073f5cd881f6fbd28f6c69b8f4101295ecabcf286b464f16",
+  "ledgerUnchangedAfterRestart": true,
+  "existingWindowsLedgerUnchanged": true,
+  "previousRound": {
+    "id": "formal-app-four-states-20261023",
+    "status": "COMPLETE",
+    "used": 4,
+    "maxCalls": 4
+  },
+  "existingBestPresentHealthAndRootUnchanged": true,
+  "providerCredentialsTransferred": false,
+  "realModelCalls": 0,
+  "formalAndroidClientCheckedAgainstNewUrl": false,
+  "physicalDeviceVoiceTested": false,
+  "historicalFirstAttemptMarkerPreserved": true,
+  "oldSmokeRunnerRefusesReplay": true,
+  "firstAttemptMarkerSha256": "5394296a2aedfc15067087235beddaf38f63f74061f433deae4b051a32e38519"
+}

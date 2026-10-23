@@ -228,7 +228,8 @@ def create_app(*, api_key, base_url, access_token, attempt_file=None, transport=
         if attempt_file is not None:
             return {"status": "ok", "operation": "askCooking", "liveAttemptUsed": attempt_file.exists()}
         return {"status": "ok", "operation": "askCooking",
-                "mode": "offline-no-model" if offline_evidence is not None else "controlled-live",
+                "mode": ("offline-no-model" if offline_evidence is not None else
+                         "controlled-live" if ledger is not None else "closed-no-model"),
                 "ledgerReady": app.state.ledger_ready}
 
     @app.post("/v1/ai/askCooking")

@@ -20,6 +20,10 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_LEDGER = HERE / ".local/calls.sqlite3"
 
 
+def deny_provider(request):
+    raise RuntimeError("Deployment is closed; provider network is forbidden")
+
+
 async def offline_response(request):
     item = json.loads(json.loads(request.content)["messages"][1]["content"])
     question = item["question"]
@@ -64,6 +68,7 @@ def main():
             command.add_argument("--output", type=Path, required=True)
     serve = commands.add_parser("serve")
     mode = serve.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--closed", action="store_true", help="Deployment health/auth checks only; no provider credentials or calls")
     mode.add_argument("--offline", action="store_true")
     mode.add_argument("--round")
     serve.add_argument("--output", type=Path, default=HERE / "build/offline-app")
@@ -95,17 +100,18 @@ def main():
             parser.error("The automated production-client check is emulator-only")
         if args.fill_access_code and not args.adb:
             parser.error("Specify adb to fill the already focused masked field")
-        if not args.offline:
+        if args.round:
             ledger.startup(args.round)
             if ledger.status(args.round)["status"] != "ACTIVE":
                 raise BudgetDenied("Round is not authorized and active")
         token = secrets.token_hex(24)
         args.output.mkdir(parents=True, exist_ok=True)
-        service = create_app(api_key="offline-no-provider-key" if args.offline else read_setting("DASHSCOPE_API_KEY"),
-            base_url="https://dashscope.aliyuncs.com/compatible-mode/v1" if args.offline else read_setting("DASHSCOPE_BASE_URL"),
-            access_token=token, transport=httpx.MockTransport(offline_response) if args.offline else None,
+        service = create_app(api_key=read_setting("DASHSCOPE_API_KEY") if args.round else "no-provider-key",
+            base_url=read_setting("DASHSCOPE_BASE_URL") if args.round else "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            access_token=token, transport=(None if args.round else
+                httpx.MockTransport(offline_response if args.offline else deny_provider)),
             offline_evidence=args.output / "requests" if args.offline else None,
-            ledger=None if args.offline else ledger, round_id=args.round)
+            ledger=ledger if args.round else None, round_id=args.round)
         server = uvicorn.Server(uvicorn.Config(service, host="127.0.0.1", port=args.port,
                                 access_log=False, proxy_headers=False, log_level="warning", workers=1))
         thread = threading.Thread(target=server.run, daemon=True)
@@ -117,6 +123,7 @@ def main():
         if not server.started:
             raise RuntimeError("Loopback server failed to start")
         print("OFFLINE: MockTransport only; no real model calls." if args.offline else
+              "CLOSED: deployment health/auth checks only; provider network is blocked." if args.closed else
               "Controlled live gateway ready; no call occurs until an authorized App request.", flush=True)
         try:
             if args.fill_access_code:

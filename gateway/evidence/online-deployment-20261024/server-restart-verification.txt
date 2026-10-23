@@ -1,0 +1,11 @@
+{"ledgerIntegrity": "ok", "roundStatus": "COMPLETE", "maxCalls": 4, "used": 4, "ledgerSha256": "c89b1e18e64f9b64073f5cd881f6fbd28f6c69b8f4101295ecabcf286b464f16"}
+{"afterRestart": {"status": "ok", "operation": "askCooking", "mode": "closed-no-model", "ledgerReady": false}}
+{"ledgerUnchangedAfterRestart": true, "installedSourceFilesVerified": 17, "sqliteMode": "0o600"}
+ActiveState=active
+SubState=running
+UnitFileState=enabled
+MainPID=1438381
+NRestarts=0
+User=group26-gateway
+active
+active

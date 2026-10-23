@@ -7,9 +7,10 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+import sys
 from concurrent.futures import ThreadPoolExecutor, CancelledError
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch, sentinel
 
 import httpx
 from fastapi.testclient import TestClient
@@ -17,6 +18,7 @@ from fastapi.testclient import TestClient
 from app import CookingRequest, ROOT, create_app
 from rounds import BudgetDenied, Ledger, QUESTION, STATES
 from test_gateway import SAMPLE, TOKEN, HEADERS, completion
+from control import deny_provider, main as control_main
 
 
 def request(state="WAITING", request_id="one"):
@@ -226,6 +228,36 @@ class RoundTests(unittest.TestCase):
         with TestClient(create_app(**options, transport=httpx.MockTransport(lambda _: self.fail("Must not send")))) as client:
             self.assertEqual(429, client.post("/v1/ai/askCooking", headers=HEADERS, json=request()).status_code)
         with self.assertRaises(ValueError): create_app(**options, offline_evidence=Path(self.directory.name))
+
+    def test_closed_deployment_health_and_authenticated_request_never_send(self):
+        original = self.path.read_bytes()
+        service = create_app(api_key="closed-no-key", base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+                             access_token=TOKEN, transport=httpx.MockTransport(deny_provider))
+        with TestClient(service) as client:
+            self.assertEqual("closed-no-model", client.get("/health").json()["mode"])
+            self.assertFalse(client.get("/health").json()["ledgerReady"])
+            self.assertEqual(401, client.post("/v1/ai/askCooking", json=request()).status_code)
+            self.assertEqual(429, client.post("/v1/ai/askCooking", headers=HEADERS, json=request()).status_code)
+            self.assertEqual(404, client.get("/docs").status_code)
+        self.assertEqual(original, self.path.read_bytes())
+
+    def test_closed_launcher_reads_no_credentials_and_selects_blocked_transport(self):
+        outside_build = tempfile.TemporaryDirectory(prefix="group26-closed-")
+        self.addCleanup(outside_build.cleanup)
+        missing = Path(outside_build.name) / "closed-missing.sqlite3"
+        arguments = ["control.py", "--ledger", str(missing), "serve", "--closed",
+                     "--output", str(Path(self.directory.name) / "diagnostics")]
+        server = Mock(started=True)
+        with patch.object(sys, "argv", arguments), patch("control.read_setting") as credentials, \
+                patch("control.create_app", return_value=sentinel.service) as factory, \
+                patch("control.uvicorn.Server", return_value=server), \
+                patch("control.threading.Thread") as thread:
+            thread.return_value.is_alive.return_value = False
+            control_main()
+        credentials.assert_not_called()
+        self.assertIsNone(factory.call_args.kwargs["ledger"])
+        self.assertIsInstance(factory.call_args.kwargs["transport"], httpx.MockTransport)
+        self.assertFalse(missing.exists())
 
 
 if __name__ == "__main__":

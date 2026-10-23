@@ -1,0 +1,10 @@
+# Used by the 2026-10-24 deployment; inspect existing routes before reusing it.
+# Insert inside the existing bind.bestpresentapp.cn site, before its fallback.
+# Confirm 127.0.0.1:18026 is unused before selecting this upstream port.
+# Android base URL: https://bind.bestpresentapp.cn/group26-ai/
+handle_path /group26-ai/* {
+    log_skip
+    reverse_proxy 127.0.0.1:18026 {
+        lb_retries 0
+    }
+}

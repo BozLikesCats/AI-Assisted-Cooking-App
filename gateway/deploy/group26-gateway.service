@@ -1,0 +1,28 @@
+[Unit]
+Description=Group 26 cooking gateway (closed until a separately authorized round)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=group26-gateway
+Group=group26-gateway
+WorkingDirectory=/opt/group26-gateway/current/gateway
+ExecStart=/opt/group26-gateway/venv/bin/python control.py --ledger /var/lib/group26-gateway/calls.sqlite3 serve --closed --port 18026 --output /var/lib/group26-gateway/diagnostics
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+StateDirectory=group26-gateway
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=35
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
