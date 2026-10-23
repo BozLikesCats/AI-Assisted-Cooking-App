@@ -67,10 +67,10 @@ fun StepCard(instruction: String) {
 fun TimerStatusCard(seconds: Int, status: String, actions: @Composable ColumnScope.() -> Unit) {
     Surface(shape = MaterialTheme.shapes.large) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Step timer preview", style = MaterialTheme.typography.titleMedium)
-            Text("%02d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.headlineMedium)
+            Text("Step timer", style = MaterialTheme.typography.titleMedium)
+            Text("%02d:%02d".format(seconds / 60, seconds % 60), Modifier.testTag("timer-remaining"), style = MaterialTheme.typography.headlineMedium)
             Text(status, Modifier.testTag("timer-status"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("No real alarm or spoken reminder is scheduled in this prototype.", style = MaterialTheme.typography.bodySmall)
+            Text("Continues in memory when you leave. Check here for reminders; no background alert or recovery after the app process ends.", style = MaterialTheme.typography.bodySmall)
             actions()
         }
     }

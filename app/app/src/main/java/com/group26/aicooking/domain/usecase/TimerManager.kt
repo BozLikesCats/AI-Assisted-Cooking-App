@@ -8,12 +8,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface TimerStartResult {
     data class Started(val timer: Timer) : TimerStartResult
@@ -63,16 +64,22 @@ class TimerManager(
                 status = TimerStatus.RUNNING,
             )
             // Install the timer before its coroutine can run.
+            val refresh = Channel<Unit>(Channel.CONFLATED)
             job = scope.launch(start = CoroutineStart.LAZY) {
-                countDown(timer.timerId, onFinished)
+                countDown(timer.timerId, refresh, onFinished)
             }
-            val active = ActiveTimer(timer.timerId, deadlineMillis, job)
+            val active = ActiveTimer(timer.timerId, deadlineMillis, job, refresh)
             activeTimer = active
             mutableState.value = timer
             job.invokeOnCompletion { handleJobCompletion(active) }
         }
         job.start()
         return TimerStartResult.Started(timer)
+    }
+
+    /** Wake the existing loop; the deadline and completion path stay unchanged. */
+    fun refresh() {
+        synchronized(lock) { activeTimer?.refresh?.trySend(Unit) }
     }
 
     fun cancel(timerId: String): Boolean {
@@ -93,7 +100,7 @@ class TimerManager(
         return true
     }
 
-    private suspend fun countDown(timerId: String, onFinished: suspend (Timer) -> Unit) {
+    private suspend fun countDown(timerId: String, refresh: Channel<Unit>, onFinished: suspend (Timer) -> Unit) {
         while (true) {
             currentCoroutineContext().ensureActive()
             val remainingMillis: Long
@@ -117,7 +124,7 @@ class TimerManager(
                 onFinished(snapshot)
                 return
             }
-            delay(minOf(1000L, remainingMillis))
+            withTimeoutOrNull(minOf(1000L, remainingMillis)) { refresh.receive() }
         }
     }
 
@@ -136,5 +143,5 @@ class TimerManager(
     private fun remainingSeconds(deadlineMillis: Long): Int =
         (((deadlineMillis - nowMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
 
-    private data class ActiveTimer(val timerId: String, val deadlineMillis: Long, val job: Job)
+    private data class ActiveTimer(val timerId: String, val deadlineMillis: Long, val job: Job, val refresh: Channel<Unit>)
 }

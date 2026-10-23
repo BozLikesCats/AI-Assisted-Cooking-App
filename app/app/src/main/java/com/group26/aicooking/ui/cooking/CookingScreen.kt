@@ -21,6 +21,7 @@ import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ai.AiTaskState
 import com.group26.aicooking.camera.CameraPreviewPanel
 import com.group26.aicooking.voice.VoiceControls
+import com.group26.aicooking.domain.model.TimerStatus
 
 // Test-only semantics record actual route-root constraints, before page padding/max-width.
 val CookingLayoutMode = SemanticsPropertyKey<String>("CookingLayoutMode")
@@ -49,6 +50,7 @@ fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
     val visualState by visual.state.collectAsStateWithLifecycle()
     val ai by cooking.aiState.collectAsStateWithLifecycle()
     AiPageOperations(cooking::enterPage)
+    PageOperations(cooking::onCookingVisible, {})
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, visual) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) visual.pause() }
@@ -66,6 +68,7 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
     val state by cooking.state.collectAsStateWithLifecycle()
     val ai by cooking.aiState.collectAsStateWithLifecycle()
     AiPageOperations(cooking::enterPage)
+    PageOperations(cooking::onCookingVisible, {})
     val identity = "${state.previewId}|${state.contextGeneration}"
     CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, aiState = ai, aiLabel = cooking.aiLabel,
         onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi,
@@ -114,10 +117,10 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
             PendingCookingAction.START_TIMER -> "Is the starting condition met?"
             PendingCookingAction.FINISH -> "Have you finished the final step?"
         }
-        val description = if (startingTimer) state.step?.startCondition.orEmpty() + " This will only preview the timer state."
-            else if (state.timer == TimerPreview.ACTIVE) "Continuing will cancel the active demo timer."
+        val description = if (startingTimer) state.step?.startCondition.orEmpty() + " The countdown starts after you confirm."
+            else if (state.timer?.status == TimerStatus.RUNNING) "Continuing will cancel the active timer."
             else "Your step changes only after you confirm."
-        ConfirmationDialog(title, description, if (startingTimer) "Yes, preview timer" else "Confirm",
+        ConfirmationDialog(title, description, if (startingTimer) "Start timer" else "Confirm",
             { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) })
     }
 }
@@ -125,14 +128,14 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
 private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (CookingEvent) -> Unit,
     showHistory: Boolean, toggleHistory: () -> Unit, aiState: AiTaskState, aiLabel: String,
     onCancelAi: () -> Unit, onRetryAi: () -> Unit, voiceControls: (@Composable () -> Unit)?, visualPanel: LazyListScope.() -> Unit = {}) {
-    item { DemoBanner("${state.preview?.source ?: "No recipe"} · $aiLabel · Static timer demonstration") }
+    item { DemoBanner("${state.preview?.source ?: "No recipe"} · $aiLabel") }
     val recipe = state.recipe
     val step = state.step
     if (recipe == null || step == null) item { EmptyState("Choose a recipe first", "Open a recipe and check it before starting.") }
     else if (state.completed) {
-        item { PageHeading("Nicely done", "Your walkthrough is complete.", recipe.title) }
-        item { Notice("You have reached the end of this UI demonstration.") }
-        item { PrimaryAction("Restart walkthrough", { onEvent(CookingEvent.Restart) }) }
+        item { PageHeading("Nicely done", "Your cooking session is complete.", recipe.title) }
+        item { Notice("Your timer has stopped. This session is kept in memory only.") }
+        item { PrimaryAction("Start again", { onEvent(CookingEvent.Restart) }) }
     } else {
         item { PageHeading("Cooking together", recipe.title) }
         item {
@@ -143,15 +146,20 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
         }
         item { StepCard(step.instruction) }
         if (step.timerSeconds != null) item {
-            TimerStatusCard(step.timerSeconds, when (state.timer) {
-                TimerPreview.WAITING -> "Waiting for your confirmation"
-                TimerPreview.ACTIVE -> "Demo active · no countdown is running"
-                TimerPreview.FINISHED -> "Reminder reached · check and confirm; step unchanged"
+            TimerStatusCard(state.timer?.remainingSeconds ?: step.timerSeconds, when (state.timer?.status) {
+                null -> "Waiting for your confirmation"
+                TimerStatus.RUNNING -> "Counting down"
+                TimerStatus.CANCELLED -> "Cancelled · restart uses the full duration"
+                TimerStatus.FINISHED -> "Reminder reached · check and confirm; step unchanged"
             }) {
-                when (state.timer) {
-                    TimerPreview.WAITING -> PrimaryAction("Confirm timer condition", { onEvent(CookingEvent.StartTimer) }, minHeight = 56.dp)
-                    TimerPreview.ACTIVE -> SecondaryAction("Preview timer ending", { onEvent(CookingEvent.PreviewTimerEnd) })
-                    TimerPreview.FINISHED -> Text("The reminder is not proof that cooking is complete. Check the food and confirm when ready.")
+                when (state.timer?.status) {
+                    null -> PrimaryAction("Confirm timer condition", { onEvent(CookingEvent.StartTimer) }, minHeight = 56.dp)
+                    TimerStatus.RUNNING -> SecondaryAction("Cancel timer", { onEvent(CookingEvent.CancelTimer) })
+                    TimerStatus.CANCELLED -> PrimaryAction("Restart timer", { onEvent(CookingEvent.StartTimer) })
+                    TimerStatus.FINISHED -> {
+                        Text("The reminder is not proof that cooking is complete. Check the food and confirm when ready.")
+                        SecondaryAction("Restart timer", { onEvent(CookingEvent.StartTimer) })
+                    }
                 }
             }
         }

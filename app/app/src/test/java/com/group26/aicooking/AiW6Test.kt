@@ -146,7 +146,7 @@ class AiW6Test {
         assertEquals("Question B", vm.state.value.question)
         assertEquals("Question A", vm.aiState.value.failedInput)
         assertFalse(vm.aiState.value.canRetry)
-        assertEquals(0, vm.state.value.stepIndex); assertEquals(TimerPreview.WAITING, vm.state.value.timer)
+        assertEquals(0, vm.state.value.stepIndex); assertNull(vm.state.value.timer)
     }
 
     @Test fun replayOfSamePreviewAndStepCannotAcceptAnOldAnswer() = runTest(dispatcher) {

@@ -23,7 +23,7 @@ class ReviewHandoffTest {
         review.instruction("soup-1", "A different draft.")
         assertEquals("Stir the onions slowly.", cooking.state.value.step!!.instruction)
         assertEquals(180, cooking.state.value.step!!.timerSeconds)
-        assertEquals(TimerPreview.WAITING, cooking.state.value.timer)
+        assertNull(cooking.state.value.timer)
         cooking.onEvent(CookingEvent.Repeat)
         assertTrue(cooking.state.value.messages.last().text.contains("Stir the onions slowly."))
         cooking.onEvent(CookingEvent.Explain)

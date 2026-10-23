@@ -100,7 +100,7 @@ class PrototypeStateTest {
     private fun preview(recipe: com.group26.aicooking.domain.model.Recipe) = RecipeReviewViewModel(com.group26.aicooking.ai.FixedAiGatewayClient()).run {
         open(PrototypeFixtures.recipe(recipe)); checkNotNull(beginSubmission())
     }
-    private fun cooking() = CookingViewModel(com.group26.aicooking.ai.FixedAiGatewayClient()).also { it.acceptPreview(preview(soup)) }
+    private fun cooking() = CookingViewModel(com.group26.aicooking.ai.FixedAiGatewayClient()) { dispatcher.scheduler.currentTime }.also { it.acceptPreview(preview(soup)) }
 
     @Test fun stepNeedsConfirmationAndDuplicateConfirmationDoesNothing() {
         val vm = cooking()
@@ -122,25 +122,27 @@ class PrototypeStateTest {
         vm.onEvent(CookingEvent.Question("What is the next step?")); vm.onEvent(CookingEvent.Send)
         advanceUntilIdle()
         assertEquals(1, vm.state.value.stepIndex)
-        assertEquals(TimerPreview.WAITING, vm.state.value.timer)
+        assertNull(vm.state.value.timer)
         assertEquals(5, vm.state.value.messages.size)
     }
 
-    @Test fun timerNeedsAConditionConfirmationAndEndingDoesNotAdvance() {
+    @Test fun timerNeedsAConditionConfirmationAndEndingDoesNotAdvance() = runTest(dispatcher) {
         val vm = cooking()
         vm.onEvent(CookingEvent.StartTimer)
         assertNull(vm.state.value.pending)
         vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm)
         vm.onEvent(CookingEvent.StartTimer)
-        assertEquals(TimerPreview.WAITING, vm.state.value.timer)
+        assertNull(vm.state.value.timer)
         vm.onEvent(CookingEvent.Confirm)
-        assertEquals(TimerPreview.ACTIVE, vm.state.value.timer)
+        assertEquals(com.group26.aicooking.domain.model.TimerStatus.RUNNING, vm.state.value.timer?.status)
         vm.onEvent(CookingEvent.StartTimer)
         assertNull(vm.state.value.pending)
-        vm.onEvent(CookingEvent.PreviewTimerEnd)
-        vm.onEvent(CookingEvent.PreviewTimerEnd)
+        runCurrent()
+        advanceTimeBy(vm.state.value.step!!.timerSeconds!!.toLong() * 1000)
+        runCurrent()
+        vm.onCookingVisible(); runCurrent()
         assertEquals(1, vm.state.value.stepIndex)
-        assertEquals(TimerPreview.FINISHED, vm.state.value.timer)
+        assertEquals(com.group26.aicooking.domain.model.TimerStatus.FINISHED, vm.state.value.timer?.status)
         assertEquals(1, vm.state.value.messages.size)
     }
 
@@ -153,7 +155,7 @@ class PrototypeStateTest {
         vm.acceptPreview(preview(DemoRecipeDataSource.recipes[1]), vm.state.value.previewId)
         assertEquals(0, vm.state.value.stepIndex)
         assertTrue(vm.state.value.messages.isEmpty())
-        assertEquals(TimerPreview.WAITING, vm.state.value.timer)
+        assertNull(vm.state.value.timer)
     }
 
     @Test fun previousCannotGoBeforeFirstStepAndNeedsConfirmation() {
