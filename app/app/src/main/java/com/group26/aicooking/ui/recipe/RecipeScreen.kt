@@ -12,8 +12,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.R
@@ -167,50 +171,147 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     imageUnavailable: Boolean = false, onRetryImage: () -> Unit = {},
     preparing: Boolean = false, onFinishPreparing: () -> Unit = {},
     preparationControls: (@Composable () -> Unit)? = null, rawSourceTags: String? = null, onStart: (Recipe) -> Unit) {
-    ScreenList("recipe-detail-screen") {
-        if (loading) item { LoadingState("Loading recipe…") }
-        else if (loadFailed) item { ErrorState("Recipe could not be loaded", "Check your connection and try again.", onRetry = onRetry) }
-        else if (recipe == null) item { EmptyState("Recipe unavailable", "Return to Browse and choose another recipe.") }
-        else {
-            item { DemoBanner(if (recipe.id.startsWith("themealdb-")) "TheMealDB" else source?.source ?: "Local recipe sample") }
-            item {
-                if (imageUnavailable) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EmptyState("Image unavailable · sample", "The recipe title, original text and Review action remain available.")
-                    SecondaryAction("Restore sample illustration", onRetryImage)
-                } else Column {
-                    RecipeImage(recipe, Modifier.fillMaxWidth().height(218.dp))
-                    if (recipe.id.startsWith("demo-")) Text("Local illustration · not a source photograph", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            item { PageHeading("${recipe.category} · ${recipe.minutes?.let { "$it min" } ?: "Total time unknown"} · ${recipe.cuisine}", recipe.title, recipe.description) }
-            if (preparing) item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LoadingState("Preparing steps · fixed sample display, no AI request")
-                    SecondaryAction("Show prepared sample", onFinishPreparing)
-                }
-            }
-            item { PrimaryAction("Review & start", { onStart(recipe) }, Modifier.testTag("start-cooking"), enabled = !preparing) }
-            if (preparationControls != null) item { preparationControls() }
-            item { Notice("Review all instructions against the source. Timers remain a static demonstration; accepting a draft does not confirm a physical condition.") }
-            val metadata = source ?: PrototypeFixtures.recipe(recipe)
-            item { Text("${metadata.source}\nVersion: ${metadata.version}", style = MaterialTheme.typography.bodyMedium) }
-            rawSourceTags?.takeIf { it.isNotBlank() }?.let { tags -> item { Text("Source tags (not reviewed for dietary filtering): $tags") } }
-            metadata.preparationNotice?.let { item { Notice(it) } }
-            item { Text("On the counter", style = MaterialTheme.typography.titleLarge) }
-            item {
-                Surface(shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        recipe.ingredients.forEach { ingredient ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text(ingredient.name.replaceFirstChar { it.uppercase() }, Modifier.weight(1f))
-                                Text(ingredient.amount, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var showSource by rememberSaveable(recipe?.id, source?.version) { mutableStateOf(false) }
+    var showOriginal by rememberSaveable(recipe?.id, source?.version) { mutableStateOf(false) }
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    val ready = !loading && !loadFailed && recipe != null
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            ScreenList("recipe-detail-screen") {
+                if (loading) item { LoadingState("Loading recipe…") }
+                else if (loadFailed) item { ErrorState("Recipe could not be loaded", "Check your connection and try again.", onRetry = onRetry) }
+                else if (recipe == null) item { EmptyState("Recipe unavailable", "Return to Browse and choose another recipe.") }
+                else {
+                    val metadata = source ?: PrototypeFixtures.recipe(recipe)
+                    val instructions = recipeInstructionParagraphs(metadata.rawText)
+                    item(key = "detail-summary") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (recipe.id.startsWith("demo-")) "SAMPLE RECIPE" else "RECIPE",
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(recipe.title, Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif))
+                            Text(listOf(recipe.category, recipe.cuisine,
+                                recipe.minutes?.let { "$it min" } ?: "Total time unknown").filter { it.isNotBlank() }.joinToString(" · "),
+                                Modifier.testTag("detail-metadata"), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    item(key = "detail-image") {
+                        if (imageUnavailable) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EmptyState("Image unavailable · sample", "You can still read the recipe and review its steps.")
+                            SecondaryAction("Restore sample illustration", onRetryImage)
+                        } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            RecipeImage(recipe, Modifier.fillMaxWidth().height(190.dp))
+                            if (recipe.id.startsWith("demo-")) Text("Illustration of this sample recipe", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (recipe.description.isNotBlank()) item { Text(recipe.description, style = MaterialTheme.typography.bodyMedium) }
+                    if (preparing) item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LoadingState("Preparing steps · fixed sample display, no AI request")
+                            SecondaryAction("Show prepared sample", onFinishPreparing)
+                        }
+                    }
+                    metadata.preparationNotice?.let { item { Notice(it) } }
+                    item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Ingredients", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                            Text("${recipe.ingredients.size} ${if (recipe.ingredients.size == 1) "item" else "items"}",
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    item {
+                        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                if (recipe.ingredients.isEmpty()) Text("No ingredients listed in the source.")
+                                recipe.ingredients.forEachIndexed { index, ingredient ->
+                                    val amount = ingredient.amount.ifBlank { "Amount not specified" }
+                                    if (largeText) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(ingredient.name.replaceFirstChar { it.uppercase() })
+                                        Text(amount, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        Text(ingredient.name.replaceFirstChar { it.uppercase() }, Modifier.weight(1f))
+                                        Text(amount, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (index < recipe.ingredients.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Preparation steps", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                            Text("${instructions.size} steps from the recipe source. Expand a step to read it in full.", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    instructions.forEachIndexed { index, paragraph -> item(key = "detail-step-${paragraph.id}-${paragraph.start}") {
+                        RecipeInstructionCard(index + 1, paragraph.text)
+                    } }
+                    item(key = "detail-original-disclosure") {
+                        TextButton({ showOriginal = !showOriginal }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .testTag("detail-original-toggle").semantics { stateDescription = if (showOriginal) "Expanded" else "Collapsed" },
+                            shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                            Text(if (showOriginal) "Hide original text" else "View original text", Modifier.weight(1f))
+                            Icon(if (showOriginal) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+                        }
+                    }
+                    if (showOriginal) item(key = "detail-original-text") {
+                        Text(metadata.rawText, Modifier.testTag("detail-original"), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (preparationControls != null) item(key = "detail-preparation") { preparationControls() }
+                    item(key = "detail-source") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton({ showSource = !showSource }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .testTag("detail-source-toggle").semantics { stateDescription = if (showSource) "Expanded" else "Collapsed" },
+                                shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text("Recipe source", Modifier.weight(1f))
+                                Icon(if (showSource) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+                            }
+                            if (showSource) {
+                                Text("${metadata.source}\nVersion: ${metadata.version}", Modifier.testTag("detail-source"), style = MaterialTheme.typography.bodySmall)
+                                rawSourceTags?.takeIf { it.isNotBlank() }?.let { Text("Source tags (not reviewed for dietary filtering): $it", style = MaterialTheme.typography.bodySmall) }
                             }
                         }
                     }
                 }
             }
-            item { Text("Original instructions", style = MaterialTheme.typography.titleLarge) }
-            item { Text(metadata.rawText, Modifier.testTag("detail-original")) }
+        }
+        if (ready) Surface(shadowElevation = 6.dp) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Review first. Timers start separately.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    PrimaryAction("Review & start", { onStart(checkNotNull(recipe)) }, Modifier.testTag("start-cooking"),
+                        enabled = !preparing, minHeight = 56.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeInstructionCard(number: Int, instruction: String) {
+    var expanded by rememberSaveable(instruction) { mutableStateOf(false) }
+    var canExpand by remember(instruction) { mutableStateOf(false) }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Step $number", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary)
+            Text(instruction, Modifier.testTag("detail-step-$number"), style = MaterialTheme.typography.bodyLarge,
+                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
+            if (expanded || canExpand) TextButton({ expanded = !expanded },
+                Modifier.heightIn(min = 48.dp).testTag("detail-step-toggle-$number")
+                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+                shape = MaterialTheme.shapes.medium) {
+                Text(if (expanded) "Show less" else "Read full step")
+                Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+            }
         }
     }
 }

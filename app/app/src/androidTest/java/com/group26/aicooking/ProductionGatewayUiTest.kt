@@ -76,10 +76,10 @@ class ProductionGatewayUiTest {
             }
         }
         // Exercise scrolling to the send control while the actual software keyboard is present.
-        scroll("cooking-screen", hasText("Send"))
-        compose.onNodeWithText("Send").assertIsDisplayed().assertIsEnabled()
+        scroll("cooking-screen", hasContentDescription("Send"))
+        compose.onNodeWithContentDescription("Send").assertIsDisplayed().assertIsEnabled()
         capture("keyboard-send")
-        compose.onNodeWithText("Send").performClick()
+        compose.onNodeWithContentDescription("Send").performClick()
         compose.waitUntil(5000) { vm().attempts.value.size == before + 1 }
         hideKeyboard()
     }
@@ -137,18 +137,18 @@ class ProductionGatewayUiTest {
         scroll("recipes-screen", hasText("Spicy Arrabiata Penne"))
         compose.onNodeWithText("Spicy Arrabiata Penne").performClick()
         compose.waitUntil(45_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
-        scroll("recipe-detail-screen", hasTestTag("start-cooking"))
+        compose.onNodeWithTag("start-cooking").assertIsDisplayed()
         capture("real-recipe-detail")
         compose.onNodeWithTag("start-cooking").performClick()
         val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]
         val step = review.state.value.steps.first().stepId
+        scroll("review-screen", hasTestTag("edit-$step")); compose.onNodeWithTag("edit-$step").performClick()
         scroll("review-screen", hasTestTag("reminder-$step"))
         compose.onNodeWithTag("reminder-$step").performTextReplacement("120")
         scroll("review-screen", hasTestTag("condition-$step"))
         compose.onNodeWithTag("condition-$step").performTextReplacement(
             "Software timer test only: confirm readiness for a 120-second test. This is an edited test duration, not recipe cooking advice.")
         hideKeyboard(); capture("review-test-condition")
-        scroll("review-screen", hasTestTag("confirm-review"))
         compose.onNodeWithTag("confirm-review").performClick()
         val preview = checkNotNull(vm().state.value.preview)
         assertEquals("themealdb-52771", preview.recipe.id)
@@ -229,7 +229,7 @@ class ProductionGatewayUiTest {
         }
         // Complete only through the existing manual confirmation flow.
         repeat(preview.recipe.steps.size) {
-            scroll("cooking-screen", hasTestTag("complete-step")); compose.onNodeWithTag("complete-step").performClick()
+            compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
             compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
         }
         assertTrue(vm().state.value.completed)

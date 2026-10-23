@@ -2,14 +2,28 @@ package com.group26.aicooking.ui.cooking
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -77,7 +91,7 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
             cooking.state.value.let { "${it.previewId}|${it.contextGeneration}|${it.inputRevision}" }
         },
             { cooking.onEvent(CookingEvent.Question(it)) }, listOf("Read current step" to state.step?.instruction.orEmpty(),
-                "Read latest answer" to state.messages.lastOrNull { !it.fromUser && it.label == cooking.aiLabel }?.text.orEmpty())) })
+                "Read latest answer" to state.messages.lastOrNull { !it.fromUser && it.label == cooking.aiLabel }?.text.orEmpty()), compact = true) })
 }
 
 @Composable
@@ -85,6 +99,10 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
     aiState: AiTaskState = AiTaskState(), aiLabel: String = "Fixed AI sample", onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
     devicePanel: (@Composable () -> Unit)? = null, voiceControls: (@Composable () -> Unit)? = null) {
     var showHistory by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
+    var showSource by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val focus = LocalFocusManager.current
+    LaunchedEffect(state.previewId, state.step?.id, state.completed) { listState.scrollToItem(0) }
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = state.recipe != null && !state.completed && cookingUsesColumns(maxWidth.value, maxHeight.value, fontScale)
@@ -94,19 +112,40 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
             this[CookingRootHeight] = maxHeight.value
             this[CookingFontScale] = fontScale
         }
-        if (columns) {
-            Row(root) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    ScreenList("cooking-screen") { cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }, aiState, aiLabel, onCancelAi, onRetryAi, voiceControls) }
+        Column(root) {
+            Row(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f)) {
+                    ScreenList("cooking-screen", listState) {
+                        cookingContent(state, onEvent, showHistory, { showHistory = !showHistory },
+                            showSource, { showSource = !showSource }, aiState, aiLabel, onCancelAi, onRetryAi, voiceControls) {
+                            if (!columns) item(key = "device-panel") { if (devicePanel != null) devicePanel() else ObservationPanel(visual, state.recipe!!, onVisual) }
+                        }
+                    }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                if (columns) Box(Modifier.weight(1f)) {
                     ScreenList("visual-screen") { item { if (devicePanel != null) devicePanel() else ObservationPanel(visual, state.recipe!!, onVisual) } }
                 }
             }
-        } else Box(root) {
-            ScreenList("cooking-screen") {
-                cookingContent(state, onEvent, showHistory, { showHistory = !showHistory }, aiState, aiLabel, onCancelAi, onRetryAi, voiceControls) {
-                    item { if (devicePanel != null) devicePanel() else ObservationPanel(visual, state.recipe!!, onVisual) }
+            if (state.step != null && !state.completed) Surface(shadowElevation = 6.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val timer = state.timer
+                    val timerSummary = when (timer?.status) {
+                        TimerStatus.RUNNING -> " · Timer %02d:%02d".format(timer.remainingSeconds / 60, timer.remainingSeconds % 60)
+                        TimerStatus.FINISHED -> " · Timer finished — check your food"
+                        else -> ""
+                    }
+                    Text("Step ${state.stepIndex + 1} of ${state.recipe!!.steps.size}$timerSummary",
+                        Modifier.testTag("cooking-progress").semantics {
+                            if (timer?.status == TimerStatus.FINISHED) liveRegion = LiveRegionMode.Polite
+                        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (state.stepIndex > 0) OutlinedIconButton({ focus.clearFocus(); onEvent(CookingEvent.Previous) },
+                            Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous step") }
+                        PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step",
+                            { focus.clearFocus(); onEvent(CookingEvent.Next) }, Modifier.weight(1f).testTag("complete-step"), minHeight = 56.dp)
+                    }
                 }
             }
         }
@@ -128,9 +167,8 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
 }
 
 private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (CookingEvent) -> Unit,
-    showHistory: Boolean, toggleHistory: () -> Unit, aiState: AiTaskState, aiLabel: String,
+    showHistory: Boolean, toggleHistory: () -> Unit, showSource: Boolean, toggleSource: () -> Unit, aiState: AiTaskState, aiLabel: String,
     onCancelAi: () -> Unit, onRetryAi: () -> Unit, voiceControls: (@Composable () -> Unit)?, visualPanel: LazyListScope.() -> Unit = {}) {
-    item { DemoBanner("${state.preview?.source ?: "No recipe"} · $aiLabel") }
     val recipe = state.recipe
     val step = state.step
     if (recipe == null || step == null) item { EmptyState("Choose a recipe first", "Open a recipe and check it before starting.") }
@@ -139,9 +177,9 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
         item { Notice("Your timer has stopped. This session is kept in memory only.") }
         item { PrimaryAction("Start again", { onEvent(CookingEvent.Restart) }) }
     } else {
-        item { PageHeading("Cooking together", recipe.title) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(recipe.title, style = MaterialTheme.typography.titleLarge)
                 Text("Step ${state.stepIndex + 1} of ${recipe.steps.size}", Modifier.testTag("step-counter"), style = MaterialTheme.typography.labelLarge)
                 LinearProgressIndicator(progress = { (state.stepIndex + 1f) / recipe.steps.size }, modifier = Modifier.fillMaxWidth())
             }
@@ -153,7 +191,7 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 TimerStatus.RUNNING -> "Counting down"
                 TimerStatus.CANCELLED -> "Cancelled · restart uses the full duration"
                 TimerStatus.FINISHED -> "Reminder reached · check and confirm; step unchanged"
-            }) {
+            }, finished = state.timer?.status == TimerStatus.FINISHED) {
                 when (state.timer?.status) {
                     null -> PrimaryAction("Confirm timer condition", { onEvent(CookingEvent.StartTimer) }, minHeight = 56.dp)
                     TimerStatus.RUNNING -> SecondaryAction("Cancel timer", { onEvent(CookingEvent.CancelTimer) })
@@ -165,38 +203,51 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 }
             }
         }
-        item { PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step", { onEvent(CookingEvent.Next) }, Modifier.testTag("complete-step"), minHeight = 56.dp) }
-        if (state.stepIndex > 0) item { SecondaryAction("Previous step", { onEvent(CookingEvent.Previous) }) }
         state.preview?.stepSources?.get(step.id)?.let { source -> item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${source.instructionOrigin.label} · ${source.original?.sourceLocation ?: "User added, no original sentence"}", Modifier.testTag("cooking-source"), style = MaterialTheme.typography.bodyMedium)
-                source.original?.durationRange?.let { Text("Original range: $it. Your reminder is a separate choice.") }
-                if (step.timerSeconds != null) Text("Reminder: ${source.reminderOrigin.label}; original ${source.original?.reminderEvidence?.label ?: "not provided"}.")
+                TextButton(toggleSource, Modifier.testTag("cooking-source-toggle").semantics {
+                    stateDescription = if (showSource) "Expanded" else "Collapsed"
+                }, shape = MaterialTheme.shapes.medium) {
+                    Text("Step source")
+                    Icon(if (showSource) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+                }
+                if (showSource) {
+                    Text(state.preview.source, style = MaterialTheme.typography.bodySmall)
+                    Text("${source.instructionOrigin.label} · ${source.original?.sourceLocation ?: "User added, no original sentence"}", Modifier.testTag("cooking-source"), style = MaterialTheme.typography.bodyMedium)
+                    source.original?.durationRange?.let { Text("Original range: $it. Your reminder is a separate choice.") }
+                    if (step.timerSeconds != null) Text("Reminder: ${source.reminderOrigin.label}; original ${source.original?.reminderEvidence?.label ?: "not provided"}.")
+                }
             }
         } }
-        visualPanel()
-        item { Text("A little guidance", style = MaterialTheme.typography.titleLarge) }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryAction("Explain step", { onEvent(CookingEvent.Explain) })
-                SecondaryAction("Repeat instruction", { onEvent(CookingEvent.Repeat) })
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Need a hand?", style = MaterialTheme.typography.titleLarge)
+                Text("$aiLabel · Ask about the current step.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip({ onEvent(CookingEvent.Explain) }, label = { Text("Explain step") }, enabled = !aiState.running)
+                    AssistChip({ onEvent(CookingEvent.Repeat) }, label = { Text("Repeat instruction") })
+                }
             }
         }
-        item { Notice("$aiLabel answers use this accepted snapshot. Repeat reads the current instruction locally. AI does not advance steps or start timers.") }
-        item { AiRequestPanel(aiState, onCancelAi, onRetryAi) }
+        if (aiState.running || aiState.error != null) item { AiRequestPanel(aiState, onCancelAi, onRetryAi) }
         if (state.messages.size > 2) item { SecondaryAction(if (showHistory) "Hide older messages" else "Show older messages (${state.messages.size - 2})", toggleHistory) }
         val visible = if (showHistory) state.messages else state.messages.takeLast(2)
         visible.forEachIndexed { index, message -> item(key = "message-$index") { ChatBubble(message.text, message.fromUser, message.label) } }
-        item {
-            OutlinedTextField(state.question, { onEvent(CookingEvent.Question(it)) }, Modifier.fillMaxWidth().testTag("cooking-question"),
-                label = { Text("Ask about this step") }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.medium)
-        }
-        item {
+        item(key = "question-composer") {
+            val focus = LocalFocusManager.current
+            val canSend = state.question.isNotBlank() && !aiState.running
+            val send = { if (canSend) { focus.clearFocus(); onEvent(CookingEvent.Send) } }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryAction("Send", { onEvent(CookingEvent.Send) }, enabled = state.question.isNotBlank() && !aiState.running)
+                OutlinedTextField(state.question, { onEvent(CookingEvent.Question(it)) }, Modifier.fillMaxWidth().testTag("cooking-question"),
+                    label = { Text("Ask about this step") }, minLines = 1, maxLines = 4, shape = MaterialTheme.shapes.medium,
+                    trailingIcon = { IconButton(send, enabled = canSend) { Icon(Icons.AutoMirrored.Filled.Send, "Send") } },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }))
                 if (voiceControls != null) voiceControls() else SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) })
             }
         }
         state.notice?.let { item { Notice(it) } }
+        visualPanel()
     }
 }

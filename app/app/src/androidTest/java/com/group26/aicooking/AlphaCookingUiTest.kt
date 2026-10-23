@@ -95,7 +95,7 @@ class AlphaCookingUiTest {
     }
     private fun send(text: String) {
         scroll(hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").performTextReplacement(text)
-        hideKeyboard(); scroll(hasText("Send")); compose.onNodeWithText("Send").performClick()
+        hideKeyboard(); scroll(hasContentDescription("Send")); compose.onNodeWithContentDescription("Send").performClick()
     }
     private fun listen(): (String) -> Unit {
         scroll(hasTestTag("voice-listen")); compose.onNodeWithTag("voice-listen").performClick()
@@ -129,7 +129,7 @@ class AlphaCookingUiTest {
         hideKeyboard()
         assertEquals("New unsent input", vm.state.value.question)
         assertEquals("Explain without a configured gateway", vm.aiState.value.failedInput)
-        scroll(hasTestTag("complete-step")); compose.onNodeWithTag("complete-step").performClick()
+        compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
         compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
         assertEquals(1, vm.state.value.stepIndex)
     }
@@ -155,16 +155,23 @@ class AlphaCookingUiTest {
         val client = Scripted { reply(it, answer) }
         val vm = show(client)
         compose.runOnUiThread { vm.onEvent(CookingEvent.Repeat) }
-        scroll(hasText("Read latest answer")); compose.onNodeWithText("Read latest answer").assertIsNotEnabled()
+        scroll(hasText("Read aloud")); compose.onNodeWithText("Read aloud").performClick()
+        compose.onNodeWithText("Read latest answer").assertDoesNotExist()
+        compose.onNodeWithText("Read current step").assertIsDisplayed().performClick()
+        assertEquals(vm.state.value.step!!.instruction, voice.spoken)
+        scroll(hasTestTag("voice-stop")); compose.onNodeWithTag("voice-stop").performClick()
+        compose.onNodeWithTag("voice-stop").assertDoesNotExist()
         val finalTranscript = listen()
         compose.runOnUiThread { finalTranscript("Explain the current step") }
         scroll(hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").assertTextContains("Explain the current step")
+        compose.onNodeWithTag("complete-step").assertIsDisplayed()
         assertTrue(client.requests.isEmpty())
         send("Edited question after dictation")
         compose.waitUntil(5000) { vm.state.value.messages.any { it.text == answer } }
         assertEquals("Edited question after dictation", client.requests.single().input.getValue("question").jsonPrimitive.content)
         compose.runOnUiThread { vm.onEvent(CookingEvent.Repeat) }
-        scroll(hasText("Read latest answer")); compose.onNodeWithText("Read latest answer").performClick()
+        scroll(hasText("Read aloud")); compose.onNodeWithText("Read aloud").performClick()
+        compose.onNodeWithText("Read latest answer").assertIsDisplayed().performClick()
         assertEquals(answer, voice.spoken)
         scroll(hasTestTag("voice-stop")); compose.onNodeWithTag("voice-stop").performClick()
         assertFalse(voice.state.value.speaking)

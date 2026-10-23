@@ -89,9 +89,10 @@ class AndroidVoiceController(context: Context) : VoiceController {
             state.value = VoiceState("Text is too long for one utterance. Read the text on screen."); return
         }
         pendingSpeech = generation to text
+        state.value = VoiceState("Preparing speech…", speaking = true)
         if (ready) speakPending()
         else if (tts == null) {
-            state.value = VoiceState("Initializing English TTS…")
+            state.value = VoiceState("Initializing English TTS…", speaking = true)
             tts = TextToSpeech(context) { result -> main.post {
                 if (closed) return@post
                 val engine = tts ?: return@post

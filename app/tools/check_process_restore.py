@@ -78,7 +78,7 @@ def choose_recipe():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     click(args.recipe_title)
     click("Review & start")
-    click("Confirm & start demo")
+    click("Confirm & start")
 
 original = {"font": adb("shell", "settings", "get", "system", "font_scale"),
             "size": adb("shell", "wm", "size"), "density": adb("shell", "wm", "density")}

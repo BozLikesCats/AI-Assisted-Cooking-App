@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +20,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -174,14 +180,28 @@ fun CookingApp(dependencies: AppDependencies) {
                 val detail = recipeDetail.takeIf { it.recipeId == recipeId }
                 val input = detail?.source
                 val prepared = reviewState.preparedCandidate?.takeIf { it.sourceKey == input?.key }
+                var showPreparation by rememberSaveable(input?.key) { mutableStateOf(false) }
                 RecipeDetailScreen(input?.recipe, detail == null || detail.status == ContentStatus.LOADING, source = input?.reviewSource(),
                     loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { recipes.loadDetail(recipeId, retry = true) },
                     rawSourceTags = input?.rawTags,
                     preparationControls = {
                         if (input != null) {
-                            PrimaryAction("Organize steps with AI", { review.prepare(input) }, enabled = !preparationAi.running)
-                            AiRequestPanel(preparationAi, review::cancelAi, review::retryAi)
-                            if (prepared != null) SecondaryAction("Review organized steps", { openReview(prepared) })
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton({ showPreparation = !showPreparation }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("detail-preparation-toggle").semantics { stateDescription = if (showPreparation) "Expanded" else "Collapsed" },
+                                    shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text("Optional: organize with AI", Modifier.weight(1f))
+                                    Icon(if (showPreparation) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+                                }
+                                if (showPreparation) {
+                                    Text("Create a step-by-step draft from the original text, then check it before cooking.",
+                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    SecondaryAction("Organize steps with AI", { review.prepare(input) }, enabled = !preparationAi.running)
+                                }
+                                if (preparationAi.running || preparationAi.error != null) AiRequestPanel(preparationAi, review::cancelAi, review::retryAi)
+                                if (prepared != null) Text("Organized steps are ready to review.",
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }) {
                     input?.let { openReview(prepared ?: it.reviewSource()) }

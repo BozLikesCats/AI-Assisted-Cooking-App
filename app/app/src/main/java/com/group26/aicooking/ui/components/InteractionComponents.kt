@@ -64,13 +64,14 @@ fun StepCard(instruction: String) {
 
 /** Presentation only: the caller supplies status and actions; this component never starts a clock. */
 @Composable
-fun TimerStatusCard(seconds: Int, status: String, actions: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large) {
+fun TimerStatusCard(seconds: Int, status: String, finished: Boolean = false, actions: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large,
+        color = if (finished) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Step timer", style = MaterialTheme.typography.titleMedium)
+            Text(if (finished) "Timer finished" else "Step timer", style = MaterialTheme.typography.titleMedium)
             Text("%02d:%02d".format(seconds / 60, seconds % 60), Modifier.testTag("timer-remaining"), style = MaterialTheme.typography.headlineMedium)
             Text(status, Modifier.testTag("timer-status"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Continues in memory when you leave. Check here for reminders; no background alert or recovery after the app process ends.", style = MaterialTheme.typography.bodySmall)
+            Text("Check here for reminders. No background alerts; resets if Android closes the app.", style = MaterialTheme.typography.bodySmall)
             actions()
         }
     }

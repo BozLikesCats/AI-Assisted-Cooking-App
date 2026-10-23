@@ -7,12 +7,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -33,6 +39,8 @@ fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
     var pending by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val currentContext by rememberUpdatedState(contextIdentity)
     var permissionNotice by remember { mutableStateOf<String?>(null) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
     fun open(identity: Pair<Long, String>) {
         if (identity.first == round && identity.second == currentContext && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) camera.open(owner, view)
     }
@@ -46,22 +54,38 @@ fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
     PageOperations({}, { round++; pending = null; camera.pause() })
     DisposableEffect(camera) { onDispose { round++; pending = null; camera.release() } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Camera · preview and one frame only")
-        Notice("Foreground only. Manual capture stays in memory, is not uploaded or saved, and produces no cooking judgement.")
-        if (state.open && view != null) AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(200.dp))
-        Text(permissionNotice ?: state.status, Modifier.testTag("camera-status"))
-        SecondaryAction("Open camera", {
-            round++; permissionNotice = null
-            val identity = round to currentContext
-            if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open(identity)
-            else { pending = identity; permission.launch(Manifest.permission.CAMERA) }
-        }, Modifier.testTag("camera-open"), enabled = !state.open)
-        SecondaryAction("Capture one frame", camera::capture, Modifier.testTag("camera-capture"), enabled = state.open && !state.capturing)
-        SecondaryAction("Pause camera", { round++; pending = null; camera.pause() }, Modifier.testTag("camera-pause"))
-        SecondaryAction("Close camera", { round++; pending = null; camera.close() }, Modifier.testTag("camera-close"))
-        state.frame?.let { frame ->
-            frame.bitmap?.takeUnless { it.isRecycled }?.let { Image(it.asImageBitmap(), "Temporary captured frame for checking orientation and colour", Modifier.fillMaxWidth().height(200.dp)) }
-            Text("${frame.width} × ${frame.height}, rotation applied ${frame.rotationDegrees}°\nSensor ns: ${frame.sensorTimestampNs}\nReceived elapsed ns: ${frame.receivedElapsedNs}\nWall clock ms: ${frame.wallClockMs}", Modifier.testTag("camera-frame"))
+        TextButton({
+            if (expanded) { round++; pending = null; camera.close(); permissionNotice = null; showDetails = false }
+            expanded = !expanded
+        }, Modifier.testTag("camera-toggle").semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+            shape = MaterialTheme.shapes.medium) {
+            Text("Camera preview")
+            Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+        }
+        if (expanded) {
+            Text("Optional preview only. Captures stay in this session and are not sent to AI.", style = MaterialTheme.typography.bodySmall)
+            if (state.open && view != null) AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(200.dp))
+            Text(permissionNotice ?: state.status, Modifier.testTag("camera-status"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({
+                    round++; permissionNotice = null
+                    val identity = round to currentContext
+                    if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open(identity)
+                    else { pending = identity; permission.launch(Manifest.permission.CAMERA) }
+                }, Modifier.testTag("camera-open"), enabled = !state.open, shape = MaterialTheme.shapes.medium) { Text("Open camera") }
+                OutlinedButton(camera::capture, Modifier.testTag("camera-capture"), enabled = state.open && !state.capturing,
+                    shape = MaterialTheme.shapes.medium) { Text("Capture one frame") }
+                TextButton({ round++; pending = null; camera.pause() }, Modifier.testTag("camera-pause"), shape = MaterialTheme.shapes.medium) { Text("Pause camera") }
+                TextButton({ round++; pending = null; camera.close() }, Modifier.testTag("camera-close"), shape = MaterialTheme.shapes.medium) { Text("Close camera") }
+            }
+            state.frame?.let { frame ->
+                frame.bitmap?.takeUnless { it.isRecycled }?.let { Image(it.asImageBitmap(), "Temporary captured frame for checking orientation and colour", Modifier.fillMaxWidth().height(200.dp)) }
+                Text("Captured preview · ${frame.width} × ${frame.height}", Modifier.testTag("camera-frame"), style = MaterialTheme.typography.bodySmall)
+                TextButton({ showDetails = !showDetails }, Modifier.testTag("camera-details-toggle").semantics {
+                    stateDescription = if (showDetails) "Expanded" else "Collapsed"
+                }, shape = MaterialTheme.shapes.medium) { Text(if (showDetails) "Hide capture details" else "Capture details") }
+                if (showDetails) Text("Rotation applied ${frame.rotationDegrees}°\nSensor ns: ${frame.sensorTimestampNs}\nReceived elapsed ns: ${frame.receivedElapsedNs}\nWall clock ms: ${frame.wallClockMs}", style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

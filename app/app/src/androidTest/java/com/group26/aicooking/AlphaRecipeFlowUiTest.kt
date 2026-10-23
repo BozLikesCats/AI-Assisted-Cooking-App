@@ -46,21 +46,22 @@ class AlphaRecipeFlowUiTest {
         val card = compose.onAllNodes(cardPrefix).fetchSemanticsNodes().first().config[SemanticsProperties.TestTag]
         scroll("recipes-screen", hasTestTag(card)); compose.onNodeWithTag(card).performClick()
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
-        scroll("recipe-detail-screen", hasTestTag("start-cooking")); compose.onNodeWithTag("start-cooking").performClick()
+        compose.onNodeWithTag("start-cooking").assertIsDisplayed(); compose.onNodeWithTag("start-cooking").performClick()
         val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]
         val firstStep = review.state.value.steps.first().stepId
+        scroll("review-screen", hasTestTag("edit-$firstStep")); compose.onNodeWithTag("edit-$firstStep").performClick()
         scroll("review-screen", hasTestTag("reminder-$firstStep"))
         compose.onNodeWithTag("reminder-$firstStep").performTextReplacement("12")
         scroll("review-screen", hasTestTag("condition-$firstStep"))
         compose.onNodeWithTag("condition-$firstStep").performTextReplacement("User-defined short timer test, not source cooking advice.")
         hideKeyboard()
-        scroll("review-screen", hasTestTag("confirm-review")); compose.onNodeWithTag("confirm-review").performClick()
+        compose.onNodeWithTag("confirm-review").performClick()
         val vm = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
         val preview = vm.state.value.preview!!
         assertTrue(preview.recipe.id.startsWith("themealdb-"))
         scroll("cooking-screen", hasTestTag("cooking-question"))
         compose.onNodeWithTag("cooking-question").performTextInput("Explain this accepted step.")
-        hideKeyboard(); scroll("cooking-screen", hasText("Send")); compose.onNodeWithText("Send").performClick()
+        hideKeyboard(); scroll("cooking-screen", hasContentDescription("Send")); compose.onNodeWithContentDescription("Send").performClick()
         compose.waitUntil(5000) { vm.attempts.value.any { it.operation == "askCooking" && it.outcome == "ACCEPTED" } }
         assertTrue(vm.state.value.messages.any { it.label == "Fixed AI sample" })
         scroll("cooking-screen", hasText("Confirm timer condition")); compose.onNodeWithText("Confirm timer condition").performClick()
@@ -72,7 +73,7 @@ class AlphaRecipeFlowUiTest {
         assertEquals(1, vm.state.value.messages.count { it.label == "TIMER" })
         assertEquals(preview.rawText, vm.state.value.preview!!.rawText)
         repeat(preview.recipe.steps.size) {
-            scroll("cooking-screen", hasTestTag("complete-step")); compose.onNodeWithTag("complete-step").performClick()
+            compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
             compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
         }
         assertTrue(vm.state.value.completed)
