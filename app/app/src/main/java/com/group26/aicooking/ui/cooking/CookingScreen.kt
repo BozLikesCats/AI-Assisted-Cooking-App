@@ -193,8 +193,8 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (voiceControls != null) voiceControls() else SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) })
                 PrimaryAction("Send", { onEvent(CookingEvent.Send) }, enabled = state.question.isNotBlank() && !aiState.running)
+                if (voiceControls != null) voiceControls() else SecondaryAction("Use voice", { onEvent(CookingEvent.Voice) })
             }
         }
         state.notice?.let { item { Notice(it) } }

@@ -101,7 +101,13 @@ class HttpsAiGatewayClient(private val settings: GatewaySettings) : AiGatewayCli
                             ?: throw AiFailure("EMPTY_RESPONSE", "The service returned no content.")
                     }
                     AiResponseParser.envelope(text, request)
-                } finally { client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll() }
+                } finally {
+                    // Closing a TLS socket can perform I/O; cleanup must also run after cancellation.
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        client.dispatcher.executorService.shutdown()
+                        client.connectionPool.evictAll()
+                    }
+                }
             }
         } catch (_: TimeoutCancellationException) { throw AiFailure("TIMEOUT", "The request timed out. It may still incur service usage.", true) }
         catch (e: CancellationException) { throw e }

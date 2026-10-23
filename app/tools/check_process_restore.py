@@ -16,6 +16,8 @@ parser.add_argument("--adb", required=True)
 parser.add_argument("--device", required=True)
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--run-id", required=True)
+parser.add_argument("--recipe-query", default="Arrabiata")
+parser.add_argument("--recipe-title", default="Spicy Arrabiata Penne")
 args = parser.parse_args()
 if not args.device.startswith("emulator-") or not re.fullmatch(r"[A-Za-z0-9_-]+", args.run_id):
     raise ValueError("An emulator and a safe, unique run ID are required")
@@ -69,6 +71,15 @@ def capture(name, xml):
         subprocess.run(base + ["exec-out", "run-as", package, "cat", path], stdout=target, check=True)
     (output / (name + ".xml")).write_text(xml, encoding="utf-8")
 
+def choose_recipe():
+    # Normal launches use the online data source, not the old Garden soup fixture.
+    click("Search recipes")
+    adb("shell", "input", "text", args.recipe_query)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    click(args.recipe_title)
+    click("Review & start")
+    click("Confirm & start demo")
+
 original = {"font": adb("shell", "settings", "get", "system", "font_scale"),
             "size": adb("shell", "wm", "size"), "density": adb("shell", "wm", "density")}
 record = {"runId": args.run_id, "kind": "process-loss", "originalSettings": original,
@@ -89,9 +100,7 @@ try:
                                 "font": adb("shell", "settings", "get", "system", "font_scale")}
     adb("shell", "am", "force-stop", package)  # Test setup, not the process-loss event.
     adb("shell", "am", "start", "-W", "-n", component)
-    click("Garden tomato soup")
-    click("Review & start")
-    click("Confirm & start demo")
+    choose_recipe()
     click("Complete step")
     capture("step-confirmation", hierarchy())
     click("Confirm", scroll=False)
@@ -126,12 +135,10 @@ try:
     _, xml = seek("Search recipes", scroll=True, up=True)
     capture("recovery-browse", xml)
     record["steps"].append("Recovery action reaches Browse")
-    click("Garden tomato soup")
-    click("Review & start")
-    click("Confirm & start demo")
+    choose_recipe()
     _, xml = seek("Step 1 of 3", scroll=True, up=True)
     capture("new-demo-after-recovery", xml)
-    record["steps"].append("Choosing and reviewing again starts a new demo at step 1")
+    record["steps"].append("Choosing and reviewing an online recipe again starts a new in-memory session at step 1")
     record["result"] = "passed"
 except Exception as error:
     record["error"] = str(error)

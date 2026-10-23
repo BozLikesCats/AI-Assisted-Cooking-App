@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import re
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +15,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from rounds import BudgetDenied
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "qwen3.8-flash"
@@ -190,15 +192,30 @@ def response_envelope(payload, request):
     return result
 
 
-def create_app(*, api_key, base_url, access_token, attempt_file, transport=None):
+def create_app(*, api_key, base_url, access_token, attempt_file=None, transport=None,
+               ledger=None, round_id=None, offline_evidence=None):
     endpoint = provider_endpoint(base_url)
     if (not api_key or api_key != api_key.strip() or "\n" in api_key or "\r" in api_key
             or len(access_token) < 16 or access_token == api_key):
         raise ValueError("Configure a provider key and a separate gateway access token")
-    attempt_file = Path(attempt_file)
+    attempt_file = Path(attempt_file) if attempt_file is not None else None
+    if sum((attempt_file is not None, ledger is not None, offline_evidence is not None)) > 1:
+        raise ValueError("Select one explicit gateway mode")
+    if offline_evidence is not None:
+        if not isinstance(transport, httpx.MockTransport):
+            raise ValueError("Offline gateway requires MockTransport; real network is forbidden")
+        offline_evidence = Path(offline_evidence)
+        offline_evidence.mkdir(parents=True, exist_ok=True)
 
     @asynccontextmanager
     async def lifespan(app):
+        app.state.ledger_ready = False
+        if ledger is not None:
+            try:
+                ledger.startup(round_id)
+                app.state.ledger_ready = True
+            except BudgetDenied:
+                pass  # Health remains available; every live request fails closed.
         async with httpx.AsyncClient(transport=transport or httpx.AsyncHTTPTransport(retries=0),
                                      follow_redirects=False, trust_env=False, timeout=25) as client:
             app.state.provider = client
@@ -208,7 +225,11 @@ def create_app(*, api_key, base_url, access_token, attempt_file, transport=None)
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "operation": "askCooking", "liveAttemptUsed": attempt_file.exists()}
+        if attempt_file is not None:
+            return {"status": "ok", "operation": "askCooking", "liveAttemptUsed": attempt_file.exists()}
+        return {"status": "ok", "operation": "askCooking",
+                "mode": "offline-no-model" if offline_evidence is not None else "controlled-live",
+                "ledgerReady": app.state.ledger_ready}
 
     @app.post("/v1/ai/askCooking")
     async def ask(request: Request):
@@ -234,20 +255,30 @@ def create_app(*, api_key, base_url, access_token, attempt_file, transport=None)
         except (ValueError, UnicodeError, ValidationError, RecursionError):
             raise HTTPException(422, "Invalid Alpha cooking request") from None
 
-        # ponytail: one authorized attempt across restarts/processes, not a general quota system.
-        # Expand to an audited counter only when further live calls are authorized.
         try:
-            attempt_file.parent.mkdir(parents=True, exist_ok=True)
-            with attempt_file.open("x", encoding="utf-8") as marker:
-                json.dump({"requestId": data.requestId, "model": MODEL,
-                           "reservedUtc": datetime.now(timezone.utc).isoformat()}, marker)
-                marker.flush()
-                os.fsync(marker.fileno())
+            if ledger is not None:
+                if not app.state.ledger_ready:
+                    raise BudgetDenied("Ledger startup check failed; live calls disabled")
+                ledger.reserve(round_id, data)
+            elif attempt_file is not None:
+                # Preserve the original single-attempt smoke runner and its spent marker.
+                attempt_file.parent.mkdir(parents=True, exist_ok=True)
+                with attempt_file.open("x", encoding="utf-8") as marker:
+                    json.dump({"requestId": data.requestId, "model": MODEL,
+                               "reservedUtc": datetime.now(timezone.utc).isoformat()}, marker)
+                    marker.flush()
+                    os.fsync(marker.fileno())
+            elif offline_evidence is None:
+                raise BudgetDenied("No authorized round; live calls disabled")
+        except BudgetDenied as error:
+            raise HTTPException(503 if ledger is not None and ledger.faulted else 429, str(error)) from None
         except FileExistsError:
             raise HTTPException(429, "Authorized live attempt already reserved; no retry") from None
         except OSError:
             raise HTTPException(503, "Cannot reserve the authorized attempt") from None
 
+        started = time.monotonic()
+        outcome, result = "INTERRUPTED", None
         try:
             async with asyncio.timeout(timeout):
                 async with app.state.provider.stream("POST", endpoint, headers={
@@ -267,21 +298,54 @@ def create_app(*, api_key, base_url, access_token, attempt_file, transport=None)
                         raw.extend(chunk)
                         if len(raw) > BODY_LIMIT:
                             raise HTTPException(502, "Model response exceeds size limit")
-                return response_envelope(strict_json(bytes(raw)), data)
+                result = response_envelope(strict_json(bytes(raw)), data)
+                if ledger is not None and await request.is_disconnected():
+                    raise HTTPException(499, "Client disconnected; local review required")
+                if ledger is not None and (result["model"] != MODEL or
+                        (result.get("usage", {}).get("outputTokens") or 0) > OUTPUT_TOKENS):
+                    raise ValueError("Unexpected model or output usage")
+                outcome = "SUCCEEDED"
+                return result
+        except HTTPException as error:
+            outcome = "HTTP_" + str(error.status_code)
+            raise
         except (TimeoutError, httpx.TimeoutException):
+            outcome = "TIMEOUT"
             raise HTTPException(504, "Model request timed out; usage may have occurred; no retry") from None
         except httpx.HTTPError:
+            outcome = "CONNECTION_FAILED"
             raise HTTPException(502, "Model connection failed; no retry") from None
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            outcome = "INVALID_RESPONSE"
             raise HTTPException(502, "Model response failed Alpha validation; no retry") from None
+        except asyncio.CancelledError:
+            outcome = "CANCELLED_OR_DISCONNECTED"
+            raise
+        except Exception:
+            outcome = "INTERNAL_FAILURE"
+            raise HTTPException(503, "Gateway stopped; local review required") from None
+        finally:
+            elapsed = round((time.monotonic() - started) * 1000)
+            if ledger is not None:
+                try:
+                    ledger.finish(round_id, data.requestId, outcome, elapsed, result)
+                except BudgetDenied:
+                    app.state.ledger_ready = False
+                    raise HTTPException(503, "Result could not be safely recorded; live calls disabled") from None
+            if offline_evidence is not None:
+                # Generated filenames prevent untrusted request IDs from selecting a path.
+                import uuid
+                record = {"mode": "offline-no-model", "createdUtc": datetime.now(timezone.utc).isoformat(),
+                          "request": data.model_dump(), "response": result, "outcome": outcome,
+                          "serverElapsedMs": elapsed, "realModelCalls": 0}
+                try:
+                    (offline_evidence / (uuid.uuid4().hex + ".json")).write_text(
+                        json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+                except OSError:
+                    raise HTTPException(503, "Offline evidence could not be recorded") from None
 
     return app
 
 
 if __name__ == "__main__":
-    import uvicorn
-    service = create_app(api_key=read_setting("DASHSCOPE_API_KEY"),
-                         base_url=read_setting("DASHSCOPE_BASE_URL"),
-                         access_token=read_setting("GATEWAY_ACCESS_TOKEN"),
-                         attempt_file=Path(__file__).parent / "build/first-live-attempt.json")
-    uvicorn.run(service, host="127.0.0.1", port=8000, access_log=False)
+    raise SystemExit("Live calls are disabled by default. Use control.py; smoke_once.py keeps the original one-call limit.")

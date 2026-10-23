@@ -23,6 +23,24 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimerManagerTest {
     @Test
+    fun `refresh catches up without moving the deadline or delivering completion twice`() = runTest {
+        var elapsed = 0L
+        var completed = 0
+        val manager = TimerManager(backgroundScope) { elapsed }
+        val timer = (manager.start("s", "r", "step", 5) { completed++ } as TimerStartResult.Started).timer
+        runCurrent()
+        elapsed = 2500
+        manager.refresh(); runCurrent()
+        assertEquals(3, manager.state.value!!.remainingSeconds)
+        assertEquals(timer.timerId, manager.state.value!!.timerId)
+        elapsed = 8000
+        manager.refresh(); runCurrent()
+        manager.refresh(); runCurrent()
+        assertEquals(TimerStatus.FINISHED, manager.state.value!!.status)
+        assertEquals(1, completed)
+    }
+
+    @Test
     fun `start exposes the timer identity and initial remaining time`() = runTest {
         val manager = TimerManager(backgroundScope) { testScheduler.currentTime }
         assertNull(manager.state.value)

@@ -16,7 +16,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-ui-prototype"
-        testInstrumentationRunner = "com.group26.aicooking.IsolatedTestRunner"
+        testInstrumentationRunner = if (providers.gradleProperty("productionGatewayCheck").orNull == "true")
+            "com.group26.aicooking.ProductionCheckRunner" else "com.group26.aicooking.IsolatedTestRunner"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
