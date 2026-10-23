@@ -1,0 +1,245 @@
+{
+  "evidence": "Explicit offline fixtures; no real gateway or model was called.",
+  "cases": [
+    {
+      "timerStatus": "WAITING",
+      "request": {
+        "schemaVersion": 1,
+        "requestId": "alpha-fixture-waiting",
+        "retryOfRequestId": null,
+        "operation": "askCooking",
+        "promptVersion": "alpha-ask-v1",
+        "timeoutMs": 30000,
+        "context": {
+          "sourceKey": null,
+          "sourceVersion": "alpha-fixture-source-v1",
+          "inputRevision": 0,
+          "draftRevision": 0,
+          "previewId": "alpha-fixture-preview",
+          "stepId": "alpha-fixture-step",
+          "contextGeneration": 1
+        },
+        "input": {
+          "question": "Explain the current step and the submitted timer state.",
+          "title": "Contract fixture, not a live recipe",
+          "rawText": "Bring to a gentle simmer.",
+          "currentInstruction": "Bring to a gentle simmer.",
+          "timerStatus": "WAITING",
+          "timerIsDemonstration": false,
+          "timerSeconds": 60,
+          "timerRemainingSeconds": null,
+          "startCondition": "User confirms a gentle simmer.",
+          "ingredients": [],
+          "steps": [
+            {
+              "id": "alpha-fixture-step",
+              "instruction": "Bring to a gentle simmer."
+            }
+          ],
+          "history": []
+        }
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "alpha-fixture-waiting",
+        "operation": "askCooking",
+        "promptVersion": "alpha-ask-v1",
+        "context": {
+          "sourceKey": null,
+          "sourceVersion": "alpha-fixture-source-v1",
+          "inputRevision": 0,
+          "draftRevision": 0,
+          "previewId": "alpha-fixture-preview",
+          "stepId": "alpha-fixture-step",
+          "contextGeneration": 1
+        },
+        "model": "explicit-offline-contract-fixture",
+        "finishReason": "stop",
+        "content": {
+          "message": "No timer has started. Read the current step and confirm the starting condition using the app before starting your reminder.",
+          "proposedAction": null
+        }
+      }
+    },
+    {
+      "timerStatus": "ACTIVE",
+      "request": {
+        "schemaVersion": 1,
+        "requestId": "alpha-fixture-active",
+        "retryOfRequestId": null,
+        "operation": "askCooking",
+        "promptVersion": "alpha-ask-v1",
+        "timeoutMs": 30000,
+        "context": {
+          "sourceKey": null,
+          "sourceVersion": "alpha-fixture-source-v1",
+          "inputRevision": 0,
+          "draftRevision": 0,
+          "previewId": "alpha-fixture-preview",
+          "stepId": "alpha-fixture-step",
+          "contextGeneration": 2
+        },
+        "input": {
+          "question": "Explain the current step and the submitted timer state.",
+          "title": "Contract fixture, not a live recipe",
+          "rawText": "Bring to a gentle simmer.",
+          "currentInstruction": "Bring to a gentle simmer.",
+          "timerStatus": "ACTIVE",
+          "timerIsDemonstration": false,
+          "timerSeconds": 60,
+          "timerRemainingSeconds": 37,
+          "startCondition": "User confirms a gentle simmer.",
+          "ingredients": [],
+          "steps": [
+            {
+              "id": "alpha-fixture-step",
+              "instruction": "Bring to a gentle simmer."
+            }
+          ],
+          "history": []
+        }
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "alpha-fixture-active",
+        "operation": "askCooking",
+        "promptVersion": "alpha-ask-v1",
+        "context": {
+          "sourceKey": null,
+          "sourceVersion": "alpha-fixture-source-v1",
+          "inputRevision": 0,
+          "draftRevision": 0,
+          "previewId": "alpha-fixture-preview",
+          "stepId": "alpha-fixture-step",
+          "contextGeneration": 2
+        },
+        "model": "explicit-offline-contract-fixture",
+        "finishReason": "stop",
+        "content": {
+          "message": "The submitted snapshot had 37 seconds remaining. Check the app for the current countdown and inspect the food yourself.",
+          "proposedAction": null
+        }
+      }
+    },
+    {
+      "timerStatus": "CANCELLED",
+      "request": {
+        "schemaVersion": 1,
+        "requestId": "alpha-fixture-cancelled",
+        "retryOfRequestId": null,
+        "operation": "askCooking",
+        "promptVersion": "alpha-ask-v1",
+        "timeoutMs": 30000,
+        "context": {
+          "sourceKey": null,
+          "sourceVersion": "alpha-fixture-source-v1",
+          "inputRevision": 0,
+          "draftRevision": 0,
+          "previewId": "alpha-fixture-preview",
+          "stepId": "alpha-fixture-step",
+          "contextGeneration": 3
+        },
+        "input": {
+          "question": "Explain the current step and the submitted timer state.",
+          "title": "Contract fixture, not a live recipe",
+          "rawText": "Bring to a gentle simmer.",
+          "currentInstruction": "Bring to a gentle simmer.",
+          "timerStatus": "CANCELLED",
+          "timerIsDemonstration": false,
+          "timerSeconds": 60,
+          "timerRemainingSeconds": 37,
+          "startCondition": "User confirms a gentle simmer.",
+          "ingredients": [],
+          "steps": [
+            {
+              "id": "alpha-fixture-step",
+              "instruction": "Bring to a gentle simmer."
+            }
+          ],
+          "history": []
+        }
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "alpha-fixture-cancelled",
+        "operation": "askCooking",
+        "promptVersion": "alpha-ask-v1",
+        "context": {
+          "sourceKey": null,
+          "sourceVersion": "alpha-fixture-source-v1",
+          "inputRevision": 0,
+          "draftRevision": 0,
+          "previewId": "alpha-fixture-preview",
+          "stepId": "alpha-fixture-step",
+          "contextGeneration": 3
+        },
+        "model": "explicit-offline-contract-fixture",
+        "finishReason": "stop",
+        "content": {
+          "message": "This reminder was cancelled, not paused. Confirm the starting condition in the app to restart from the full configured 60 seconds.",
+          "proposedAction": null
+        }
+      }
+    },
+    {
+      "timerStatus": "FINISHED",
+      "request": {
+        "schemaVersion": 1,
+        "requestId": "alpha-fixture-finished",
+        "retryOfRequestId": null,
+        "operation": "askCooking",
+        "promptVersion": "alpha-ask-v1",
+        "timeoutMs": 30000,
+        "context": {
+          "sourceKey": null,
+          "sourceVersion": "alpha-fixture-source-v1",
+          "inputRevision": 0,
+          "draftRevision": 0,
+          "previewId": "alpha-fixture-preview",
+          "stepId": "alpha-fixture-step",
+          "contextGeneration": 4
+        },
+        "input": {
+          "question": "Explain the current step and the submitted timer state.",
+          "title": "Contract fixture, not a live recipe",
+          "rawText": "Bring to a gentle simmer.",
+          "currentInstruction": "Bring to a gentle simmer.",
+          "timerStatus": "FINISHED",
+          "timerIsDemonstration": false,
+          "timerSeconds": 60,
+          "timerRemainingSeconds": 0,
+          "startCondition": "User confirms a gentle simmer.",
+          "ingredients": [],
+          "steps": [
+            {
+              "id": "alpha-fixture-step",
+              "instruction": "Bring to a gentle simmer."
+            }
+          ],
+          "history": []
+        }
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "alpha-fixture-finished",
+        "operation": "askCooking",
+        "promptVersion": "alpha-ask-v1",
+        "context": {
+          "sourceKey": null,
+          "sourceVersion": "alpha-fixture-source-v1",
+          "inputRevision": 0,
+          "draftRevision": 0,
+          "previewId": "alpha-fixture-preview",
+          "stepId": "alpha-fixture-step",
+          "contextGeneration": 4
+        },
+        "model": "explicit-offline-contract-fixture",
+        "finishReason": "stop",
+        "content": {
+          "message": "The reminder reached zero. Inspect the food and confirm readiness yourself; the current step has not changed.",
+          "proposedAction": null
+        }
+      }
+    }
+  ]
+}

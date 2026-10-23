@@ -19,31 +19,33 @@ import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ui.components.*
 
 @Composable
-fun VoiceControls(dependencies: AppDependencies, inputIdentity: String, onTranscript: (String) -> Unit,
+fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, onTranscript: (String) -> Unit,
     utterances: List<Pair<String, String>> = emptyList(), compact: Boolean = false) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val voice = remember(dependencies, lifecycle) { dependencies.createVoice(context.applicationContext) }
     val state by voice.state.collectAsStateWithLifecycle()
+    // Read business state at callback time: an edit may precede the next Compose recomposition.
     val currentIdentity by rememberUpdatedState(inputIdentity)
+    val renderedIdentity = inputIdentity()
     val transcript by rememberUpdatedState(onTranscript)
     var round by remember { mutableLongStateOf(0) }
     var pending by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var permissionNotice by remember { mutableStateOf<String?>(null) }
-    var showStatus by remember(inputIdentity) { mutableStateOf(false) }
+    var showStatus by remember(renderedIdentity) { mutableStateOf(false) }
     fun listen(identity: Pair<Long, String>) {
-        if (identity.first != round || identity.second != currentIdentity || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (identity.first != round || identity.second != currentIdentity() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         voice.listen { text ->
-            if (identity.first == round && identity.second == currentIdentity && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) transcript(text)
+            if (identity.first == round && identity.second == currentIdentity() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) transcript(text)
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val identity = pending; pending = null
-        if (identity != null && identity.first == round && identity.second == currentIdentity) {
+        if (identity != null && identity.first == round && identity.second == currentIdentity()) {
             if (granted) listen(identity) else permissionNotice = "Microphone denied. Use text input; enable it in Android app settings if needed."
         }
     }
-    DisposableEffect(inputIdentity) { round++; pending = null; voice.stop(); onDispose {} }
+    DisposableEffect(renderedIdentity) { round++; pending = null; voice.stop(); onDispose {} }
     PageOperations({}, { round++; pending = null; showStatus = false; voice.stop() })
     DisposableEffect(voice) { onDispose { round++; pending = null; voice.close() } }
     val active = state.listening || state.speaking || pending != null
@@ -52,7 +54,7 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: String, onTransc
         SecondaryAction(if (compact && active) "Stop voice" else "Use voice", {
             if (compact && active) stop() else {
                 permissionNotice = null; showStatus = true; round++
-                val identity = round to currentIdentity
+                val identity = round to currentIdentity()
                 if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(identity)
                 else { pending = identity; permission.launch(Manifest.permission.RECORD_AUDIO) }
             }

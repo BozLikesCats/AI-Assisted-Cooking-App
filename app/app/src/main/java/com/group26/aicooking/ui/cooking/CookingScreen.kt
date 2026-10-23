@@ -73,9 +73,11 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
     CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, aiState = ai, aiLabel = cooking.aiLabel,
         onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi,
         devicePanel = { CameraPreviewPanel(dependencies, identity) },
-        voiceControls = { VoiceControls(dependencies, "$identity|${state.inputRevision}",
+        voiceControls = { VoiceControls(dependencies, {
+            cooking.state.value.let { "${it.previewId}|${it.contextGeneration}|${it.inputRevision}" }
+        },
             { cooking.onEvent(CookingEvent.Question(it)) }, listOf("Read current step" to state.step?.instruction.orEmpty(),
-                "Read latest answer" to state.messages.lastOrNull { !it.fromUser }?.text.orEmpty())) })
+                "Read latest answer" to state.messages.lastOrNull { !it.fromUser && it.label == cooking.aiLabel }?.text.orEmpty())) })
 }
 
 @Composable

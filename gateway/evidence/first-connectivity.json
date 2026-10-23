@@ -1,0 +1,92 @@
+{
+  "evidence": "Historical real model capture from 2026-10-23; replayed offline in tests. Synthetic cooking input, not an Android UI or live-recipe test.",
+  "record": {
+    "evidence": "Real model call through loopback HTTP gateway; synthetic WAITING input; no Android device",
+    "startedUtc": "2026-10-23T08:42:43.514855+00:00",
+    "requestId": "d8401a88-1e93-473e-a895-c9fe1d712ceb",
+    "approvedMaxAttempts": 1,
+    "extraPaidBudgetCny": 0,
+    "modelRequested": "qwen3.8-flash",
+    "region": "cn-beijing",
+    "timerStatus": "WAITING",
+    "promptVersion": "alpha-ask-v1",
+    "billingVerified": false,
+    "providerQuotaStop": "Enabled in user-provided console screenshot",
+    "sourceSha256": {
+      "gateway\\smoke_once.py": "05b6df28172bc1f19a5f62a1299e86930f1877c4d9598150f961b54cded83acc",
+      "gateway\\app.py": "f0ecd5e121afcede4fc6d9e03647ed2317af62c50fc4e2a8248bd32875a1ba97",
+      "contracts\\ai\\alpha-v1\\askCooking.prompt.md": "d7486b92220b6cb44a98976265572c206f7616a21b32e50dad99a0df39249ff8"
+    },
+    "httpStatus": 200,
+    "outcome": "passed",
+    "modelReturned": "qwen3.8-flash",
+    "usage": {
+      "inputTokens": 603,
+      "outputTokens": 56
+    },
+    "finishReason": "stop",
+    "elapsedMs": 2250,
+    "attemptReserved": true
+  },
+  "request": {
+    "schemaVersion": 1,
+    "requestId": "d8401a88-1e93-473e-a895-c9fe1d712ceb",
+    "retryOfRequestId": null,
+    "operation": "askCooking",
+    "promptVersion": "alpha-ask-v1",
+    "timeoutMs": 30000,
+    "context": {
+      "sourceKey": null,
+      "sourceVersion": "alpha-fixture-source-v1",
+      "inputRevision": 0,
+      "draftRevision": 0,
+      "previewId": "alpha-fixture-preview",
+      "stepId": "alpha-fixture-step",
+      "contextGeneration": 1
+    },
+    "input": {
+      "question": "Explain the current step and submitted timer state in two brief sentences.",
+      "title": "Contract fixture, not a live recipe",
+      "rawText": "Bring to a gentle simmer.",
+      "currentInstruction": "Bring to a gentle simmer.",
+      "timerStatus": "WAITING",
+      "timerIsDemonstration": false,
+      "timerSeconds": 60,
+      "timerRemainingSeconds": null,
+      "startCondition": "User confirms a gentle simmer.",
+      "ingredients": [],
+      "steps": [
+        {
+          "id": "alpha-fixture-step",
+          "instruction": "Bring to a gentle simmer."
+        }
+      ],
+      "history": []
+    }
+  },
+  "response": {
+    "schemaVersion": 1,
+    "requestId": "d8401a88-1e93-473e-a895-c9fe1d712ceb",
+    "operation": "askCooking",
+    "promptVersion": "alpha-ask-v1",
+    "context": {
+      "sourceKey": null,
+      "sourceVersion": "alpha-fixture-source-v1",
+      "inputRevision": 0,
+      "draftRevision": 0,
+      "previewId": "alpha-fixture-preview",
+      "stepId": "alpha-fixture-step",
+      "contextGeneration": 1
+    },
+    "model": "qwen3.8-flash",
+    "finishReason": "stop",
+    "content": {
+      "message": "The current step is to bring the mixture to a gentle simmer, but no timer has started yet. Although a 60-second duration is configured for this step, it remains in a WAITING state until you confirm the starting condition.",
+      "proposedAction": null
+    },
+    "usage": {
+      "inputTokens": 603,
+      "outputTokens": 56
+    }
+  }
+}

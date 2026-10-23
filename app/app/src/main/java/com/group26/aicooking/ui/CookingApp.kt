@@ -158,7 +158,7 @@ fun CookingApp(dependencies: AppDependencies) {
                 AppPage("whatcanicook", back, ::navigate) {
                 WhatCanICookScreen(ingredientState, recipeState.loadedRecipes, ingredients::onEvent,
                     aiTask = ingredientAi, onCancelAi = ingredients::cancelAi, onRetryAi = ingredients::retryAi,
-                    voiceControls = { VoiceControls(dependencies, "ingredients-${ingredientState.inputRevision}",
+                    voiceControls = { VoiceControls(dependencies, { "ingredients-${ingredients.state.value.inputRevision}" },
                         { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true) }) { recipe -> navigate("recipe/${recipe.id}") }
                 }
             }

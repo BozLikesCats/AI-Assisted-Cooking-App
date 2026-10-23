@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "requestId": "alpha-fixture-ask-1",
+  "retryOfRequestId": null,
+  "operation": "askCooking",
+  "promptVersion": "alpha-ask-v1",
+  "timeoutMs": 30000,
+  "context": {
+    "sourceKey": null,
+    "sourceVersion": "alpha-fixture-source-v1",
+    "inputRevision": 0,
+    "draftRevision": 0,
+    "previewId": "alpha-fixture-preview",
+    "stepId": "alpha-fixture-step",
+    "contextGeneration": 2
+  },
+  "input": {
+    "question": "What does a gentle simmer mean?",
+    "title": "Contract fixture, not a live recipe",
+    "rawText": "Bring to a gentle simmer.",
+    "currentInstruction": "Bring to a gentle simmer.",
+    "timerStatus": "ACTIVE",
+    "timerIsDemonstration": false,
+    "timerSeconds": 60,
+    "timerRemainingSeconds": 37,
+    "startCondition": "User confirms a gentle simmer.",
+    "ingredients": [],
+    "steps": [
+      {
+        "id": "alpha-fixture-step",
+        "instruction": "Bring to a gentle simmer."
+      }
+    ],
+    "history": []
+  }
+}

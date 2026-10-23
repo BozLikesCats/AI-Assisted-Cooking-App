@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "requestId": "alpha-fixture-ask-1",
+  "operation": "askCooking",
+  "promptVersion": "alpha-ask-v1",
+  "context": {
+    "sourceKey": null,
+    "sourceVersion": "alpha-fixture-source-v1",
+    "inputRevision": 0,
+    "draftRevision": 0,
+    "previewId": "alpha-fixture-preview",
+    "stepId": "alpha-fixture-step",
+    "contextGeneration": 1
+  },
+  "model": "explicit-offline-contract-fixture",
+  "finishReason": "stop",
+  "content": {
+    "message": "A gentle simmer means small bubbles. The submitted timer snapshot had 37 seconds remaining; check the app for the current countdown and confirm your progress yourself.",
+    "proposedAction": null
+  }
+}
