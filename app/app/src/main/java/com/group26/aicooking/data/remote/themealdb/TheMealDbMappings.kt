@@ -2,6 +2,7 @@ package com.group26.aicooking.data.remote.themealdb
 
 import com.group26.aicooking.domain.model.Ingredient
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.usecase.RecipeStepParser
 
 fun MealDetailDto.toRecipe(): Recipe {
     require(id.isNotBlank()) { "TheMealDB meal ID must not be blank." }
@@ -13,6 +14,7 @@ fun MealDetailDto.toRecipe(): Recipe {
         category = category?.trim().orEmpty(),
         cuisine = cuisine?.trim().orEmpty(),
         ingredients = toIngredients(),
+        steps = RecipeStepParser.parse(id.trim(), instructions),
         alternateTitle = alternateName.trimToNull(),
         country = country.trimToNull(),
         imageUrl = imageUrl.trimToNull(),

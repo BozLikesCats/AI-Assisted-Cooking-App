@@ -73,7 +73,10 @@ class TheMealDbMappingsTest {
         assertEquals("Yes", recipe.creativeCommonsConfirmed)
         assertEquals("2026-10-21 10:00:00", recipe.dateModified)
         assertNull(recipe.minutes)
-        assertTrue(recipe.steps.isEmpty())
+        assertEquals(1, recipe.steps.size)
+        assertEquals("52772-paragraph-1", recipe.steps.single().id)
+        assertEquals("Prepare the vegetables.\nBake for 15 minutes.", recipe.steps.single().instruction)
+        assertNull(recipe.steps.single().timerSeconds)
         assertEquals("", recipe.description)
     }
 
