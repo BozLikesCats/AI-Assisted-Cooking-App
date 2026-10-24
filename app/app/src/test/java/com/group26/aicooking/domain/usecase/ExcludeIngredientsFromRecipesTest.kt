@@ -26,6 +26,8 @@ class ExcludeIngredientsFromRecipesTest {
         val lookedUp = mutableListOf<String>()
 
         override suspend fun findByIngredient(ingredient: String): List<RecipePreview> = emptyList()
+        override suspend fun findByName(name: String): List<RecipePreview> = emptyList()
+        override suspend fun findByCategory(category: String): List<RecipePreview> = emptyList()
         override suspend fun findByArea(area: String): List<RecipePreview> = emptyList()
         override suspend fun listAreas(): List<String> = emptyList()
 

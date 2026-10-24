@@ -25,6 +25,8 @@ class SearchRecipesByIngredientsTest {
             return results[ingredient].orEmpty()
         }
 
+        override suspend fun findByName(name: String): List<RecipePreview> = emptyList()
+        override suspend fun findByCategory(category: String): List<RecipePreview> = emptyList()
         override suspend fun findByArea(area: String): List<RecipePreview> = emptyList()
         override suspend fun listAreas(): List<String> = emptyList()
         override suspend fun getRecipe(id: String): Recipe? = null

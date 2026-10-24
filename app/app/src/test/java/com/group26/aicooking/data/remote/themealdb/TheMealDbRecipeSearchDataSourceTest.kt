@@ -14,6 +14,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TheMealDbRecipeSearchDataSourceTest {
+    @Test fun nameAndCategoryQueriesUseTheirEndpointsAndMapPreviews() = runBlocking {
+        val requests = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            val path = url.encodedPath.substringAfterLast('/')
+            requests += path
+            val body = when (path) {
+                "search.php" -> {
+                    assertEquals("soup", url.queryParameter("s"))
+                    """{"meals":[{"idMeal":"42","strMeal":"Tomato soup","strCategory":"Vegetarian","strArea":"Italian","strMealThumb":"https://example.org/soup.jpg"}]}"""
+                }
+                "filter.php" -> {
+                    assertEquals("Vegetarian", url.queryParameter("c"))
+                    """{"meals":[{"idMeal":"42","strMeal":"Tomato soup"}]}"""
+                }
+                else -> error("Unexpected endpoint: $path")
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val source = TheMealDbRecipeSearchDataSource(TheMealDbServiceFactory.create(client = client))
+
+        val named = source.findByName(" soup ")
+        val categorized = source.findByCategory(" Vegetarian ")
+
+        assertEquals(listOf("themealdb-42"), named.map { it.id })
+        assertEquals("Vegetarian", named.single().category)
+        assertEquals("Italian", named.single().cuisine)
+        assertEquals("https://example.org/soup.jpg", named.single().imageUrl)
+        assertEquals("Vegetarian", categorized.single().category)
+        assertEquals(listOf("search.php", "filter.php"), requests)
+    }
+
     @Test fun areaSearchAndExclusionUsePreviewThenFullDetails() = runBlocking {
         val paths = Collections.synchronizedList(mutableListOf<String>())
         val client = OkHttpClient.Builder().addInterceptor { chain ->

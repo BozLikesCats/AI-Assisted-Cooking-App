@@ -9,10 +9,24 @@ class TheMealDbRecipeSearchDataSource(
 ) : RecipeSearchDataSource {
     private val details = TheMealDbRecipeDataSource(api)
 
+    override suspend fun findByName(name: String): List<RecipePreview> {
+        val query = name.trim()
+        require(query.isNotEmpty()) { "Recipe name must not be blank." }
+        return api.searchMealsByName(query).meals.orEmpty().map { it.toPreview() }
+            .distinctBy(RecipePreview::id)
+    }
+
     override suspend fun findByIngredient(ingredient: String): List<RecipePreview> {
         val name = ingredient.trim().replace(Regex("\\s+"), "_")
         require(name.isNotEmpty()) { "Ingredient name must not be blank." }
         return api.filterByMainIngredient(name).meals.orEmpty().map { it.toPreview() }
+            .distinctBy(RecipePreview::id)
+    }
+
+    override suspend fun findByCategory(category: String): List<RecipePreview> {
+        val name = category.trim()
+        require(name.isNotEmpty()) { "Category must not be blank." }
+        return api.filterByCategory(name).meals.orEmpty().map { it.toPreview(category = name) }
             .distinctBy(RecipePreview::id)
     }
 
@@ -28,7 +42,7 @@ class TheMealDbRecipeSearchDataSource(
 
     override suspend fun getRecipe(id: String): Recipe? = details.getRecipe(id)
 
-    private fun MealPreviewDto.toPreview(area: String? = null): RecipePreview {
+    private fun MealDetailDto.toPreview(): RecipePreview {
         require(id.isNotBlank() && name.isNotBlank()) {
             "TheMealDB recipe ID and name must not be blank."
         }
@@ -37,6 +51,19 @@ class TheMealDbRecipeSearchDataSource(
             title = name.trim(),
             imageUrl = imageUrl,
             category = category?.trim(),
+            cuisine = cuisine?.trim(),
+        )
+    }
+
+    private fun MealPreviewDto.toPreview(area: String? = null, category: String? = null): RecipePreview {
+        require(id.isNotBlank() && name.isNotBlank()) {
+            "TheMealDB recipe ID and name must not be blank."
+        }
+        return RecipePreview(
+            id = "themealdb-${id.trim()}",
+            title = name.trim(),
+            imageUrl = imageUrl,
+            category = this.category?.trim()?.takeIf(String::isNotEmpty) ?: category,
             cuisine = cuisine?.trim()?.takeIf(String::isNotEmpty) ?: area,
         )
     }
