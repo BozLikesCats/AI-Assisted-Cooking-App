@@ -1,6 +1,7 @@
 package com.group26.aicooking.domain.usecase
 
 import com.group26.aicooking.domain.model.RecipePreview
+import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.repository.RecipeSearchDataSource
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
@@ -23,6 +24,10 @@ class SearchRecipesByIngredientsTest {
             if (ingredient == failure) throw IOException("Search failed")
             return results[ingredient].orEmpty()
         }
+
+        override suspend fun findByArea(area: String): List<RecipePreview> = emptyList()
+        override suspend fun listAreas(): List<String> = emptyList()
+        override suspend fun getRecipe(id: String): Recipe? = null
     }
 
     @Test fun returnsOnlyIdsPresentInEveryIngredientList() = runBlocking {

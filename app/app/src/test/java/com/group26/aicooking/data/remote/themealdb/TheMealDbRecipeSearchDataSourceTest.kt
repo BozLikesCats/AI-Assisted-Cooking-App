@@ -1,6 +1,8 @@
 package com.group26.aicooking.data.remote.themealdb
 
+import com.group26.aicooking.domain.usecase.ExcludeIngredientsFromRecipes
 import com.group26.aicooking.domain.usecase.SearchRecipesByIngredients
+import java.util.Collections
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,6 +14,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TheMealDbRecipeSearchDataSourceTest {
+    @Test fun areaSearchAndExclusionUsePreviewThenFullDetails() = runBlocking {
+        val paths = Collections.synchronizedList(mutableListOf<String>())
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            paths += url.encodedPath.substringAfterLast('/')
+            val body = when (paths.last()) {
+                "list.php" -> {
+                    assertEquals("list", url.queryParameter("a"))
+                    """{"meals":[{"strArea":"Canadian"},{"strArea":" British "},{"strArea":"Canadian"}]}"""
+                }
+                "filter.php" -> {
+                    assertEquals("Canadian", url.queryParameter("a"))
+                    """{"meals":[{"idMeal":"42","strMeal":"Maple pie"},{"idMeal":"43","strMeal":"Mushroom pie"}]}"""
+                }
+                "lookup.php" -> when (url.queryParameter("i")) {
+                    "42" -> """{"meals":[{"idMeal":"42","strMeal":"Maple pie","strIngredient1":"Flour"}]}"""
+                    "43" -> """{"meals":[{"idMeal":"43","strMeal":"Mushroom pie","strIngredient1":"Mushroom"}]}"""
+                    else -> error("Unexpected recipe ID")
+                }
+                else -> error("Unexpected endpoint")
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val source = TheMealDbRecipeSearchDataSource(TheMealDbServiceFactory.create(client = client))
+
+        assertEquals(listOf("British", "Canadian"), source.listAreas())
+        val candidates = source.findByArea(" Canadian ")
+        assertEquals(listOf("themealdb-42", "themealdb-43"), candidates.map { it.id })
+        assertTrue(candidates.all { it.cuisine == "Canadian" })
+        assertEquals(listOf("list.php", "filter.php"), paths)
+
+        val filtered = ExcludeIngredientsFromRecipes(source).filter(candidates, listOf("mushroom"))
+        assertEquals(listOf("themealdb-42"), filtered.matches.map { it.id })
+        assertTrue(filtered.unverified.isEmpty())
+        assertEquals(2, paths.count { it == "lookup.php" })
+    }
+
     @Test fun multiIngredientSearchIntersectsResponsesFromSingleIngredientRequests() = runBlocking {
         val requests = mutableListOf<String>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
