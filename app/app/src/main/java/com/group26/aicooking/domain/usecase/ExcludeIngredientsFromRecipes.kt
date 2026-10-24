@@ -3,6 +3,7 @@ package com.group26.aicooking.domain.usecase
 import com.group26.aicooking.domain.model.IngredientExclusionResult
 import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.RecipeSearchResult
+import com.group26.aicooking.domain.model.SpecialRequirement
 import com.group26.aicooking.domain.repository.RecipeSearchDataSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,9 +27,11 @@ class ExcludeIngredientsFromRecipes(private val source: RecipeSearchDataSource) 
         excludedIngredients: Set<String>,
         minMinutes: Int?,
         maxMinutes: Int?,
+        specialRequirements: Set<SpecialRequirement> = emptySet(),
     ): RecipeSearchResult {
         val distinctCandidates = candidates.distinctBy(RecipePreview::id)
-        if ((excludedIngredients.isEmpty() && minMinutes == null && maxMinutes == null) || distinctCandidates.isEmpty()) {
+        if ((excludedIngredients.isEmpty() && minMinutes == null && maxMinutes == null &&
+                specialRequirements.isEmpty()) || distinctCandidates.isEmpty()) {
             return RecipeSearchResult(distinctCandidates, emptyList())
         }
 
@@ -41,6 +44,7 @@ class ExcludeIngredientsFromRecipes(private val source: RecipeSearchDataSource) 
                         candidate to checkRecipeDetails(
                             recipe, excludedIngredients, minMinutes, maxMinutes,
                             requireIngredients = excludedIngredients.isNotEmpty(),
+                            specialRequirements = specialRequirements,
                         )
                     }
                 }

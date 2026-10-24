@@ -36,6 +36,7 @@ class FindRecipesWithMissingIngredients(private val source: RecipeSearchDataSour
                         val detailStatus = checkRecipeDetails(
                             recipe, excluded, query.minDurationMinutes, query.maxDurationMinutes,
                             requireIngredients = true,
+                            specialRequirements = query.specialRequirements.orEmpty(),
                         )
                         when {
                             detailStatus == RecipeDetailStatus.EXCLUDED -> CandidateResult.Excluded

@@ -12,7 +12,15 @@ data class RecipeQuery(
 )
 
 enum class SpecialRequirement {
-    HALAL_FRIENDLY,
+    VEGETARIAN,
     VEGAN,
-    HIGH_PROTEIN,
+    PESCATARIAN,
+    HALAL_FRIENDLY,
+    KOSHER_FRIENDLY,
+    JAIN_DIET,
+    DAIRY_FREE,
+    NO_ADDED_SUGAR,
+    HAS_PROTEIN_SOURCE,
+    NO_PROCESSED_MEAT,
+    ALCOHOL_FREE,
 }

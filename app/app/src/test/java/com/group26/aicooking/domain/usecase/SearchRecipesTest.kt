@@ -156,6 +156,7 @@ class SearchRecipesTest {
             RecipeQuery(),
             RecipeQuery(name = " ", excludedIngredients = listOf("egg")),
             RecipeQuery(maxDurationMinutes = 20),
+            RecipeQuery(specialRequirements = setOf(SpecialRequirement.VEGAN)),
             RecipeQuery(name = "soup", minDurationMinutes = -1),
             RecipeQuery(name = "soup", maxDurationMinutes = -1),
             RecipeQuery(name = "soup", minDurationMinutes = 40, maxDurationMinutes = 20),
@@ -167,17 +168,25 @@ class SearchRecipesTest {
         assertTrue(source.requests.isEmpty())
     }
 
-    @Test fun specialRequirementsAreNotSilentlyIgnored() {
-        val source = FakeSource()
+    @Test fun specialRequirementsCombineWithDurationAndReadEachDetailOnce() = runBlocking {
+        val source = FakeSource(
+            names = mapOf("soup" to listOf(preview("1"), preview("2"), preview("3"), preview("4"))),
+            details = mapOf(
+                "1" to recipe("1", 20, "Chicken", "Tomato"),
+                "2" to recipe("2", 20, "Pork"),
+                "3" to recipe("3", 20, "Gelatin"),
+                "4" to recipe("4", null, "Pork"),
+            ),
+        )
 
-        assertThrows(UnsupportedOperationException::class.java) {
-            runBlocking {
-                SearchRecipes(source).search(RecipeQuery(
-                    name = "soup", specialRequirements = setOf(SpecialRequirement.HALAL_FRIENDLY),
-                ))
-            }
-        }
-        assertTrue(source.requests.isEmpty())
+        val result = SearchRecipes(source).search(RecipeQuery(
+            name = "soup", maxDurationMinutes = 30,
+            specialRequirements = setOf(SpecialRequirement.HALAL_FRIENDLY),
+        ))
+
+        assertEquals(listOf("1"), result.matches.map { it.id })
+        assertEquals(listOf("3"), result.unverified.map { it.id })
+        assertEquals(listOf("1", "2", "3", "4"), source.detailsRequested)
     }
 
     @Test fun remoteFailureIsNotReportedAsEmptyResult() {

@@ -15,6 +15,7 @@ class SearchRecipes(private val source: RecipeSearchDataSource) {
             excluded,
             query.minDurationMinutes,
             query.maxDurationMinutes,
+            query.specialRequirements.orEmpty(),
         )
     }
 
@@ -44,10 +45,6 @@ class SearchRecipes(private val source: RecipeSearchDataSource) {
         require(hasPositiveCondition || fallback.isNotEmpty()) {
             "Enter a name, category, area, or required ingredient to establish search candidates."
         }
-        if (query.specialRequirements.orEmpty().isNotEmpty()) {
-            throw UnsupportedOperationException("Special requirement filtering is not implemented yet.")
-        }
-
         if (!hasPositiveCondition) {
             val candidates = mutableListOf<RecipePreview>()
             for (ingredient in fallback) candidates += source.findByIngredient(ingredient)

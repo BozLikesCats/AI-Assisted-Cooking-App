@@ -1,6 +1,7 @@
 package com.group26.aicooking.domain.usecase
 
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.SpecialRequirement
 import java.util.Locale
 
 internal enum class RecipeDetailStatus { MATCH, EXCLUDED, UNVERIFIED }
@@ -14,6 +15,7 @@ internal fun checkRecipeDetails(
     minMinutes: Int?,
     maxMinutes: Int?,
     requireIngredients: Boolean,
+    specialRequirements: Set<SpecialRequirement> = emptySet(),
 ): RecipeDetailStatus {
     if (recipe == null) return RecipeDetailStatus.UNVERIFIED
     if (recipe.ingredients.any { normalizeIngredientName(it.name) in excludedIngredients }) {
@@ -25,11 +27,13 @@ internal fun checkRecipeDetails(
     if (maxMinutes != null && recipe.minutes != null && recipe.minutes > maxMinutes) {
         return RecipeDetailStatus.EXCLUDED
     }
+    val specialStatus = SpecialRequirementEvaluator.evaluate(recipe, specialRequirements)
+    if (specialStatus == RecipeDetailStatus.EXCLUDED) return RecipeDetailStatus.EXCLUDED
     if (requireIngredients && recipe.ingredients.none { it.name.isNotBlank() }) {
         return RecipeDetailStatus.UNVERIFIED
     }
     if ((minMinutes != null || maxMinutes != null) && recipe.minutes == null) {
         return RecipeDetailStatus.UNVERIFIED
     }
-    return RecipeDetailStatus.MATCH
+    return specialStatus
 }

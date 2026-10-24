@@ -177,11 +177,27 @@ class FindRecipesWithMissingIngredientsTest {
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { search.search(listOf("egg"), 1, RecipeQuery(maxDurationMinutes = -1)) }
         }
-        assertThrows(UnsupportedOperationException::class.java) {
-            runBlocking { search.search(listOf("egg"), 1,
-                RecipeQuery(specialRequirements = setOf(SpecialRequirement.HALAL_FRIENDLY))) }
-        }
         assertTrue(source.requests.isEmpty())
+    }
+
+    @Test fun specialRequirementsShareDetailLookupWithMissingIngredientCount() = runBlocking {
+        val source = FakeSource(
+            ingredientMatches = mapOf("tomato" to listOf(preview("1"), preview("2"), preview("3"))),
+            details = mapOf(
+                "1" to recipe("1", 20, "Tomato", "Tofu"),
+                "2" to recipe("2", 20, "Tomato", "Bacon"),
+                "3" to recipe("3", 20, "Tomato", "Sauce"),
+            ),
+        )
+
+        val result = FindRecipesWithMissingIngredients(source).search(
+            availableIngredients = listOf("tomato"), maxMissingIngredients = 1,
+            query = RecipeQuery(specialRequirements = setOf(SpecialRequirement.VEGAN)),
+        )
+
+        assertEquals(listOf("1"), result.matches.map { it.recipe.id })
+        assertEquals(listOf("3"), result.unverified.map { it.id })
+        assertEquals(listOf("1", "2", "3"), source.detailsRequested)
     }
 
     @Test fun networkFailuresAreNotReturnedAsNoMatches() {

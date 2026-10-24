@@ -1,0 +1,214 @@
+package com.group26.aicooking.domain.usecase
+
+import java.util.Locale
+
+internal enum class IngredientGroup {
+    LAND_MEAT,
+    PORK,
+    FISH,
+    SHELLFISH,
+    KOSHER_FISH,
+    NON_KOSHER_FISH,
+    EGG,
+    DAIRY,
+    HONEY,
+    ANIMAL_PRODUCT,
+    BLOOD,
+    ALCOHOL,
+    ADDED_SUGAR,
+    PROCESSED_MEAT,
+    ROOT_VEGETABLE,
+    PROTEIN_SOURCE,
+}
+
+internal data class IngredientClassification(
+    val groups: Set<IngredientGroup>,
+    val uncertainGroups: Set<IngredientGroup>,
+)
+
+internal object IngredientClassifier {
+    private fun terms(vararg names: String) = Regex(
+        "(?<![\\p{L}\\p{N}])(?:${names.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{N}])",
+    )
+
+    private val separators = Regex("[^\\p{L}\\p{N}]+")
+    private val pork = terms("pork", "pig", "lard", "pork fat", "pork gelatin")
+    private val usuallyPork = terms("bacon", "ham", "prosciutto", "pancetta")
+    private val possiblyPork = terms("sausage", "sausages", "salami", "chorizo", "pepperoni", "hot dog", "hot dogs")
+    private val otherMeatQualifier = terms("turkey", "beef", "chicken", "duck", "lamb", "vegan", "vegetarian", "plant based", "meat free")
+    private val landMeat = terms(
+        "beef", "veal", "lamb", "mutton", "chicken", "turkey", "duck", "goose",
+        "rabbit", "venison", "goat meat", "meat", "mince", "ground beef",
+    )
+    private val processedMeat = terms(
+        "bacon", "ham", "sausage", "sausages", "salami", "chorizo", "pepperoni",
+        "prosciutto", "pancetta", "hot dog", "hot dogs", "corned beef", "deli meat",
+        "smoked meat", "cured meat", "black pudding", "spam",
+    )
+    private val plantMeat = terms("vegan", "vegetarian", "plant based", "meat free", "soy sausage", "tofu sausage")
+    private val fish = terms(
+        "fish", "seafood", "salmon", "tuna", "cod", "haddock", "trout", "sardine",
+        "sardines", "anchovy", "anchovies", "mackerel", "herring", "tilapia",
+        "sea bass", "bass", "snapper", "pollock", "halibut", "flounder", "carp",
+        "catfish", "eel", "shark", "sturgeon", "swordfish",
+    )
+    private val kosherFish = terms(
+        "salmon", "tuna", "cod", "haddock", "trout", "sardine", "sardines",
+        "anchovy", "anchovies", "mackerel", "herring", "tilapia", "sea bass",
+        "bass", "snapper", "pollock", "halibut", "flounder", "carp",
+    )
+    private val nonKosherFish = terms("catfish", "eel", "shark", "sturgeon")
+    private val shellfish = terms(
+        "shrimp", "shrimps", "prawn", "prawns", "crab", "lobster", "crayfish",
+        "scallop", "scallops", "oyster", "oysters", "mussel", "mussels",
+        "clam", "clams", "squid", "octopus", "calamari", "abalone",
+    )
+    private val egg = terms("egg", "eggs", "egg white", "egg yolk", "mayonnaise", "mayo")
+    private val dairy = terms(
+        "milk", "cream", "butter", "cheese", "yogurt", "yoghurt", "ghee",
+        "whey", "casein", "paneer", "curd", "buttermilk", "mascarpone",
+        "parmesan", "mozzarella", "cheddar", "feta", "ricotta",
+    )
+    private val plantDairy = terms(
+        "coconut milk", "coconut cream", "almond milk", "oat milk", "soy milk",
+        "rice milk", "cashew milk", "plant milk", "oat cream", "soy cream",
+        "vegan cheese", "dairy free cheese", "peanut butter", "almond butter",
+        "cocoa butter", "butter beans", "butternut squash",
+    )
+    private val honey = terms("honey")
+    private val addedSugar = terms(
+        "sugar", "syrup", "molasses", "treacle", "jaggery", "dextrose", "glucose",
+        "fructose", "agave", "honey", "maple syrup",
+    )
+    private val alcohol = terms(
+        "wine", "sherry", "beer", "ale", "lager", "rum", "vodka", "brandy",
+        "whiskey", "whisky", "bourbon", "gin", "tequila", "sake", "mirin",
+        "marsala", "champagne", "liqueur", "liquor", "cider",
+    )
+    private val vinegar = Regex(
+        "(?<![\\p{L}])(?:(?:white|red|rice|apple) )?(?:(?:wine|cider|beer) )?vinegar(?![\\p{L}])",
+    )
+    private val nonAlcoholicDrink = Regex(
+        "(?<![\\p{L}])(?:non alcoholic|alcohol free) (?:wine|beer|cider)(?![\\p{L}])",
+    )
+    private val ambiguousBeer = terms("ginger beer", "root beer")
+    private val blood = terms("blood", "black pudding")
+    private val roots = terms(
+        "onion", "onions", "garlic", "potato", "potatoes", "sweet potato",
+        "carrot", "carrots", "radish", "radishes", "turnip", "turnips",
+        "beet", "beetroot", "ginger", "leek", "leeks", "shallot", "shallots",
+        "scallion", "scallions", "spring onion", "spring onions",
+    )
+    private val legumes = terms(
+        "bean", "beans", "lentil", "lentils", "chickpea", "chickpeas",
+        "pea", "peas", "tofu", "tempeh", "edamame", "seitan", "soybean", "soybeans",
+    )
+    private val nutsAndSeeds = terms(
+        "almond", "almonds", "peanut", "peanuts", "walnut", "walnuts",
+        "cashew", "cashews", "pistachio", "pistachios", "hazelnut", "hazelnuts",
+        "sesame", "chia", "pumpkin seed", "pumpkin seeds", "sunflower seed", "sunflower seeds",
+    )
+    private val lowProteinLegumes = terms("green bean", "green beans", "string bean", "string beans", "soy sauce")
+    private val lowProteinAnimalFoods = terms("lard", "butter", "cream", "ghee")
+    private val stock = terms("stock", "broth", "bouillon", "gravy")
+    private val vegetableStock = terms("vegetable stock", "vegetable broth", "vegetarian stock", "vegan stock")
+    private val complexFood = terms(
+        "sauce", "dressing", "marinade", "seasoning", "flavouring", "flavoring",
+        "emulsifier", "shortening", "margarine", "extract",
+    )
+    private val sweetenedFood = terms("chocolate", "ketchup", "jam", "jelly", "cereal", "bread")
+    private val chocolate = terms("chocolate")
+    private val explicitlyDairyFree = terms("vegan", "dairy free")
+    private val animalDerived = terms("gelatin", "gelatine", "animal fat")
+    private val uncertainAnimal = terms("rennet", "enzyme", "enzymes")
+    private val proteinPowder = terms("protein powder", "protein isolate")
+    private val sugarFree = terms("sugar free", "no added sugar", "unsweetened")
+    private val sugarSnapPeas = terms("sugar snap pea", "sugar snap peas")
+
+    fun classify(ingredientName: String): IngredientClassification {
+        val name = separators.replace(ingredientName.lowercase(Locale.ROOT), " ").trim()
+        val groups = mutableSetOf<IngredientGroup>()
+        val uncertain = mutableSetOf<IngredientGroup>()
+        if (name.isEmpty()) return IngredientClassification(groups, IngredientGroup.entries.toSet())
+
+        val isPlantMeat = plantMeat.containsMatchIn(name)
+        val isProcessedMeat = processedMeat.containsMatchIn(name) && !isPlantMeat
+        val isPork = (pork.containsMatchIn(name) && !isPlantMeat) ||
+            (usuallyPork.containsMatchIn(name) && !otherMeatQualifier.containsMatchIn(name))
+        val isLandMeat = (landMeat.containsMatchIn(name) && !isPlantMeat) || isProcessedMeat || isPork
+        val isShellfish = shellfish.containsMatchIn(name)
+        val isFish = fish.containsMatchIn(name) || isShellfish
+        val isDairy = dairy.containsMatchIn(plantDairy.replace(name, " "))
+        val isEgg = egg.containsMatchIn(name)
+        val isHoney = honey.containsMatchIn(name)
+        val isStock = stock.containsMatchIn(name)
+        val isSauce = complexFood.containsMatchIn(name)
+
+        if (isPork) groups += IngredientGroup.PORK
+        if (isLandMeat) groups += IngredientGroup.LAND_MEAT
+        if (isProcessedMeat) groups += IngredientGroup.PROCESSED_MEAT
+        if (isFish) groups += IngredientGroup.FISH
+        if (isShellfish) groups += IngredientGroup.SHELLFISH
+        if (kosherFish.containsMatchIn(name)) groups += IngredientGroup.KOSHER_FISH
+        if (nonKosherFish.containsMatchIn(name)) groups += IngredientGroup.NON_KOSHER_FISH
+        if (isEgg) groups += IngredientGroup.EGG
+        if (isDairy) groups += IngredientGroup.DAIRY
+        if (isHoney) groups += IngredientGroup.HONEY
+        if (animalDerived.containsMatchIn(name) && !isPlantMeat) groups += IngredientGroup.ANIMAL_PRODUCT
+        if (blood.containsMatchIn(name)) groups += IngredientGroup.BLOOD
+        val alcoholRelevantName = ambiguousBeer.replace(
+            nonAlcoholicDrink.replace(vinegar.replace(name, " "), " "), " ",
+        )
+        if (alcohol.containsMatchIn(alcoholRelevantName)) {
+            groups += IngredientGroup.ALCOHOL
+        }
+        if (addedSugar.containsMatchIn(sugarSnapPeas.replace(name, " ")) &&
+            !sugarFree.containsMatchIn(name)) {
+            groups += IngredientGroup.ADDED_SUGAR
+        }
+        if (roots.containsMatchIn(name)) groups += IngredientGroup.ROOT_VEGETABLE
+        if ((isLandMeat && !isStock && !lowProteinAnimalFoods.containsMatchIn(name)) ||
+            (isFish && !isSauce && !isStock) || isEgg ||
+            (isDairy && !lowProteinAnimalFoods.containsMatchIn(name)) ||
+            (legumes.containsMatchIn(name) && !lowProteinLegumes.containsMatchIn(name)) ||
+            nutsAndSeeds.containsMatchIn(name) || proteinPowder.containsMatchIn(name)
+        ) {
+            groups += IngredientGroup.PROTEIN_SOURCE
+        }
+
+        if (isStock && !isLandMeat && !isFish && !vegetableStock.containsMatchIn(name)) {
+            uncertain += setOf(IngredientGroup.LAND_MEAT, IngredientGroup.PORK, IngredientGroup.FISH)
+        }
+        if (isSauce) {
+            uncertain += setOf(
+                IngredientGroup.LAND_MEAT, IngredientGroup.PORK, IngredientGroup.FISH,
+                IngredientGroup.DAIRY, IngredientGroup.ADDED_SUGAR, IngredientGroup.ALCOHOL,
+            )
+        }
+        if (possiblyPork.containsMatchIn(name) && !isPork &&
+            !otherMeatQualifier.containsMatchIn(name)) {
+            uncertain += IngredientGroup.PORK
+        }
+        if (sweetenedFood.containsMatchIn(name) && !sugarFree.containsMatchIn(name)) {
+            uncertain += IngredientGroup.ADDED_SUGAR
+        }
+        if (chocolate.containsMatchIn(name) && !explicitlyDairyFree.containsMatchIn(name)) {
+            uncertain += IngredientGroup.DAIRY
+        }
+        if (animalDerived.containsMatchIn(name) && !isPork) uncertain += IngredientGroup.PORK
+        if (uncertainAnimal.containsMatchIn(name)) {
+            uncertain += setOf(IngredientGroup.LAND_MEAT, IngredientGroup.PORK, IngredientGroup.FISH)
+        }
+        if (proteinPowder.containsMatchIn(name)) {
+            uncertain += setOf(IngredientGroup.DAIRY, IngredientGroup.ANIMAL_PRODUCT)
+        }
+        if (ambiguousBeer.containsMatchIn(name)) uncertain += IngredientGroup.ALCOHOL
+        if (sugarFree.containsMatchIn(name)) uncertain -= IngredientGroup.ADDED_SUGAR
+        if (isFish && !isShellfish && IngredientGroup.KOSHER_FISH !in groups &&
+            IngredientGroup.NON_KOSHER_FISH !in groups) {
+            uncertain += IngredientGroup.KOSHER_FISH
+        }
+        if (name == "seafood") uncertain += IngredientGroup.SHELLFISH
+        return IngredientClassification(groups, uncertain)
+    }
+}
