@@ -4,7 +4,7 @@ import com.group26.aicooking.domain.model.MissingIngredientMatch
 import com.group26.aicooking.domain.model.MissingIngredientSearchResult
 import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.RecipeQuery
-import com.group26.aicooking.domain.repository.RecipeSearchDataSource
+import com.group26.aicooking.domain.repository.RecipeDataSource
 import java.util.Locale
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -12,7 +12,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-class FindRecipesWithMissingIngredients(private val source: RecipeSearchDataSource) {
+class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
     suspend fun search(
         availableIngredients: List<String>,
         maxMissingIngredients: Int,
@@ -26,7 +26,6 @@ class FindRecipesWithMissingIngredients(private val source: RecipeSearchDataSour
 
         val excluded = query.excludedIngredients.orEmpty().map(::normalizeIngredientName)
             .filter(String::isNotEmpty).toSet()
-        val availableNames = available.toSet()
         val permits = Semaphore(4)
         val checked = coroutineScope {
             candidates.map { candidate ->
@@ -34,7 +33,7 @@ class FindRecipesWithMissingIngredients(private val source: RecipeSearchDataSour
                     permits.withPermit {
                         val recipe = source.getRecipe(candidate.id)
                         val detailStatus = checkRecipeDetails(
-                            recipe, excluded, query.minDurationMinutes, query.maxDurationMinutes,
+                            recipe, excluded,
                             requireIngredients = true,
                             specialRequirements = query.specialRequirements.orEmpty(),
                         )
@@ -46,7 +45,9 @@ class FindRecipesWithMissingIngredients(private val source: RecipeSearchDataSour
                                 val names = recipe.ingredients.map { it.name.trim().replace(Regex("\\s+"), " ") }
                                     .filter(String::isNotEmpty)
                                     .distinctBy(::normalizeIngredientName)
-                                val missing = names.filter { normalizeIngredientName(it) !in availableNames }
+                                val missing = names.filter { name ->
+                                    available.none { IngredientNameMatcher.matches(name, it) }
+                                }
                                 if (missing.size > maxMissingIngredients) {
                                     CandidateResult.Excluded
                                 } else if (detailStatus == RecipeDetailStatus.UNVERIFIED) {

@@ -3,7 +3,7 @@ package com.group26.aicooking.domain.usecase
 import com.group26.aicooking.domain.model.Ingredient
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.RecipePreview
-import com.group26.aicooking.domain.repository.RecipeSearchDataSource
+import com.group26.aicooking.domain.repository.RecipeDataSource
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -22,8 +22,11 @@ class ExcludeIngredientsFromRecipesTest {
     private class FakeSource(
         private val details: Map<String, Recipe?>,
         private val failure: String? = null,
-    ) : RecipeSearchDataSource {
+    ) : RecipeDataSource {
         val lookedUp = mutableListOf<String>()
+
+        override suspend fun getRecipes(query: String, category: String): List<Recipe> =
+            error("Browse is not used in this test.")
 
         override suspend fun findByIngredient(ingredient: String): List<RecipePreview> = emptyList()
         override suspend fun findByName(name: String): List<RecipePreview> = emptyList()
@@ -63,6 +66,21 @@ class ExcludeIngredientsFromRecipesTest {
 
         assertEquals(listOf("1"), result.matches.map { it.id })
         assertTrue(result.unverified.isEmpty())
+    }
+
+    @Test fun excludesPluralAndDescriptiveIngredientNames() = runBlocking {
+        val source = FakeSource(mapOf(
+            "1" to recipe("1", "Oyster Mushrooms"),
+            "2" to recipe("2", "Chicken breasts"),
+            "3" to recipe("3", "Coconut milk"),
+        ))
+
+        val result = ExcludeIngredientsFromRecipes(source).filter(
+            listOf(preview("1"), preview("2"), preview("3")),
+            listOf("mushroom", "chicken breast", "milk"),
+        )
+
+        assertEquals(listOf("3"), result.matches.map { it.id })
     }
 
     @Test fun emptyExclusionsReturnDistinctCandidatesWithoutLoadingDetails() = runBlocking {

@@ -5,7 +5,7 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.RecipeQuery
 import com.group26.aicooking.domain.model.SpecialRequirement
-import com.group26.aicooking.domain.repository.RecipeSearchDataSource
+import com.group26.aicooking.domain.repository.RecipeDataSource
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -15,10 +15,9 @@ import org.junit.Test
 
 class SearchRecipesTest {
     private fun preview(id: String) = RecipePreview(id, "Recipe $id")
-    private fun recipe(id: String, minutes: Int?, vararg ingredients: String) = Recipe(
+    private fun recipe(id: String, vararg ingredients: String) = Recipe(
         id = id,
         title = "Recipe $id",
-        minutes = minutes,
         ingredients = ingredients.map { Ingredient(it) },
     )
 
@@ -29,9 +28,12 @@ class SearchRecipesTest {
         val ingredients: Map<String, List<RecipePreview>> = emptyMap(),
         val details: Map<String, Recipe?> = emptyMap(),
         val failure: String? = null,
-    ) : RecipeSearchDataSource {
+    ) : RecipeDataSource {
         val requests = mutableListOf<String>()
         val detailsRequested = mutableListOf<String>()
+
+        override suspend fun getRecipes(query: String, category: String): List<Recipe> =
+            error("Browse is not used in this test.")
 
         override suspend fun findByName(name: String): List<RecipePreview> {
             requests += "name:$name"
@@ -88,42 +90,28 @@ class SearchRecipesTest {
         assertTrue(source.detailsRequested.isEmpty())
     }
 
-    @Test fun localFiltersCheckEachDetailOnceAndSeparateUnknowns() = runBlocking {
+    @Test fun exclusionsCheckEachDetailOnceAndSeparateUnknowns() = runBlocking {
         val candidates = (1..6).map { preview(it.toString()) }
         val source = FakeSource(
             areas = mapOf("Canadian" to candidates),
             details = mapOf(
-                "1" to recipe("1", 25, "Tomato"),
-                "2" to recipe("2", 20, "Mushroom"),
-                "3" to recipe("3", 45, "Tomato"),
-                "4" to recipe("4", null, "Tomato"),
+                "1" to recipe("1", "Tomato"),
+                "2" to recipe("2", "Mushroom"),
+                "3" to recipe("3", "Tomato"),
+                "4" to recipe("4", "Tomato"),
                 "5" to null,
-                "6" to recipe("6", 30),
+                "6" to recipe("6"),
             ),
         )
 
         val result = SearchRecipes(source).search(RecipeQuery(
             area = "Canadian",
             excludedIngredients = listOf(" mushroom ", ""),
-            minDurationMinutes = 20,
-            maxDurationMinutes = 30,
         ))
 
-        assertEquals(listOf("1"), result.matches.map { it.id })
-        assertEquals(listOf("4", "5", "6"), result.unverified.map { it.id })
+        assertEquals(listOf("1", "3", "4"), result.matches.map { it.id })
+        assertEquals(listOf("5", "6"), result.unverified.map { it.id })
         assertEquals(candidates.map { it.id }, source.detailsRequested)
-    }
-
-    @Test fun unknownDurationIsNotAcceptedAsMatch() = runBlocking {
-        val source = FakeSource(
-            names = mapOf("soup" to listOf(preview("1"), preview("2"))),
-            details = mapOf("1" to recipe("1", null), "2" to recipe("2", 20)),
-        )
-
-        val result = SearchRecipes(source).search(RecipeQuery(name = "soup", maxDurationMinutes = 30))
-
-        assertEquals(listOf("2"), result.matches.map { it.id })
-        assertEquals(listOf("1"), result.unverified.map { it.id })
     }
 
     @Test fun emptyPositiveResultStopsLaterRequests() = runBlocking {
@@ -149,17 +137,13 @@ class SearchRecipesTest {
         assertTrue(source.detailsRequested.isEmpty())
     }
 
-    @Test fun rejectsNoPositiveCandidateSourceAndInvalidDurations() {
+    @Test fun rejectsNoPositiveCandidateSource() {
         val source = FakeSource()
         val search = SearchRecipes(source)
         for (query in listOf(
             RecipeQuery(),
             RecipeQuery(name = " ", excludedIngredients = listOf("egg")),
-            RecipeQuery(maxDurationMinutes = 20),
             RecipeQuery(specialRequirements = setOf(SpecialRequirement.VEGAN)),
-            RecipeQuery(name = "soup", minDurationMinutes = -1),
-            RecipeQuery(name = "soup", maxDurationMinutes = -1),
-            RecipeQuery(name = "soup", minDurationMinutes = 40, maxDurationMinutes = 20),
         )) {
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking { search.search(query) }
@@ -168,19 +152,19 @@ class SearchRecipesTest {
         assertTrue(source.requests.isEmpty())
     }
 
-    @Test fun specialRequirementsCombineWithDurationAndReadEachDetailOnce() = runBlocking {
+    @Test fun specialRequirementsReadEachDetailOnce() = runBlocking {
         val source = FakeSource(
             names = mapOf("soup" to listOf(preview("1"), preview("2"), preview("3"), preview("4"))),
             details = mapOf(
-                "1" to recipe("1", 20, "Chicken", "Tomato"),
-                "2" to recipe("2", 20, "Pork"),
-                "3" to recipe("3", 20, "Gelatin"),
-                "4" to recipe("4", null, "Pork"),
+                "1" to recipe("1", "Chicken", "Tomato"),
+                "2" to recipe("2", "Pork"),
+                "3" to recipe("3", "Gelatin"),
+                "4" to recipe("4", "Pork"),
             ),
         )
 
         val result = SearchRecipes(source).search(RecipeQuery(
-            name = "soup", maxDurationMinutes = 30,
+            name = "soup",
             specialRequirements = setOf(SpecialRequirement.HALAL_FRIENDLY),
         ))
 

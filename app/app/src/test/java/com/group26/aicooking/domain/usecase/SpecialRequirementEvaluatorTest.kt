@@ -28,16 +28,19 @@ class SpecialRequirementEvaluatorTest {
             Case(SpecialRequirement.HALAL_FRIENDLY, RecipeDetailStatus.EXCLUDED, listOf("Pork belly")),
             Case(SpecialRequirement.KOSHER_FRIENDLY, RecipeDetailStatus.MATCH, listOf("Salmon")),
             Case(SpecialRequirement.KOSHER_FRIENDLY, RecipeDetailStatus.EXCLUDED, listOf("Shrimp")),
+            Case(SpecialRequirement.KOSHER_FRIENDLY, RecipeDetailStatus.EXCLUDED, listOf("Black Pudding")),
             Case(SpecialRequirement.JAIN_DIET, RecipeDetailStatus.MATCH, listOf("Milk", "Tomato")),
             Case(SpecialRequirement.JAIN_DIET, RecipeDetailStatus.EXCLUDED, listOf("Potato")),
             Case(SpecialRequirement.DAIRY_FREE, RecipeDetailStatus.MATCH, listOf("Coconut milk")),
             Case(SpecialRequirement.DAIRY_FREE, RecipeDetailStatus.EXCLUDED, listOf("Butter")),
             Case(SpecialRequirement.NO_ADDED_SUGAR, RecipeDetailStatus.MATCH, listOf("Apple")),
             Case(SpecialRequirement.NO_ADDED_SUGAR, RecipeDetailStatus.EXCLUDED, listOf("Honey")),
+            Case(SpecialRequirement.NO_ADDED_SUGAR, RecipeDetailStatus.EXCLUDED, listOf("Sweetened Condensed Milk")),
             Case(SpecialRequirement.HAS_PROTEIN_SOURCE, RecipeDetailStatus.MATCH, listOf("Tofu")),
             Case(SpecialRequirement.HAS_PROTEIN_SOURCE, RecipeDetailStatus.EXCLUDED, listOf("Tomato")),
             Case(SpecialRequirement.NO_PROCESSED_MEAT, RecipeDetailStatus.MATCH, listOf("Vegan sausage")),
             Case(SpecialRequirement.NO_PROCESSED_MEAT, RecipeDetailStatus.EXCLUDED, listOf("Turkey bacon")),
+            Case(SpecialRequirement.NO_PROCESSED_MEAT, RecipeDetailStatus.EXCLUDED, listOf("Bacon lardon")),
             Case(SpecialRequirement.ALCOHOL_FREE, RecipeDetailStatus.MATCH, listOf("Wine vinegar")),
             Case(SpecialRequirement.ALCOHOL_FREE, RecipeDetailStatus.EXCLUDED, listOf("Cooking wine")),
         )
@@ -118,6 +121,7 @@ class SpecialRequirementEvaluatorTest {
             SpecialRequirement.DAIRY_FREE to "Butter beans",
             SpecialRequirement.ALCOHOL_FREE to "Apple cider vinegar",
             SpecialRequirement.NO_ADDED_SUGAR to "Sugar snap peas",
+            SpecialRequirement.VEGAN to "Oyster Mushrooms",
             SpecialRequirement.HALAL_FRIENDLY to "Turkey bacon",
         )
         for ((requirement, ingredient) in cases) {

@@ -33,7 +33,7 @@ internal object IngredientClassifier {
 
     private val separators = Regex("[^\\p{L}\\p{N}]+")
     private val pork = terms("pork", "pig", "lard", "pork fat", "pork gelatin")
-    private val usuallyPork = terms("bacon", "ham", "prosciutto", "pancetta")
+    private val usuallyPork = terms("bacon", "ham", "prosciutto", "pancetta", "lardon", "lardons")
     private val possiblyPork = terms("sausage", "sausages", "salami", "chorizo", "pepperoni", "hot dog", "hot dogs")
     private val otherMeatQualifier = terms("turkey", "beef", "chicken", "duck", "lamb", "vegan", "vegetarian", "plant based", "meat free")
     private val landMeat = terms(
@@ -42,7 +42,7 @@ internal object IngredientClassifier {
     )
     private val processedMeat = terms(
         "bacon", "ham", "sausage", "sausages", "salami", "chorizo", "pepperoni",
-        "prosciutto", "pancetta", "hot dog", "hot dogs", "corned beef", "deli meat",
+        "prosciutto", "pancetta", "lardon", "lardons", "hot dog", "hot dogs", "corned beef", "deli meat",
         "smoked meat", "cured meat", "black pudding", "spam",
     )
     private val plantMeat = terms("vegan", "vegetarian", "plant based", "meat free", "soy sausage", "tofu sausage")
@@ -63,6 +63,7 @@ internal object IngredientClassifier {
         "scallop", "scallops", "oyster", "oysters", "mussel", "mussels",
         "clam", "clams", "squid", "octopus", "calamari", "abalone",
     )
+    private val oysterMushrooms = terms("oyster mushroom", "oyster mushrooms")
     private val egg = terms("egg", "eggs", "egg white", "egg yolk", "mayonnaise", "mayo")
     private val dairy = terms(
         "milk", "cream", "butter", "cheese", "yogurt", "yoghurt", "ghee",
@@ -71,14 +72,15 @@ internal object IngredientClassifier {
     )
     private val plantDairy = terms(
         "coconut milk", "coconut cream", "almond milk", "oat milk", "soy milk",
-        "rice milk", "cashew milk", "plant milk", "oat cream", "soy cream",
+        "rice milk", "cashew milk", "plant milk", "plant based milk", "vegetable milk",
+        "oat cream", "soy cream",
         "vegan cheese", "dairy free cheese", "peanut butter", "almond butter",
         "cocoa butter", "butter beans", "butternut squash",
     )
     private val honey = terms("honey")
     private val addedSugar = terms(
         "sugar", "syrup", "molasses", "treacle", "jaggery", "dextrose", "glucose",
-        "fructose", "agave", "honey", "maple syrup",
+        "fructose", "agave", "honey", "maple syrup", "sweetened",
     )
     private val alcohol = terms(
         "wine", "sherry", "beer", "ale", "lager", "rum", "vodka", "brandy",
@@ -116,7 +118,7 @@ internal object IngredientClassifier {
         "sauce", "dressing", "marinade", "seasoning", "flavouring", "flavoring",
         "emulsifier", "shortening", "margarine", "extract",
     )
-    private val sweetenedFood = terms("chocolate", "ketchup", "jam", "jelly", "cereal", "bread")
+    private val sweetenedFood = terms("chocolate", "ketchup", "jam", "jelly", "cereal", "bread", "condensed milk")
     private val chocolate = terms("chocolate")
     private val explicitlyDairyFree = terms("vegan", "dairy free")
     private val animalDerived = terms("gelatin", "gelatine", "animal fat")
@@ -136,8 +138,9 @@ internal object IngredientClassifier {
         val isPork = (pork.containsMatchIn(name) && !isPlantMeat) ||
             (usuallyPork.containsMatchIn(name) && !otherMeatQualifier.containsMatchIn(name))
         val isLandMeat = (landMeat.containsMatchIn(name) && !isPlantMeat) || isProcessedMeat || isPork
-        val isShellfish = shellfish.containsMatchIn(name)
-        val isFish = fish.containsMatchIn(name) || isShellfish
+        val seafoodRelevantName = oysterMushrooms.replace(name, " ")
+        val isShellfish = shellfish.containsMatchIn(seafoodRelevantName)
+        val isFish = fish.containsMatchIn(seafoodRelevantName) || isShellfish
         val isDairy = dairy.containsMatchIn(plantDairy.replace(name, " "))
         val isEgg = egg.containsMatchIn(name)
         val isHoney = honey.containsMatchIn(name)

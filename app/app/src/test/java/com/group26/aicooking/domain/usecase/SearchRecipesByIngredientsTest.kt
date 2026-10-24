@@ -2,7 +2,7 @@ package com.group26.aicooking.domain.usecase
 
 import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.Recipe
-import com.group26.aicooking.domain.repository.RecipeSearchDataSource
+import com.group26.aicooking.domain.repository.RecipeDataSource
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -16,8 +16,11 @@ class SearchRecipesByIngredientsTest {
     private class FakeSource(
         private val results: Map<String, List<RecipePreview>>,
         private val failure: String? = null,
-    ) : RecipeSearchDataSource {
+    ) : RecipeDataSource {
         val requests = mutableListOf<String>()
+
+        override suspend fun getRecipes(query: String, category: String): List<Recipe> =
+            error("Browse is not used in this test.")
 
         override suspend fun findByIngredient(ingredient: String): List<RecipePreview> {
             requests += ingredient

@@ -6,8 +6,6 @@ data class RecipeQuery(
     val area: String? = null,
     val requiredIngredients: List<String>? = null,
     val excludedIngredients: List<String>? = null,
-    val minDurationMinutes: Int? = null,
-    val maxDurationMinutes: Int? = null,
     val specialRequirements: Set<SpecialRequirement>? = null,
 )
 

@@ -1,10 +1,10 @@
 package com.group26.aicooking.domain.usecase
 
 import com.group26.aicooking.domain.model.RecipePreview
-import com.group26.aicooking.domain.repository.RecipeSearchDataSource
+import com.group26.aicooking.domain.repository.RecipeDataSource
 import java.util.Locale
 
-class SearchRecipesByIngredients(private val source: RecipeSearchDataSource) {
+class SearchRecipesByIngredients(private val source: RecipeDataSource) {
     suspend fun searchByAllIngredients(ingredients: List<String>): List<RecipePreview> {
         require(ingredients.isNotEmpty()) { "Enter at least one ingredient." }
         val names = ingredients.map { it.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT) }

@@ -3,9 +3,9 @@ package com.group26.aicooking.domain.usecase
 import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.RecipeQuery
 import com.group26.aicooking.domain.model.RecipeSearchResult
-import com.group26.aicooking.domain.repository.RecipeSearchDataSource
+import com.group26.aicooking.domain.repository.RecipeDataSource
 
-class SearchRecipes(private val source: RecipeSearchDataSource) {
+class SearchRecipes(private val source: RecipeDataSource) {
     suspend fun search(query: RecipeQuery): RecipeSearchResult {
         val candidates = findCandidates(query)
         val excluded = query.excludedIngredients.orEmpty().map(::normalizeIngredientName)
@@ -13,8 +13,6 @@ class SearchRecipes(private val source: RecipeSearchDataSource) {
         return ExcludeIngredientsFromRecipes(source).filterByDetails(
             candidates,
             excluded,
-            query.minDurationMinutes,
-            query.maxDurationMinutes,
             query.specialRequirements.orEmpty(),
         )
     }
@@ -31,16 +29,6 @@ class SearchRecipes(private val source: RecipeSearchDataSource) {
         val fallback = fallbackIngredients.map(::normalizeIngredientName)
             .filter(String::isNotEmpty).distinct()
 
-        require(query.minDurationMinutes == null || query.minDurationMinutes >= 0) {
-            "Minimum duration must not be negative."
-        }
-        require(query.maxDurationMinutes == null || query.maxDurationMinutes >= 0) {
-            "Maximum duration must not be negative."
-        }
-        require(query.minDurationMinutes == null || query.maxDurationMinutes == null ||
-            query.minDurationMinutes <= query.maxDurationMinutes) {
-            "Minimum duration must not exceed maximum duration."
-        }
         val hasPositiveCondition = name != null || category != null || area != null || required.isNotEmpty()
         require(hasPositiveCondition || fallback.isNotEmpty()) {
             "Enter a name, category, area, or required ingredient to establish search candidates."

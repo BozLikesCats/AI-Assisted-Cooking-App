@@ -73,6 +73,7 @@ internal object SpecialRequirementEvaluator {
     private fun kosherFriendly(ingredients: List<IngredientClassification>): RecipeDetailStatus {
         val prohibited = setOf(
             IngredientGroup.PORK, IngredientGroup.SHELLFISH, IngredientGroup.NON_KOSHER_FISH,
+            IngredientGroup.BLOOD,
         )
         if (ingredients.any { it.groups.any(prohibited::contains) }) return RecipeDetailStatus.EXCLUDED
         val groups = ingredients.flatMapTo(mutableSetOf()) { it.groups }
