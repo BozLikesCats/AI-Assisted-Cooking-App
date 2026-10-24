@@ -4,7 +4,6 @@ import com.group26.aicooking.domain.model.IngredientExclusionResult
 import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.RecipeSearchResult
 import com.group26.aicooking.domain.repository.RecipeSearchDataSource
-import java.util.Locale
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -16,7 +15,7 @@ class ExcludeIngredientsFromRecipes(private val source: RecipeSearchDataSource) 
         candidates: List<RecipePreview>,
         excludedIngredients: List<String>,
     ): IngredientExclusionResult {
-        val names = excludedIngredients.map(::normalize)
+        val names = excludedIngredients.map(::normalizeIngredientName)
         require(names.none(String::isBlank)) { "Excluded ingredient names must not be blank." }
         val result = filterByDetails(candidates, names.toSet(), null, null)
         return IngredientExclusionResult(result.matches, result.unverified)
@@ -39,33 +38,17 @@ class ExcludeIngredientsFromRecipes(private val source: RecipeSearchDataSource) 
                 async {
                     permits.withPermit {
                         val recipe = source.getRecipe(candidate.id)
-                        when {
-                            recipe == null -> candidate to Check.UNVERIFIED
-                            excludedIngredients.isNotEmpty() && recipe.ingredients.any {
-                                normalize(it.name) in excludedIngredients
-                            } -> candidate to Check.EXCLUDED
-                            minMinutes != null && recipe.minutes != null && recipe.minutes < minMinutes ->
-                                candidate to Check.EXCLUDED
-                            maxMinutes != null && recipe.minutes != null && recipe.minutes > maxMinutes ->
-                                candidate to Check.EXCLUDED
-                            excludedIngredients.isNotEmpty() && recipe.ingredients.isEmpty() ->
-                                candidate to Check.UNVERIFIED
-                            (minMinutes != null || maxMinutes != null) && recipe.minutes == null ->
-                                candidate to Check.UNVERIFIED
-                            else -> candidate to Check.MATCH
-                        }
+                        candidate to checkRecipeDetails(
+                            recipe, excludedIngredients, minMinutes, maxMinutes,
+                            requireIngredients = excludedIngredients.isNotEmpty(),
+                        )
                     }
                 }
             }.awaitAll()
         }
         return RecipeSearchResult(
-            matches = checked.filter { it.second == Check.MATCH }.map { it.first },
-            unverified = checked.filter { it.second == Check.UNVERIFIED }.map { it.first },
+            matches = checked.filter { it.second == RecipeDetailStatus.MATCH }.map { it.first },
+            unverified = checked.filter { it.second == RecipeDetailStatus.UNVERIFIED }.map { it.first },
         )
     }
-
-    private fun normalize(name: String): String =
-        name.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
-
-    private enum class Check { MATCH, EXCLUDED, UNVERIFIED }
 }
