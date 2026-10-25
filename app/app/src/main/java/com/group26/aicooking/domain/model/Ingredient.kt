@@ -1,5 +1,6 @@
 package com.group26.aicooking.domain.model
 
+@kotlinx.serialization.Serializable
 data class Ingredient(
     val name: String,
     val amount: String = "",

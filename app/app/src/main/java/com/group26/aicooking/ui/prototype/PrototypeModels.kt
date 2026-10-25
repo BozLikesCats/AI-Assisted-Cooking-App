@@ -10,6 +10,7 @@ enum class ValueOrigin(val label: String) { ORIGINAL("Unchanged initial value"),
 data class CandidateExplanation(val recipeId: String, val sourceVersion: String, val reason: String,
     val reviewedRejection: String? = null)
 
+@kotlinx.serialization.Serializable
 data class OriginalStep(
     val step: Step,
     val sourceLocation: String,
@@ -20,6 +21,7 @@ data class OriginalStep(
     val originalQuote: String? = null,
 )
 
+@kotlinx.serialization.Serializable
 data class PrototypeRecipe(
     val recipe: Recipe,
     val version: String,
@@ -50,6 +52,7 @@ data class StepDraft(
     }
 }
 
+@kotlinx.serialization.Serializable
 data class ReviewedStepSource(
     val original: OriginalStep?,
     val instructionOrigin: ValueOrigin,
@@ -57,6 +60,7 @@ data class ReviewedStepSource(
     val conditionOrigin: ValueOrigin,
 )
 
+@kotlinx.serialization.Serializable
 data class ReviewedRecipePreview(
     val previewId: String,
     val recipe: Recipe,

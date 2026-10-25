@@ -55,6 +55,8 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
 
     fun source(key: String): RecipeSourceInput? = sources[key]
     fun sourceFor(recipe: Recipe): RecipeSourceInput? = sources.values.lastOrNull { it.recipe.id == recipe.id }
+    fun sourceForVersion(recipeId: String, version: String): RecipeSourceInput? =
+        sources.values.lastOrNull { it.recipe.id == recipeId && it.version == version }
     fun registerSource(input: RecipeSourceInput) {
         val frozen = rememberSource(input)
         mutableState.update { current -> current.copy(recipes = current.recipes.filterNot { it.id == input.recipe.id } + frozen.recipe,

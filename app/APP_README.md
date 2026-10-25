@@ -1,4 +1,47 @@
-# AI-assisted Cooking — Week 06 UI prototype
+# AI-assisted Cooking
+
+## Local preferences and saved recipes — 2026-10-25
+
+The production app now uses the existing Room 2.7.2 dependency for device-local
+storage. No account or server setup is required for these features.
+
+- Preferences → choose options → **Save preferences** persists time, flavors,
+  dietary preferences and cuisines. **Clear selections** changes the draft;
+  save again to persist the reset. Loading/write failures show retry guidance
+  without overwriting the last saved values. Preference-based search remains
+  separate work; this update stores the choices without claiming filtering is connected.
+- Recipe details → **Save recipe** stores the full recipe text, ingredients,
+  source/version and metadata. **Saved** lists the copies and opens them offline.
+  Images still use the existing image cache and may be unavailable offline.
+- After checking/editing and confirming a recipe, the cooking page offers
+  **Save recipe / Update saved recipe**. This explicitly stores the accepted
+  steps, timer definitions, conditions and source provenance. Reopening it from
+  Saved and choosing **Review & start** restores those edits for a new session.
+  Network refreshes do not overwrite a saved copy. Removing a saved copy asks
+  for confirmation and does not change an active cooking snapshot.
+
+`CookingDatabase` creates `cooking.db` in Android's private database directory.
+Version 1 has one `preferences` row and `saved_recipes` keyed by recipe ID;
+repeated saves update that recipe instead of adding duplicates. The Room schema
+is included under `app/schemas/`. Reads/writes are asynchronous; the Saved list
+observes database changes. Future schema/payload changes require a migration;
+destructive fallback is intentionally disabled. Clearing app data or uninstalling
+removes this local data. There is no account/cloud synchronization or persistence
+of an active timer, cooking position or unfinished review draft in this change.
+
+Verification: 168 JVM tests passed, 12 optional live-API cases skipped; two API 36
+emulator tests passed using real disk-backed Room and fixed network/device inputs.
+They cover database close/reopen, duplicate saves, reset/removal, offline Saved
+navigation and edited-step restoration into cooking. Three JVM tests also cover
+read/write failures, edits during an in-flight save and snapshot serialization.
+Debug/test APKs and Lint pass. Emulator screenshots and logs are local build
+artifacts under `app/build/room-verification/`. Two existing search-test calls
+were corrected to use the current `RecipeDataSource` adapter so the suite compiles.
+
+Explicit prototype/test dependencies keep their isolated, nonpersistent mode;
+the Room tests inject a separate database and clean up only that test database.
+
+## Historical Week 06 prototype notes
 
 Current scope: [P06 execution baseline](../docs_we_add/p06-execution-baseline.md), [complete approved plan](../docs_we_add/week-06-p06-plan.md), and [actual implementation/verification record](../docs_we_add/week-06-p06-progress.md). The expanded W6 implementation is in progress; visual/feedback samples and isolated scenarios are implemented, while the full behavior/layout acceptance is still being checked.
 
@@ -52,12 +95,12 @@ On the same machine, an attempt to open the correct project through `studio64.ex
 
 ## Implemented now
 
-- Browse, What can I cook and Saved bottom navigation; Preferences/Settings top entries. Saved is a clearly labelled empty skeleton.
+- Browse, What can I cook and Saved bottom navigation; Preferences/Settings top entries. Production Saved now uses Room as described above.
 - Recipe search/category filtering, source-labelled details, local Review editing and cooking walkthrough.
 - Shared components, real page frame, back navigation and loading/empty/error/retry states.
 - Online Browse backed by TheMealDB, including name search, server categories, lazy detail lookup and recipe photos. Fixed recipes and Compose illustrations remain only for explicit tests/prototype scenarios.
 - Explicit cooking-step and timer-preview confirmations. Explain/Repeat/preset answers never advance a step.
-- In-memory preference editing and simple ingredient-name matching against fixtures.
+- Preference drafts with explicit local persistence; simple ingredient-name matching against recipes loaded in the session.
 - ViewModels retain choices during navigation and rotation.
 - Review keeps draft/source provenance by stable step ID. Confirmation hands an independent in-memory snapshot to Cooking; duplicate submissions preserve progress and a new edited demo requires replacement confirmation.
 - Cooking offers a local visual sample, explicit pause/resume/close and feedback tied to one observation. Leaving or rotating pauses observation; feedback never changes the cooking step. Wide layouts depend on measured content space and font scale.
@@ -65,9 +108,9 @@ On the same machine, an attempt to open the correct project through `studio64.ex
 
 Production Browse requests TheMealDB immediately, debounces name searches by 300 ms, and cancels superseded requests. Category-only results load full details when opened. Failures show retry controls and never fall back to local recipe samples. The source's exact instructions are preserved; nonempty source paragraphs seed the editable review without inferring times or timer conditions. Cold launch/process death resets in-memory choices.
 
-AI preparation is a separate explicit action using the gateway configured in Settings. The online recipe list and manual review do not require that gateway. Room-backed favorites and production timer/background-reminder integration remain separate work.
+AI preparation is a separate explicit action using the gateway configured in Settings. The online recipe list and manual review do not require that gateway. Saved recipes and preferences use Room; active-session persistence and background reminders remain separate work.
 
-Online browsing uses the existing public educational API key. Initial Browse loads the API's default name-search collection, not the full database; name search and category selection make new requests. Ingredient matching currently uses the recipes loaded in the session, not a search of the full remote database. Recipe text is session-only; Coil caches downloaded photos. API results do not provide a verified total cooking time.
+Online browsing uses the existing public educational API key. Initial Browse loads the API's default name-search collection, not the full database; name search and category selection make new requests. Ingredient matching currently uses the recipes loaded in the session, not a search of the full remote database. Unsaved recipe text is session-only; explicitly saved copies persist in Room, and Coil caches downloaded photos. API results do not provide a verified total cooking time.
 
 Unit tests use an HTTP interceptor or injected fixed source. To opt into the real recipe/image service on an emulator while keeping AI, camera and voice substituted, install both APKs and run:
 
@@ -97,7 +140,7 @@ The live tests are skipped during an ordinary build so temporary network or serv
 2. Explain / Repeat: Step 1 stays selected. Complete step → Cancel: no movement. Complete step → Confirm: Step 2.
 3. Confirm timer condition → Yes, preview timer → Preview timer ending: Step 2 remains selected. No countdown or audio runs.
 4. Bottom What can I cook → add `tomato` or `garlic` → Find sample recipes → choose a result → Review.
-5. Preferences → choose options → Save preferences: session-only feedback is shown.
+5. Preferences → choose options → Save preferences: production saves on this device; isolated prototype dependencies remain session-only.
 6. Browse → unmatched search → empty state. If the network request fails, restore connectivity and choose Try again. Isolated error demonstrations remain in Settings → Developer tools → Prototype states.
 
 ## Reproduce screenshots

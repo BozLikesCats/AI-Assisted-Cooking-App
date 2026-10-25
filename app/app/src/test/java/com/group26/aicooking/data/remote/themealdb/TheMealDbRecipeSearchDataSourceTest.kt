@@ -75,7 +75,7 @@ class TheMealDbRecipeSearchDataSourceTest {
                 .body(body.toResponseBody("application/json".toMediaType()))
                 .build()
         }.build()
-        val source = TheMealDbRecipeSearchDataSource(TheMealDbServiceFactory.create(client = client))
+        val source = TheMealDbRecipeDataSource(TheMealDbServiceFactory.create(client = client))
 
         assertEquals(listOf("British", "Canadian"), source.listAreas())
         val candidates = source.findByArea(" Canadian ")
@@ -104,7 +104,7 @@ class TheMealDbRecipeSearchDataSourceTest {
                 .body(body.toResponseBody("application/json".toMediaType()))
                 .build()
         }.build()
-        val source = TheMealDbRecipeSearchDataSource(TheMealDbServiceFactory.create(client = client))
+        val source = TheMealDbRecipeDataSource(TheMealDbServiceFactory.create(client = client))
 
         val result = SearchRecipesByIngredients(source).searchByAllIngredients(listOf("Egg", "tomato"))
 

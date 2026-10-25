@@ -10,6 +10,7 @@ import com.group26.aicooking.ai.referenceText
 import java.util.UUID
 
 /** W6 handoff input, not a production repository or persisted PreparedRecipe. */
+@kotlinx.serialization.Serializable
 data class RecipeSourceInput(
     val recipe: Recipe,
     val kind: String,
@@ -20,7 +21,7 @@ data class RecipeSourceInput(
     val sample: PrototypeRecipe? = null,
     val rawTags: String? = null,
 ) {
-    val key: String = UUID.nameUUIDFromBytes("$kind|${recipe.id}|$version".toByteArray(Charsets.UTF_8)).toString()
+    val key: String get() = UUID.nameUUIDFromBytes("$kind|${recipe.id}|$version".toByteArray(Charsets.UTF_8)).toString()
     val referenceText get() = referenceText(rawText)
     val label get() = if (sample != null) "Local recipe sample" else "Fetched recipe snapshot · $kind"
     fun reviewSource(): PrototypeRecipe {

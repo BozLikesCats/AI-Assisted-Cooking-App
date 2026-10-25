@@ -7,6 +7,7 @@ import com.group26.aicooking.voice.*
 import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.data.remote.themealdb.TheMealDbRecipeDataSource
 import com.group26.aicooking.domain.repository.RecipeDataSource
+import com.group26.aicooking.data.local.CookingDatabase
 
 class AppDependencies(
     val ai: AiGatewayClient,
@@ -15,12 +16,13 @@ class AppDependencies(
     val createVoice: (Context) -> VoiceController,
     val createCamera: (Context) -> CameraCaptureController,
     val recipes: RecipeDataSource,
+    val localDatabase: ((Context) -> CookingDatabase)? = null,
 ) {
     companion object {
         fun production(): AppDependencies {
             val settings = GatewaySettings()
             return AppDependencies(HttpsAiGatewayClient(settings), settings, true,
-                ::AndroidVoiceController, ::AndroidCameraCaptureController, TheMealDbRecipeDataSource())
+                ::AndroidVoiceController, ::AndroidCameraCaptureController, TheMealDbRecipeDataSource(), CookingDatabase::open)
         }
         fun fixed(recipes: RecipeDataSource = DemoRecipeDataSource()) = AppDependencies(FixedAiGatewayClient(), GatewaySettings(), false,
             { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes)

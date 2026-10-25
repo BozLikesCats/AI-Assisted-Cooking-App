@@ -1,5 +1,6 @@
 package com.group26.aicooking.domain.model
 
+@kotlinx.serialization.Serializable
 data class Recipe(
     val id: String,
     val title: String,

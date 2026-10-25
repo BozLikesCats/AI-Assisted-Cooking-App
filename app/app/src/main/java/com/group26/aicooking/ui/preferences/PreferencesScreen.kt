@@ -27,6 +27,14 @@ import com.group26.aicooking.ui.components.*
 @Composable
 fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit) {
     ScreenList("preferences-screen") {
+        if (state.loading) {
+            item { LoadingState("Loading your preferences…") }
+            return@ScreenList
+        }
+        if (state.loadFailed) {
+            item { ErrorState("Preferences could not be loaded", state.message.orEmpty(), onRetry = { onEvent(PreferencesEvent.Retry) }) }
+            return@ScreenList
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("MAKE IT YOURS", style = MaterialTheme.typography.labelSmall,
@@ -40,7 +48,8 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, null, Modifier.padding(top = 2.dp).size(16.dp),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("Session only · Recipe search is not personalized yet.",
+                    Text(if (state.persistent) "Saved on this device · Recipe search is not personalized yet."
+                        else "Session only · Recipe search is not personalized yet.",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -82,13 +91,14 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
         }
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (state.hasChanges) "You have unsaved changes." else "Preferences are kept for this app session.",
+                Text(if (state.hasChanges) "You have unsaved changes." else if (state.persistent) "Your preferences are saved on this device."
+                    else "Preferences are kept for this app session.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button({ onEvent(PreferencesEvent.Save) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(16.dp)) {
+                    enabled = !state.saving, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(16.dp)) {
                     Icon(Icons.Default.Check, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Save preferences", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (state.saving) "Saving…" else "Save preferences", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 TextButton({ onEvent(PreferencesEvent.Reset) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Clear selections", color = MaterialTheme.colorScheme.onSurfaceVariant)

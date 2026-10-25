@@ -3,8 +3,10 @@
 ## Team Information
 
 - **Group Number: 26**
-- **Project Name: AI-assisted cooking**
+- **Project Name: AI-assisted Cooking App**
 - **Repository Link:** [Group_26](https://github.com/COMP3011J-Android-2026/Group_26)
+
+**Student-maintained status (2026-10-25):** No teaching-team feedback has been recorded in the sections below. Completed implementation and verification results are recorded in [Weekly Progress](weekly-progress.md); they are not teacher feedback or milestone approval.
 
 ---
 
