@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -43,8 +42,7 @@ import com.group26.aicooking.ui.preferences.*
 import com.group26.aicooking.ui.prototype.*
 import com.group26.aicooking.ui.recipe.*
 import com.group26.aicooking.ui.review.*
-import com.group26.aicooking.ui.saved.*
-import com.group26.aicooking.data.local.SavedRecipeSnapshot
+import com.group26.aicooking.ui.saved.SavedScreen
 import com.group26.aicooking.ui.settings.SettingsScreen
 import com.group26.aicooking.ui.whatcanicook.*
 import com.group26.aicooking.ui.visual.VisualPreviewViewModel
@@ -116,19 +114,15 @@ fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit, con
 @Composable
 fun CookingApp(dependencies: AppDependencies) {
     val nav = rememberNavController()
-    val context = LocalContext.current.applicationContext
-    val storage = remember(dependencies, context) { dependencies.localDatabase?.invoke(context)?.localData() }
     // These main-flow instances are Activity-owned, outside all navigation entries.
     val recipes: RecipeViewModel = viewModel(factory = viewModelFactory { initializer { RecipeViewModel(dependencies.recipes) } })
-    val preferences: PreferencesViewModel = viewModel(factory = viewModelFactory { initializer { PreferencesViewModel(storage) } })
-    val saved: SavedRecipesViewModel = viewModel(factory = viewModelFactory { initializer { SavedRecipesViewModel(storage) } })
+    val preferences: PreferencesViewModel = viewModel()
     val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(dependencies.ai) } })
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(dependencies.ai) } })
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
     val recipeState by recipes.state.collectAsStateWithLifecycle()
     val recipeDetail by recipes.detail.collectAsStateWithLifecycle()
     val preferenceState by preferences.state.collectAsStateWithLifecycle()
-    val savedState by saved.state.collectAsStateWithLifecycle()
     val ingredientState by ingredients.state.collectAsStateWithLifecycle()
     val cookingState by cooking.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
@@ -174,26 +168,7 @@ fun CookingApp(dependencies: AppDependencies) {
                         { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true) }) { recipe -> navigate("recipe/${recipe.id}") }
                 }
             }
-            composable("saved") { AppPage("saved", back, ::navigate) {
-                SavedScreen(savedState, saved.persistent, { navigate("saved-recipe/${android.net.Uri.encode(it.record.recipeId)}") },
-                    saved::remove, saved::reload) { navigate("recipes") }
-            } }
-            composable("saved-recipe/{recipeId}") { stack ->
-                val id = stack.arguments?.getString("recipeId").orEmpty()
-                val snapshot = savedState.recipes.firstOrNull { it.record.recipeId == id }?.snapshot
-                AppPage("recipe/details", back, ::navigate) {
-                    if (savedState.loadFailed) ErrorState("Saved recipes could not be loaded", "Retry reading the saved copy.", onRetry = saved::reload)
-                    else RecipeDetailScreen(snapshot?.source?.recipe, savedState.loading, source = snapshot?.reviewSource(),
-                        rawSourceTags = snapshot?.source?.rawTags,
-                        savedControls = { if (snapshot != null) {
-                            Notice(if (snapshot.reviewed != null) "Saved on this device. Review & start opens your saved edits."
-                                else "Saved on this device. Recipe text is available without a connection.")
-                            SaveRecipeControls(savedState, id, snapshot.source.recipe.title, { saved.save(snapshot) }, saved::remove)
-                        } }) {
-                        snapshot?.let { recipes.registerSource(it.source); openReview(it.reviewSource()) }
-                    }
-                }
-            }
+            composable("saved") { AppPage("saved", back, ::navigate) { SavedScreen { navigate("recipes") } } }
             composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(dependencies = dependencies, onRegisterSource = recipes::registerSource) { navigate("prototype") } } }
             composable("prototype") { AppPage("prototype", back, ::navigate) { PrototypeGalleryScreen { navigate("sample/$it") } } }
             composable("sample/{scenario}") { stack -> PrototypeScenarioHost(stack.arguments?.getString("scenario").orEmpty(), back) }
@@ -209,10 +184,6 @@ fun CookingApp(dependencies: AppDependencies) {
                 RecipeDetailScreen(input?.recipe, detail == null || detail.status == ContentStatus.LOADING, source = input?.reviewSource(),
                     loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { recipes.loadDetail(recipeId, retry = true) },
                     rawSourceTags = input?.rawTags,
-                    savedControls = if (!saved.persistent) null else ({ if (input != null) {
-                        SaveRecipeControls(savedState, input.recipe.id, input.recipe.title,
-                            { saved.save(SavedRecipeSnapshot(input)) }, saved::remove)
-                    } }),
                     preparationControls = {
                         if (input != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -247,15 +218,7 @@ fun CookingApp(dependencies: AppDependencies) {
             composable("cooking/{previewId}") { backStack ->
                 AppPage("cooking/preview", back, ::navigate) {
                 val id = backStack.arguments?.getString("previewId")
-                if (cookingState.previewId == id && id != null) LiveCookingRoute(cooking, dependencies,
-                    savedControls = if (!saved.persistent) null else ({
-                        cookingState.preview?.let { preview ->
-                            recipes.sourceForVersion(preview.recipe.id, preview.sourceVersion)?.let { source ->
-                                SaveRecipeControls(savedState, preview.recipe.id, preview.recipe.title,
-                                    { saved.save(SavedRecipeSnapshot(source, preview)) }, saved::remove, allowUpdate = true)
-                            }
-                        }
-                    }))
+                if (cookingState.previewId == id && id != null) LiveCookingRoute(cooking, dependencies)
                 else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }

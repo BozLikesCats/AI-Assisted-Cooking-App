@@ -78,7 +78,7 @@ fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
 }
 
 @Composable
-fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, savedControls: (@Composable () -> Unit)? = null) {
+fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
     val state by cooking.state.collectAsStateWithLifecycle()
     val ai by cooking.aiState.collectAsStateWithLifecycle()
     AiPageOperations(cooking::enterPage)
@@ -86,7 +86,7 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, s
     val identity = "${state.previewId}|${state.contextGeneration}"
     CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, aiState = ai, aiLabel = cooking.aiLabel,
         onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi,
-        devicePanel = { CameraPreviewPanel(dependencies, identity) }, savedControls = savedControls,
+        devicePanel = { CameraPreviewPanel(dependencies, identity) },
         voiceControls = { VoiceControls(dependencies, {
             cooking.state.value.let { "${it.previewId}|${it.contextGeneration}|${it.inputRevision}" }
         },
@@ -97,8 +97,7 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, s
 @Composable
 fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit,
     aiState: AiTaskState = AiTaskState(), aiLabel: String = "Fixed AI sample", onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
-    devicePanel: (@Composable () -> Unit)? = null, voiceControls: (@Composable () -> Unit)? = null,
-    savedControls: (@Composable () -> Unit)? = null) {
+    devicePanel: (@Composable () -> Unit)? = null, voiceControls: (@Composable () -> Unit)? = null) {
     var showHistory by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     var showSource by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -121,7 +120,6 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
                             showSource, { showSource = !showSource }, aiState, aiLabel, onCancelAi, onRetryAi, voiceControls) {
                             if (!columns) item(key = "device-panel") { if (devicePanel != null) devicePanel() else ObservationPanel(visual, state.recipe!!, onVisual) }
                         }
-                        if (savedControls != null) item(key = "cooking-saved") { savedControls() }
                     }
                 }
                 if (columns) Box(Modifier.weight(1f)) {

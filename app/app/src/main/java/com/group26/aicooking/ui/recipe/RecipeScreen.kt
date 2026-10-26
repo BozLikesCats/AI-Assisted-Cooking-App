@@ -131,7 +131,7 @@ private fun IngredientsShortcut(onClick: () -> Unit) {
 }
 
 @Composable
-fun CollectionRecipeCard(recipe: Recipe, onClick: () -> Unit) {
+private fun CollectionRecipeCard(recipe: Recipe, onClick: () -> Unit) {
     val fontScale = LocalDensity.current.fontScale
     Card(onClick, Modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}"),
         shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -170,8 +170,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     loadFailed: Boolean = false, onRetry: () -> Unit = {},
     imageUnavailable: Boolean = false, onRetryImage: () -> Unit = {},
     preparing: Boolean = false, onFinishPreparing: () -> Unit = {},
-    preparationControls: (@Composable () -> Unit)? = null, rawSourceTags: String? = null,
-    savedControls: (@Composable () -> Unit)? = null, onStart: (Recipe) -> Unit) {
+    preparationControls: (@Composable () -> Unit)? = null, rawSourceTags: String? = null, onStart: (Recipe) -> Unit) {
     var showSource by rememberSaveable(recipe?.id, source?.version) { mutableStateOf(false) }
     var showOriginal by rememberSaveable(recipe?.id, source?.version) { mutableStateOf(false) }
     val largeText = LocalDensity.current.fontScale > 1.3f
@@ -208,7 +207,6 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                         }
                     }
                     if (recipe.description.isNotBlank()) item { Text(recipe.description, style = MaterialTheme.typography.bodyMedium) }
-                    if (savedControls != null) item(key = "detail-saved") { savedControls() }
                     if (preparing) item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             LoadingState("Preparing steps · fixed sample display, no AI request")
