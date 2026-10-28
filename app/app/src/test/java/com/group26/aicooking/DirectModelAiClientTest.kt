@@ -1,7 +1,7 @@
 package com.group26.aicooking
 
 import com.group26.aicooking.ai.*
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -10,12 +10,18 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.internal.connection.RealCall
+import okhttp3.internal.http.RealInterceptorChain
+import okhttp3.internal.http.RetryAndFollowUpInterceptor
 import okio.Buffer
 import okio.BufferedSource
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** 所有网络响应来自本地拦截器；不打开 socket，也不读取或签发真实密钥。 */
 class DirectModelAiClientTest {
@@ -79,12 +85,29 @@ class DirectModelAiClientTest {
         val settings = settings()
         val saved = settings.state.value
         for ((key, expiry) in listOf("sk-permanent" to 2000L, "st-" to 2000L, "st-line\nbreak" to 2000L,
+            "st-\u4e2d\u6587" to 2000L, "st-hidden\u200Bcharacter" to 2000L,
             "st-key" to 1000L, "st-key" to 2801L, "st-key" to Long.MAX_VALUE)) {
             try { settings.configure(DEFAULT_MODEL_BASE_URL, DEFAULT_MODEL_NAME, key, expiry); fail("Invalid credential") }
             catch (_: IllegalArgumentException) { assertSame(saved, settings.state.value) }
         }
         assertFalse(saved.toString().contains("st-offline-test-key"))
         assertFalse(ModelApiSettings().state.value.configured)
+    }
+
+    @Test fun invalidModelsPreserveSettingsAndSaveAndClearAdvanceRevision() {
+        val settings = settings()
+        val saved = settings.state.value
+        for (model in listOf("", "bad model", "model\nname", "x".repeat(129))) {
+            try { settings.configure(DEFAULT_MODEL_BASE_URL, model, "st-offline-test-key", 2000); fail("Invalid model") }
+            catch (_: IllegalArgumentException) { assertSame(saved, settings.state.value) }
+        }
+        settings.configure(DEFAULT_MODEL_BASE_URL, "  $DEFAULT_MODEL_NAME  ", "st-offline-test-key", 2800)
+        assertEquals(saved.revision + 1, settings.state.value.revision)
+        assertEquals(DEFAULT_MODEL_NAME, settings.state.value.model)
+        settings.clear()
+        assertEquals(saved.revision + 2, settings.state.value.revision)
+        assertEquals("", settings.state.value.apiKey)
+        assertFalse(settings.state.value.configured)
     }
 
     @Test fun expiredAndUnconfiguredKeysStopBeforeTransport() {
@@ -177,6 +200,60 @@ class DirectModelAiClientTest {
             val error = failure(expected) { runBlocking { api.askCooking(request()) } }
             assertFalse(error.message.contains("st-do-not-echo")); assertEquals(1, calls)
             assertEquals(status == 503, error.retryable)
+            assertTrue(error.message.contains("usage may have occurred"))
+        }
+    }
+
+    @Test fun retryAfterZeroCannotReplayTheModelPost() {
+        var calls = 0
+        val api = client(settings()) { chain ->
+            // Exercise the bundled OkHttp 4.12 follow-up policy, with no Connect/CallServer
+            // interceptor: the terminal response is entirely in memory, so no socket can open.
+            val call = chain.call() as RealCall
+            val terminal = Interceptor {
+                calls++
+                reply(it, code = 503).newBuilder().header("Retry-After", "0").build()
+            }
+            RealInterceptorChain(call, listOf(RetryAndFollowUpInterceptor(call.client), terminal),
+                0, null, chain.request(), 1000, 1000, 1000).proceed(chain.request())
+        }
+        val error = failure("SERVICE") { runBlocking { api.askCooking(request()) } }
+        assertTrue(error.retryable) // Only AiTask's explicit manual retry remains available.
+        assertEquals(1, calls)
+    }
+
+    @Test fun deadlineAndCancellationCancelTransportWithoutAutomaticRetry() = runBlocking {
+        for (cancel in listOf(false, true)) {
+            val entered = CompletableDeferred<okhttp3.Call>()
+            val release = CountDownLatch(1)
+            val finished = CountDownLatch(1)
+            val calls = AtomicInteger()
+            val api = client(settings()) { chain ->
+                calls.incrementAndGet()
+                entered.complete(chain.call())
+                try {
+                    check(release.await(5, TimeUnit.SECONDS)) { "Offline response was not released" }
+                    reply(chain)
+                } finally { finished.countDown() }
+            }
+            val pending = async { runCatching { api.askCooking(request().copy(timeoutMs = if (cancel) 30_000 else 1000)) } }
+            try {
+                val call = withTimeout(5000) { entered.await() }
+                if (cancel) {
+                    pending.cancelAndJoin()
+                    assertTrue(pending.isCancelled)
+                } else {
+                    val error = withTimeout(5000) { pending.await() }.exceptionOrNull() as AiFailure
+                    assertEquals("TIMEOUT", error.code)
+                    assertTrue(error.retryable)
+                }
+                assertTrue(call.isCanceled())
+                assertEquals(1, calls.get())
+            } finally {
+                release.countDown()
+                pending.cancelAndJoin()
+                assertTrue(finished.await(5, TimeUnit.SECONDS))
+            }
         }
     }
 
@@ -198,9 +275,15 @@ class DirectModelAiClientTest {
     }
 
     @Test fun settingsChangeWhileWaitingRejectsTheOldReply() {
-        val settings = settings()
-        val api = client(settings) { settings.clear(); reply(it) }
-        failure("CONFIGURATION_CHANGED") { runBlocking { api.askCooking(request()) } }
+        for (clear in listOf(false, true)) {
+            val settings = settings()
+            val api = client(settings) {
+                if (clear) settings.clear()
+                else settings.configure(DEFAULT_MODEL_BASE_URL, DEFAULT_MODEL_NAME, "st-offline-replacement", 2000)
+                reply(it)
+            }
+            failure("CONFIGURATION_CHANGED") { runBlocking { api.askCooking(request()) } }
+        }
     }
 
     @Test fun invalidUtf8IsAResponseFailureRatherThanARetryableNetworkFailure() {
@@ -218,5 +301,48 @@ class DirectModelAiClientTest {
         failure("OPERATION_NOT_AVAILABLE") { runBlocking { api.extractIngredients(request().copy(operation = "extractIngredients")) } }
         failure("OPERATION_NOT_AVAILABLE") { runBlocking { api.prepareRecipe(request().copy(operation = "prepareRecipe")) } }
         assertEquals(0, calls)
+    }
+
+    @Test fun refusedToolBearingAndInvalidUsageRepliesAreRejectedWhileMissingUsageStaysUnknown() {
+        val valid = AiResponseParser.json.parseToJsonElement(response()).jsonObject
+        fun changedMessage(field: String, value: JsonElement) = buildJsonObject {
+            valid.forEach { (key, item) -> put(key, item) }
+            putJsonArray("choices") { add(buildJsonObject {
+                put("finish_reason", "stop")
+                putJsonObject("message") {
+                    put("content", """{"message":"Synthetic answer","proposedAction":null}""")
+                    put(field, value)
+                }
+            }) }
+        }.toString()
+        val invalid = listOf(changedMessage("refusal", JsonPrimitive("Refused")),
+            changedMessage("function_call", buildJsonObject { put("name", "nextStep") }),
+            changedMessage("tool_calls", buildJsonArray { add(buildJsonObject { put("type", "function") }) })) +
+            listOf(JsonPrimitive(-1), JsonPrimitive("12"), JsonPrimitive(1.5), JsonPrimitive(true)).map { count ->
+                JsonObject(valid + ("usage" to buildJsonObject { put("prompt_tokens", count) })).toString()
+            } + response(buildJsonObject { put("message", "x".repeat(8001)); put("proposedAction", JsonNull) })
+        invalid.forEach { raw ->
+            try { directCookingReply(raw, request()); fail("Invalid response accepted") }
+            catch (error: AiFailure) { assertFalse(error.retryable) }
+        }
+        assertNull(directCookingReply(JsonObject(valid - "usage").toString(), request()).usage)
+        assertEquals(AiUsage(), directCookingReply(JsonObject(valid + ("usage" to buildJsonObject {})).toString(), request()).usage)
+    }
+
+    @Test fun localFailuresHaveNoUsageWarningButTransportFailuresHaveOneSanitizedWarning() {
+        var calls = 0
+        val config = ModelApiSettings { 1000L }
+        val api = client(config) { calls++; throw java.io.IOException("private upstream st-do-not-echo") }
+        val local = failure("NOT_CONFIGURED") { runBlocking { api.askCooking(request()) } }
+        assertFalse(local.message.contains("usage may have occurred"))
+        config.configure(DEFAULT_MODEL_BASE_URL, DEFAULT_MODEL_NAME, "st-offline-test-key", 2000)
+        val invalid = failure("INVALID_INPUT") { runBlocking { api.askCooking(request().copy(timeoutMs = 0)) } }
+        assertFalse(invalid.message.contains("usage may have occurred"))
+        assertEquals(0, calls)
+        val network = failure("NETWORK") { runBlocking { api.askCooking(request()) } }
+        assertTrue(network.retryable)
+        assertEquals(1, Regex("usage may have occurred").findAll(network.message).count())
+        assertFalse(network.message.contains("st-do-not-echo"))
+        assertEquals(1, calls)
     }
 }

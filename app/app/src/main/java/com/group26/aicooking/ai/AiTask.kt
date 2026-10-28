@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import kotlinx.serialization.json.jsonPrimitive
 
+internal const val AI_USAGE_NOTICE = "If the request reached the service, usage may have occurred; no automatic retry."
+
 data class AiTaskState(
     val running: Boolean = false,
     val requestId: String? = null,
@@ -40,9 +42,10 @@ class AiTask(private val scope: CoroutineScope, private val client: AiGatewayCli
     }
 
     fun invalidate(message: String? = null) {
+        val interrupted = state.value.running
         generation++
         job?.cancel(); job = null; retry = null
-        mutable.value = AiTaskState(error = message)
+        mutable.value = AiTaskState(error = message?.let { if (interrupted) "$it $AI_USAGE_NOTICE" else it })
     }
 
     fun invalidateRetry() {

@@ -9,8 +9,10 @@ import kotlinx.serialization.json.*
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.BufferedSink
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -66,7 +68,16 @@ class DirectModelAiClient(
             .callTimeout(deadline, TimeUnit.MILLISECONDS).readTimeout(deadline, TimeUnit.MILLISECONDS)
             .writeTimeout(deadline, TimeUnit.MILLISECONDS).apply {
                 interceptors().add(0, Interceptor { chain ->
-                    val response = chain.proceed(chain.request())
+                    val outgoing = chain.request()
+                    val payload = checkNotNull(outgoing.body)
+                    // OkHttp 仍可能按 503 + Retry-After: 0 重发；每次模型 POST 禁止自动重放。
+                    val oneShot = object : RequestBody() {
+                        override fun contentType() = payload.contentType()
+                        override fun contentLength() = payload.contentLength()
+                        override fun writeTo(sink: BufferedSink) = payload.writeTo(sink)
+                        override fun isOneShot() = true
+                    }
+                    val response = chain.proceed(outgoing.newBuilder().method(outgoing.method, oneShot).build())
                     try {
                         val source = response.body ?: throw AiFailure("EMPTY_RESPONSE", "The model service returned no content.")
                         val type = source.contentType()
@@ -94,16 +105,20 @@ class DirectModelAiClient(
                 directCookingReply(text, request)
             }
         } catch (_: TimeoutCancellationException) {
-            throw AiFailure("TIMEOUT", "The model request timed out. Usage may have occurred; no automatic retry.", true)
+            throw unconfirmedUsage(AiFailure("TIMEOUT", "The model request timed out.", true))
         } catch (error: CancellationException) { throw error }
-        catch (error: AiFailure) { throw error }
+        catch (error: AiFailure) { throw unconfirmedUsage(error) }
         catch (_: java.net.SocketTimeoutException) {
-            throw AiFailure("TIMEOUT", "The model request timed out. Usage may have occurred; no automatic retry.", true)
+            throw unconfirmedUsage(AiFailure("TIMEOUT", "The model request timed out.", true))
         } catch (_: java.nio.charset.CharacterCodingException) {
-            throw AiFailure("INVALID_RESPONSE", "The model service returned invalid text. No action was taken.")
-        } catch (_: IOException) { throw AiFailure("NETWORK", "Cannot reach the model API. Your input is kept.", true) }
+            throw unconfirmedUsage(AiFailure("INVALID_RESPONSE", "The model service returned invalid text. No action was taken."))
+        } catch (_: IOException) { throw unconfirmedUsage(AiFailure("NETWORK", "Cannot reach the model API. Your input is kept.", true)) }
     }
 }
+
+// 仅发送阶段失败附加用量说明；前面的配置／输入校验不意味着发生了调用。
+private fun unconfirmedUsage(failure: AiFailure) = AiFailure(failure.code,
+    "${failure.message.removeSuffix(" No automatic retry.")} $AI_USAGE_NOTICE", failure.retryable)
 
 internal fun directCookingBody(request: AiRequest, model: String): JsonObject {
     try {

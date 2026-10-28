@@ -31,7 +31,7 @@ class ModelApiSettings(private val nowSeconds: () -> Long = { System.currentTime
         val name = model.trim()
         require(name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}"))) { "Enter a valid model name." }
         val key = apiKey.trim()
-        require(key.startsWith("st-") && key.length > 3 && key.none { it.isWhitespace() || it.isISOControl() }) {
+        require(key.startsWith("st-") && key.length > 3 && key.all { it in '!'..'~' }) {
             "Use a temporary API key (st-), not a permanent key or gateway access code."
         }
         val now = nowSeconds()
