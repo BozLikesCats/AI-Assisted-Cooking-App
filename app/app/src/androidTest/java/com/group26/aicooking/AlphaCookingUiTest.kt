@@ -75,7 +75,7 @@ class AlphaCookingUiTest {
             }
             vm = CookingViewModel(client).also { model = it; it.acceptPreview(preview) }
         }
-        val dependencies = AppDependencies(client, GatewaySettings(), false, { voice },
+        val dependencies = AppDependencies(client, ModelApiSettings(), false, { voice },
             { FixedCameraCaptureController() }, DemoRecipeDataSource())
         compose.setContent { CookingTheme { if (visible.value) LiveCookingRoute(vm, dependencies) else Text("Left cooking page") } }
         compose.waitForIdle()
@@ -226,7 +226,7 @@ class AlphaCookingUiTest {
 
     @Test fun ingredientVoiceAlsoReadsTheBusinessIdentityBeforeRecomposition() {
         val ingredients = IngredientsViewModel(FixedAiGatewayClient())
-        val dependencies = AppDependencies(FixedAiGatewayClient(), GatewaySettings(), false,
+        val dependencies = AppDependencies(FixedAiGatewayClient(), ModelApiSettings(), false,
             { voice }, { FixedCameraCaptureController() }, DemoRecipeDataSource())
         compose.setContent { CookingTheme {
             VoiceControls(dependencies, { "ingredients-${ingredients.state.value.inputRevision}" },

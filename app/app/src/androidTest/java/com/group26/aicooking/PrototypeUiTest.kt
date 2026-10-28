@@ -23,6 +23,8 @@ import com.group26.aicooking.ui.recipe.RecipeSourceInput
 import com.group26.aicooking.ui.recipe.RecipeViewModel
 import com.group26.aicooking.ui.recipe.recipeInstructionParagraphs
 import com.group26.aicooking.ui.review.RecipeReviewViewModel
+import com.group26.aicooking.ai.DEFAULT_MODEL_BASE_URL
+import com.group26.aicooking.ai.DEFAULT_MODEL_NAME
 
 @RunWith(AndroidJUnit4::class)
 class PrototypeUiTest {
@@ -704,7 +706,8 @@ class PrototypeUiTest {
 
     @Test fun mainCameraAndVoiceUseOnlyExplicitDeviceSubstitutes() {
         assertFalse(AppDependencyProvider.current().realDevices)
-        AppDependencyProvider.current().gatewaySettings.configure("https://unused.invalid/", "fixed-test-value")
+        AppDependencyProvider.current().modelSettings.configure(DEFAULT_MODEL_BASE_URL, DEFAULT_MODEL_NAME,
+            "st-fixed-test-value", System.currentTimeMillis() / 1000 + 1200)
         openSoupReview(); confirmReview(); openAndCaptureCamera()
         cameraScroll(hasTestTag("camera-status")); compose.onNodeWithTag("camera-status").assertTextContains("Fixed frame", substring = true)
         cameraScroll(hasTestTag("camera-pause")); compose.onNodeWithTag("camera-pause").performClick()
@@ -718,7 +721,7 @@ class PrototypeUiTest {
         compose.onNodeWithContentDescription("Back").performClick(); confirmReview()
         cameraScroll(hasTestTag("camera-status")); compose.onNodeWithTag("camera-status").assertTextContains("Camera closed", substring = true)
         compose.onAllNodesWithTag("observation-identity").assertCountEquals(0)
-        AppDependencyProvider.current().gatewaySettings.clear()
+        AppDependencyProvider.current().modelSettings.clear()
     }
 
     @Test fun cookingCameraDisclosureClosesCaptureAndRetainsStepAndQuestion() {
@@ -785,7 +788,7 @@ class PrototypeUiTest {
     }
 
     @Test fun settingsSaveValidateAndClearWithoutShowingDeveloperForms() {
-        AppDependencyProvider.current().gatewaySettings.clear()
+        AppDependencyProvider.current().modelSettings.clear()
         waitForRecipes()
         compose.onNodeWithTag("nav-settings").performClick()
         compose.onNodeWithText("Not set up").assertIsDisplayed()
@@ -795,30 +798,31 @@ class PrototypeUiTest {
         scrollTo("settings-screen", hasText("Save settings"))
         compose.onNodeWithText("Save settings").assertIsNotEnabled()
         capture("settings-clean")
-        scrollTo("settings-screen", hasTestTag("ai-server-url"))
-        compose.onNodeWithTag("ai-server-url").performTextReplacement("http://example.invalid")
+        scrollTo("settings-screen", hasTestTag("ai-api-base-url"))
+        compose.onNodeWithTag("ai-api-base-url").performTextReplacement("http://example.invalid")
+        compose.onNodeWithTag("ai-temporary-key").performScrollTo().performTextReplacement("st-example-test-key")
+        compose.onNodeWithTag("ai-key-expiry").performScrollTo().performTextReplacement((System.currentTimeMillis() / 1000 + 1200).toString())
         hideKeyboard(); scrollTo("settings-screen", hasText("Save settings"))
         compose.onNodeWithText("Save settings").performClick()
-        scrollTo("settings-screen", hasText("Check the HTTPS address and access code."))
-        compose.onNodeWithText("Check the HTTPS address and access code.").assertIsDisplayed()
-        assertTrue(AppDependencyProvider.current().gatewaySettings.state.value.baseUrl.isEmpty())
-        scrollTo("settings-screen", hasTestTag("ai-server-url"))
-        compose.onNodeWithTag("ai-server-url").performTextReplacement("https://example.invalid")
-        compose.onNodeWithTag("ai-access-code").performScrollTo().performTextReplacement("example-test-code")
+        scrollTo("settings-screen", hasText("Check the official Beijing Base URL, model, temporary key and future expiry (up to 30 minutes)."))
+        compose.onNodeWithText("Check the official Beijing Base URL, model, temporary key and future expiry (up to 30 minutes).").assertIsDisplayed()
+        assertFalse(AppDependencyProvider.current().modelSettings.state.value.configured)
+        scrollTo("settings-screen", hasTestTag("ai-api-base-url"))
+        compose.onNodeWithTag("ai-api-base-url").performTextReplacement(DEFAULT_MODEL_BASE_URL)
         hideKeyboard(); scrollTo("settings-screen", hasText("Save settings"))
         compose.onNodeWithText("Save settings").performClick()
-        scrollTo("settings-screen", hasText("Configured"))
-        compose.onNodeWithText("Configured").assertIsDisplayed()
+        scrollTo("settings-screen", hasText("Ready to try"))
+        compose.onNodeWithText("Ready to try").assertIsDisplayed()
         capture("settings-configured")
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("nav-settings").performClick()
-        compose.onNodeWithTag("ai-server-url").assertTextContains("https://example.invalid/")
+        compose.onNodeWithTag("ai-api-base-url").assertTextContains(DEFAULT_MODEL_BASE_URL)
         scrollTo("settings-screen", hasText("Save settings"))
         compose.onNodeWithText("Save settings").performClick()
-        assertEquals("example-test-code", AppDependencyProvider.current().gatewaySettings.state.value.credential)
+        assertEquals("st-example-test-key", AppDependencyProvider.current().modelSettings.state.value.apiKey)
         scrollTo("settings-screen", hasText("Clear settings"))
         compose.onNodeWithText("Clear settings").performClick()
-        assertTrue(AppDependencyProvider.current().gatewaySettings.state.value.credential.isEmpty())
+        assertTrue(AppDependencyProvider.current().modelSettings.state.value.apiKey.isEmpty())
         scrollTo("settings-screen", hasText("Not set up"))
         compose.onNodeWithText("Not set up").assertIsDisplayed()
     }

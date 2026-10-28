@@ -66,6 +66,7 @@ class AiFailure(val code: String, override val message: String, val retryable: B
 
 interface AiGatewayClient {
     val label: String
+    val cookingPromptVersion: String get() = "alpha-ask-v1"
     suspend fun extractIngredients(request: AiRequest): AiReply
     suspend fun prepareRecipe(request: AiRequest): AiReply
     suspend fun askCooking(request: AiRequest): AiReply

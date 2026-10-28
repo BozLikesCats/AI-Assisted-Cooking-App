@@ -72,6 +72,7 @@ class CookingViewModel(
     val attempts = task.attempts
     fun cancelAi() = task.invalidate("Question cancelled. Your current input is kept.")
     fun retryAi() = task.retry()
+    fun onAiConfigurationChanged() = task.invalidate()
     fun onCookingVisible() = timers.refresh()
 
     private fun changeContext(next: CookingUiState) {
@@ -104,7 +105,7 @@ class CookingViewModel(
             inputRevision = it.inputRevision + if (clearEditor) 1 else 0,
             messages = (it.messages + ChatMessage(question, true)).takeLast(20), notice = null) }
         val editorRevision = state.value.inputRevision
-        val request = AiRequest(operation = "askCooking", promptVersion = "alpha-ask-v1", context = AiContext(sourceVersion = preview.sourceVersion,
+        val request = AiRequest(operation = "askCooking", promptVersion = ai.cookingPromptVersion, context = AiContext(sourceVersion = preview.sourceVersion,
             previewId = preview.previewId, stepId = step.id, contextGeneration = snapshot.contextGeneration), input = buildJsonObject {
             put("question", question); put("title", preview.recipe.title); put("rawText", preview.rawText)
             put("currentInstruction", step.instruction); put("timerStatus", when (snapshot.timer?.status) {

@@ -37,6 +37,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     val attempts = task.attempts
     fun cancelAi() = task.invalidate("Preparation cancelled. Your draft is kept.")
     fun retryAi() = task.retry()
+    fun onAiConfigurationChanged() = task.invalidate()
 
     fun prepare(input: RecipeSourceInput) {
         if (input.rawText.isBlank() || input.rawText.length > 20_000) { showNotice("The complete source must contain 1–20000 characters. It is not truncated."); return }

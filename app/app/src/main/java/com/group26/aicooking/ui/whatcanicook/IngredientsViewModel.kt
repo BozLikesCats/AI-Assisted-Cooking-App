@@ -47,6 +47,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
     val attempts = task.attempts
     fun cancelAi() = task.invalidate("Extraction cancelled. Your description and list are kept.")
     fun retryAi() = task.retry()
+    fun onAiConfigurationChanged() = task.invalidate()
 
     fun onEvent(event: IngredientsEvent) {
         when (event) {

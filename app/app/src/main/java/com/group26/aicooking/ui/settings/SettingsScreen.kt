@@ -26,19 +26,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.ai.DEFAULT_MODEL_BASE_URL
+import com.group26.aicooking.ai.DEFAULT_MODEL_NAME
 import com.group26.aicooking.data.remote.themealdb.MealDetailResponseDto
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((RecipeSourceInput) -> Unit)? = null,
     onPrototypeStates: () -> Unit) {
-    val config = dependencies?.gatewaySettings?.state?.collectAsStateWithLifecycle()?.value
-    val configured = !config?.baseUrl.isNullOrBlank()
-    var url by remember { mutableStateOf(config?.baseUrl.orEmpty()) }
+    val config = dependencies?.modelSettings?.state?.collectAsStateWithLifecycle()?.value
+    val configured = config?.configured == true
+    var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
+    LaunchedEffect(config) {
+        while (true) { nowSeconds = System.currentTimeMillis() / 1000; delay(1000) }
+    }
+    val expired = config?.expired(nowSeconds) == true
+    var url by remember { mutableStateOf(config?.baseUrl ?: DEFAULT_MODEL_BASE_URL) }
+    var model by remember { mutableStateOf(config?.model ?: DEFAULT_MODEL_NAME) }
     // Keep credentials only in memory, including the masked editor; never rememberSaveable.
-    var credential by remember { mutableStateOf(config?.credential.orEmpty()) }
+    var credential by remember { mutableStateOf(config?.apiKey.orEmpty()) }
+    var expiry by remember { mutableStateOf(config?.expiresAtSeconds?.takeIf { it > 0 }?.toString().orEmpty()) }
     var message by remember { mutableStateOf<String?>(null) }
     var hasError by remember { mutableStateOf(false) }
     var toolsMenu by remember { mutableStateOf(false) }
@@ -59,12 +69,12 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("AI service", style = MaterialTheme.typography.titleLarge)
+                            Text("Direct model API", style = MaterialTheme.typography.titleLarge)
                             Surface(shape = RoundedCornerShape(8.dp),
-                                color = if (configured) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
-                                Text(if (configured) "Configured" else "Not set up", Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                color = if (configured && !expired) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
+                                Text(if (expired) "Key expired" else if (configured) "Ready to try" else "Not set up", Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
-                                    color = if (configured) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    color = if (configured && !expired) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (debuggable) {
@@ -82,33 +92,41 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                     }
                     if (dependencies != null) {
                         OutlinedTextField(url, { url = it; message = null; hasError = false },
-                            Modifier.fillMaxWidth().testTag("ai-server-url"), label = { Text("Server address") },
-                            placeholder = { Text("https://your-server.com") }, singleLine = true,
+                            Modifier.fillMaxWidth().testTag("ai-api-base-url"), label = { Text("Beijing API Base URL") },
+                            placeholder = { Text(DEFAULT_MODEL_BASE_URL) }, singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next))
+                        OutlinedTextField(model, { model = it; message = null; hasError = false },
+                            Modifier.fillMaxWidth().testTag("ai-model"), label = { Text("Model") }, singleLine = true,
+                            shape = RoundedCornerShape(12.dp))
                         OutlinedTextField(credential, { credential = it; message = null; hasError = false },
-                            Modifier.fillMaxWidth().testTag("ai-access-code"), label = { Text("Access code (optional)") },
+                            Modifier.fillMaxWidth().testTag("ai-temporary-key"), label = { Text("Temporary API key (st-)") },
                             visualTransformation = PasswordVisualTransformation(), singleLine = true,
                             shape = RoundedCornerShape(12.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                        Text("For this app session only.", style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                        OutlinedTextField(expiry, { expiry = it; message = null; hasError = false },
+                            Modifier.fillMaxWidth().testTag("ai-key-expiry"), label = { Text("Key expiry (Unix seconds)") },
+                            supportingText = { Text("Paste expires_at returned when your computer generates the key.") }, singleLine = true,
+                            shape = RoundedCornerShape(12.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        Text("Generate a temporary key on your trusted computer. It lasts up to 30 minutes. Settings stay in this app session only.", style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         PrimaryAction("Save settings", {
                             try {
-                                dependencies.gatewaySettings.configure(url, credential)
-                                url = dependencies.gatewaySettings.state.value.baseUrl
-                                credential = dependencies.gatewaySettings.state.value.credential
-                                hasError = false; message = "Settings saved."
+                                dependencies.modelSettings.configure(url, model, credential, expiry.trim().toLongOrNull() ?: 0)
+                                val saved = dependencies.modelSettings.state.value
+                                url = saved.baseUrl; model = saved.model; credential = saved.apiKey; expiry = saved.expiresAtSeconds.toString()
+                                hasError = false; message = "Settings saved. No connection test was made."
                                 focus.clearFocus()
                             } catch (_: IllegalArgumentException) {
-                                hasError = true; message = "Check the HTTPS address and access code."
+                                hasError = true; message = "Check the official Beijing Base URL, model, temporary key and future expiry (up to 30 minutes)."
                             }
-                        }, enabled = url.isNotBlank())
+                        }, enabled = url.isNotBlank() && model.isNotBlank() && credential.isNotBlank() && expiry.isNotBlank())
                         TextButton({
-                            dependencies.gatewaySettings.clear()
-                            credential = ""; url = ""; hasError = false; message = "Settings cleared."
+                            dependencies.modelSettings.clear()
+                            credential = ""; expiry = ""; url = DEFAULT_MODEL_BASE_URL; model = DEFAULT_MODEL_NAME
+                            hasError = false; message = "Settings cleared."
                             focus.clearFocus()
                         }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            enabled = configured || url.isNotEmpty() || credential.isNotEmpty()) {
+                            enabled = configured || credential.isNotEmpty() || expiry.isNotEmpty()) {
                             Text("Clear settings")
                         }
                         message?.let {
@@ -116,7 +134,7 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                         }
-                        Text("Only text you submit is sent to this service.",
+                        Text("Your questions, recipe and recent messages go directly to Alibaba Cloud. Alpha supports current-step questions; ingredient entry and recipe review remain available manually.",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {

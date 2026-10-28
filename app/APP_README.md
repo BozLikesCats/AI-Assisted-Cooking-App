@@ -1,5 +1,7 @@
 # AI-assisted Cooking — Week 06 UI prototype
 
+Current AI setup: [App-to-model direct API](../docs/alpha-direct-api.md). The production app no longer uses the project gateway; configure a temporary Beijing Model Studio key in Settings. The historical gateway acceptance runner is retired.
+
 Current scope: [P06 execution baseline](../docs_we_add/p06-execution-baseline.md), [complete approved plan](../docs_we_add/week-06-p06-plan.md), and [actual implementation/verification record](../docs_we_add/week-06-p06-progress.md). The expanded W6 implementation is in progress; visual/feedback samples and isolated scenarios are implemented, while the full behavior/layout acceptance is still being checked.
 
 Open **this directory** (`Group_26/app`) in Android Studio. It is the Gradle project root; its `app/` child is the application module.

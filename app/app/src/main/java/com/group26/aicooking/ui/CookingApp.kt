@@ -120,6 +120,12 @@ fun CookingApp(dependencies: AppDependencies) {
     val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(dependencies.ai) } })
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(dependencies.ai) } })
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
+    val modelConfiguration by dependencies.modelSettings.state.collectAsStateWithLifecycle()
+    LaunchedEffect(modelConfiguration.revision) {
+        ingredients.onAiConfigurationChanged()
+        cooking.onAiConfigurationChanged()
+        review.onAiConfigurationChanged()
+    }
     val recipeState by recipes.state.collectAsStateWithLifecycle()
     val recipeDetail by recipes.detail.collectAsStateWithLifecycle()
     val preferenceState by preferences.state.collectAsStateWithLifecycle()

@@ -118,10 +118,10 @@ class HttpsAiGatewayClient(private val settings: GatewaySettings) : AiGatewayCli
 }
 
 fun httpFailure(code: Int) = when (code) {
-    401, 403 -> AiFailure("ACCESS_DENIED", "Gateway access was denied. Check access settings; no automatic retry.")
+    401, 403 -> AiFailure("ACCESS_DENIED", "AI access was denied. The temporary key may be invalid or expired; check Settings. No automatic retry.")
     429 -> AiFailure("LIMIT", "The service limit was reached. Stop requests and check the agreed budget or quota.")
     in 500..599 -> AiFailure("SERVICE", "The AI service is unavailable. Your input is kept.", true)
-    else -> AiFailure("HTTP_$code", "The gateway rejected this request (HTTP $code). Your input is kept.")
+    else -> AiFailure("HTTP_$code", "The AI service rejected this request (HTTP $code). Your input is kept.")
 }
 
 /** Deterministic sample implementation: no network, configuration, recording or camera access. */

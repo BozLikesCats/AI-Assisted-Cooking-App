@@ -22,9 +22,11 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Ignore
 import java.io.File
 
 /** Normal MainActivity + production dependencies. Never runs against a real-model gateway. */
+@Ignore("Historical gateway acceptance only. Production now uses the direct model API; this runner must not submit model requests.")
 class ProductionGatewayUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val args get() = InstrumentationRegistry.getArguments()
