@@ -119,6 +119,38 @@ class DirectCookingIntegrationTest {
         assertEquals(5, calls.size)
     }
 
+    @Test fun voiceRoundUsesTheRealDirectChainAndRetrySpeaksOnceWithoutChangingTheDraft() = runBlocking(main) {
+        configure(); respond = { reply(it, 503) }
+        val vm = model(); vm.enterPage()
+        vm.voiceState.value.speech?.let { vm.takeSpeech(it.id) }
+        vm.onEvent(CookingEvent.Question("Existing typed draft"))
+        val round = checkNotNull(vm.beginVoiceQuestion())
+        vm.submitVoiceTranscript(round, "Synthetic spoken question")
+        vm.submitVoiceTranscript(round, "Duplicate final callback")
+        settled(vm); assertEquals(1, calls.size); assertTrue(vm.aiState.value.canRetry)
+        assertNull(vm.voiceState.value.speech)
+        respond = { reply(it) }; vm.retryAi(); settled(vm)
+        assertEquals(2, calls.size); assertEquals(inputs.first(), inputs.last())
+        assertEquals("Existing typed draft", vm.state.value.question)
+        val speech = checkNotNull(vm.voiceState.value.speech)
+        assertEquals(vm.attempts.value.last().requestId, speech.id)
+        assertEquals("Synthetic direct answer", vm.takeSpeech(speech.id)?.text)
+        assertNull(vm.takeSpeech(speech.id)); vm.retryAi(); assertEquals(2, calls.size)
+    }
+
+    @Test fun invalidVoiceQuestionsAndUnavailableConfigurationNeverReachTheTransport() = runBlocking(main) {
+        val vm = model(); vm.enterPage()
+        vm.voiceState.value.speech?.let { vm.takeSpeech(it.id) }
+        for (question in listOf(" ", "x".repeat(1001), "Unconfigured question")) {
+            vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceQuestion()), question); settled(vm)
+        }
+        assertEquals("NOT_CONFIGURED", vm.attempts.value.last().outcome)
+        configure(); now += 1200
+        vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceQuestion()), "Expired question"); settled(vm)
+        assertEquals("KEY_EXPIRED", vm.attempts.value.last().outcome)
+        assertEquals(0, calls.size); assertNull(vm.voiceState.value.speech)
+    }
+
     @Test fun localErrorsNeverReachTransportAndManualStepsStillWork() = runBlocking(main) {
         val vm = model()
         ask(vm); settled(vm)

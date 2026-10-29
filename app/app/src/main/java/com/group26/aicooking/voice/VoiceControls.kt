@@ -59,7 +59,6 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
         if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(identity)
         else { pending = identity; permission.launch(Manifest.permission.RECORD_AUDIO) }
     }
-    var readMenu by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (compact && utterances.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -67,17 +66,9 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
                     Text(if (active) "Stop voice" else "Use voice")
                 }
-                Box {
-                    TextButton({ readMenu = true }, Modifier.testTag("voice-read-menu"), shape = MaterialTheme.shapes.medium) { Text("Read aloud") }
-                    DropdownMenu(readMenu, { readMenu = false }) {
-                        utterances.filter { it.second.isNotBlank() }.forEach { (label, text) ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = {
-                                readMenu = false
-                                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                                    round++; pending = null; permissionNotice = null; showStatus = true; voice.speak(text)
-                                }
-                            })
-                        }
+                VoiceReadMenu(utterances, true) { text ->
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        round++; pending = null; permissionNotice = null; showStatus = true; voice.speak(text)
                     }
                 }
             }
@@ -93,5 +84,20 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
         if (!compact || permissionNotice != null || showStatus) Text(permissionNotice ?: state.status,
             Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 共享手动朗读菜单；不创建控制器、不持有录音或播放生命周期。 */
+@Composable
+fun VoiceReadMenu(utterances: List<Pair<String, String>>, enabled: Boolean, onRead: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton({ expanded = true }, Modifier.testTag("voice-read-menu"), enabled = enabled,
+            shape = MaterialTheme.shapes.medium) { Text("Read aloud") }
+        DropdownMenu(expanded && enabled, { expanded = false }) {
+            utterances.filter { it.second.isNotBlank() }.forEach { (label, text) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; onRead(text) })
+            }
+        }
     }
 }

@@ -34,7 +34,8 @@ import com.group26.aicooking.ui.visual.*
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ai.AiTaskState
 import com.group26.aicooking.camera.CameraPreviewPanel
-import com.group26.aicooking.voice.VoiceControls
+import com.group26.aicooking.voice.CookingVoiceControls
+import com.group26.aicooking.voice.rememberCookingVoice
 import com.group26.aicooking.domain.model.TimerStatus
 
 // Test-only semantics record actual route-root constraints, before page padding/max-width.
@@ -81,23 +82,23 @@ fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
 fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
     val state by cooking.state.collectAsStateWithLifecycle()
     val ai by cooking.aiState.collectAsStateWithLifecycle()
-    AiPageOperations(cooking::enterPage)
-    PageOperations(cooking::onCookingVisible, {})
+    val voice = rememberCookingVoice(cooking, dependencies)
+    val audio by cooking.voiceState.collectAsStateWithLifecycle()
     val identity = "${state.previewId}|${state.contextGeneration}"
     CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, aiState = ai, aiLabel = cooking.aiLabel,
         onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi,
+        onStopVoice = voice.stop.takeIf { voice.active },
         devicePanel = { CameraPreviewPanel(dependencies, identity) },
-        voiceControls = { VoiceControls(dependencies, {
-            cooking.state.value.let { "${it.previewId}|${it.contextGeneration}|${it.inputRevision}" }
-        },
-            { cooking.onEvent(CookingEvent.Question(it)) }, listOf("Read current step" to state.step?.instruction.orEmpty(),
-                "Read latest answer" to state.messages.lastOrNull { !it.fromUser && it.label == cooking.aiLabel }?.text.orEmpty()), compact = true) })
+        voiceControls = { CookingVoiceControls(voice, listOf("Read current step" to state.step?.instruction.orEmpty(),
+            "Read latest answer" to state.messages.lastOrNull { !it.fromUser && it.label == cooking.aiLabel }?.text.orEmpty()),
+            audio.transcript.takeIf { state.notice != null }) })
 }
 
 @Composable
 fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit,
     aiState: AiTaskState = AiTaskState(), aiLabel: String = "Fixed AI sample", onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
-    devicePanel: (@Composable () -> Unit)? = null, voiceControls: (@Composable () -> Unit)? = null) {
+    devicePanel: (@Composable () -> Unit)? = null, voiceControls: (@Composable () -> Unit)? = null,
+    onStopVoice: (() -> Unit)? = null) {
     var showHistory by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     var showSource by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -139,6 +140,7 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
                         Modifier.testTag("cooking-progress").semantics {
                             if (timer?.status == TimerStatus.FINISHED) liveRegion = LiveRegionMode.Polite
                         }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    if (onStopVoice != null) TextButton(onStopVoice, Modifier.testTag("voice-stop")) { Text("Stop voice") }
                     Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         if (state.stepIndex > 0) OutlinedIconButton({ focus.clearFocus(); onEvent(CookingEvent.Previous) },

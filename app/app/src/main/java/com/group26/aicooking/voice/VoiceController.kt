@@ -67,7 +67,7 @@ class AndroidVoiceController(context: Context) : VoiceController {
                         generation++
                         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         recognizer?.destroy(); recognizer = null
-                        state.value = VoiceState(if (text.isNullOrBlank()) "No speech match. Type instead." else "Transcribed · edit before submitting")
+                        state.value = VoiceState(if (text.isNullOrBlank()) "No speech match. Type instead." else "Speech recognized")
                         if (!text.isNullOrBlank()) onText(text)
                     }
                 })

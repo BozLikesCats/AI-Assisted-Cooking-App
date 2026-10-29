@@ -21,6 +21,13 @@ data class ChatMessage(val text: String, val fromUser: Boolean = false, val labe
 enum class PendingCookingAction { NEXT, PREVIOUS, START_TIMER, FINISH }
 enum class PreviewAcceptance { ACCEPTED, ALREADY_ACCEPTED, REPLACE_REQUIRED, EXPIRED, INVALID }
 
+data class CookingVoiceRound(val id: Long, val sessionId: String, val stepId: String,
+    val contextGeneration: Long, val inputRevision: Long)
+data class CookingSpeech(val id: String, val text: String, val sessionId: String, val stepId: String,
+    val contextGeneration: Long)
+data class CookingVoiceState(val revision: Long = 0, val round: CookingVoiceRound? = null,
+    val speech: CookingSpeech? = null, val transcript: String? = null)
+
 data class CookingUiState(
     val preview: ReviewedRecipePreview? = null,
     val sessionId: String? = null,
@@ -65,19 +72,95 @@ class CookingViewModel(
     private val consumedIds = mutableSetOf<String>()
     private val task = AiTask(viewModelScope, ai)
     private val timers = TimerManager(viewModelScope, nowMillis)
+    private val mutableVoice = MutableStateFlow(CookingVoiceState())
+    val voiceState = mutableVoice.asStateFlow()
+    private var page = 0L
+    private var pageActive = false
+    private var voiceRound = 0L
+    private var stepVisit = 0L
+    private var announcedVisit = -1L
     init { viewModelScope.launch { timers.state.collect { it?.let(::publishTimer) } } }
     val aiState = task.state
     val aiLabel get() = ai.label
-    fun enterPage() = task.enterPage()
+    fun enterPage(): () -> Unit {
+        val owner = ++page
+        val release = task.enterPage()
+        pageActive = true
+        stopVoice()
+        offerStepSpeech()
+        return {
+            if (owner == page) { pageActive = false; stopVoice(); release() }
+        }
+    }
     val attempts = task.attempts
-    fun cancelAi() = task.invalidate("Question cancelled. Your current input is kept.")
-    fun retryAi() = task.retry()
-    fun onAiConfigurationChanged() = task.invalidate()
+    fun cancelAi() { stopVoice(); task.invalidate("Question cancelled. Your current input is kept.") }
+    fun retryAi() { if (aiState.value.canRetry) { stopVoice(); task.retry() } }
+    fun onAiConfigurationChanged() { stopVoice(); task.invalidate() }
     fun onCookingVisible() = timers.refresh()
 
     private fun changeContext(next: CookingUiState) {
+        val changedStep = next.sessionId != state.value.sessionId || next.step?.id != state.value.step?.id
+        stopVoice()
         mutableState.value = next.copy(contextGeneration = state.value.contextGeneration + 1)
         task.invalidate()
+        if (changedStep) { stepVisit++; offerStepSpeech() }
+    }
+
+    // 轮次先消费再发送，草稿独立保留；配置、页面与业务变化会直接清除当前轮次。
+    fun beginVoiceQuestion(): CookingVoiceRound? {
+        val current = state.value
+        if (!canUseVoice() || voiceState.value.round != null) return null
+        stopVoice()
+        val round = CookingVoiceRound(++voiceRound, current.sessionId!!, current.step!!.id,
+            current.contextGeneration, current.inputRevision)
+        mutableVoice.value = voiceState.value.copy(round = round, transcript = null)
+        return round
+    }
+
+    fun isVoiceRoundCurrent(round: CookingVoiceRound): Boolean = canUseVoice() && voiceState.value.round == round &&
+        state.value.sessionId == round.sessionId && state.value.step?.id == round.stepId &&
+        state.value.contextGeneration == round.contextGeneration && state.value.inputRevision == round.inputRevision
+
+    fun submitVoiceTranscript(round: CookingVoiceRound, text: String) {
+        if (!isVoiceRoundCurrent(round)) return
+        stopVoice()
+        val question = text.trim()
+        mutableVoice.value = voiceState.value.copy(transcript = question)
+        ask(question, clearEditor = false, spokenQuestion = true)
+    }
+
+    fun stopVoice() {
+        mutableVoice.value = voiceState.value.copy(revision = voiceState.value.revision + 1, round = null, speech = null)
+    }
+
+    fun prepareManualSpeech(): Boolean {
+        if (!canUseVoice()) return false
+        stopVoice()
+        return true
+    }
+
+    private fun canUseVoice() = pageActive && !state.value.completed && state.value.step != null &&
+        state.value.sessionId != null && state.value.pending == null && !aiState.value.running
+
+    private fun offerSpeech(id: String, text: String) {
+        val current = state.value
+        if (!pageActive || current.pending != null || current.completed || current.sessionId == null || current.step == null) return
+        mutableVoice.value = voiceState.value.copy(speech = CookingSpeech(id, text, current.sessionId,
+            current.step!!.id, current.contextGeneration))
+    }
+
+    private fun offerStepSpeech() {
+        if (!pageActive || state.value.completed || state.value.step == null || announcedVisit == stepVisit) return
+        announcedVisit = stepVisit
+        offerSpeech("step:$stepVisit", state.value.step!!.instruction)
+    }
+
+    // 在调用 TTS 前取走事件：失败、重组、返回页面都不自动补播。
+    fun takeSpeech(id: String): CookingSpeech? {
+        val speech = voiceState.value.speech?.takeIf { it.id == id } ?: return null
+        mutableVoice.value = voiceState.value.copy(speech = null)
+        return speech.takeIf { canUseVoice() && it.sessionId == state.value.sessionId && it.stepId == state.value.step?.id &&
+            it.contextGeneration == state.value.contextGeneration }
     }
 
     private fun cancelCurrentTimer() { state.value.timer?.let { timers.cancel(it.timerId) } }
@@ -93,7 +176,7 @@ class CookingViewModel(
         if (statusChanged) changeContext(next) else mutableState.value = next
     }
 
-    private fun ask(question: String, clearEditor: Boolean) {
+    private fun ask(question: String, clearEditor: Boolean, spokenQuestion: Boolean = false) {
         if (task.state.value.running) return
         val snapshot = state.value
         val preview = snapshot.preview ?: return
@@ -125,6 +208,7 @@ class CookingViewModel(
             val answer = AiResponseParser.answer(reply, step.id)
             val text = answer.message + if (answer.proposedAction != null) "\nUse the existing step or timer buttons to confirm any action." else ""
             mutableState.update { it.copy(messages = (it.messages + ChatMessage(text, label = ai.label)).takeLast(20)) }
+            if (spokenQuestion) offerSpeech(reply.requestId, text)
         }
     }
 
@@ -150,9 +234,12 @@ class CookingViewModel(
 
     fun onEvent(event: CookingEvent) {
         when (event) {
-            is CookingEvent.Question -> { task.invalidateRetry(); mutableState.update { it.copy(question = event.value, inputRevision = it.inputRevision + 1) }; return }
-            CookingEvent.Send -> { ask(state.value.question.trim(), true); return }
-            CookingEvent.Explain -> { ask("Please explain the current step.", false); return }
+            is CookingEvent.Question -> {
+                if (voiceState.value.round != null) stopVoice()
+                task.invalidateRetry(); mutableState.update { it.copy(question = event.value, inputRevision = it.inputRevision + 1) }; return
+            }
+            CookingEvent.Send -> { stopVoice(); ask(state.value.question.trim(), true); return }
+            CookingEvent.Explain -> { stopVoice(); ask("Please explain the current step.", false); return }
             else -> Unit
         }
         val current = state.value
@@ -177,6 +264,7 @@ class CookingViewModel(
                 changeContext(CookingUiState(preview = current.preview, sessionId = UUID.randomUUID().toString()))
             }
         }
+        if (state.value.pending != null) stopVoice()
     }
 
     private fun canStartTimer(current: CookingUiState) = current.sessionId != null && !current.completed &&

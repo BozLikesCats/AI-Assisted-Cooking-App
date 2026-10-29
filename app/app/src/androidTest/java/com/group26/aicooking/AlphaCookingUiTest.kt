@@ -150,7 +150,7 @@ class AlphaCookingUiTest {
         assertEquals("Original failed question", vm.aiState.value.failedInput)
     }
 
-    @Test fun transcriptIsEditableAndManualReadingSelectsOnlyTheLatestAiAnswer() {
+    @Test fun voiceSubmitsIndependentlyAndManualReadingSelectsOnlyTheLatestAiAnswer() {
         val answer = "Offline answer. " + "Read the accepted instruction and inspect the food before confirming. ".repeat(24)
         val client = Scripted { reply(it, answer) }
         val vm = show(client)
@@ -159,21 +159,24 @@ class AlphaCookingUiTest {
         compose.onNodeWithText("Read latest answer").assertDoesNotExist()
         compose.onNodeWithText("Read current step").assertIsDisplayed().performClick()
         assertEquals(vm.state.value.step!!.instruction, voice.spoken)
-        scroll(hasTestTag("voice-stop")); compose.onNodeWithTag("voice-stop").performClick()
+        compose.onNodeWithTag("voice-stop").assertIsDisplayed().performClick()
         compose.onNodeWithTag("voice-stop").assertDoesNotExist()
+        compose.runOnUiThread { vm.onEvent(CookingEvent.Question("Keep this typed draft")) }
         val finalTranscript = listen()
         compose.runOnUiThread { finalTranscript("Explain the current step") }
-        scroll(hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").assertTextContains("Explain the current step")
+        compose.waitUntil(5000) { client.requests.size == 1 && !vm.aiState.value.running }
+        scroll(hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").assertTextContains("Keep this typed draft")
         compose.onNodeWithTag("complete-step").assertIsDisplayed()
-        assertTrue(client.requests.isEmpty())
+        assertEquals("Explain the current step", client.requests.single().input.getValue("question").jsonPrimitive.content)
+        assertEquals(answer, voice.spoken)
         send("Edited question after dictation")
-        compose.waitUntil(5000) { vm.state.value.messages.any { it.text == answer } }
-        assertEquals("Edited question after dictation", client.requests.single().input.getValue("question").jsonPrimitive.content)
+        compose.waitUntil(5000) { client.requests.size == 2 && !vm.aiState.value.running }
+        assertEquals("Edited question after dictation", client.requests.last().input.getValue("question").jsonPrimitive.content)
         compose.runOnUiThread { vm.onEvent(CookingEvent.Repeat) }
         scroll(hasText("Read aloud")); compose.onNodeWithText("Read aloud").performClick()
         compose.onNodeWithText("Read latest answer").assertIsDisplayed().performClick()
         assertEquals(answer, voice.spoken)
-        scroll(hasTestTag("voice-stop")); compose.onNodeWithTag("voice-stop").performClick()
+        compose.onNodeWithTag("voice-stop").assertIsDisplayed().performClick()
         assertFalse(voice.state.value.speaking)
         // The long answer remains scrollable and the editor is still reachable.
         scroll(hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").assertIsDisplayed()
@@ -206,9 +209,10 @@ class AlphaCookingUiTest {
         val client = Scripted { delay(60_000); reply(it) }
         val vm = show(client)
         compose.runOnUiThread { vm.onEvent(CookingEvent.StartTimer); vm.onEvent(CookingEvent.Confirm) }
-        send("Slow offline request")
-        compose.waitUntil(5000) { vm.aiState.value.running }
         val lateTranscript = listen()
+        compose.runOnUiThread { lateTranscript("Slow offline request") }
+        compose.waitUntil(5000) { vm.aiState.value.running }
+        scroll(hasTestTag("voice-listen")); compose.onNodeWithTag("voice-listen").assertIsNotEnabled()
         val before = vm.state.value.timer!!
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         SystemClock.sleep(1100)

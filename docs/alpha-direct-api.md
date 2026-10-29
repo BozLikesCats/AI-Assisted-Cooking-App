@@ -6,7 +6,7 @@
 ## 当前范围
 
 - 已接入：当前步骤文字问答 askCooking，包含现有菜谱、步骤、计时快照和最近 6 条消息。
-- 原有语音输入和手动朗读继续使用；本次没有新增自动语音提交或自动播报。
+- 第五阶段已接通烹饪页语音闭环：一次最终识别结果自动提交一次问题，语音问题及其人工重试的有效回答自动朗读一次；首次进入确认后的会话、确认换步骤后自动读当前指令。打字及 Explain step 的回答仍手动朗读，食材页仍转写到输入框后手动提交。离线验证与真实音频边界见文末第五阶段记录。
 - 食材提取、AI 步骤整理在本次 Alpha 直连版本中明确返回“不支持此操作”，可继续手动录入食材并检查原始菜谱。不会回退服务器或假回答。
 - 完整上下文／记忆模块留到 Beta；图片／视频分析留到后续。
 
@@ -126,3 +126,50 @@ adb -s emulator-5554 shell am instrument -w -r -e class 'com.group26.aicooking.D
 本机证据位于 `app/app/build/stage2-integration-20261029/`：`verification-receipt.json` 汇总文件哈希、设备、用例和验证边界；`before-hints.*` 保留修改前失败；`standard.log` 和 `standard-results.json` 保留标准结果；`device-run1.log` / `device-run2.log` 保留首轮及修正后补跑；`screenshots/` 保留合成截图。该目录被 Git 忽略，不随源码提交。
 
 阶段结论：本计划范围内第二阶段缺口已完成并通过离线集成与所选页面验收，可以交接第五阶段。下一阶段仍须明确一次录音只提交一次、同一会话／步骤的新回答只播报一次、停止与迟到回调处理，并保留失败后的文字和人工操作；本轮没有提前实施自动提交／播报。完整记忆仍留到 Beta，第一阶段独立 JSON 样例包仍为非阻塞文档收尾。真实供应商稳定性和真实音频体验不在本轮通过范围内。
+
+### 2026-10-29 第五阶段：接通语音交互
+
+本节为当前实现；上方各日期段落保留对应历史状态。基线为 `main / 8b45ffe48cf8ac8a53effb17b6ccd80cfd18ee09`（`API connection`）。本轮完成已批准的第五阶段开发及离线验收，不重新编号六阶段。开始时记录 102 个既有未提交文件的 SHA-256，并备份本轮拟修改的既有文件。
+
+#### 已完成的交互和实现
+
+- 烹饪页 `Ask by voice` 停止朗读并开启一轮识别；最终文本先消费轮次，再用现有 `askCooking` 提交。重复回调、已失效轮次、录音中编辑后的结果均不能发送。已有文字草稿保留，录音不会覆盖输入框；空文本不发送，超过 1000 个 Kotlin String 长度单位的文本保留在可选择复制的区域，不截断。
+- `CookingViewModel` 内部记录轮次、请求来源及一个待播报事件。语音问题及其唯一一次人工重试的有效回答生成事件，使用实际接受的 requestId，在调用 TTS 前消费。打字、Explain step 和普通本地消息不自动播报。来源不进入供应商请求，公开 AI 类型、提示词、参数和契约版本未改。
+- 独立步骤进入序号控制首次会话和确认换步后的朗读；自然 tick、输入变化、配置变化不增加该序号。返回、恢复前台和 Activity 重建不补播；主动 Restart 创建新会话，可重新朗读。结束会话停止音频。
+- 新增 `CookingVoiceControls.kt`，由 `LiveCookingRoute` 在列表外持有控制器、权限回调和事件消费；列表内仅展示按钮。录音、权限申请或朗读期间，底部固定操作区显示 `Stop voice`。等待模型时禁用语音录入和手动朗读，继续使用已有 `Cancel AI request`。
+- 编辑、手动发送、Explain step、有效人工重试、确认框、配置／计时语义变化、离页和后台停止均按计划清理音频或轮次。打开确认框不会提前取消 AI；确认框内到达的有效回答保留文字但不播报，取消确认也不补播。计时 tick 不打断录音；取消 AI 或离页不取消原本应继续运行的计时器。
+- 未返回的权限结果保留对应旧轮次；停止后不允许另一轮复用该系统请求，旧授权返回不会重新录音。录音错误、TTS 失败或文本超限均保留文字回退，不自动监听、补播或调用模型。
+- `VoiceController` 的原生英文识别、TTS、互斥与迟到回调保护复用，仅把成功转写提示改为中性文字。共享手动朗读菜单不持有音频生命周期；食材页继续转写到输入框并等待用户人工提交。
+
+#### 新增验证与相关回归
+
+| 验证层 | 覆盖内容 | 本轮结果与边界 |
+| --- | --- | --- |
+| 源码核对 | 页面 → 语音轮次 → ViewModel → AiTask → 直连客户端；配置与页面失效 | 原第二阶段客户端、Settings、默认隔离入口、工具链和依赖均未改 |
+| 语音业务 JVM | `CookingVoiceTest`：重复／旧回调、草稿、来源、一次消费、重试、换步／重启／结束、计时结束、确认框与离页 | **9/9**；合成事件，无麦克风或 TTS |
+| 真实直连组合 JVM | `DirectCookingIntegrationTest`：新增语音成功／重试播报及无效输入／配置零传输，连同原 6 项 | **8/8**；真实直连实现，末端内存 HTTP 拦截；不连接下游网络 |
+| 第五阶段正式页面 | `CookingVoiceUiTest`：共享 Settings、真实 CookingApp 与直连客户端，可控语音／相机／菜谱替身 | **9/9 最终通过**；包含重复点击／回调、权限拒绝／迟到结果、滚动、前后台、重建、确认框、配置、计时、播放失败和长文本回退 |
+| 既有烹饪语音页面 | `AlphaCookingUiTest` | **7/7**；只更新与自动提交及固定停止入口冲突的断言，保留迟到转写和原生超限回退验证；未实际录音或播放 |
+| 第二阶段直连页面 | `DirectModelUiTest` | **8/8**；继续验证配置、HTTP 错误、取消、人工重试、新草稿与迟到响应 |
+| 共享语音／相机与食材页 | `PrototypeUiTest` 两个所选方法，见下面命令 | **2/2**；合成转写后食材候选仍为空，点击提取后才进入原人工审核流程 |
+| 真实供应商／真实音频 | 本轮未执行 | **0 次真实模型请求、0 次凭据签发**；语音替身通过不代表麦克风、ASR 准确率或 TTS 听感通过 |
+
+执行环境为 JDK **17.0.12**、Gradle **8.13**、AGP **8.11.1**、Kotlin **2.1.20**。独立进程设置 `THEMEALDB_LIVE_TESTS=false`、空 `DASHSCOPE_API_KEY`，全部 Gradle 命令使用 `--offline`。标准四任务检查通过：**213 项单测记录，201 通过、12 项在线测试跳过、0 失败／错误**；Lint **0 错误、10 条原有依赖版本提示**；Debug APK 与 AndroidTest APK 构建成功。最后一次仅调整页面测试后，再执行 AndroidTest 构建与 Lint，均通过。
+
+设备仍为 **Medium_Phone / emulator-5554 / Android 16 / API 36 / 1080 × 2400 / 420 dpi**。使用 SwiftShader 冷启动，测试前确认 ADB `device` 和 `sys.boot_completed=1`；没有 Wipe Data、删除快照或启用旧生产网关入口。所选 **26 项**页面用例均有最终通过记录，执行过程如下：
+
+1. 首轮新增页面组 8 项中 7 项通过，1 项因回答出现后没有滚动到发送按钮而失败；修正测试定位。
+2. 单独的 JVM 回归复现“旧问题失败后开始新录音，再人工重试旧问题，录音轮次仍有效”。修复仅在有效 `retryAi` 入口先停止音频／清除轮次，随后调用原重试策略。修复前失败 XML 和日志保留；修复后全量单测通过。
+3. 扩充播放失败、确认框和重建组合用例后，相关页面共运行 26 项，25 项通过；语音重试用例未定位到列表上方按钮。为该用例增加 SERVICE 与可重试状态断言、先回到列表顶部的定位，并验证重试确实终止后开始的录音；只补跑该项，**1/1 通过**。没有删掉保护性断言或放宽生产重试规则。
+
+复现设备筛选（安装两个 APK 后执行，默认隔离 runner）：
+
+```powershell
+adb -s emulator-5554 shell am instrument -w -r -e class 'com.group26.aicooking.CookingVoiceUiTest,com.group26.aicooking.AlphaCookingUiTest,com.group26.aicooking.DirectModelUiTest,com.group26.aicooking.PrototypeUiTest#mainCameraAndVoiceUseOnlyExplicitDeviceSubstitutes,com.group26.aicooking.PrototypeUiTest#extractedCandidatesAreEditableAndJoinTheExistingMatchFlow' -e runId stage5-voice-offline-20261029 com.group26.aicooking.test/com.group26.aicooking.IsolatedTestRunner
+```
+
+本机证据目录：`app/app/build/stage5-voice-20261029/`。`verification-receipt.json` 记录文件哈希、命令、环境、设备、失败与补跑；`before-retry-stop.*` 是修复前证据；`standard-verified.log` / `standard-results.json` 是最终标准检查；`device-run1.log` 至 `device-run3.log` 保留全部设备执行结果；`screenshots/` 是已导出检查的合成截图及旁注。目录被 Git 忽略，不作为生产源码。102 个原有未提交文件哈希均未变；新 Room schema 单独保存于该证据目录，不混入源码。暂存区为空，HEAD 未变，未提交或推送。
+
+#### 第五／六阶段交接
+
+第五阶段本次约定的开发与离线验收已完成。第六阶段仍需单独安排真实麦克风权限／识别、真实英文朗读及停止体验；再在明确模型、签发数、调用数、预算和停止条件后验证真实模型与音频组合。应检查厨房噪声、无识别服务／语言数据、网络失败与 TTS 失败下的文字和手动回退，以及整段烹饪过程中的步骤确认与计时。真实供应商、真实音频和完整 Alpha 联调尚未在本轮验收，不以构建或合成测试代替。完整长期记忆仍留到 Beta；未增加新 SDK、常驻监听、语音步骤命令、图片／视频 AI 或后台语音提醒。
