@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.update
 import java.util.Locale
 
 fun UserPreferences.unappliedDescriptions() = buildList {
-    if (flavors.isNotEmpty()) add("Flavors (not ranked yet): ${flavors.sorted().joinToString()}")
+    val unknownFlavors = flavors - PreferenceOptions.flavors.toSet()
+    if (unknownFlavors.isNotEmpty()) add("Unrecognized flavors (not ranked): ${unknownFlavors.sorted().joinToString()}")
     defaultCategory?.takeIf(String::isNotBlank)?.let { add("Saved category: $it") }
     defaultArea?.takeIf(String::isNotBlank)?.let { add("Saved region: $it") }
     if (requiredIngredients.isNotEmpty()) add("Required ingredients: ${requiredIngredients.joinToString()}")

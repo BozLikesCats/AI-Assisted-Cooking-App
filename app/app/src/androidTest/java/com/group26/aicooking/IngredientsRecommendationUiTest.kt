@@ -132,6 +132,8 @@ class IngredientsRecommendationUiTest {
         scroll("ingredients-screen", hasTestTag("ingredient-passed-results"))
         compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Passed current rules (17)")
         save("Spicy")
+        compose.runOnIdle { assertNull(ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results) }
+        find()
         compose.runOnIdle {
             assertEquals(20, source.calls.count { it.startsWith("pantry-ui-") })
             assertEquals(17, ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results!!.size)
@@ -147,6 +149,29 @@ class IngredientsRecommendationUiTest {
         compose.onNodeWithText("Needs confirmation:", substring = true).assertTextContains("total time is unknown", substring = true)
         startCooking()
         compose.runOnIdle { assertEquals(20, source.calls.count { it.startsWith("pantry-ui-") }) }
+    }
+
+    @Test fun ingredientPriorityAndSourcedFactsSurviveFlavorSaveAndDetailNavigation() {
+        val fact = RecipeFactSource("https://example.org/recipe", "2026-10-29", "Offline pantry source")
+        source.catalog = source.catalog.take(4).map { recipe -> recipe.copy(support = RecipeSupport(
+            nutrition = RecipeNutrition(350.0, 25.0, 2.0, "Half the recipe", fact),
+            flavors = if (recipe.id == "pantry-ui-2") mapOf("Spicy" to fact) else emptyMap())) }
+        openIngredients(); find(); save("Spicy")
+        compose.runOnIdle { assertNull(ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results) }
+        find()
+        compose.runOnIdle {
+            val results = ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results!!
+            assertEquals(listOf("pantry-ui-4", "pantry-ui-2"), results.take(2).map { it.recipe.id })
+            assertEquals(4, source.calls.count { it.startsWith("pantry-ui-") })
+        }
+        scroll("ingredients-screen", hasTestTag("nutrition-pantry-ui-2"))
+        compose.onNodeWithTag("nutrition-pantry-ui-2").assertTextEquals("Per serving: 350 kcal · 25g protein")
+        compose.onNodeWithTag("flavor-pantry-ui-2").assertTextEquals("Flavor match: Spicy")
+        scroll("ingredients-screen", hasTestTag("recipe-card-pantry-ui-2")); compose.onNodeWithTag("recipe-card-pantry-ui-2").performClick()
+        scroll("recipe-detail-screen", hasTestTag("nutrition-pantry-ui-2"))
+        compose.onNodeWithTag("nutrition-pantry-ui-2").assertTextEquals("Per serving: 350 kcal · 25g protein")
+        startCooking()
+        compose.runOnIdle { assertEquals(4, source.calls.count { it.startsWith("pantry-ui-") }) }
     }
 
     @Test fun failedBatchesRetryWithoutLosingCompletedResults() {

@@ -6,4 +6,6 @@ data class RecipePreview(
     val imageUrl: String? = null,
     val category: String? = null,
     val cuisine: String? = null,
+    val minutes: Int? = null,
+    val support: RecipeSupport = RecipeSupport(),
 )

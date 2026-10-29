@@ -173,7 +173,7 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifie
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             RecipeImage(recipe, Modifier.fillMaxWidth().height(156.dp))
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("${recipe.category.uppercase()}  ·  ${recipe.minutes?.let { "$it MIN" } ?: "TOTAL TIME UNKNOWN"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text("${recipe.category.uppercase()}  ·  ${recipe.minutes?.takeIf { it > 0 && !recipe.support.stale }?.let { "$it MIN" } ?: "TOTAL TIME UNKNOWN"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text(recipe.title, style = MaterialTheme.typography.titleLarge)
                 Text(recipe.cuisine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

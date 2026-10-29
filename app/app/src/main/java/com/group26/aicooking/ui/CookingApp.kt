@@ -205,6 +205,7 @@ fun CookingApp(dependencies: AppDependencies) {
                     loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { loadDetail(retry = true) },
                     rawSourceTags = input?.rawTags,
                     preferenceIssues = detail?.preferenceIssues.orEmpty(),
+                    selectedFlavors = preferenceState.saved.flavors,
                     preparationControls = {
                         if (input != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

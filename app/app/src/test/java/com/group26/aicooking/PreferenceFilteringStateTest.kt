@@ -70,7 +70,7 @@ class PreferenceFilteringStateTest {
         assertEquals(listOf("themealdb-1"), source.catalog.filter { vm.sourceFor(it) != null }.map { it.id })
     }
 
-    @Test fun savedChangesWaitForBrowseReuseDetailsAndIgnoreFlavorOnlyEdits() = runTest(dispatcher) {
+    @Test fun savedChangesWaitForBrowseAndReuseDetailsForTimeAndFlavorEdits() = runTest(dispatcher) {
         val source = Source(25)
         val vm = RecipeViewModel(source); advanceUntilIdle()
         val before = source.calls.toList()
@@ -151,17 +151,49 @@ class PreferenceFilteringStateTest {
         assertEquals(1, source.calls.size)
     }
 
-    @Test fun nutritionOnlyAndUnrecognizedOptionsRemainUnverifiedWithoutDetailRequests() = runTest(dispatcher) {
+    @Test fun flavorOnlyUsesBatchesAndChangingFlavorReusesCandidatesAndDetails() = runTest(dispatcher) {
+        val fact = RecipeFactSource("https://example.org/source", "2026-10-29")
+        val source = Source().apply { catalog = catalog.mapIndexed { index, recipe -> recipe.copy(
+            support = RecipeSupport(flavors = when (index) {
+                19, 64 -> mapOf("Spicy" to fact)
+                20 -> mapOf("Sweet" to fact)
+                else -> emptyMap()
+            })) } }
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        val spicy = UserPreferences(cuisines = setOf("Italian"), flavors = setOf("Spicy"))
+        vm.onBrowseVisible(spicy); advanceUntilIdle()
+        assertEquals("themealdb-20", vm.state.value.recipes.first().id)
+        assertEquals(20, vm.state.value.evaluatedCount); assertEquals(40, vm.state.value.pendingCount)
+        assertEquals(RecipeDataCoverage(20, 0, 1), vm.state.value.dataCoverage)
+        assertTrue(vm.state.value.unverified.isEmpty())
+        assertEquals(20, source.calls.count { it.startsWith("themealdb-") })
+        val before = source.calls.toList()
+        vm.onBrowseHidden(); vm.onPreferencesSaved(spicy.copy(flavors = setOf("Sweet"))); advanceUntilIdle()
+        assertEquals(before, source.calls)
+        vm.onBrowseVisible(vm.state.value.savedPreferences); advanceUntilIdle()
+        assertEquals(before, source.calls)
+        vm.onEvent(RecipeEvent.ContinueChecking); advanceUntilIdle()
+        assertEquals("themealdb-21", vm.state.value.recipes.first().id)
+        assertEquals(40, source.calls.count { it.startsWith("themealdb-") })
+        assertEquals(1, source.calls.count { it == "area:Italian" })
+        assertTrue(source.catalog.all { vm.sourceFor(it) == null })
+        vm.onEvent(RecipeEvent.Refresh); advanceUntilIdle()
+        assertEquals(20, vm.state.value.evaluatedCount)
+        assertEquals(60, source.calls.count { it.startsWith("themealdb-") })
+    }
+
+    @Test fun nutritionReadsOneBatchAndUnknownOptionsRemainExplicitWhenOpeningCachedDetails() = runTest(dispatcher) {
         val source = Source(23)
         val vm = RecipeViewModel(source); advanceUntilIdle()
         vm.onBrowseVisible(selected.copy(time = "Unknown time", diets = setOf("High protein", "Low calorie", "Unknown diet")))
         advanceUntilIdle()
         assertEquals(20, vm.state.value.unverified.size)
         assertEquals(3, vm.state.value.pendingCount)
-        assertTrue(source.calls.none { it.startsWith("themealdb-") })
+        assertEquals(20, source.calls.count { it.startsWith("themealdb-") })
         vm.loadDetail("themealdb-1"); advanceUntilIdle()
         assertEquals(4, vm.detail.value.preferenceIssues.size)
         assertEquals(ContentStatus.READY, vm.detail.value.status)
+        assertEquals(20, source.calls.count { it.startsWith("themealdb-") })
     }
 
     @Test fun explicitConflictsDoNotAppearAsUnknownAndMoreCandidatesRemainAvailable() = runTest(dispatcher) {

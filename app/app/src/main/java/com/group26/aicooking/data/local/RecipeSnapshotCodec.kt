@@ -3,6 +3,7 @@ package com.group26.aicooking.data.local
 import com.group26.aicooking.domain.model.Ingredient
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.Step
+import com.group26.aicooking.domain.model.RecipeSupport
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -35,6 +36,7 @@ private data class RecipeSnapshot(
     val imageSourceUrl: String? = null,
     val creativeCommonsConfirmed: String? = null,
     val dateModified: String? = null,
+    val support: RecipeSupport = RecipeSupport(),
 ) {
     fun toRecipe() = Recipe(
         id = id,
@@ -55,6 +57,7 @@ private data class RecipeSnapshot(
         imageSourceUrl = imageSourceUrl,
         creativeCommonsConfirmed = creativeCommonsConfirmed,
         dateModified = dateModified,
+        support = support,
     )
 
     companion object {
@@ -77,6 +80,7 @@ private data class RecipeSnapshot(
             imageSourceUrl = recipe.imageSourceUrl,
             creativeCommonsConfirmed = recipe.creativeCommonsConfirmed,
             dateModified = recipe.dateModified,
+            support = recipe.support,
         )
     }
 }

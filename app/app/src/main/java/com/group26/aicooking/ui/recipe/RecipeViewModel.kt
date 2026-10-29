@@ -8,6 +8,9 @@ import com.group26.aicooking.domain.model.RecipeQuery
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.PreferenceIssue
+import com.group26.aicooking.domain.model.toDisplayRecipe
+import com.group26.aicooking.domain.model.RecipeDataCoverage
+import com.group26.aicooking.data.remote.themealdb.VerifiedRecipeData
 import com.group26.aicooking.domain.usecase.EvaluateRecipePreferences
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.usecase.SearchRecipes
@@ -44,14 +47,18 @@ data class RecipeUiState(
     val excludedCount: Int = 0,
     val batchLoading: Boolean = false,
     val batchError: String? = null,
+    val dataCoverage: RecipeDataCoverage = RecipeDataCoverage(),
 ) {
     val hasCuisineSelection get() = savedPreferences.cuisines.isNotEmpty()
-    val evaluationActive get() = savedPreferences.time != PreferenceOptions.ANY_TIME || savedPreferences.diets.isNotEmpty()
+    val evaluationActive get() = savedPreferences.time != PreferenceOptions.ANY_TIME || savedPreferences.diets.isNotEmpty() ||
+        savedPreferences.flavors.any { it in PreferenceOptions.flavors }
     val hasPreferenceFilters get() = hasCuisineSelection || evaluationActive
     val pendingCount get() = if (evaluationActive) (minOf(totalCandidateCount, 60) - evaluatedCount).coerceAtLeast(0) else 0
     val checkedPreferences get() = buildList {
         if (savedPreferences.time != PreferenceOptions.ANY_TIME) add("Time: ${savedPreferences.time}")
         if (savedPreferences.diets.isNotEmpty()) add("Dietary choices: ${savedPreferences.diets.sorted().joinToString()}")
+        val flavors = savedPreferences.flavors.intersect(PreferenceOptions.flavors.toSet())
+        if (flavors.isNotEmpty()) add("Flavor priority: ${flavors.sorted().joinToString()}")
     }
     val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
     val categories get() = (listOf("All") + availableCategories + (recipes + unverified).map { it.category })
@@ -92,18 +99,20 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
     private var refreshPending = false
 
     private data class CandidateKey(val name: String, val category: String, val cuisines: Set<String>)
-    private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>)
+    private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
+        val flavors: Set<String>, val supportVersion: String = VerifiedRecipeData.VERSION)
     private data class CandidatePool(val key: CandidateKey, val recipes: List<Recipe>,
         val candidates: List<RecipePreview>, val total: Int, val applied: List<String>, val unsupported: List<String>)
     private var pool: CandidatePool? = null
-    // Assessment must not expand the full sources used by ingredient matching.
+    // Batch details must not register cooking sources or alter other result lists.
     private val evaluationDetails = mutableMapOf<String, Recipe?>()
     private val recipeOrder get() = compareBy<Recipe>({ it.title.lowercase(Locale.ROOT) }, { it.id })
-    private fun displayRecipe(preview: RecipePreview) = Recipe(preview.id, preview.title,
-        category = preview.category.orEmpty(), cuisine = preview.cuisine.orEmpty(), imageUrl = preview.imageUrl)
+    private fun displayRecipe(preview: RecipePreview) = preview.toDisplayRecipe()
+    private fun resultOrder(flavors: Set<String>) = compareByDescending<Recipe> { it.support.matchedFlavors(flavors).isNotEmpty() }
+        .then(recipeOrder)
     private fun searchKey() = state.value.let {
         SearchKey(CandidateKey(it.query.trim(), it.category, it.savedPreferences.cuisines.toSet()),
-            it.savedPreferences.time, it.savedPreferences.diets.toSet())
+            it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet())
     }
     private suspend fun ensureCurrent(key: SearchKey) {
         currentCoroutineContext().ensureActive()
@@ -196,6 +205,7 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
         mutableState.update { it.copy(status = ContentStatus.LOADING,
             recipes = if (it.hasPreferenceFilters) emptyList() else it.recipes, unverified = emptyList(),
             unverifiedReasons = emptyMap(), evaluatedCount = 0, excludedCount = 0, totalCandidateCount = 0,
+            dataCoverage = RecipeDataCoverage(),
             batchLoading = false, batchError = null, appliedCuisines = emptyList(), unsupportedCuisines = emptyList(), errorMessage = null) }
         loadJob = viewModelScope.launch {
             var failureMessage = "Recipes could not be loaded. Check your connection and try again."
@@ -285,10 +295,11 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
             ensureCurrent(key)
             evaluationDetails.putAll(result.details)
             mutableState.update { it.copy(
-                recipes = (it.recipes + result.matches.map(::displayRecipe)).sortedWith(recipeOrder),
-                unverified = (it.unverified + result.unverified.map(::displayRecipe)).sortedWith(recipeOrder),
+                recipes = (it.recipes + result.matches.map(::displayRecipe)).sortedWith(resultOrder(key.flavors)),
+                unverified = (it.unverified + result.unverified.map(::displayRecipe)).sortedWith(resultOrder(key.flavors)),
                 unverifiedReasons = it.unverifiedReasons + result.unverifiedReasons,
                 evaluatedCount = offset + candidates.size, excludedCount = it.excludedCount + result.excludedCount,
+                dataCoverage = it.dataCoverage + RecipeDataCoverage.from(result.details.values),
                 batchLoading = false, batchError = null, status = ContentStatus.READY,
             ) }
         } catch (cancelled: CancellationException) { throw cancelled }

@@ -10,6 +10,7 @@ import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.usecase.*
 import com.group26.aicooking.ui.preferences.unappliedDescriptions
 import com.group26.aicooking.ui.recipe.AssessedRecipeDetail
+import com.group26.aicooking.data.remote.themealdb.VerifiedRecipeData
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
@@ -41,6 +42,7 @@ data class IngredientsUiState(
     val loading: Boolean = false,
     val errorMessage: String? = null,
     val batchError: String? = null,
+    val dataCoverage: RecipeDataCoverage = RecipeDataCoverage(),
 ) {
     val pendingCount get() = (minOf(totalCandidateCount, 60) - evaluatedCount).coerceAtLeast(0)
     val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
@@ -74,7 +76,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         if (before != searchKey()) invalidateResults("Preferences changed. Your ingredients are kept. Tap Find recipes to apply.")
     }
     private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>)
-    private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>)
+    private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
+        val flavors: Set<String>, val supportVersion: String = VerifiedRecipeData.VERSION)
     private data class CandidatePool(val key: CandidateKey, val candidates: List<RecipePreview>, val total: Int,
         val cuisines: CuisineSelection, val emptyIngredients: List<String>)
     private var pool: CandidatePool? = null
@@ -83,7 +86,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private var searchJob: Job? = null
     private var completedKey: SearchKey? = null
     private fun searchKey() = state.value.let { SearchKey(CandidateKey(it.ingredients.toSet(), it.savedPreferences.cuisines.toSet()),
-        it.savedPreferences.time, it.savedPreferences.diets.toSet()) }
+        it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet()) }
 
     private suspend fun ensureCurrent(key: SearchKey) {
         currentCoroutineContext().ensureActive()
@@ -96,6 +99,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         if (pool?.key != searchKey().candidates) { pool = null; details.clear() }
         mutableState.update { it.copy(results = null, unverified = emptyList(), unverifiedReasons = emptyMap(),
             unverifiedIngredientMatches = emptyMap(), evaluatedCount = 0, excludedCount = 0, totalCandidateCount = 0,
+            dataCoverage = RecipeDataCoverage(),
             appliedCuisines = emptyList(), unsupportedCuisines = emptyList(), emptyIngredients = emptyList(),
             loading = false, errorMessage = null, batchError = null, message = message) }
     }
@@ -180,14 +184,12 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             completedKey = key
             mutableState.update { current ->
                 val uncertainMatches = current.unverifiedIngredientMatches + checked.unverifiedIngredientMatches
-                current.copy(results = (current.results.orEmpty() + checked.matches).sortedWith(ingredientMatchOrder),
-                    unverified = (current.unverified + checked.unverified).sortedWith(
-                        compareBy<RecipePreview> { uncertainMatches[it.id]?.missingIngredientCount ?: Int.MAX_VALUE }
-                            .thenByDescending { uncertainMatches[it.id]?.matchedIngredientCount ?: 0 }
-                            .thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.id }),
+                current.copy(results = (current.results.orEmpty() + checked.matches).sortedWith(ingredientMatchOrderFor(key.flavors)),
+                    unverified = (current.unverified + checked.unverified).sortedWith(unverifiedIngredientOrder(uncertainMatches, key.flavors)),
                     unverifiedIngredientMatches = uncertainMatches,
                     unverifiedReasons = current.unverifiedReasons + checked.unverifiedReasons,
                     evaluatedCount = offset + batch.size, excludedCount = current.excludedCount + checked.excludedCount,
+                    dataCoverage = current.dataCoverage + RecipeDataCoverage.from(checked.details.values),
                     loading = false)
             }
         } catch (cancelled: CancellationException) { throw cancelled }

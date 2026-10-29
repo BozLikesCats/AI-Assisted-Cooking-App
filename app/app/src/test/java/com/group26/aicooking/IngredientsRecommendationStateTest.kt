@@ -97,9 +97,15 @@ class IngredientsRecommendationStateTest {
         vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
         val first = vm.state.value.results
         vm.onEvent(IngredientsEvent.Input("not added")); vm.onEvent(IngredientsEvent.Description("keep my description"))
-        vm.onPreferencesSaved(UserPreferences(flavors = setOf("Spicy"), requiredIngredients = listOf("beef")))
+        vm.onPreferencesSaved(UserPreferences(requiredIngredients = listOf("beef")))
         assertSame(first, vm.state.value.results)
         val calls = source.calls.toList()
+        vm.onPreferencesSaved(UserPreferences(flavors = setOf("Spicy")))
+        assertNull(vm.state.value.results)
+        assertEquals(calls, source.calls)
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
+        assertEquals(first, vm.state.value.results)
+        assertEquals(calls, source.calls)
         val selected = UserPreferences(time = "Under 10 min", diets = setOf("Vegetarian"))
         vm.onPreferencesSaved(selected); advanceUntilIdle()
         assertNull(vm.state.value.results)
@@ -115,6 +121,27 @@ class IngredientsRecommendationStateTest {
         vm.onPreferencesSaved(UserPreferences()); vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
         assertEquals(first, vm.state.value.results)
         assertEquals(calls, source.calls)
+    }
+
+    @Test fun savedFlavorWaitsForFindThenReordersWithoutNewRequestsOrLosingCounts() = runTest(dispatcher) {
+        val fact = RecipeFactSource("https://example.org/source", "2026-10-29")
+        val source = Source(25).apply { catalog = catalog.mapIndexed { index, recipe -> when (index) {
+            0 -> recipe.copy(ingredients = listOf(Ingredient("Tomato")))
+            19 -> recipe.copy(support = RecipeSupport(flavors = mapOf("Spicy" to fact)))
+            else -> recipe
+        } } }
+        val vm = viewModel(source)
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
+        val before = source.calls.toList()
+        vm.onPreferencesSaved(UserPreferences(flavors = setOf("Spicy")))
+        assertNull(vm.state.value.results); assertEquals(before, source.calls)
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
+        assertEquals(listOf("pantry-1", "pantry-20"), vm.state.value.results!!.take(2).map { it.recipe.id })
+        assertEquals(before, source.calls)
+        assertEquals(20, vm.state.value.evaluatedCount)
+        assertEquals(RecipeDataCoverage(20, 0, 1), vm.state.value.dataCoverage)
+        assertEquals(setOf("Spicy"), vm.assessedDetail("pantry-20")!!.recipe!!.support.flavors.keys)
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle(); assertEquals(before, source.calls)
     }
 
     @Test fun firstAndLaterBatchFailuresKeepTheirOffsetsAndRetryAllFailedBatchDetails() = runTest(dispatcher) {

@@ -16,7 +16,7 @@ class TheMealDbRecipeDataSource(private val api: TheMealDbApi = TheMealDbService
             }
         } else {
             api.searchMealsByName(name).meals.orEmpty().map { it.toRecipe().let { recipe ->
-                recipe.copy(id = "themealdb-${recipe.id}")
+                VerifiedRecipeData.enrich(recipe.copy(id = "themealdb-${recipe.id}"))
             } }.filter { category == "All" || it.category == category }
         }
         return recipes.distinctBy { it.id }
@@ -30,7 +30,7 @@ class TheMealDbRecipeDataSource(private val api: TheMealDbApi = TheMealDbService
         val meals = api.getMealDetails(mealId).meals.orEmpty()
         if (meals.isEmpty()) return null
         val meal = requireNotNull(meals.firstOrNull { it.id.trim() == mealId }) { "Detail ID does not match the requested recipe." }
-        return meal.toRecipe().copy(id = id)
+        return VerifiedRecipeData.enrich(meal.toRecipe().copy(id = id))
     }
 
     override suspend fun findByName(name: String): List<RecipePreview> {

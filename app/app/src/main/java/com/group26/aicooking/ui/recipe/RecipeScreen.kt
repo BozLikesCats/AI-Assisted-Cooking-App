@@ -48,6 +48,9 @@ internal fun PreferenceIssue.description(): String = "$condition — " + when (k
     PreferenceIssueKind.AMBIGUOUS_INGREDIENT -> "unclear ingredients: ${ingredients.joinToString()}"
     PreferenceIssueKind.MISSING_DETAIL -> "recipe details are unavailable"
     PreferenceIssueKind.UNKNOWN_OPTION -> "this option is not recognized"
+    PreferenceIssueKind.INVALID_NUTRITION -> "nutrition values are invalid"
+    PreferenceIssueKind.MISSING_PORTION -> "the serving basis is missing or invalid"
+    PreferenceIssueKind.STALE_SUPPLEMENT -> "supplementary data does not match this recipe version"
 }
 
 @Composable
@@ -131,6 +134,12 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     else if (state.evaluationActive) {
                         item { Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, 60)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
                             Modifier.testTag("evaluation-progress"), style = MaterialTheme.typography.bodyMedium) }
+                        item {
+                            DataCoverage(state.dataCoverage, state.evaluatedCount)
+                            Text("Verified flavor matches first, then title, within checked candidates only.", style = MaterialTheme.typography.bodySmall)
+                            if (state.savedPreferences.diets.any { it == "High protein" || it == "Low calorie" })
+                                Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
+                        }
                         if (state.totalCandidateCount > 60) item {
                             Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, ordered by title. Narrow your search to check others.")
                         }
@@ -144,12 +153,12 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     if (!state.evaluationActive && state.hasCuisineSelection && state.totalCandidateCount > state.recipes.size)
                         item { Notice("Showing the first 60 of ${state.totalCandidateCount} cuisine candidates, ordered by title. Narrow your search to see other recipes.") }
                     items(state.visibleRecipes, key = { it.id }) { recipe ->
-                        CollectionRecipeCard(recipe) { onRecipe(recipe) }
+                        CollectionRecipeCard(recipe, selectedFlavors = state.savedPreferences.flavors) { onRecipe(recipe) }
                     }
                     if (state.evaluationActive && !(state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())) {
                         item { Text("Needs confirmation (${state.unverified.size})", Modifier.testTag("unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
                         items(state.unverified, key = { it.id }) { recipe ->
-                            CollectionRecipeCard(recipe, state.unverifiedReasons[recipe.id].orEmpty()) { onRecipe(recipe) }
+                            CollectionRecipeCard(recipe, state.unverifiedReasons[recipe.id].orEmpty(), state.savedPreferences.flavors) { onRecipe(recipe) }
                         }
                         if (state.batchLoading) item { LoadingState("Checking the next batch…") }
                         else if (state.batchError != null) item {
@@ -193,7 +202,7 @@ private fun IngredientsShortcut(onClick: () -> Unit) {
 }
 
 @Composable
-private fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyList(), onClick: () -> Unit) {
+private fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(), onClick: () -> Unit) {
     val fontScale = LocalDensity.current.fontScale
     Card(onClick, Modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}"),
         shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -202,12 +211,12 @@ private fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> =
             if (maxWidth < 300.dp || fontScale > 1.2f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     RecipeImage(recipe, Modifier.fillMaxWidth().height(120.dp))
-                    CollectionRecipeInfo(recipe, issues)
+                    CollectionRecipeInfo(recipe, issues, selectedFlavors)
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     RecipeImage(recipe, Modifier.size(100.dp))
-                    Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe, issues) }
+                    Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe, issues, selectedFlavors) }
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.primary)
                 }
@@ -217,13 +226,14 @@ private fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> =
 }
 
 @Composable
-private fun CollectionRecipeInfo(recipe: Recipe, issues: List<PreferenceIssue>) {
+private fun CollectionRecipeInfo(recipe: Recipe, issues: List<PreferenceIssue>, selectedFlavors: Set<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (recipe.category.isNotBlank()) Text(recipe.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Text(recipe.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
-        val metadata = listOfNotNull(recipe.cuisine.takeIf { it.isNotBlank() }, recipe.minutes?.let { "$it min" }).joinToString(" · ")
+        val metadata = listOfNotNull(recipe.cuisine.takeIf { it.isNotBlank() }, recipe.minutes?.takeIf { it > 0 && !recipe.support.stale }?.let { "$it min" }).joinToString(" · ")
         if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        RecipeFacts(recipe, selectedFlavors)
         if (issues.isNotEmpty()) Text("Needs confirmation: ${issues.joinToString("; ") { it.description() }}",
             Modifier.testTag("recipe-issues-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
     }
@@ -235,7 +245,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     imageUnavailable: Boolean = false, onRetryImage: () -> Unit = {},
     preparing: Boolean = false, onFinishPreparing: () -> Unit = {},
     preparationControls: (@Composable () -> Unit)? = null, rawSourceTags: String? = null,
-    preferenceIssues: List<PreferenceIssue> = emptyList(), onStart: (Recipe) -> Unit) {
+    preferenceIssues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(), onStart: (Recipe) -> Unit) {
     var showSource by rememberSaveable(recipe?.id, source?.version) { mutableStateOf(false) }
     var showOriginal by rememberSaveable(recipe?.id, source?.version) { mutableStateOf(false) }
     val largeText = LocalDensity.current.fontScale > 1.3f
@@ -256,7 +266,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                             Text(recipe.title, Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif))
                             Text(listOf(recipe.category, recipe.cuisine,
-                                recipe.minutes?.let { "$it min" } ?: "Total time unknown").filter { it.isNotBlank() }.joinToString(" · "),
+                                recipe.minutes?.takeIf { it > 0 && !recipe.support.stale }?.let { "$it min" } ?: "Total time unknown").filter { it.isNotBlank() }.joinToString(" · "),
                                 Modifier.testTag("detail-metadata"), style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -274,6 +284,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                     if (preferenceIssues.isNotEmpty()) item(key = "detail-preference-issues") {
                         Notice("Needs confirmation: ${preferenceIssues.joinToString("; ") { it.description() }}")
                     }
+                    item(key = "detail-data") { RecipeFacts(recipe, selectedFlavors, showSources = true) }
                     if (recipe.description.isNotBlank()) item { Text(recipe.description, style = MaterialTheme.typography.bodyMedium) }
                     if (preparing) item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

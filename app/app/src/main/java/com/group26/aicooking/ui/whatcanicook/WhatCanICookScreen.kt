@@ -112,6 +112,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         if (preferences.cuisines.isNotEmpty()) add("Cuisines: ${preferences.cuisines.sorted().joinToString()}")
                         if (preferences.time != PreferenceOptions.ANY_TIME) add("Time: ${preferences.time}")
                         if (preferences.diets.isNotEmpty()) add("Dietary choices: ${preferences.diets.sorted().joinToString()}")
+                        if (preferences.flavors.isNotEmpty()) add("Flavor priority: ${preferences.flavors.sorted().joinToString()}")
                     }
                     if (conditions.isNotEmpty()) Text("Saved conditions: ${conditions.joinToString("; ")}", Modifier.testTag("ingredient-preferences"))
                     if (state.appliedCuisines.isNotEmpty()) Text("Applied cuisines: ${state.appliedCuisines.joinToString()}")
@@ -179,8 +180,11 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                     item {
                         Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, 60)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
                             Modifier.testTag("ingredient-progress"))
+                        DataCoverage(state.dataCoverage, state.evaluatedCount)
+                        if (state.savedPreferences.diets.any { it == "High protein" || it == "Low calorie" })
+                            Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
                     }
-                    item { Text("Sorted by fewest missing ingredient types, then most matched, within checked candidates only. Quantities still need checking.",
+                    item { Text("Sorted by fewest missing types, then most matched, then verified flavor matches, within checked candidates only. Quantities still need checking.",
                         style = MaterialTheme.typography.bodySmall) }
                     if (state.totalCandidateCount > 60) item {
                         Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, selected by title. Change ingredients or preferences to narrow the search.")
@@ -194,12 +198,12 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         })
                     }
                     results.forEach { match -> item(key = match.recipe.id) {
-                        IngredientResultCard(match.recipe, match, emptyList(), explanations, onRecipe)
+                        IngredientResultCard(match.recipe, match, emptyList(), explanations, state.savedPreferences.flavors, onRecipe)
                     } }
                     item { Text("Needs confirmation (${state.unverified.size})", Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
                     state.unverified.forEach { preview -> item(key = preview.id) {
                         IngredientResultCard(preview, state.unverifiedIngredientMatches[preview.id],
-                            state.unverifiedReasons[preview.id].orEmpty(), null, onRecipe)
+                            state.unverifiedReasons[preview.id].orEmpty(), null, state.savedPreferences.flavors, onRecipe)
                     } }
                 }
             }
@@ -214,9 +218,9 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
 
 @Composable
 private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredientMatch?, issues: List<PreferenceIssue>,
-    explanations: List<CandidateExplanation>?, onRecipe: (Recipe) -> Unit) {
+    explanations: List<CandidateExplanation>?, selectedFlavors: Set<String>, onRecipe: (Recipe) -> Unit) {
     var expanded by rememberSaveable(preview.id, match?.missingIngredients) { mutableStateOf(false) }
-    val recipe = Recipe(preview.id, preview.title, category = preview.category.orEmpty(), cuisine = preview.cuisine.orEmpty(), imageUrl = preview.imageUrl)
+    val recipe = preview.toDisplayRecipe()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (explanations != null) {
             Text("Rule: this candidate matched at least one entered ingredient name.")
@@ -225,6 +229,7 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
             else Notice("No valid explanation for this candidate and source version. The rule and recipe remain available.", Modifier.testTag("explanation-fallback"))
         }
         RecipeCard(recipe, { onRecipe(recipe) })
+        RecipeFacts(recipe, selectedFlavors)
         if (match == null) Text("Ingredient match and missing counts are unknown.", Modifier.testTag("ingredient-counts-${preview.id}"))
         else {
             Text("Matched ${match.matchedIngredientCount} of ${match.totalIngredientCount} ingredient types · Missing ${match.missingIngredientCount}", Modifier.testTag("ingredient-counts-${preview.id}"))

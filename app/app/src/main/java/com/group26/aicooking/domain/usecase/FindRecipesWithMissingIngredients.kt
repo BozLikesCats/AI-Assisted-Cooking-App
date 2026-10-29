@@ -48,11 +48,10 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
                 if (match != null) uncertainMatches[preview.id] = match
             }
         }
-        return MissingIngredientSearchResult(matches.sortedWith(ingredientMatchOrder),
-            unverified.sortedWith(compareBy<RecipePreview> { uncertainMatches[it.id]?.missingIngredientCount ?: Int.MAX_VALUE }
-                .thenByDescending { uncertainMatches[it.id]?.matchedIngredientCount ?: 0 }
-                .thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.id }),
-            reasons, uncertainMatches, excluded, checked.details)
+        return MissingIngredientSearchResult(matches.sortedWith(ingredientMatchOrderFor(preferences.flavors)),
+            unverified.sortedWith(unverifiedIngredientOrder(uncertainMatches, preferences.flavors)),
+            reasons, uncertainMatches, excluded, checked.details,
+            checked.matchedFlavors.filterKeys { id -> matches.any { it.recipe.id == id } || reasons.containsKey(id) })
     }
 
     suspend fun search(
@@ -111,9 +110,18 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
     }
 }
 
-val ingredientMatchOrder: Comparator<MissingIngredientMatch> = compareBy<MissingIngredientMatch> { it.missingIngredientCount }
+val ingredientMatchOrder: Comparator<MissingIngredientMatch> = ingredientMatchOrderFor(emptySet())
+
+fun ingredientMatchOrderFor(flavors: Set<String>): Comparator<MissingIngredientMatch> = compareBy<MissingIngredientMatch> { it.missingIngredientCount }
     .thenByDescending { it.matchedIngredientCount }
+    .thenByDescending { it.recipe.support.matchedFlavors(flavors).isNotEmpty() }
     .thenBy { it.recipe.title.lowercase(Locale.ROOT) }.thenBy { it.recipe.id }
+
+fun unverifiedIngredientOrder(matches: Map<String, MissingIngredientMatch>, flavors: Set<String>): Comparator<RecipePreview> =
+    compareBy<RecipePreview> { matches[it.id]?.missingIngredientCount ?: Int.MAX_VALUE }
+        .thenByDescending { matches[it.id]?.matchedIngredientCount ?: 0 }
+        .thenByDescending { it.support.matchedFlavors(flavors).isNotEmpty() }
+        .thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.id }
 
 private fun ingredientMatch(preview: RecipePreview, recipe: Recipe, available: List<String>): MissingIngredientMatch? {
     val names = recipe.ingredients.map { it.name.trim().replace(Regex("\\s+"), " ") }

@@ -81,6 +81,38 @@ class PreferenceFilteringUiTest {
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
     }
 
+    @Test fun sourcedNutritionAndFlavorAreVisibleInResultsAndTheSameDetail() {
+        val fact = RecipeFactSource("https://example.org/recipe", "2026-10-29", "Offline UI source")
+        source.catalog = source.catalog.take(3).mapIndexed { index, recipe -> recipe.copy(
+            support = if (index == 2) RecipeSupport() else RecipeSupport(
+                timeSource = fact, nutrition = RecipeNutrition(400.0, 20.0, 2.0, "Half the recipe", fact),
+                flavors = if (index == 1) mapOf("Spicy" to fact) else emptyMap())) }
+        waitForResults()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        for (label in listOf("Italian", "High protein", "Low calorie", "Spicy")) {
+            scroll("preferences-screen", hasText(label)); compose.onNodeWithText(label).performClick()
+        }
+        scroll("preferences-screen", hasText("Save preferences")); compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithContentDescription("Back").performClick(); waitForResults()
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
+            assertEquals(listOf("offline-2", "offline-1"), state.recipes.map { it.id })
+            assertEquals(listOf("offline-3"), state.unverified.map { it.id })
+        }
+        scroll("recipes-screen", hasTestTag("recipe-card-offline-2"))
+        compose.onNodeWithTag("nutrition-offline-2", useUnmergedTree = true).assertTextEquals("Per serving: 400 kcal · 20g protein")
+        compose.onNodeWithTag("flavor-offline-2", useUnmergedTree = true).assertTextEquals("Flavor match: Spicy")
+        compose.activityRule.scenario.recreate(); waitForResults()
+        scroll("recipes-screen", hasTestTag("recipe-card-offline-2")); compose.onNodeWithTag("recipe-card-offline-2").performClick()
+        scroll("recipe-detail-screen", hasTestTag("nutrition-offline-2"))
+        compose.onNodeWithTag("nutrition-offline-2").assertTextEquals("Per serving: 400 kcal · 20g protein")
+        scroll("recipe-detail-screen", hasText("Checked 2026-10-29. Offline UI source"))
+        compose.onNodeWithText("Checked 2026-10-29. Offline UI source").assertIsDisplayed()
+        compose.onNodeWithTag("start-cooking").performClick(); compose.onNodeWithTag("confirm-review").performClick()
+        scroll("cooking-screen", hasTestTag("step-counter")); compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
+        compose.runOnIdle { assertEquals(3, source.lookups.size) }
+    }
+
     @Test fun passedResultsAndNavigationSurviveRecreationWithoutMoreLookups() {
         savePreferences()
         scroll("recipes-screen", hasTestTag("passed-results"))

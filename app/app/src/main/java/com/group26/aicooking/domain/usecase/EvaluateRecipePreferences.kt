@@ -21,7 +21,8 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
         val distinct = candidates.distinctBy { it.id }
         require(distinct.size <= 20) { "Evaluate at most 20 candidates per batch." }
         val needsDetail = requireIngredientDetails || preferences.time in PreferenceOptions.times.drop(1) ||
-            preferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" }
+            preferences.diets.any { it in PreferenceOptions.diets } ||
+            preferences.flavors.any { it in PreferenceOptions.flavors }
         val permits = Semaphore(4)
         val checked = coroutineScope {
             distinct.map { preview -> async {
@@ -31,7 +32,7 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
                         knownDetails[preview.id] else source.getRecipe(preview.id)
                     currentCoroutineContext().ensureActive()
                     require(recipe == null || recipe.id == preview.id) { "Detail ID does not match candidate." }
-                    Triple(preview, recipe, check(recipe, preferences))
+                    Triple(preview.withDetailData(recipe), recipe, check(recipe, preferences))
                 }
             } }.awaitAll()
         }
@@ -43,6 +44,8 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
                 .associate { it.first.id to it.third.second },
             excludedCount = checked.count { it.third.first == RecipeDetailStatus.EXCLUDED },
             details = if (needsDetail) checked.associate { it.first.id to it.second } else emptyMap(),
+            matchedFlavors = checked.filter { it.third.first != RecipeDetailStatus.EXCLUDED }
+                .associate { it.first.id to it.first.support.matchedFlavors(preferences.flavors) },
         )
     }
 
@@ -54,6 +57,7 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
             when {
                 time !in PreferenceOptions.times -> issues += PreferenceIssue(time, PreferenceIssueKind.UNKNOWN_OPTION)
                 recipe == null -> issues += PreferenceIssue(time, PreferenceIssueKind.MISSING_DETAIL)
+                recipe.support.stale -> issues += PreferenceIssue(time, PreferenceIssueKind.STALE_SUPPLEMENT)
                 recipe.minutes == null -> issues += PreferenceIssue(time, PreferenceIssueKind.UNKNOWN_TIME)
                 recipe.minutes <= 0 -> issues += PreferenceIssue(time, PreferenceIssueKind.INVALID_TIME)
                 else -> excluded = !when (time) {
@@ -70,7 +74,16 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
                 "Vegetarian" -> SpecialRequirement.VEGETARIAN
                 "Halal-friendly" -> SpecialRequirement.HALAL_FRIENDLY
                 "High protein", "Low calorie" -> {
-                    issues += PreferenceIssue(diet, PreferenceIssueKind.MISSING_NUTRITION)
+                    val nutrition = recipe?.support?.nutrition
+                    val issue = when {
+                        recipe == null -> PreferenceIssueKind.MISSING_DETAIL
+                        recipe.support.stale -> PreferenceIssueKind.STALE_SUPPLEMENT
+                        nutrition == null -> PreferenceIssueKind.MISSING_NUTRITION
+                        else -> nutrition.issueFor(diet)
+                    }
+                    if (issue != null) issues += PreferenceIssue(diet, issue)
+                    else if (diet == "High protein" && checkNotNull(nutrition?.proteinGramsPerServing) < 20.0 ||
+                        diet == "Low calorie" && checkNotNull(nutrition?.kcalPerServing) > 400.0) excluded = true
                     continue
                 }
                 else -> {

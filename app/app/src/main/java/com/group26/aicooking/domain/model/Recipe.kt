@@ -19,4 +19,5 @@ data class Recipe(
     val imageSourceUrl: String? = null,
     val creativeCommonsConfirmed: String? = null,
     val dateModified: String? = null,
+    val support: RecipeSupport = RecipeSupport(),
 )
