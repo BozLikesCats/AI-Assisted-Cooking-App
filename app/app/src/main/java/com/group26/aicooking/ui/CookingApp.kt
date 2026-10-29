@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -129,6 +130,10 @@ fun CookingApp(dependencies: AppDependencies) {
     val recipeState by recipes.state.collectAsStateWithLifecycle()
     val recipeDetail by recipes.detail.collectAsStateWithLifecycle()
     val preferenceState by preferences.state.collectAsStateWithLifecycle()
+    LaunchedEffect(preferenceState.saved) {
+        recipes.onPreferencesSaved(preferenceState.saved)
+        ingredients.onPreferencesSaved(preferenceState.saved)
+    }
     val ingredientState by ingredients.state.collectAsStateWithLifecycle()
     val cookingState by cooking.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
@@ -157,10 +162,15 @@ fun CookingApp(dependencies: AppDependencies) {
     }
         NavHost(nav, startDestination = "recipes", modifier = Modifier.fillMaxSize()) {
             composable("recipes") {
+                LifecycleResumeEffect(Unit) {
+                    recipes.onBrowseVisible(preferences.state.value.saved)
+                    onPauseOrDispose { recipes.onBrowseHidden() }
+                }
                 AppPage("recipes", back, ::navigate) {
                 RecipeScreen(recipeState, recipes::onEvent,
                     currentPreviewId = cookingState.previewId, onResume = { navigate("cooking/$it") },
                     onIngredients = { navigate("whatcanicook") },
+                    onPreferences = { navigate("preferences") },
                     onRecipe = { recipe -> navigate("recipe/${recipe.id}") })
                 }
             }

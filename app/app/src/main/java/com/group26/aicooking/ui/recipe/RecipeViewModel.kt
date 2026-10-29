@@ -3,7 +3,12 @@ package com.group26.aicooking.ui.recipe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.PreferenceOptions
+import com.group26.aicooking.domain.model.RecipeQuery
+import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.domain.repository.RecipeDataSource
+import com.group26.aicooking.domain.usecase.SearchRecipes
+import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +29,24 @@ data class RecipeUiState(
     val status: ContentStatus = ContentStatus.LOADING,
     val availableCategories: List<String> = emptyList(),
     val loadedRecipes: List<Recipe> = emptyList(),
+    val savedPreferences: UserPreferences = UserPreferences(),
+    val appliedCuisines: List<String> = emptyList(),
+    val unsupportedCuisines: List<String> = emptyList(),
+    val totalCandidateCount: Int = 0,
+    val errorMessage: String? = null,
 ) {
+    val hasCuisineSelection get() = savedPreferences.cuisines.isNotEmpty()
+    val unappliedPreferences get() = buildList {
+        if (savedPreferences.time != PreferenceOptions.ANY_TIME) add("Time: ${savedPreferences.time}")
+        if (savedPreferences.flavors.isNotEmpty()) add("Flavors: ${savedPreferences.flavors.sorted().joinToString()}")
+        if (savedPreferences.diets.isNotEmpty()) add("Dietary choices: ${savedPreferences.diets.sorted().joinToString()}")
+        savedPreferences.defaultCategory?.takeIf(String::isNotBlank)?.let { add("Saved category: $it") }
+        savedPreferences.defaultArea?.takeIf(String::isNotBlank)?.let { add("Saved region: $it") }
+        if (savedPreferences.requiredIngredients.isNotEmpty()) add("Required ingredients: ${savedPreferences.requiredIngredients.joinToString()}")
+        if (savedPreferences.excludedIngredients.isNotEmpty()) add("Excluded ingredients: ${savedPreferences.excludedIngredients.joinToString()}")
+        if (savedPreferences.specialRequirements.isNotEmpty()) add("Other dietary choices: " +
+            savedPreferences.specialRequirements.sortedBy { it.name }.joinToString { it.name.lowercase(Locale.ROOT).replace('_', ' ') })
+    }
     val categories get() = (listOf("All") + availableCategories + recipes.map { it.category })
         .filter { it.isNotBlank() }.distinct()
     val visibleRecipes get() = recipes.filter {
@@ -52,12 +74,44 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
     private val mutableDetail = MutableStateFlow(RecipeDetailUiState())
     val detail = mutableDetail.asStateFlow()
     private val sources = mutableMapOf<String, RecipeSourceInput>()
+    private var supportedAreas: List<String>? = null
+    private var categoriesLoaded = false
+    private var browseVisible = false
+    private var refreshPending = false
+
+    private data class SearchKey(val name: String, val category: String, val cuisines: Set<String>)
+    private fun searchKey() = state.value.let { SearchKey(it.query.trim(), it.category, it.savedPreferences.cuisines.toSet()) }
+    private suspend fun ensureCurrent(key: SearchKey) {
+        currentCoroutineContext().ensureActive()
+        if (key != searchKey()) throw CancellationException("Search conditions changed")
+    }
+
+    fun onPreferencesSaved(preferences: UserPreferences) {
+        val changed = preferences.cuisines != state.value.savedPreferences.cuisines
+        mutableState.update { it.copy(savedPreferences = preferences) }
+        if (changed) {
+            loadJob?.cancel()
+            refreshPending = true
+            mutableState.update { it.copy(status = ContentStatus.LOADING, appliedCuisines = emptyList(),
+                unsupportedCuisines = emptyList(), errorMessage = null) }
+            if (browseVisible) load()
+        }
+    }
+
+    fun onBrowseVisible(preferences: UserPreferences) {
+        browseVisible = true
+        onPreferencesSaved(preferences)
+        if (refreshPending) load()
+    }
+
+    fun onBrowseHidden() { browseVisible = false }
 
     fun source(key: String): RecipeSourceInput? = sources[key]
     fun sourceFor(recipe: Recipe): RecipeSourceInput? = sources.values.lastOrNull { it.recipe.id == recipe.id }
     fun registerSource(input: RecipeSourceInput) {
         val frozen = rememberSource(input)
-        mutableState.update { current -> current.copy(recipes = current.recipes.filterNot { it.id == input.recipe.id } + frozen.recipe,
+        mutableState.update { current -> current.copy(recipes = if (current.hasCuisineSelection) current.recipes
+            else current.recipes.filterNot { it.id == input.recipe.id } + frozen.recipe,
             loadedRecipes = knownRecipes()) }
     }
 
@@ -92,13 +146,17 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
                 mutableState.update { it.copy(category = event.value) }
                 load()
             }
-            RecipeEvent.Retry -> load()
+            RecipeEvent.Retry -> if (loadJob?.isActive != true) {
+                supportedAreas = null
+                load()
+            }
             RecipeEvent.ClearFilters -> {
                 mutableState.update { it.copy(query = "", category = "All") }
                 load()
             }
             RecipeEvent.PreviewError -> {
                 loadJob?.cancel()
+                refreshPending = false
                 mutableState.update { it.copy(status = ContentStatus.ERROR) }
             }
         }
@@ -106,26 +164,59 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
 
     private fun load(debounce: Boolean = false) {
         loadJob?.cancel()
-        val query = state.value.query.trim()
-        val category = state.value.category
-        mutableState.update { it.copy(status = ContentStatus.LOADING) }
+        refreshPending = false
+        val key = searchKey()
+        mutableState.update { it.copy(status = ContentStatus.LOADING, appliedCuisines = emptyList(),
+            unsupportedCuisines = emptyList(), errorMessage = null) }
         loadJob = viewModelScope.launch {
+            var failureMessage = "Recipes could not be loaded. Check your connection and try again."
             try {
                 if (debounce) delay(300)
-                val recipes = source.getRecipes(query, category)
-                currentCoroutineContext().ensureActive()
-                recipes.mapNotNull(::snapshot).forEach(::rememberSource)
-                mutableState.update { it.copy(recipes = recipes, loadedRecipes = knownRecipes(), status = ContentStatus.READY) }
+                ensureCurrent(key)
+                if (key.cuisines.isEmpty()) {
+                    val recipes = source.getRecipes(key.name, key.category)
+                    ensureCurrent(key)
+                    recipes.mapNotNull(::snapshot).forEach(::rememberSource)
+                    mutableState.update { it.copy(recipes = recipes, totalCandidateCount = recipes.size,
+                        loadedRecipes = knownRecipes(), status = ContentStatus.READY) }
+                } else {
+                    failureMessage = "Cuisine list could not be loaded. Try again."
+                    val areas = supportedAreas ?: source.listAreas().map(String::trim).filter(String::isNotEmpty)
+                        .sorted().distinctBy { it.lowercase(Locale.ROOT) }.also {
+                            ensureCurrent(key)
+                            check(it.isNotEmpty()) { "Empty area list" }
+                            supportedAreas = it
+                        }
+                    val matched = key.cuisines.sorted().associateWith { selected ->
+                        if (PreferenceOptions.cuisines.none { it.equals(selected.trim(), ignoreCase = true) }) null
+                        else areas.firstOrNull { it.equals(selected.trim(), ignoreCase = true) }
+                    }
+                    val applied = matched.values.filterNotNull().distinct().sorted()
+                    val unsupported = matched.filterValues { it == null }.keys.toList()
+                    failureMessage = "Cuisine search failed. Try again to load all supported cuisines."
+                    val candidates = if (applied.isEmpty()) emptyList() else SearchRecipes(source).search(
+                        RecipeQuery(name = key.name.takeIf(String::isNotBlank), category = key.category.takeUnless { it == "All" }),
+                        applied.toSet(),
+                    ).matches.sortedWith(compareBy({ it.title.lowercase(Locale.ROOT) }, { it.id }))
+                    ensureCurrent(key)
+                    // These are previews, including demo previews. Only loadDetail may register their full source.
+                    val recipes = candidates.take(60).map { Recipe(id = it.id, title = it.title,
+                        category = it.category.orEmpty(), cuisine = it.cuisine.orEmpty(), imageUrl = it.imageUrl) }
+                    mutableState.update { it.copy(recipes = recipes, appliedCuisines = applied,
+                        unsupportedCuisines = unsupported, totalCandidateCount = candidates.size, status = ContentStatus.READY) }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                currentCoroutineContext().ensureActive()
-                mutableState.update { it.copy(status = ContentStatus.ERROR) }
+                ensureCurrent(key)
+                mutableState.update { it.copy(status = ContentStatus.ERROR, errorMessage = failureMessage) }
+                return@launch
             }
-            if (state.value.availableCategories.isEmpty()) {
+            if (!categoriesLoaded) {
                 try {
                     val categories = source.getCategories()
-                    currentCoroutineContext().ensureActive()
+                    ensureCurrent(key)
+                    categoriesLoaded = true
                     mutableState.update { it.copy(availableCategories = categories) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

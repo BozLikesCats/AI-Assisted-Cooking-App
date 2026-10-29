@@ -2,12 +2,19 @@ package com.group26.aicooking.data.demo
 
 import com.group26.aicooking.domain.model.Ingredient
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.repository.RecipeDataSource
 
 /** Original, fixed UI fixtures. No API call, nutritional claim or real cooking validation. */
 class DemoRecipeDataSource : RecipeDataSource {
     override suspend fun getRecipes(query: String, category: String) = recipes
+    override suspend fun getCategories() = recipes.map { it.category }.distinct().sorted()
+    override suspend fun listAreas() = recipes.map { it.cuisine }.distinct().sorted()
+    override suspend fun findByName(name: String) = recipes.filter { it.title.contains(name.trim(), ignoreCase = true) }.map(::preview)
+    override suspend fun findByCategory(category: String) = recipes.filter { it.category == category.trim() }.map(::preview)
+    override suspend fun findByArea(area: String) = recipes.filter { it.cuisine == area.trim() }.map(::preview)
+    private fun preview(recipe: Recipe) = RecipePreview(recipe.id, recipe.title, recipe.imageUrl, recipe.category, recipe.cuisine)
 
     companion object {
         val recipes = listOf(

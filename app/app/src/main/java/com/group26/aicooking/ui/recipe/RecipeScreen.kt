@@ -40,8 +40,10 @@ import com.group26.aicooking.ui.prototype.PrototypeRecipe
 @Composable
 fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     currentPreviewId: String? = null, onResume: (String) -> Unit = {}, onIngredients: () -> Unit,
+    onPreferences: () -> Unit = {},
     onRecipe: (Recipe) -> Unit) {
-    val filtered = state.query.isNotBlank() || state.category != "All"
+    val searchFiltered = state.query.isNotBlank() || state.category != "All"
+    val filtered = searchFiltered || state.hasCuisineSelection
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("recipes-screen").semantics {
@@ -78,22 +80,38 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     }
                 }
             }
+            if (state.hasCuisineSelection || state.unappliedPreferences.isNotEmpty()) item(key = "preferences") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.hasCuisineSelection) Text("Selected cuisines: ${state.savedPreferences.cuisines.sorted().joinToString()}",
+                        Modifier.testTag("selected-cuisines"), style = MaterialTheme.typography.bodyMedium)
+                    if (state.status == ContentStatus.READY && state.appliedCuisines.isNotEmpty())
+                        Text("Applied cuisines: ${state.appliedCuisines.joinToString()}", Modifier.testTag("applied-cuisines"))
+                    if (state.status == ContentStatus.READY && state.appliedCuisines.isNotEmpty() && state.unsupportedCuisines.isNotEmpty())
+                        Notice("Not supported: ${state.unsupportedCuisines.joinToString()}. Cuisine coverage is incomplete.")
+                    if (state.unappliedPreferences.isNotEmpty()) Notice("Not applied to these results: ${state.unappliedPreferences.joinToString("; ")}. These conditions have not been checked.")
+                    TextButton(onPreferences, Modifier.testTag("edit-recipe-preferences")) { Text("Edit preferences") }
+                }
+            }
             item(key = "collection-heading") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (filtered) "Search results" else "Recipe collection",
+                    Text(if (state.hasCuisineSelection) "Cuisine results" else if (filtered) "Search results" else "Recipe collection",
                         Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    if (filtered) TextButton({
+                    if (searchFiltered) TextButton({
                         onEvent(RecipeEvent.ClearFilters)
-                    }, Modifier.testTag("clear-recipe-filters")) { Text("Clear filters") }
-                    else IconButton({ onEvent(RecipeEvent.Retry) }, Modifier.testTag("refresh-recipes"),
+                    }, Modifier.testTag("clear-recipe-filters")) { Text("Clear search") }
+                    IconButton({ onEvent(RecipeEvent.Retry) }, Modifier.testTag("refresh-recipes"),
                         enabled = state.status != ContentStatus.LOADING) { Icon(Icons.Default.Refresh, "Refresh recipes") }
                 }
             }
             when (state.status) {
                 ContentStatus.LOADING -> item { LoadingState("Loading recipes…") }
-                ContentStatus.ERROR -> item { ErrorState(message = "Check your connection and try again.") { onEvent(RecipeEvent.Retry) } }
+                ContentStatus.ERROR -> item { ErrorState(message = state.errorMessage ?: "Check your connection and try again.") { onEvent(RecipeEvent.Retry) } }
                 ContentStatus.READY -> {
-                    if (state.visibleRecipes.isEmpty()) item { EmptyState("No recipes found", "Try another name or clear the filters.") }
+                    if (state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())
+                        item { EmptyState("No supported cuisines", "Not supported: ${state.unsupportedCuisines.joinToString()}. Edit preferences to choose another cuisine.") }
+                    else if (state.visibleRecipes.isEmpty()) item { EmptyState("No recipes found", "Try another name, clear the search or edit your cuisine preferences.") }
+                    if (state.hasCuisineSelection && state.totalCandidateCount > state.recipes.size)
+                        item { Notice("Showing the first 60 of ${state.totalCandidateCount} cuisine candidates, ordered by title. Narrow your search to see other recipes.") }
                     items(state.visibleRecipes, key = { it.id }) { recipe ->
                         CollectionRecipeCard(recipe) { onRecipe(recipe) }
                     }

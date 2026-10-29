@@ -180,4 +180,38 @@ class SearchRecipesTest {
             runBlocking { SearchRecipes(source).search(RecipeQuery(name = "soup", area = "Italian")) }
         }
     }
+
+    @Test fun multipleAreasUnionBeforeIntersectingAndPreservePreviewMetadata() = runBlocking {
+        val source = FakeSource(
+            names = mapOf("soup" to listOf(RecipePreview("1", "Soup", imageUrl = "image"), preview("2"), preview("3"))),
+            categories = mapOf("Vegetarian" to listOf(preview("1"), preview("2"))),
+            areas = mapOf("Italian" to listOf(preview("1"), preview("1"), preview("3")),
+                "British" to listOf(preview("2")), "Indian" to emptyList()),
+        )
+        val result = SearchRecipes(source).search(RecipeQuery(name = "soup", category = "Vegetarian"),
+            setOf(" Italian ", "italian", "British", "Indian"))
+        assertEquals(setOf("1", "2"), result.matches.map { it.id }.toSet())
+        assertTrue(result.matches.all { it.category == "Vegetarian" })
+        assertEquals("Italian", result.matches.single { it.id == "1" }.cuisine)
+        assertEquals("British", result.matches.single { it.id == "2" }.cuisine)
+        assertEquals("image", result.matches.single { it.id == "1" }.imageUrl)
+        assertEquals(listOf("name:soup", "category:Vegetarian", "area:British", "area:Indian", "area:Italian"), source.requests)
+        assertTrue(source.detailsRequested.isEmpty())
+    }
+
+    @Test fun multipleAreasRejectAmbiguousOrEmptyInputAndPropagateFailures() {
+        val source = FakeSource(areas = mapOf("British" to listOf(preview("1"))), failure = "Italian")
+        val search = SearchRecipes(source)
+        for (areas in listOf(emptySet(), setOf(" "))) {
+            assertThrows(IllegalArgumentException::class.java) { runBlocking { search.search(RecipeQuery(), areas) } }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { search.search(RecipeQuery(area = "British"), setOf("Italian")) }
+        }
+        assertTrue(source.requests.isEmpty())
+        assertThrows(IOException::class.java) {
+            runBlocking { search.search(RecipeQuery(), setOf("Italian", "British")) }
+        }
+        assertEquals(listOf("area:British", "area:Italian"), source.requests)
+    }
 }

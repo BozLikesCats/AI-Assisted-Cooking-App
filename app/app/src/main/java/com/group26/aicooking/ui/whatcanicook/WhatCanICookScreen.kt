@@ -96,6 +96,8 @@ fun WhatCanICookScreen(state: IngredientsUiState, recipes: List<Recipe>, onEvent
                             enabled = state.ingredients.isNotEmpty() && recipes.isNotEmpty())
                         Text(if (recipes.isEmpty()) "Open Browse to load recipes first." else "Matches recipes you’ve loaded in Browse.",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp), color = colors.onSurfaceVariant)
+                        Text("Cuisine preferences currently apply to Browse only.",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
             }

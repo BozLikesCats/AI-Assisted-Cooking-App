@@ -6,6 +6,7 @@ import com.group26.aicooking.ai.*
 import kotlinx.serialization.json.*
 import java.util.UUID
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.UserPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -41,6 +42,13 @@ sealed interface IngredientsEvent {
 class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
     private val mutableState = MutableStateFlow(IngredientsUiState())
     val state = mutableState.asStateFlow()
+    private var savedPreferences = UserPreferences()
+    fun onPreferencesSaved(preferences: UserPreferences) {
+        if (preferences == savedPreferences) return
+        savedPreferences = preferences
+        mutableState.update { it.copy(results = null,
+            message = "Preferences changed. Your ingredients are kept. Find recipes still matches loaded recipes without applying preferences.") }
+    }
     private val task = AiTask(viewModelScope, ai)
     val aiState = task.state
     fun enterPage() = task.enterPage()

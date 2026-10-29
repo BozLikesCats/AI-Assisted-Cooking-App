@@ -8,6 +8,7 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
+import java.io.IOException
 
 interface TheMealDbApi {
     @GET("search.php")
@@ -52,9 +53,22 @@ object TheMealDbServiceFactory {
         coerceInputValues = true
     }
 
+    internal fun httpClient(): OkHttpClient = OkHttpClient.Builder()
+        .callTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            // Stop before OkHttp can replay a 503 with Retry-After: 0. The UI owns retries.
+            if (!response.isSuccessful) {
+                response.close()
+                throw IOException("Recipe request failed (${response.code})")
+            }
+            response
+        }.build()
+
     fun create(
         baseUrl: String = BASE_URL,
-        client: OkHttpClient = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build(),
+        client: OkHttpClient = httpClient(),
     ): TheMealDbApi = Retrofit.Builder()
         .baseUrl(baseUrl)
         .client(client)

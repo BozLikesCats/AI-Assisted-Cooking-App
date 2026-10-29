@@ -1,7 +1,7 @@
 package com.group26.aicooking.domain.model
 
 data class UserPreferences(
-    val time: String = "Any time",
+    val time: String = PreferenceOptions.ANY_TIME,
     val flavors: Set<String> = emptySet(),
     val diets: Set<String> = emptySet(),
     val cuisines: Set<String> = emptySet(),

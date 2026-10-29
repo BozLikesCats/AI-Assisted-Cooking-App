@@ -19,6 +19,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.group26.aicooking.ui.cooking.*
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.UserPreferences
+import com.group26.aicooking.ui.preferences.PreferencesViewModel
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
 import com.group26.aicooking.ui.recipe.RecipeViewModel
 import com.group26.aicooking.ui.recipe.recipeInstructionParagraphs
@@ -520,6 +522,209 @@ class PrototypeUiTest {
         compose.onNodeWithTag("timer-status").assertTextEquals("Cancelled · restart uses the full duration")
         scrollTo("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
+    }
+
+    @Test fun preferencesAllGroupsSaveAndClearBeforeReturningToBrowse() {
+        waitForRecipes()
+        val baseline = compose.runOnIdle {
+            ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.recipes
+        }
+        compose.onNodeWithTag("nav-preferences").performClick()
+        compose.onNodeWithText("Session only · Saved cuisine choices filter Browse when you return.").assertIsDisplayed()
+        compose.onNodeWithText("Time, flavor and dietary choices are saved but are not applied to results yet. Cooking time, flavor and nutrition data remain incomplete.")
+            .assertIsDisplayed()
+        capture("preferences-stage1-data-limits")
+        for (label in listOf("10–30 min", "Sweet", "Spicy", "Vegetarian", "Halal-friendly",
+            "High protein", "Low calorie", "Indian", "Mediterranean")) {
+            scrollTo("preferences-screen", hasText(label))
+            compose.onNodeWithText(label).performClick()
+        }
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("You have unsaved changes.").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(UserPreferences(), ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
+        }
+        compose.onNodeWithText("Save preferences").performClick()
+        val expected = UserPreferences(time = "10–30 min", flavors = setOf("Sweet", "Spicy"),
+            diets = setOf("Vegetarian", "Halal-friendly", "High protein", "Low calorie"),
+            cuisines = setOf("Indian", "Mediterranean"))
+        compose.runOnIdle {
+            assertEquals(expected, ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
+        }
+        scrollTo("preferences-screen", hasText("Saved for this app session. Permanent storage is not connected yet."))
+        compose.onNodeWithText("Saved for this app session. Permanent storage is not connected yet.").assertIsDisplayed()
+        capture("preferences-stage1-saved")
+        scrollTo("preferences-screen", hasText("Clear selections"))
+        compose.onNodeWithText("Clear selections").performClick()
+        scrollTo("preferences-screen", hasText("Selections cleared. Tap Save preferences to apply."))
+        compose.onNodeWithText("Selections cleared. Tap Save preferences to apply.").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(expected, ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
+        }
+        scrollTo("preferences-screen", hasText("Any time"))
+        compose.onNodeWithText("Any time").assertIsSelected()
+        for (label in listOf("Sweet", "Spicy", "Vegetarian", "Halal-friendly", "High protein",
+            "Low calorie", "Indian", "Mediterranean")) {
+            scrollTo("preferences-screen", hasText(label))
+            compose.onNodeWithText(label).assertIsOff()
+        }
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("Save preferences").performClick()
+        compose.runOnIdle {
+            assertEquals(UserPreferences(), ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
+            assertEquals(baseline, ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.recipes)
+        }
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForRecipes()
+        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertIsDisplayed()
+    }
+
+    @Test fun preferenceDraftAndSavedValuesSurviveNavigationAndActivityRecreation() {
+        waitForRecipes()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        scrollTo("preferences-screen", hasText("Spicy"))
+        compose.onNodeWithText("Spicy").performClick()
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("Save preferences").performClick()
+        scrollTo("preferences-screen", hasText("Sour"))
+        compose.onNodeWithText("Sour").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForRecipes()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        compose.activityRule.scenario.recreate()
+        scrollTo("preferences-screen", hasText("Sour"))
+        compose.onNodeWithText("Sour").assertIsOn()
+        compose.onNodeWithText("Spicy").assertIsOn()
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("You have unsaved changes.").assertIsDisplayed()
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value
+            assertEquals(setOf("Spicy"), state.saved.flavors)
+            assertEquals(setOf("Spicy", "Sour"), state.draft.flavors)
+        }
+    }
+
+    @Test fun savedCuisinesFilterBrowseAndOpenExistingCookingFlow() {
+        waitForRecipes()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        for (label in listOf("Under 10 min", "Spicy", "High protein", "Italian", "British")) {
+            scrollTo("preferences-screen", hasText(label))
+            compose.onNodeWithText(label).performClick()
+        }
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForRecipes()
+        scrollTo("recipes-screen", hasTestTag("applied-cuisines"))
+        compose.onNodeWithTag("applied-cuisines").assertTextEquals("Applied cuisines: British, Italian")
+        scrollTo("recipes-screen", hasText("Not applied to these results:", substring = true))
+        compose.onNodeWithText("Not applied to these results:", substring = true).assertTextContains("High protein", substring = true)
+        capture("preferences-stage2-cuisine-results")
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
+            assertEquals(setOf("demo-tomato-soup", "demo-mushroom-pasta", "demo-egg-toast"), state.visibleRecipes.map { it.id }.toSet())
+        }
+        scrollTo("recipes-screen", hasTestTag("recipe-category-Vegetarian"))
+        compose.onNodeWithTag("recipe-category-Vegetarian").performClick()
+        scrollTo("recipes-screen", hasTestTag("recipe-search"))
+        compose.onNodeWithTag("recipe-search").performTextInput("Garden")
+        hideKeyboard(); waitForRecipes()
+        compose.runOnIdle {
+            assertEquals(listOf("demo-tomato-soup"), ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.visibleRecipes.map { it.id })
+        }
+        scrollTo("recipes-screen", hasTestTag("clear-recipe-filters"))
+        compose.onNodeWithText("Clear search").performClick()
+        waitForRecipes()
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
+            assertEquals(3, state.visibleRecipes.size)
+            assertEquals(setOf("Italian", "British"), state.savedPreferences.cuisines)
+        }
+        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithText("Garden tomato soup").assertExists()
+        compose.onNodeWithTag("start-cooking").performClick()
+        confirmReview()
+        scrollTo("cooking-screen", hasTestTag("step-counter"))
+        compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
+        capture("preferences-stage2-cooking")
+    }
+
+    @Test fun unsupportedCuisinesAndClearingRestoreBasicBrowse() {
+        waitForRecipes()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        scrollTo("preferences-screen", hasText("Indian"))
+        compose.onNodeWithText("Indian").performClick()
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForRecipes()
+        scrollTo("recipes-screen", hasText("No supported cuisines"))
+        compose.onNodeWithText("No supported cuisines").assertIsDisplayed()
+        capture("preferences-stage2-unsupported")
+        scrollTo("recipes-screen", hasTestTag("edit-recipe-preferences"))
+        compose.onNodeWithTag("edit-recipe-preferences").performClick()
+        scrollTo("preferences-screen", hasText("Italian"))
+        compose.onNodeWithText("Italian").performClick()
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForRecipes()
+        scrollTo("recipes-screen", hasText("Not supported: Indian. Cuisine coverage is incomplete."))
+        compose.onNodeWithText("Not supported: Indian. Cuisine coverage is incomplete.").assertIsDisplayed()
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
+            assertEquals(2, state.visibleRecipes.size)
+            assertTrue(state.visibleRecipes.all { it.cuisine == "Italian" })
+        }
+        capture("preferences-stage2-partial")
+        scrollTo("recipes-screen", hasTestTag("edit-recipe-preferences"))
+        compose.onNodeWithTag("edit-recipe-preferences").performClick()
+        scrollTo("preferences-screen", hasText("Clear selections"))
+        compose.onNodeWithText("Clear selections").performClick()
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForRecipes()
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
+            assertEquals(4, state.visibleRecipes.size)
+            assertFalse(state.hasCuisineSelection)
+        }
+    }
+
+    @Test fun savingPreferencesInvalidatesIngredientResultsWithoutLosingInput() {
+        waitForRecipes()
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        scrollTo("ingredients-screen", hasTestTag("suggestion-tomato"))
+        compose.onNodeWithTag("suggestion-tomato").performClick()
+        scrollTo("ingredients-screen", hasText("Find recipes"))
+        compose.onNodeWithText("Find recipes").performClick()
+        scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertIsDisplayed()
+        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
+        compose.onNodeWithTag("ingredient-input").performTextReplacement("keep this input")
+        hideKeyboard()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        scrollTo("preferences-screen", hasText("Italian"))
+        compose.onNodeWithText("Italian").performClick()
+        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
+        compose.onNodeWithTag("ingredient-input").assertTextContains("keep this input")
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[com.group26.aicooking.ui.whatcanicook.IngredientsViewModel::class.java].state.value
+            assertEquals(listOf("tomato"), state.ingredients)
+            assertNull(state.results)
+        }
+        scrollTo("ingredients-screen", hasText("Cuisine preferences currently apply to Browse only."))
+        compose.onNodeWithText("Cuisine preferences currently apply to Browse only.").assertIsDisplayed()
+        scrollTo("ingredients-screen", hasText("Find recipes"))
+        compose.onNodeWithText("Find recipes").performClick()
+        scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertIsDisplayed()
     }
 
     @Test fun preferencesIngredientsAndErrorRecovery() {

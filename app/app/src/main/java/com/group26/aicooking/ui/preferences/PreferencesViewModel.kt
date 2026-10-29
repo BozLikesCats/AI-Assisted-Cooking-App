@@ -1,23 +1,40 @@
 package com.group26.aicooking.ui.preferences
 
 import androidx.lifecycle.ViewModel
+import com.group26.aicooking.domain.model.PreferenceOptions
+import com.group26.aicooking.domain.model.UserPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 data class PreferenceValues(
-    val time: String = "Any time",
+    val time: String = PreferenceOptions.ANY_TIME,
     val flavors: Set<String> = emptySet(),
     val diets: Set<String> = emptySet(),
     val cuisines: Set<String> = emptySet(),
 )
 
+fun UserPreferences.toPreferenceValues() = PreferenceValues(
+    time = time,
+    flavors = flavors.toSet(),
+    diets = diets.toSet(),
+    cuisines = cuisines.toSet(),
+)
+
+/** Merge only this page's fields. Query-derived dietary rules must not be saved here. */
+fun PreferenceValues.mergeInto(base: UserPreferences) = base.copy(
+    time = time,
+    flavors = flavors.toSet(),
+    diets = diets.toSet(),
+    cuisines = cuisines.toSet(),
+)
+
 data class PreferencesUiState(
-    val draft: PreferenceValues = PreferenceValues(),
-    val saved: PreferenceValues = PreferenceValues(),
+    val saved: UserPreferences = UserPreferences(),
+    val draft: PreferenceValues = saved.toPreferenceValues(),
     val message: String? = null,
 ) {
-    val hasChanges get() = draft != saved
+    val hasChanges get() = draft != saved.toPreferenceValues()
 }
 
 enum class PreferenceGroup { FLAVOR, DIET, CUISINE }
@@ -28,8 +45,8 @@ sealed interface PreferencesEvent {
     data object Reset : PreferencesEvent
 }
 
-class PreferencesViewModel : ViewModel() {
-    private val mutableState = MutableStateFlow(PreferencesUiState())
+class PreferencesViewModel(initialPreferences: UserPreferences = UserPreferences()) : ViewModel() {
+    private val mutableState = MutableStateFlow(PreferencesUiState(saved = initialPreferences))
     val state = mutableState.asStateFlow()
 
     fun onEvent(event: PreferencesEvent) = mutableState.update { state ->
@@ -44,7 +61,7 @@ class PreferencesViewModel : ViewModel() {
                     PreferenceGroup.CUISINE -> draft.copy(cuisines = draft.cuisines.toggle())
                 }, message = null)
             }
-            PreferencesEvent.Save -> state.copy(saved = state.draft,
+            PreferencesEvent.Save -> state.copy(saved = state.draft.mergeInto(state.saved),
                 message = "Saved for this app session. Permanent storage is not connected yet.")
             PreferencesEvent.Reset -> state.copy(draft = PreferenceValues(), message = "Selections cleared. Tap Save preferences to apply.")
         }

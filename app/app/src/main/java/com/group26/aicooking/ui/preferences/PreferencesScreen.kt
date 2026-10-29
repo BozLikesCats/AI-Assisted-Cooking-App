@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.ui.components.*
+import com.group26.aicooking.domain.model.PreferenceOptions
 
 @Composable
 fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit) {
@@ -40,19 +41,22 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, null, Modifier.padding(top = 2.dp).size(16.dp),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("Session only · Recipe search is not personalized yet.",
+                    Text("Session only · Saved cuisine choices filter Browse when you return.",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Text("Time, flavor and dietary choices are saved but are not applied to results yet. Cooking time, flavor and nutrition data remain incomplete.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
             PreferenceSection("Cooking time", "How much time do you have? Choose one.") {
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PreferenceTile("Any time", state.draft.time == "Any time", singleChoice = true) {
-                        onEvent(PreferencesEvent.SelectTime("Any time"))
+                    PreferenceTile(PreferenceOptions.ANY_TIME, state.draft.time == PreferenceOptions.ANY_TIME, singleChoice = true) {
+                        onEvent(PreferencesEvent.SelectTime(PreferenceOptions.ANY_TIME))
                     }
-                    PreferenceGrid(listOf("Under 10 min", "10–30 min", "30–60 min", "Over 1 hour"),
+                    PreferenceGrid(PreferenceOptions.times.filterNot { it == PreferenceOptions.ANY_TIME },
                         selected = { state.draft.time == it }, singleChoice = true) {
                         onEvent(PreferencesEvent.SelectTime(it))
                     }
@@ -61,21 +65,21 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
         }
         item {
             PreferenceSection("Favorite flavors", "Choose all the tastes you enjoy.") {
-                PreferenceGrid(listOf("Sweet", "Salty", "Sour", "Spicy"), selected = { it in state.draft.flavors }) {
+                PreferenceGrid(PreferenceOptions.flavors, selected = { it in state.draft.flavors }) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.FLAVOR, it))
                 }
             }
         }
         item {
             PreferenceSection("Dietary preferences", "Choose any · Not dietary certification.") {
-                PreferenceGrid(listOf("Vegetarian", "Halal-friendly", "High protein", "Low calorie"), selected = { it in state.draft.diets }) {
+                PreferenceGrid(PreferenceOptions.diets, selected = { it in state.draft.diets }) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, it))
                 }
             }
         }
         item {
             PreferenceSection("Go-to cuisines", "Stay with favorites or try something new.") {
-                PreferenceGrid(listOf("Italian", "Indian", "Chinese", "Mediterranean", "British"), selected = { it in state.draft.cuisines }) {
+                PreferenceGrid(PreferenceOptions.cuisines, selected = { it in state.draft.cuisines }) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.CUISINE, it))
                 }
             }
