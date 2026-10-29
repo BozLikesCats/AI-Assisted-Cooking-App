@@ -1,9 +1,7 @@
 # COMP3011J Mobile Computing  
 # Android Application Term Project
 
-Project-specific requirements and development constraints are recorded in [Project Requirements](docs_we_add/project-requirements.md). Read this baseline and [AGENTS.md](docs_we_add/AGENTS.md) before development; they preserve the teaching requirements and the team's AI-assisted Cooking App outline, including unresolved differences.
-
-Current implementation follows the [P06 execution baseline](docs_we_add/p06-execution-baseline.md) and [Hu Zhuoxu's complete Week 06 plan](docs_we_add/week-06-p06-plan.md). See the [implementation record](docs_we_add/week-06-p06-progress.md) for actual progress and pending verification. Earlier schedules and screenshots remain historical evidence, not the current scope or proof of this revision.
+See the [project outline](docs/project-outline.md) and [review feedback](docs/feedback.md) for the team's scope and course requirements. Current setup and verification commands are in the [Android app guide](app/APP_README.md).
 
 ## Open and run the Android app
 

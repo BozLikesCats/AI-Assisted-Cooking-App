@@ -41,11 +41,11 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, null, Modifier.padding(top = 2.dp).size(16.dp),
                         tint = MaterialTheme.colorScheme.primary)
-                    Text("Session only · Saved cuisine choices filter Browse when you return.",
+                Text("Session only · Saved cuisine, time and dietary choices apply to Browse on return and Ingredients on the next Find.",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Time, flavor and dietary choices are saved but are not applied to results yet. Cooking time, flavor and nutrition data remain incomplete.",
+                Text("Recipes with missing time, nutrition or ingredient information need confirmation. Flavors are saved but not used for ranking yet.",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

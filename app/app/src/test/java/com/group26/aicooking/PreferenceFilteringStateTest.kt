@@ -1,0 +1,193 @@
+package com.group26.aicooking
+
+import com.group26.aicooking.domain.model.*
+import com.group26.aicooking.domain.repository.RecipeDataSource
+import com.group26.aicooking.ui.recipe.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.io.IOException
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PreferenceFilteringStateTest {
+    private val dispatcher = StandardTestDispatcher()
+    @Before fun setup() { Dispatchers.setMain(dispatcher) }
+    @After fun teardown() { Dispatchers.resetMain() }
+    private fun recipe(index: Int) = Recipe("themealdb-$index", "Recipe ${index.toString().padStart(3, '0')}",
+        "Vegetarian", "Italian", 20, ingredients = listOf(Ingredient("tomato")), rawInstructions = "Original $index. Serve.")
+    private inner class Source(size: Int = 65) : RecipeDataSource {
+        var catalog = (1..size).map(::recipe)
+        var baseFull = false
+        var failure: String? = null
+        var slow: String? = null
+        val calls = mutableListOf<String>()
+        override suspend fun getRecipes(query: String, category: String): List<Recipe> {
+            calls += "base:$query:$category"
+            return if (baseFull) catalog.filter { it.title.contains(query, true) && (category == "All" || it.category == category) } else emptyList()
+        }
+        override suspend fun listAreas(): List<String> { calls += "areas"; return listOf("Italian") }
+        override suspend fun findByArea(area: String): List<RecipePreview> {
+            calls += "area:$area"
+            return catalog.map { RecipePreview(it.id, it.title, category = it.category, cuisine = it.cuisine) }
+        }
+        override suspend fun findByName(name: String) = catalog.filter { it.title.contains(name, true) }.map { RecipePreview(it.id, it.title) }
+        override suspend fun findByCategory(category: String) = catalog.filter { it.category == category }.map { RecipePreview(it.id, it.title) }
+        override suspend fun getRecipe(id: String): Recipe? {
+            calls += id
+            val result = catalog.find { it.id == id }
+            if (id == slow) withContext(NonCancellable) { delay(1_000) } else delay(1)
+            if (id == failure) throw IOException("Detail failure")
+            return result
+        }
+    }
+    private val selected = UserPreferences(cuisines = setOf("Italian"), diets = setOf("Vegetarian"))
+
+    @Test fun batchesAreManualBoundedAndDoNotPolluteLoadedSources() = runTest(dispatcher) {
+        val source = Source()
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        vm.onBrowseVisible(selected); advanceUntilIdle()
+        assertEquals(20, vm.state.value.evaluatedCount)
+        assertEquals(40, vm.state.value.pendingCount)
+        assertEquals(65, vm.state.value.totalCandidateCount)
+        assertEquals(20, source.calls.count { it.startsWith("themealdb-") })
+        assertTrue(source.catalog.all { vm.sourceFor(it) == null })
+        vm.onEvent(RecipeEvent.ContinueChecking); vm.onEvent(RecipeEvent.ContinueChecking)
+        advanceUntilIdle()
+        assertEquals(40, vm.state.value.evaluatedCount)
+        vm.onEvent(RecipeEvent.ContinueChecking); advanceUntilIdle()
+        vm.onEvent(RecipeEvent.ContinueChecking); advanceUntilIdle()
+        assertEquals(60, vm.state.value.evaluatedCount)
+        assertEquals(0, vm.state.value.pendingCount)
+        assertEquals(60, source.calls.count { it.startsWith("themealdb-") })
+        assertEquals(1, source.calls.count { it == "areas" })
+        assertEquals(1, source.calls.count { it == "area:Italian" })
+        assertTrue(source.catalog.all { vm.sourceFor(it) == null })
+        vm.loadDetail("themealdb-1"); advanceUntilIdle()
+        assertEquals(1, source.calls.count { it == "themealdb-1" })
+        assertEquals(listOf("themealdb-1"), source.catalog.filter { vm.sourceFor(it) != null }.map { it.id })
+    }
+
+    @Test fun savedChangesWaitForBrowseReuseDetailsAndIgnoreFlavorOnlyEdits() = runTest(dispatcher) {
+        val source = Source(25)
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        val before = source.calls.toList()
+        vm.onPreferencesSaved(selected); advanceUntilIdle()
+        assertEquals(before, source.calls)
+        vm.onBrowseVisible(selected); advanceUntilIdle()
+        val after = source.calls.toList()
+        vm.onBrowseHidden()
+        val changed = selected.copy(time = "30–60 min")
+        vm.onPreferencesSaved(changed); advanceUntilIdle()
+        assertEquals(after, source.calls)
+        vm.onBrowseVisible(changed); advanceUntilIdle()
+        assertEquals(20, vm.state.value.excludedCount)
+        assertEquals(5, vm.state.value.pendingCount)
+        assertEquals(after, source.calls)
+        vm.onPreferencesSaved(changed.copy(flavors = setOf("Spicy"), requiredIngredients = listOf("beef")))
+        advanceUntilIdle()
+        assertEquals(after, source.calls)
+        assertEquals(20, vm.state.value.evaluatedCount)
+        vm.onBrowseHidden(); vm.onBrowseVisible(vm.state.value.savedPreferences)
+        vm.onPreferencesSaved(vm.state.value.savedPreferences); advanceUntilIdle()
+        assertEquals(after, source.calls)
+    }
+
+    @Test fun firstAndLaterBatchFailuresCommitNothingAndRetryOnlyTheFailedBatch() = runTest(dispatcher) {
+        val source = Source(45)
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        source.failure = "themealdb-3"
+        vm.onBrowseVisible(selected); advanceUntilIdle()
+        assertEquals(ContentStatus.ERROR, vm.state.value.status)
+        assertEquals(0, vm.state.value.evaluatedCount)
+        assertTrue(vm.state.value.recipes.isEmpty()); assertTrue(vm.state.value.unverified.isEmpty())
+        source.failure = null
+        vm.onEvent(RecipeEvent.Retry); vm.onEvent(RecipeEvent.Retry); advanceUntilIdle()
+        assertEquals(20, vm.state.value.evaluatedCount)
+        val firstBatchCalls = source.calls.count { it == "themealdb-1" }
+        source.failure = "themealdb-23"
+        vm.onEvent(RecipeEvent.ContinueChecking); advanceUntilIdle()
+        assertEquals(ContentStatus.READY, vm.state.value.status)
+        assertEquals(20, vm.state.value.recipes.size)
+        assertEquals(20, vm.state.value.evaluatedCount)
+        assertNotNull(vm.state.value.batchError)
+        source.failure = null
+        vm.onEvent(RecipeEvent.Retry); advanceUntilIdle()
+        assertEquals(40, vm.state.value.evaluatedCount)
+        assertNull(vm.state.value.batchError)
+        assertEquals(firstBatchCalls, source.calls.count { it == "themealdb-1" })
+        assertEquals(1, source.calls.count { it == "areas" })
+        assertEquals(1, source.calls.count { it == "area:Italian" })
+    }
+
+    @Test fun cancelledNonCooperativeDetailsCannotCommitResultsOrSeedANewBatchCache() = runTest(dispatcher) {
+        val source = Source(3)
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        source.slow = "themealdb-1"
+        vm.onBrowseVisible(selected); runCurrent()
+        vm.onPreferencesSaved(selected.copy(diets = setOf("High protein")))
+        advanceUntilIdle()
+        assertEquals(3, vm.state.value.unverified.size)
+        assertTrue(vm.state.value.recipes.isEmpty())
+        assertTrue(source.catalog.all { vm.sourceFor(it) == null })
+        source.slow = null
+        vm.onPreferencesSaved(selected); advanceUntilIdle()
+        assertEquals(2, source.calls.count { it == "themealdb-1" })
+        assertEquals(3, vm.state.value.recipes.size)
+    }
+
+    @Test fun timeOnlyUsesBaseCandidatesAndClearingRestoresOrdinaryBrowse() = runTest(dispatcher) {
+        val source = Source(3).apply { baseFull = true }
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        val original = vm.state.value.recipes
+        vm.onBrowseVisible(UserPreferences(time = "Under 10 min")); advanceUntilIdle()
+        assertEquals(3, vm.state.value.excludedCount)
+        assertEquals(1, source.calls.size)
+        vm.onPreferencesSaved(UserPreferences()); advanceUntilIdle()
+        assertEquals(original, vm.state.value.recipes)
+        assertFalse(vm.state.value.evaluationActive)
+        assertEquals(1, source.calls.size)
+    }
+
+    @Test fun nutritionOnlyAndUnrecognizedOptionsRemainUnverifiedWithoutDetailRequests() = runTest(dispatcher) {
+        val source = Source(23)
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        vm.onBrowseVisible(selected.copy(time = "Unknown time", diets = setOf("High protein", "Low calorie", "Unknown diet")))
+        advanceUntilIdle()
+        assertEquals(20, vm.state.value.unverified.size)
+        assertEquals(3, vm.state.value.pendingCount)
+        assertTrue(source.calls.none { it.startsWith("themealdb-") })
+        vm.loadDetail("themealdb-1"); advanceUntilIdle()
+        assertEquals(4, vm.detail.value.preferenceIssues.size)
+        assertEquals(ContentStatus.READY, vm.detail.value.status)
+    }
+
+    @Test fun explicitConflictsDoNotAppearAsUnknownAndMoreCandidatesRemainAvailable() = runTest(dispatcher) {
+        val source = Source(25).apply { catalog = catalog.map { it.copy(minutes = null, ingredients = listOf(Ingredient("chicken"))) } }
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        vm.onBrowseVisible(selected.copy(time = "Under 10 min", diets = selected.diets + "High protein")); advanceUntilIdle()
+        assertEquals(20, vm.state.value.excludedCount)
+        assertTrue(vm.state.value.recipes.isEmpty()); assertTrue(vm.state.value.unverified.isEmpty())
+        assertEquals(5, vm.state.value.pendingCount)
+    }
+
+    @Test fun refreshUsesNewAssessedVersionAndRegistrationCannotBypassTimeFilters() = runTest(dispatcher) {
+        val source = Source(1)
+        val vm = RecipeViewModel(source); advanceUntilIdle()
+        vm.onBrowseVisible(selected); advanceUntilIdle()
+        vm.loadDetail("themealdb-1"); advanceUntilIdle()
+        val old = vm.detail.value.source!!
+        source.catalog = source.catalog.map { it.copy(rawInstructions = "New original. Serve differently.", minutes = 25) }
+        vm.onEvent(RecipeEvent.Refresh); advanceUntilIdle()
+        vm.loadDetail("themealdb-1"); advanceUntilIdle()
+        assertNotEquals(old.version, vm.detail.value.source!!.version)
+        assertEquals(source.catalog.single().rawInstructions, vm.detail.value.source!!.rawText)
+        assertEquals(2, source.calls.count { it == "themealdb-1" })
+        assertEquals(2, source.calls.count { it == "areas" })
+        vm.onPreferencesSaved(UserPreferences(time = "Under 10 min")); advanceUntilIdle()
+        vm.registerSource(RecipeSourceInput.fromRecipe(recipe(99)))
+        assertTrue(vm.state.value.recipes.isEmpty())
+    }
+}

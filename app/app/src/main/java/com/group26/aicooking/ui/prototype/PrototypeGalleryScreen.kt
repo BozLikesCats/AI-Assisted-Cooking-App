@@ -78,7 +78,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(fixedAi) } })
     val visual: VisualPreviewViewModel = viewModel()
     val recipes: RecipeViewModel = viewModel(factory = viewModelFactory { initializer { RecipeViewModel(DemoRecipeDataSource()) } })
-    val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(fixedAi) } })
+    val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(fixedAi, DemoRecipeDataSource()) } })
     val preferences: PreferencesViewModel = viewModel()
     val cookingState by cooking.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
@@ -128,7 +128,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                 if (scenario.page == "recipes") { recipes.onEvent(RecipeEvent.Search("tomato")); recipes.onEvent(RecipeEvent.PreviewError) }
                 if (scenario.page == "whatcanicook") {
                     ingredients.onEvent(IngredientsEvent.AddSuggestion("tomato"))
-                    ingredients.onEvent(IngredientsEvent.Find(DemoRecipeDataSource.recipes))
+                    ingredients.onEvent(IngredientsEvent.Find)
                 }
                 val initial = when (scenario.page) {
                     "review", "recipe" -> "${scenario.page}/${source.recipe.id}"
@@ -175,7 +175,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                     "explanation-unknown-certain" -> "Definitely meets every dietary preference."
                     else -> "The tomato ingredient matched this sample recipe."
                 }, if (scenarioId in setOf("explanation-fact-conflict", "explanation-unknown-certain")) "Invalid claim marked by fixture review; not automated semantic verification." else null))
-            WhatCanICookScreen(ingredientState, DemoRecipeDataSource.recipes, ingredients::onEvent, explanations) { navigate("recipe/${it.id}") }
+            WhatCanICookScreen(ingredientState, ingredients::onEvent, explanations, onPreferences = { navigate("preferences") }) { navigate("recipe/${it.id}") }
         } }
         composable("preferences") { AppPage("preferences", back, ::navigate) { PreferencesScreen(preferenceState, preferences::onEvent) } }
         composable("saved") { AppPage("saved", back, ::navigate) { SavedScreen { navigate("recipes") } } }

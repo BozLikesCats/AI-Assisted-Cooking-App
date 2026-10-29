@@ -27,8 +27,10 @@ class TheMealDbRecipeDataSource(private val api: TheMealDbApi = TheMealDbService
 
     override suspend fun getRecipe(id: String): Recipe? {
         val mealId = id.removePrefix("themealdb-")
-        return api.getMealDetails(mealId).meals.orEmpty().firstOrNull { it.id.trim() == mealId }
-            ?.toRecipe()?.copy(id = id)
+        val meals = api.getMealDetails(mealId).meals.orEmpty()
+        if (meals.isEmpty()) return null
+        val meal = requireNotNull(meals.firstOrNull { it.id.trim() == mealId }) { "Detail ID does not match the requested recipe." }
+        return meal.toRecipe().copy(id = id)
     }
 
     override suspend fun findByName(name: String): List<RecipePreview> {

@@ -12,4 +12,8 @@ data class MissingIngredientMatch(
 data class MissingIngredientSearchResult(
     val matches: List<MissingIngredientMatch>,
     val unverified: List<RecipePreview>,
+    val unverifiedReasons: Map<String, List<PreferenceIssue>> = emptyMap(),
+    val unverifiedIngredientMatches: Map<String, MissingIngredientMatch> = emptyMap(),
+    val excludedCount: Int = 0,
+    val details: Map<String, Recipe?> = emptyMap(),
 )

@@ -5,11 +5,11 @@
 - **Group Number:** 26
 - **Project Name:** AI-assisted Cooking App
 
-## Current Status
+## Initial UI implementation (2026-10-13)
 
 On 2026-10-13, the user authorized implementation of Hu Zhuoxu's Week 06 UI tasks. A runnable native Android UI prototype now exists under the repository's `app/` directory. It uses original fixed recipe fixtures, preset responses and in-memory choices. Real recipe/LLM services, Room, speech and actual timers are not yet integrated.
 
-Current execution follows the [P06 baseline](../docs_we_add/p06-execution-baseline.md) and [complete W6 plan](../docs_we_add/week-06-p06-plan.md). The previous development plan and UI screenshots remain historical. New implementation and check outcomes are tracked in [P06 progress](../docs_we_add/week-06-p06-progress.md).
+The entries below retain the implementation decisions made at the stated dates. Current application behaviour and verification commands are in the [Android app guide](../app/APP_README.md).
 
 ## 1. Application Architecture
 
@@ -186,7 +186,7 @@ Further improvements should be recorded from actual testing and feedback, with a
 - Teacher's four-aspect requirements, particularly external-service handling, data storage, privacy, and AI-assisted development.
 - The development status confirmed on 2026-10-13 and the documentation work performed in this chat.
 
-Source locations and the complete baseline are recorded in [Project Requirements](../docs_we_add/project-requirements.md). Product scope is detailed in [Project Outline](project-outline.md).
+Product scope and source references are recorded in [Project Outline](project-outline.md).
 
 ## 10. AI Action, Timer Event and Cooking Context Design
 
@@ -357,7 +357,7 @@ The current UI still uses `DemoRecipeDataSource`. This endpoint work validates a
 
 ## 13. P06 Review, Visual Samples and Recovery
 
-**Implementation in progress: 2026-10-20.** The [approved W6 plan](../docs_we_add/week-06-p06-plan.md) governs the UI prototype; [current evidence and remaining acceptance](../docs_we_add/week-06-p06-progress.md) distinguish implemented behavior from verified behavior.
+**Implementation in progress: 2026-10-20.** The approved W6 plan governed the UI prototype. This historical entry does not establish completion or acceptance of the current application.
 
 Review, Cooking and VisualPreview use Activity-owned ViewModels in the normal flow. Review owns an editable draft and one pending submission; Cooking alone retains an accepted independent snapshot. Navigation carries its preview ID, not recipe content. Step source mappings follow stable step IDs; original evidence is separate from the current value's origin. A gallery navigation entry owns separate instances of the same ViewModel classes, so sample changes cannot replace the main draft, snapshot or observation.
 

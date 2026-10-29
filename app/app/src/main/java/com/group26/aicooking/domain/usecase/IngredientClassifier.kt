@@ -24,6 +24,7 @@ internal enum class IngredientGroup {
 internal data class IngredientClassification(
     val groups: Set<IngredientGroup>,
     val uncertainGroups: Set<IngredientGroup>,
+    val recognized: Boolean,
 )
 
 internal object IngredientClassifier {
@@ -126,12 +127,18 @@ internal object IngredientClassifier {
     private val proteinPowder = terms("protein powder", "protein isolate")
     private val sugarFree = terms("sugar free", "no added sugar", "unsweetened")
     private val sugarSnapPeas = terms("sugar snap pea", "sugar snap peas")
+    // Explicit single ingredients used by existing fixtures; unknown names stay unknown.
+    private val neutralIngredients = setOf(
+        "tomato", "tomatoes", "apple", "apples", "lemon", "rice", "pasta",
+        "spinach", "mushroom", "mushrooms", "eggplant", "oyster mushroom", "oyster mushrooms",
+        "olive oil", "water", "salt", "pepper", "black pepper", "flour", "chamomile tea",
+    )
 
     fun classify(ingredientName: String): IngredientClassification {
         val name = separators.replace(ingredientName.lowercase(Locale.ROOT), " ").trim()
         val groups = mutableSetOf<IngredientGroup>()
         val uncertain = mutableSetOf<IngredientGroup>()
-        if (name.isEmpty()) return IngredientClassification(groups, IngredientGroup.entries.toSet())
+        if (name.isEmpty()) return IngredientClassification(groups, IngredientGroup.entries.toSet(), false)
 
         val isPlantMeat = plantMeat.containsMatchIn(name)
         val isProcessedMeat = processedMeat.containsMatchIn(name) && !isPlantMeat
@@ -212,6 +219,9 @@ internal object IngredientClassifier {
             uncertain += IngredientGroup.KOSHER_FISH
         }
         if (name == "seafood") uncertain += IngredientGroup.SHELLFISH
-        return IngredientClassification(groups, uncertain)
+        val recognized = groups.isNotEmpty() || uncertain.isNotEmpty() || name in neutralIngredients ||
+            isPlantMeat || plantDairy.containsMatchIn(name) || vegetableStock.containsMatchIn(name) ||
+            vinegar.containsMatchIn(name) || nonAlcoholicDrink.containsMatchIn(name) || sugarSnapPeas.containsMatchIn(name)
+        return IngredientClassification(groups, uncertain, recognized)
     }
 }

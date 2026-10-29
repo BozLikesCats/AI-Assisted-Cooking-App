@@ -59,13 +59,13 @@ internal object SpecialRequirementEvaluator {
         prohibited: Set<IngredientGroup>,
     ): RecipeDetailStatus = when {
         ingredients.any { it.groups.any(prohibited::contains) } -> RecipeDetailStatus.EXCLUDED
-        ingredients.any { it.uncertainGroups.any(prohibited::contains) } -> RecipeDetailStatus.UNVERIFIED
+        ingredients.any { !it.recognized || it.uncertainGroups.any(prohibited::contains) } -> RecipeDetailStatus.UNVERIFIED
         else -> RecipeDetailStatus.MATCH
     }
 
     private fun proteinSource(ingredients: List<IngredientClassification>): RecipeDetailStatus = when {
         ingredients.any { IngredientGroup.PROTEIN_SOURCE in it.groups } -> RecipeDetailStatus.MATCH
-        ingredients.any { IngredientGroup.PROTEIN_SOURCE in it.uncertainGroups } ->
+        ingredients.any { !it.recognized || IngredientGroup.PROTEIN_SOURCE in it.uncertainGroups } ->
             RecipeDetailStatus.UNVERIFIED
         else -> RecipeDetailStatus.EXCLUDED
     }
@@ -98,6 +98,6 @@ internal object SpecialRequirementEvaluator {
             }) {
             return RecipeDetailStatus.UNVERIFIED
         }
-        return RecipeDetailStatus.MATCH
+        return if (ingredients.any { !it.recognized }) RecipeDetailStatus.UNVERIFIED else RecipeDetailStatus.MATCH
     }
 }

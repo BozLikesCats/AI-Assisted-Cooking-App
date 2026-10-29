@@ -118,7 +118,7 @@ fun CookingApp(dependencies: AppDependencies) {
     // These main-flow instances are Activity-owned, outside all navigation entries.
     val recipes: RecipeViewModel = viewModel(factory = viewModelFactory { initializer { RecipeViewModel(dependencies.recipes) } })
     val preferences: PreferencesViewModel = viewModel()
-    val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(dependencies.ai) } })
+    val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(dependencies.ai, dependencies.recipes) } })
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(dependencies.ai) } })
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
     val modelConfiguration by dependencies.modelSettings.state.collectAsStateWithLifecycle()
@@ -178,19 +178,23 @@ fun CookingApp(dependencies: AppDependencies) {
             composable("whatcanicook") {
                 AiPageOperations(ingredients::enterPage)
                 AppPage("whatcanicook", back, ::navigate) {
-                WhatCanICookScreen(ingredientState, recipeState.loadedRecipes, ingredients::onEvent,
+                WhatCanICookScreen(ingredientState, ingredients::onEvent,
                     aiTask = ingredientAi, onCancelAi = ingredients::cancelAi, onRetryAi = ingredients::retryAi,
                     voiceControls = { VoiceControls(dependencies, { "ingredients-${ingredients.state.value.inputRevision}" },
-                        { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true) }) { recipe -> navigate("recipe/${recipe.id}") }
+                        { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true) },
+                    onPreferences = { navigate("preferences") }) { recipe -> navigate("recipe/${recipe.id}?origin=ingredients") }
                 }
             }
             composable("saved") { AppPage("saved", back, ::navigate) { SavedScreen { navigate("recipes") } } }
             composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(dependencies = dependencies, onRegisterSource = recipes::registerSource) { navigate("prototype") } } }
             composable("prototype") { AppPage("prototype", back, ::navigate) { PrototypeGalleryScreen { navigate("sample/$it") } } }
             composable("sample/{scenario}") { stack -> PrototypeScenarioHost(stack.arguments?.getString("scenario").orEmpty(), back) }
-            composable("recipe/{recipeId}") { backStack ->
+            composable("recipe/{recipeId}?origin={origin}") { backStack ->
                 val recipeId = backStack.arguments?.getString("recipeId").orEmpty()
-                LaunchedEffect(recipeId) { recipes.loadDetail(recipeId) }
+                val fromIngredients = backStack.arguments?.getString("origin") == "ingredients"
+                fun loadDetail(retry: Boolean = false) = recipes.loadDetail(recipeId, retry,
+                    if (fromIngredients) ingredients.assessedDetail(recipeId) ?: AssessedRecipeDetail(null, emptyList()) else null)
+                LaunchedEffect(recipeId, fromIngredients) { loadDetail() }
                 AiPageOperations(review::enterPage)
                 AppPage("recipe/details", back, ::navigate) {
                 val detail = recipeDetail.takeIf { it.recipeId == recipeId }
@@ -198,8 +202,9 @@ fun CookingApp(dependencies: AppDependencies) {
                 val prepared = reviewState.preparedCandidate?.takeIf { it.sourceKey == input?.key }
                 var showPreparation by rememberSaveable(input?.key) { mutableStateOf(false) }
                 RecipeDetailScreen(input?.recipe, detail == null || detail.status == ContentStatus.LOADING, source = input?.reviewSource(),
-                    loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { recipes.loadDetail(recipeId, retry = true) },
+                    loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { loadDetail(retry = true) },
                     rawSourceTags = input?.rawTags,
+                    preferenceIssues = detail?.preferenceIssues.orEmpty(),
                     preparationControls = {
                         if (input != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -60,27 +60,27 @@ class PrototypeStateTest {
         assertEquals(ContentStatus.READY, vm.state.value.status)
     }
 
-    @Test fun ingredientNormalizationDeduplicationAndRemoval() {
-        val vm = IngredientsViewModel(com.group26.aicooking.ai.FixedAiGatewayClient())
+    @Test fun ingredientNormalizationDeduplicationAndRemoval() = runTest(dispatcher) {
+        val vm = IngredientsViewModel(com.group26.aicooking.ai.FixedAiGatewayClient(), DemoRecipeDataSource())
         vm.onEvent(IngredientsEvent.Input("  ToMaTo  "))
         vm.onEvent(IngredientsEvent.Add)
         vm.onEvent(IngredientsEvent.AddSuggestion("tomato"))
         assertEquals(listOf("tomato"), vm.state.value.ingredients)
-        vm.onEvent(IngredientsEvent.Find(DemoRecipeDataSource.recipes))
-        assertEquals(soup.id, vm.state.value.results!!.single().id)
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
+        assertEquals(soup.id, vm.state.value.results!!.single().recipe.id)
         vm.onEvent(IngredientsEvent.Remove("tomato"))
         assertTrue(vm.state.value.ingredients.isEmpty())
         assertNull(vm.state.value.results)
     }
 
-    @Test fun emptyAndUnmatchedIngredientsAreExplicit() {
-        val vm = IngredientsViewModel(com.group26.aicooking.ai.FixedAiGatewayClient())
+    @Test fun emptyAndUnmatchedIngredientsAreExplicit() = runTest(dispatcher) {
+        val vm = IngredientsViewModel(com.group26.aicooking.ai.FixedAiGatewayClient(), DemoRecipeDataSource())
         vm.onEvent(IngredientsEvent.Add)
         assertNotNull(vm.state.value.message)
-        vm.onEvent(IngredientsEvent.Find(DemoRecipeDataSource.recipes))
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
         assertNull(vm.state.value.results)
         vm.onEvent(IngredientsEvent.AddSuggestion("unlisted ingredient"))
-        vm.onEvent(IngredientsEvent.Find(DemoRecipeDataSource.recipes))
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
         assertTrue(vm.state.value.results!!.isEmpty())
     }
 

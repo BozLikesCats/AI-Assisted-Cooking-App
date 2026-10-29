@@ -1,4 +1,9 @@
-# Alpha askCooking gateway
+# Historical Alpha askCooking gateway
+
+The Android app now uses the [direct model client](../docs/alpha-direct-api.md).
+This gateway is retained for its service tests, deployment history and budget
+ledger tools. The retired Android gateway client and its instrumentation commands
+have been removed; the instructions below describe the earlier service workflow.
 
 The gateway implements only `POST /v1/ai/askCooking` for the existing Android
 `schemaVersion=1`, `promptVersion=alpha-ask-v1` contract. Cao Xiang owns the

@@ -3,4 +3,19 @@ package com.group26.aicooking.domain.model
 data class RecipeSearchResult(
     val matches: List<RecipePreview>,
     val unverified: List<RecipePreview>,
+    val unverifiedReasons: Map<String, List<PreferenceIssue>> = emptyMap(),
+    val excludedCount: Int = 0,
+    // Only actual details, including a successful lookup that returned no recipe.
+    val details: Map<String, Recipe?> = emptyMap(),
+)
+
+enum class PreferenceIssueKind {
+    UNKNOWN_TIME, INVALID_TIME, MISSING_NUTRITION, MISSING_INGREDIENTS,
+    UNKNOWN_INGREDIENT, AMBIGUOUS_INGREDIENT, MISSING_DETAIL, UNKNOWN_OPTION,
+}
+
+data class PreferenceIssue(
+    val condition: String,
+    val kind: PreferenceIssueKind,
+    val ingredients: List<String> = emptyList(),
 )

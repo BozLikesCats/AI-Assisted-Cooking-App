@@ -210,7 +210,7 @@ class AlphaCookingAiTest {
     }
 
     @Test fun unconfiguredAndServiceErrorsHaveSafeVisibleFailureAndBoundedRetry() = runTest(dispatcher) {
-        val unconfigured = cooking(HttpsAiGatewayClient(GatewaySettings()))
+        val unconfigured = cooking(DirectModelAiClient(ModelApiSettings()))
         ask(unconfigured, "Question without gateway"); runCurrent()
         assertTrue(unconfigured.aiState.value.error!!.contains("not configured"))
         assertEquals("Question without gateway", unconfigured.aiState.value.failedInput)

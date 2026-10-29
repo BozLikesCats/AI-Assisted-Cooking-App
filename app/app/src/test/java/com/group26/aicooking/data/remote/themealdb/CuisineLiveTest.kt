@@ -1,6 +1,9 @@
 package com.group26.aicooking.data.remote.themealdb
 
 import com.group26.aicooking.domain.model.RecipeQuery
+import com.group26.aicooking.domain.model.UserPreferences
+import com.group26.aicooking.domain.model.PreferenceIssueKind
+import com.group26.aicooking.domain.usecase.EvaluateRecipePreferences
 import com.group26.aicooking.domain.usecase.SearchRecipes
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -43,6 +46,25 @@ class CuisineLiveTest {
             assertTrue(detail.category.isNotBlank())
             val filtered = search.search(RecipeQuery(name = detail.title, category = detail.category), setOf("Italian", "British"))
             assertTrue(filtered.matches.any { it.id == detail.id })
+            // Three candidates, at most two further lookups; each call contains one candidate so requests stay serial.
+            val sample = italian.sortedBy { it.id }.take(3)
+            val cache = mutableMapOf<String, com.group26.aicooking.domain.model.Recipe?>(detail.id to detail)
+            val evaluator = EvaluateRecipePreferences(source)
+            val prefs = UserPreferences(time = "Under 10 min", diets = setOf("High protein"))
+            for (candidate in sample) {
+                val result = evaluator.evaluate(listOf(candidate), prefs, cache)
+                cache.putAll(result.details)
+                assertEquals(listOf(candidate), result.unverified)
+                assertEquals(setOf(PreferenceIssueKind.UNKNOWN_TIME, PreferenceIssueKind.MISSING_NUTRITION),
+                    result.unverifiedReasons.getValue(candidate.id).map { it.kind }.toSet())
+                println("CUISINE_LIVE assessedId=${candidate.id} reasons=${result.unverifiedReasons.getValue(candidate.id)}")
+            }
+            val beforeReuse = requests.get()
+            val dietary = evaluator.evaluate(sample, prefs.copy(diets = setOf("Vegetarian", "High protein")), cache)
+            assertTrue(dietary.matches.isEmpty())
+            assertEquals(sample.size, dietary.unverified.size + dietary.excludedCount)
+            assertEquals(beforeReuse, requests.get())
+            println("CUISINE_LIVE dietaryUnverified=${dietary.unverified.size} dietaryExcluded=${dietary.excludedCount} cachedDetails=${cache.keys.sorted()}")
             println("CUISINE_LIVE success single=${italian.size} union=${combined.size} combinedFilter=${filtered.matches.size} detailId=${detail.id} detailCategory=${detail.category}")
         } finally {
             println("CUISINE_LIVE attemptedJsonRequests=${requests.get()} limit=12")

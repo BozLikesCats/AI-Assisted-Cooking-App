@@ -163,7 +163,7 @@ class AiW6Test {
     }
 
     @Test fun candidateImportIsAtomicDeduplicatedAndConsumedOnce() = runTest(dispatcher) {
-        val vm = IngredientsViewModel(FixedAiGatewayClient())
+        val vm = IngredientsViewModel(FixedAiGatewayClient(), DemoRecipeDataSource())
         repeat(11) { vm.onEvent(IngredientsEvent.AddSuggestion("item$it")) }
         vm.onEvent(IngredientsEvent.Description("tomato garlic egg")); vm.onEvent(IngredientsEvent.Extract); advanceUntilIdle()
         val draft = vm.state.value.candidates!!
@@ -172,15 +172,15 @@ class AiW6Test {
         vm.onEvent(IngredientsEvent.Remove("item0")); vm.onEvent(IngredientsEvent.Remove("item1"))
         vm.onEvent(IngredientsEvent.ConfirmCandidates(draft.id, draft.revision))
         assertEquals(12, vm.state.value.ingredients.size); assertNull(vm.state.value.candidates)
-        vm.onEvent(IngredientsEvent.Find(DemoRecipeDataSource.recipes))
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
         val results = vm.state.value.results
         vm.onEvent(IngredientsEvent.ConfirmCandidates(draft.id, draft.revision))
         assertSame(results, vm.state.value.results)
     }
 
     @Test fun editedCandidateRejectsOldConfirmationAndInvalidBatchKeepsResults() = runTest(dispatcher) {
-        val vm = IngredientsViewModel(FixedAiGatewayClient())
-        vm.onEvent(IngredientsEvent.AddSuggestion("tomato")); vm.onEvent(IngredientsEvent.Find(DemoRecipeDataSource.recipes))
+        val vm = IngredientsViewModel(FixedAiGatewayClient(), DemoRecipeDataSource())
+        vm.onEvent(IngredientsEvent.AddSuggestion("tomato")); vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
         vm.onEvent(IngredientsEvent.Description("tomato garlic")); vm.onEvent(IngredientsEvent.Extract); advanceUntilIdle()
         val old = vm.state.value.candidates!!
         vm.onEvent(IngredientsEvent.EditCandidate(old.id, 1, "x".repeat(41)))
@@ -221,7 +221,7 @@ class AiW6Test {
             calls++
             if (calls == 1) fixed.extractIngredients(it)
             else { request = it; suspendCoroutine { pending -> continuation = pending } }
-        })
+        }, DemoRecipeDataSource())
         vm.onEvent(IngredientsEvent.Description("tomato garlic")); vm.onEvent(IngredientsEvent.Extract); runCurrent()
         val draft = vm.state.value.candidates!!
         vm.onEvent(IngredientsEvent.Extract); runCurrent()

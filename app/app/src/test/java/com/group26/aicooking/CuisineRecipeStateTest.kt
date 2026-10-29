@@ -69,7 +69,7 @@ class CuisineRecipeStateTest {
         advanceUntilIdle()
         assertEquals(listOf("British", "Italian"), vm.state.value.appliedCuisines)
         assertEquals(listOf("British soup", "Italian soup"), vm.state.value.visibleRecipes.map { it.title })
-        assertEquals(listOf("themealdb-ch"), vm.state.value.loadedRecipes.map { it.id })
+        assertEquals(listOf("themealdb-ch"), source.catalog.filter { vm.sourceFor(it) != null }.map { it.id })
         assertTrue(vm.state.value.recipes.all { it.rawInstructions == null && it.ingredients.isEmpty() && it.steps.isEmpty() && it.minutes == null })
         assertTrue(source.requests.none { it.startsWith("detail:") })
         val count = source.requests.size
@@ -145,28 +145,25 @@ class CuisineRecipeStateTest {
         val selected = UserPreferences(cuisines = setOf("Italian"))
         vm.onBrowseVisible(selected); advanceUntilIdle()
         val previous = source.requests.toList()
-        val updated = selected.copy(time = "Under 10 min", diets = setOf("Vegetarian", "High protein"),
-            flavors = setOf("Spicy"), excludedIngredients = listOf("egg"))
+        val updated = selected.copy(flavors = setOf("Spicy"), excludedIngredients = listOf("egg"))
         vm.onPreferencesSaved(updated); advanceUntilIdle()
         assertEquals(previous, source.requests)
-        assertTrue(vm.state.value.unappliedPreferences.any { it.contains("High protein") })
-        assertTrue(vm.state.value.unappliedPreferences.any { it.contains("Under 10 min") })
         assertTrue(vm.state.value.unappliedPreferences.any { it.contains("Spicy") })
         assertTrue(vm.state.value.unappliedPreferences.any { it.contains("egg") })
-        val ingredients = IngredientsViewModel(FixedAiGatewayClient())
+        val ingredients = IngredientsViewModel(FixedAiGatewayClient(), com.group26.aicooking.data.demo.DemoRecipeDataSource())
         ingredients.onEvent(IngredientsEvent.AddSuggestion("tomato"))
         ingredients.onEvent(IngredientsEvent.Input("new input"))
         ingredients.onEvent(IngredientsEvent.Description("my description"))
-        ingredients.onEvent(IngredientsEvent.Find(source.catalog))
+        ingredients.onEvent(IngredientsEvent.Find); advanceUntilIdle()
         assertNotNull(ingredients.state.value.results)
         ingredients.onPreferencesSaved(updated)
         assertNull(ingredients.state.value.results)
         assertEquals(listOf("tomato"), ingredients.state.value.ingredients)
         assertEquals("new input", ingredients.state.value.input)
         assertEquals("my description", ingredients.state.value.description)
-        ingredients.onEvent(IngredientsEvent.Find(source.catalog))
+        ingredients.onEvent(IngredientsEvent.Find); advanceUntilIdle()
         ingredients.onPreferencesSaved(updated)
-        assertEquals(source.catalog, ingredients.state.value.results)
+        assertEquals(listOf("demo-tomato-soup"), ingredients.state.value.results!!.map { it.recipe.id })
     }
 
     @Test fun unsupportedIsDifferentFromNetworkFailureAndRetryRefreshesTheAreaList() = runTest(dispatcher) {
@@ -212,7 +209,7 @@ class CuisineRecipeStateTest {
         vm.onPreferencesSaved(UserPreferences(cuisines = setOf("British")))
         advanceUntilIdle()
         assertEquals(listOf("British soup"), vm.state.value.recipes.map { it.title })
-        assertEquals(listOf("themealdb-ch"), vm.state.value.loadedRecipes.map { it.id })
+        assertEquals(listOf("themealdb-ch"), source.catalog.filter { vm.sourceFor(it) != null }.map { it.id })
     }
 
     @Test fun resultsAreStablySortedAndCappedWithoutDetailFanOut() = runTest(dispatcher) {
@@ -226,7 +223,7 @@ class CuisineRecipeStateTest {
         assertEquals(60, vm.state.value.recipes.size)
         assertEquals("themealdb-01", vm.state.value.recipes.first().id)
         assertEquals("themealdb-60", vm.state.value.recipes.last().id)
-        assertTrue(vm.state.value.loadedRecipes.isEmpty())
+        assertTrue(source.catalog.all { vm.sourceFor(it) == null })
         assertTrue(source.requests.none { it.startsWith("detail:") })
     }
 }

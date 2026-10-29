@@ -118,8 +118,8 @@ class AlphaCookingUiTest {
             .put("fontScale", config.fontScale).put("realModel", false).put("realAudio", false).toString(2))
     }
 
-    @Test fun unconfiguredGatewayShowsFailureWithoutBlockingManualCooking() {
-        val vm = show(HttpsAiGatewayClient(GatewaySettings()))
+    @Test fun unconfiguredModelShowsFailureWithoutBlockingManualCooking() {
+        val vm = show(DirectModelAiClient(ModelApiSettings()))
         send("Explain without a configured gateway")
         compose.waitUntil(5000) { vm.aiState.value.error != null }
         scroll(hasTestTag("ai-error")); compose.onNodeWithTag("ai-error").assertTextContains("not configured", substring = true)
@@ -229,7 +229,7 @@ class AlphaCookingUiTest {
     }
 
     @Test fun ingredientVoiceAlsoReadsTheBusinessIdentityBeforeRecomposition() {
-        val ingredients = IngredientsViewModel(FixedAiGatewayClient())
+        val ingredients = IngredientsViewModel(FixedAiGatewayClient(), DemoRecipeDataSource())
         val dependencies = AppDependencies(FixedAiGatewayClient(), ModelApiSettings(), false,
             { voice }, { FixedCameraCaptureController() }, DemoRecipeDataSource())
         compose.setContent { CookingTheme {

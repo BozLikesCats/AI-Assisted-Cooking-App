@@ -1,7 +1,7 @@
 # Alpha：App 直连模型 API
 
 正式 AI 链路：Android App → 阿里云百炼 Chat Completions API → Android App。
-无需启动项目的 Python 网关、隧道或自建服务器。旧 gateway 代码、客户端和验收资料保留用于追溯，不参与正式调用；旧生产网关设备验收已停用。
+无需启动项目的 Python 网关、隧道或自建服务器。Python gateway 和历史验收资料保留用于追溯，不参与正式调用；已移除停用的 Android 网关客户端和专用验收入口。
 
 ## 当前范围
 

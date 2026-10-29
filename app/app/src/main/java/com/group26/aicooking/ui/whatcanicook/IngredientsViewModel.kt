@@ -5,8 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.*
 import kotlinx.serialization.json.*
 import java.util.UUID
-import com.group26.aicooking.domain.model.Recipe
-import com.group26.aicooking.domain.model.UserPreferences
+import com.group26.aicooking.domain.model.*
+import com.group26.aicooking.domain.repository.RecipeDataSource
+import com.group26.aicooking.domain.usecase.*
+import com.group26.aicooking.ui.preferences.unappliedDescriptions
+import com.group26.aicooking.ui.recipe.AssessedRecipeDetail
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -15,12 +23,28 @@ import java.util.Locale
 data class IngredientsUiState(
     val input: String = "",
     val ingredients: List<String> = emptyList(),
-    val results: List<Recipe>? = null,
+    val results: List<MissingIngredientMatch>? = null,
     val message: String? = null,
     val description: String = "",
     val inputRevision: Long = 0,
     val candidates: IngredientCandidateDraft? = null,
-)
+    val savedPreferences: UserPreferences = UserPreferences(),
+    val unverified: List<RecipePreview> = emptyList(),
+    val unverifiedReasons: Map<String, List<PreferenceIssue>> = emptyMap(),
+    val unverifiedIngredientMatches: Map<String, MissingIngredientMatch> = emptyMap(),
+    val appliedCuisines: List<String> = emptyList(),
+    val unsupportedCuisines: List<String> = emptyList(),
+    val emptyIngredients: List<String> = emptyList(),
+    val totalCandidateCount: Int = 0,
+    val evaluatedCount: Int = 0,
+    val excludedCount: Int = 0,
+    val loading: Boolean = false,
+    val errorMessage: String? = null,
+    val batchError: String? = null,
+) {
+    val pendingCount get() = (minOf(totalCandidateCount, 60) - evaluatedCount).coerceAtLeast(0)
+    val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
+}
 
 data class IngredientCandidateDraft(val id: String, val revision: Long, val inputRevision: Long,
     val items: List<ExtractedIngredient>)
@@ -30,8 +54,10 @@ sealed interface IngredientsEvent {
     data object Add : IngredientsEvent
     data class AddSuggestion(val value: String) : IngredientsEvent
     data class Remove(val value: String) : IngredientsEvent
-    data class Find(val recipes: List<Recipe>) : IngredientsEvent
-    data object Voice : IngredientsEvent
+    data object Find : IngredientsEvent
+    data object ContinueChecking : IngredientsEvent
+    data object Retry : IngredientsEvent
+    data object Refresh : IngredientsEvent
     data class Description(val value: String) : IngredientsEvent
     data object Extract : IngredientsEvent
     data class EditCandidate(val id: String, val index: Int, val value: String) : IngredientsEvent
@@ -39,15 +65,136 @@ sealed interface IngredientsEvent {
     data class ConfirmCandidates(val id: String, val revision: Long) : IngredientsEvent
 }
 
-class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
+class IngredientsViewModel(private val ai: AiGatewayClient, private val source: RecipeDataSource) : ViewModel() {
     private val mutableState = MutableStateFlow(IngredientsUiState())
     val state = mutableState.asStateFlow()
-    private var savedPreferences = UserPreferences()
     fun onPreferencesSaved(preferences: UserPreferences) {
-        if (preferences == savedPreferences) return
-        savedPreferences = preferences
-        mutableState.update { it.copy(results = null,
-            message = "Preferences changed. Your ingredients are kept. Find recipes still matches loaded recipes without applying preferences.") }
+        val before = searchKey()
+        mutableState.update { it.copy(savedPreferences = preferences) }
+        if (before != searchKey()) invalidateResults("Preferences changed. Your ingredients are kept. Tap Find recipes to apply.")
+    }
+    private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>)
+    private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>)
+    private data class CandidatePool(val key: CandidateKey, val candidates: List<RecipePreview>, val total: Int,
+        val cuisines: CuisineSelection, val emptyIngredients: List<String>)
+    private var pool: CandidatePool? = null
+    private var supportedAreas: List<String>? = null
+    private val details = mutableMapOf<String, Recipe?>()
+    private var searchJob: Job? = null
+    private var completedKey: SearchKey? = null
+    private fun searchKey() = state.value.let { SearchKey(CandidateKey(it.ingredients.toSet(), it.savedPreferences.cuisines.toSet()),
+        it.savedPreferences.time, it.savedPreferences.diets.toSet()) }
+
+    private suspend fun ensureCurrent(key: SearchKey) {
+        currentCoroutineContext().ensureActive()
+        if (key != searchKey()) throw CancellationException("Ingredients or preferences changed")
+    }
+
+    private fun invalidateResults(message: String? = null) {
+        searchJob?.cancel()
+        completedKey = null
+        if (pool?.key != searchKey().candidates) { pool = null; details.clear() }
+        mutableState.update { it.copy(results = null, unverified = emptyList(), unverifiedReasons = emptyMap(),
+            unverifiedIngredientMatches = emptyMap(), evaluatedCount = 0, excludedCount = 0, totalCandidateCount = 0,
+            appliedCuisines = emptyList(), unsupportedCuisines = emptyList(), emptyIngredients = emptyList(),
+            loading = false, errorMessage = null, batchError = null, message = message) }
+    }
+
+    fun assessedDetail(recipeId: String): AssessedRecipeDetail? {
+        val current = state.value
+        if (completedKey != searchKey() || (current.results.orEmpty().none { it.recipe.id == recipeId } &&
+                current.unverified.none { it.id == recipeId })) return null
+        if (!details.containsKey(recipeId)) return null
+        return AssessedRecipeDetail(details[recipeId], current.unverifiedReasons[recipeId].orEmpty())
+    }
+
+    private fun find(refresh: Boolean = false) {
+        if (searchJob?.isActive == true) return
+        if (state.value.ingredients.isEmpty()) {
+            invalidateResults("Add at least one ingredient first."); return
+        }
+        val key = searchKey()
+        if (!refresh && completedKey == key) return
+        if (refresh) { supportedAreas = null; pool = null; details.clear() }
+        invalidateResults()
+        mutableState.update { it.copy(loading = true) }
+        searchJob = viewModelScope.launch {
+            var failure = "Ingredient search failed. Try again to load all candidates."
+            try {
+                if (pool == null) {
+                    val selected = key.candidates.cuisines
+                    val cuisines = if (selected.isEmpty()) CuisineSelection(emptyList(), emptyList()) else {
+                        failure = "Cuisine list could not be loaded. Try again."
+                        val areas = supportedAreas ?: source.listAreas().also { fetched ->
+                            ensureCurrent(key)
+                            resolveCuisines(selected, fetched)
+                            supportedAreas = fetched
+                        }
+                        resolveCuisines(selected, areas)
+                    }
+                    failure = "Ingredient search failed. Try again to load all candidates."
+                    val pantry = if (selected.isNotEmpty() && cuisines.applied.isEmpty())
+                        IngredientCandidateSearchResult(emptyList(), emptyList())
+                    else SearchRecipesByIngredients(source).searchByAnyIngredients(key.candidates.ingredients.toList())
+                    ensureCurrent(key)
+                    val candidates = if (cuisines.applied.isEmpty() || pantry.candidates.isEmpty()) pantry.candidates else {
+                        failure = "Cuisine search failed. Try again to load all supported cuisines."
+                        val byArea = SearchRecipes(source).search(RecipeQuery(), cuisines.applied.toSet()).matches.associateBy { it.id }
+                        pantry.candidates.mapNotNull { preview -> byArea[preview.id]?.let { area -> preview.copy(
+                            category = preview.category?.takeIf(String::isNotBlank) ?: area.category,
+                            cuisine = area.cuisine?.takeIf(String::isNotBlank) ?: preview.cuisine,
+                            imageUrl = preview.imageUrl?.takeIf(String::isNotBlank) ?: area.imageUrl,
+                        ) } }
+                    }.sortedWith(compareBy<RecipePreview> { it.title.lowercase(Locale.ROOT) }.thenBy { it.id })
+                    ensureCurrent(key)
+                    pool = CandidatePool(key.candidates, candidates.take(60), candidates.size, cuisines, pantry.emptyIngredients)
+                }
+                val current = checkNotNull(pool)
+                mutableState.update { it.copy(appliedCuisines = current.cuisines.applied, unsupportedCuisines = current.cuisines.unsupported,
+                    emptyIngredients = current.emptyIngredients, totalCandidateCount = current.total) }
+                evaluateBatch(key)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                ensureCurrent(key)
+                mutableState.update { it.copy(loading = false, errorMessage = failure) }
+            }
+        }
+    }
+
+    private fun continueChecking() {
+        if (searchJob?.isActive == true || state.value.pendingCount == 0) return
+        val key = searchKey()
+        if (pool?.key != key.candidates) return
+        searchJob = viewModelScope.launch { evaluateBatch(key) }
+    }
+
+    private suspend fun evaluateBatch(key: SearchKey) {
+        val offset = state.value.evaluatedCount
+        val batch = checkNotNull(pool).candidates.drop(offset).take(20)
+        val preferences = state.value.savedPreferences
+        mutableState.update { it.copy(loading = true, errorMessage = null, batchError = null) }
+        try {
+            val checked = FindRecipesWithMissingIngredients(source).evaluateBatch(batch, key.candidates.ingredients.toList(), preferences, details.toMap())
+            ensureCurrent(key)
+            details.putAll(checked.details)
+            completedKey = key
+            mutableState.update { current ->
+                val uncertainMatches = current.unverifiedIngredientMatches + checked.unverifiedIngredientMatches
+                current.copy(results = (current.results.orEmpty() + checked.matches).sortedWith(ingredientMatchOrder),
+                    unverified = (current.unverified + checked.unverified).sortedWith(
+                        compareBy<RecipePreview> { uncertainMatches[it.id]?.missingIngredientCount ?: Int.MAX_VALUE }
+                            .thenByDescending { uncertainMatches[it.id]?.matchedIngredientCount ?: 0 }
+                            .thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.id }),
+                    unverifiedIngredientMatches = uncertainMatches,
+                    unverifiedReasons = current.unverifiedReasons + checked.unverifiedReasons,
+                    evaluatedCount = offset + batch.size, excludedCount = current.excludedCount + checked.excludedCount,
+                    loading = false)
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            ensureCurrent(key)
+            mutableState.update { it.copy(loading = false, batchError = "This batch could not be checked. Completed results are kept. Try again.") }
+        }
     }
     private val task = AiTask(viewModelScope, ai)
     val aiState = task.state
@@ -58,6 +205,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
     fun onAiConfigurationChanged() = task.invalidate()
 
     fun onEvent(event: IngredientsEvent) {
+        val before = searchKey()
         when (event) {
             is IngredientsEvent.Description -> {
                 task.invalidate()
@@ -84,17 +232,15 @@ class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
             is IngredientsEvent.Input -> mutableState.update { it.copy(input = event.value, message = null) }
             IngredientsEvent.Add -> add(mutableState.value.input)
             is IngredientsEvent.AddSuggestion -> add(event.value)
-            is IngredientsEvent.Remove -> mutableState.update { it.copy(ingredients = it.ingredients - event.value, results = null, message = null) }
-            is IngredientsEvent.Find -> mutableState.update { state ->
-                if (state.ingredients.isEmpty()) state.copy(message = "Add at least one ingredient first.", results = null)
-                else state.copy(results = event.recipes.map { recipe ->
-                    recipe to state.ingredients.count { input ->
-                        recipe.ingredients.any { it.name.contains(input, ignoreCase = true) }
-                    }
-                }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }, message = null)
+            is IngredientsEvent.Remove -> mutableState.update { it.copy(ingredients = it.ingredients - event.value, message = null) }
+            IngredientsEvent.Find -> find()
+            IngredientsEvent.Refresh -> find(refresh = true)
+            IngredientsEvent.ContinueChecking -> continueChecking()
+            IngredientsEvent.Retry -> if (searchJob?.isActive != true) {
+                if (state.value.batchError != null) continueChecking() else find(refresh = true)
             }
-            IngredientsEvent.Voice -> mutableState.update { it.copy(message = "Voice input is not connected yet. Type an ingredient below.") }
         }
+        if (before != searchKey()) invalidateResults(if (state.value.ingredients.isEmpty()) "Add at least one ingredient first." else null)
     }
 
     private fun extract() {
@@ -125,7 +271,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
         }
         if (error == null) task.invalidate()
         mutableState.value = if (error != null) current.copy(message = error)
-        else current.copy(ingredients = merged, candidates = null, results = null, message = null)
+        else current.copy(ingredients = merged, candidates = null, message = null)
     }
 
     private fun normalize(value: String) = value.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
@@ -137,7 +283,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient) : ViewModel() {
             ingredient.length > 40 -> state.copy(message = "Use a short ingredient name, up to 40 characters.")
             ingredient in state.ingredients -> state.copy(input = "", message = "That ingredient is already in your list.")
             state.ingredients.size >= 12 -> state.copy(message = "You can add up to 12 ingredients.")
-            else -> state.copy(input = "", ingredients = state.ingredients + ingredient, results = null, message = null)
+            else -> state.copy(input = "", ingredients = state.ingredients + ingredient, message = null)
         }
     }
 }

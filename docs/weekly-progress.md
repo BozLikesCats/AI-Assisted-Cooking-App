@@ -7,7 +7,7 @@
 
 ## Planning Basis
 
-The current [P06 execution baseline](../docs_we_add/p06-execution-baseline.md) supersedes the 2026-10-13 schedule. Hu Zhuoxu's expanded W6 plan was authorized for implementation on 2026-10-20; [ongoing work and actual checks](../docs_we_add/week-06-p06-progress.md) are recorded separately. P06 Beta is plan week 13. On 2026-10-20 the user confirmed calendar deadlines, including years: Alpha 2026-10-26, Beta 2026-11-16, Final 2027-01-10. Exact cutoff times were not provided; the assistant has not read the Moodle notice. The user reported no additional naming, size or submission-owner requirements and confirmed R1/R2 reviews remain pending. The older plan and completed-work entries below remain historical and do not prove this revision complete.
+The P06 schedule superseded the 2026-10-13 schedule. Hu Zhuoxu's expanded W6 plan was authorized for implementation on 2026-10-20. P06 Beta is plan week 13. On 2026-10-20 the user confirmed calendar deadlines, including years: Alpha 2026-10-26, Beta 2026-11-16, Final 2027-01-10. Exact cutoff times were not provided; the assistant has not read the Moodle notice. The user reported no additional naming, size or submission-owner requirements and confirmed R1/R2 reviews remain pending. The older plan and completed-work entries below remain historical and do not prove this revision complete.
 
 This report records the actual Week 06 UI work prepared with Codex assistance at Hu Zhuoxu's request. Other members' service tasks and future-week outcomes are not marked complete.
 
@@ -27,7 +27,7 @@ Historical 2026-10-13 outline (current scope is in P06):
 **Tasks Completed:**
 - Created the native Compose project, six screens in five feature packages, navigation, shared components and replaceable fixed recipe data.
 - Implemented UI-only search/filtering, ingredient chips, session-only preferences and confirmed cooking/timer-preview interactions.
-- Built the debug APK, ran lint and 12 state tests, and validated phone/tablet navigation, confirmation, rotation and input flows. Original screenshots and detailed evidence are linked from [Week 06 UI Design](../docs_we_add/week-06-ui-design.md).
+- Built the debug APK, ran lint and 12 state tests, and validated phone/tablet navigation, confirmation, rotation and input flows. The separate Week 06 UI Design evidence document is no longer stored in this repository.
 
 ## Individual Contributions
 

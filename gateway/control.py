@@ -4,10 +4,8 @@ import argparse
 import asyncio
 import json
 import secrets
-import subprocess
 import threading
 import time
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import httpx
@@ -73,11 +71,6 @@ def main():
     mode.add_argument("--round")
     serve.add_argument("--output", type=Path, default=HERE / "build/offline-app")
     serve.add_argument("--port", type=int, default=8000)
-    serve.add_argument("--adb", type=Path)
-    serve.add_argument("--device", default="emulator-5554")
-    serve.add_argument("--fill-access-code", action="store_true", help="Type generated code into the already focused masked Settings field")
-    serve.add_argument("--exercise-app", action="store_true", help="OFFLINE ONLY: run the production-client instrumentation check")
-    serve.add_argument("--url", help="Public HTTPS base URL used by the app test")
     args = parser.parse_args()
     ledger = Ledger(args.ledger)
     if any(part.lower() == "build" for part in args.ledger.resolve().parts):
@@ -94,12 +87,6 @@ def main():
         args.output.write_text(json.dumps({"round": ledger.status(args.round), "attempts": ledger.export(args.round)},
                                          ensure_ascii=False, indent=2), encoding="utf-8")
     elif args.command == "serve":
-        if args.exercise_app and (not args.offline or not args.adb or not args.url):
-            parser.error("Automated app exercise requires offline mode, adb and an HTTPS URL")
-        if args.exercise_app and not args.device.startswith("emulator-"):
-            parser.error("The automated production-client check is emulator-only")
-        if args.fill_access_code and not args.adb:
-            parser.error("Specify adb to fill the already focused masked field")
         if args.round:
             ledger.startup(args.round)
             if ledger.status(args.round)["status"] != "ACTIVE":
@@ -126,40 +113,8 @@ def main():
               "CLOSED: deployment health/auth checks only; provider network is blocked." if args.closed else
               "Controlled live gateway ready; no call occurs until an authorized App request.", flush=True)
         try:
-            if args.fill_access_code:
-                ui = subprocess.run([str(args.adb), "-s", args.device, "exec-out", "uiautomator", "dump", "/dev/tty"],
-                                    capture_output=True, timeout=20)
-                text = ui.stdout.decode("utf-8", errors="replace")
-                try:
-                    tree = ET.fromstring(text[text.index("<hierarchy"):text.index("</hierarchy>") + len("</hierarchy>")])
-                except (ValueError, ET.ParseError):
-                    raise RuntimeError("Cannot verify the focused masked Settings field") from None
-                if not any(node.get("focused") == "true" and node.get("password") == "true"
-                           and node.get("package") == "com.group26.aicooking" for node in tree.iter("node")):
-                    raise RuntimeError("Focus the App's masked Access code field before starting")
-                # Suppress subprocess diagnostics so the generated secret cannot be echoed on failure.
-                result = subprocess.run([str(args.adb), "-s", args.device, "shell", "input", "text", token], capture_output=True)
-                if result.returncode:
-                    raise RuntimeError("Access code input failed; check the local masked field")
-                print("Access code entered locally. Save Settings; the code is never printed.", flush=True)
-            if args.exercise_app:
-                subprocess.run([str(args.adb), "-s", args.device, "shell", "input", "keyevent", "KEYCODE_WAKEUP"],
-                               check=True, capture_output=True)
-                subprocess.run([str(args.adb), "-s", args.device, "shell", "wm", "dismiss-keyguard"],
-                               check=True, capture_output=True)
-                result = subprocess.run([str(args.adb), "-s", args.device, "shell", "am", "instrument", "-r", "-w",
-                    "-e", "class", "com.group26.aicooking.ProductionGatewayUiTest", "-e", "productionCheck", "offline",
-                    "-e", "gatewayUrl", args.url, "-e", "gatewayCode", token,
-                    "com.group26.aicooking.test/com.group26.aicooking.ProductionCheckRunner"], capture_output=True, text=True,
-                    encoding="utf-8", errors="replace", timeout=600)
-                safe_output = (result.stdout + result.stderr).replace(token, "[REDACTED]")
-                (args.output / "instrumentation.txt").write_text(safe_output, encoding="utf-8")
-                if result.returncode or "OK (1 test)" not in safe_output or "FAILURES!!!" in safe_output:
-                    raise RuntimeError("Offline app check failed; inspect the sanitized instrumentation log")
-                print("Production-client / offline-gateway app check passed; real model calls: 0.")
-            else:
-                while thread.is_alive():
-                    thread.join(1)
+            while thread.is_alive():
+                thread.join(1)
         finally:
             server.should_exit = True
             thread.join(30)
@@ -170,6 +125,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (BudgetDenied, ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-        # TimeoutExpired includes the subprocess command (and could contain the ephemeral token).
-        raise SystemExit("Local command stopped: " + ("App check timed out" if isinstance(error, subprocess.TimeoutExpired) else str(error))) from None
+    except (BudgetDenied, ValueError, OSError, RuntimeError) as error:
+        raise SystemExit("Local command stopped: " + str(error)) from None

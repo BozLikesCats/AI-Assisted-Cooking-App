@@ -38,7 +38,8 @@ class OnlineRecipeStateTest {
         assertEquals("latest", vm.state.value.visibleRecipes.single().title)
         assertEquals(ContentStatus.READY, vm.state.value.status)
         assertTrue(vm.state.value.recipes.none { it.id.startsWith("demo-") })
-        assertEquals(listOf("initial", "latest"), vm.state.value.loadedRecipes.map { it.title })
+        assertEquals(listOf("initial", "latest"), listOf("initial", "slow", "latest")
+            .mapNotNull { vm.sourceFor(recipe(it))?.recipe?.title })
     }
 
     @Test fun networkFailureRetriesTheSameQueryWithoutSampleFallback() = runTest(dispatcher) {
@@ -72,7 +73,7 @@ class OnlineRecipeStateTest {
             }
         })
         advanceUntilIdle()
-        assertTrue(vm.state.value.loadedRecipes.isEmpty())
+        assertNull(vm.sourceFor(full))
         vm.loadDetail(full.id); advanceUntilIdle()
         assertEquals(ContentStatus.ERROR, vm.detail.value.status)
         assertNull(vm.detail.value.source)
@@ -85,7 +86,7 @@ class OnlineRecipeStateTest {
         assertNull(source.recipe.minutes)
         assertTrue(source.recipe.steps.all { it.timerSeconds == null && it.startCondition == null })
         assertEquals(source.key, vm.source(source.key)?.key)
-        assertEquals(source.recipe, vm.state.value.loadedRecipes.single())
+        assertEquals(source.recipe, vm.sourceFor(full)?.recipe)
         assertEquals(source.version, RecipeSourceInput.fromRecipe(full).version)
         assertNotEquals(source.version, RecipeSourceInput.fromRecipe(full.copy(rawInstructions = "Changed.")).version)
     }

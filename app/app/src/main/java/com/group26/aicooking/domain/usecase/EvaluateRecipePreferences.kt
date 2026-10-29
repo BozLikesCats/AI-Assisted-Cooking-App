@@ -1,0 +1,110 @@
+package com.group26.aicooking.domain.usecase
+
+import com.group26.aicooking.domain.model.*
+import com.group26.aicooking.domain.repository.RecipeDataSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** A bounded batch. Network failures propagate; no partial results or cache writes escape. */
+class EvaluateRecipePreferences(private val source: RecipeDataSource) {
+    suspend fun evaluate(
+        candidates: List<RecipePreview>,
+        preferences: UserPreferences,
+        knownDetails: Map<String, Recipe?> = emptyMap(),
+        requireIngredientDetails: Boolean = false,
+    ): RecipeSearchResult {
+        val distinct = candidates.distinctBy { it.id }
+        require(distinct.size <= 20) { "Evaluate at most 20 candidates per batch." }
+        val needsDetail = requireIngredientDetails || preferences.time in PreferenceOptions.times.drop(1) ||
+            preferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" }
+        val permits = Semaphore(4)
+        val checked = coroutineScope {
+            distinct.map { preview -> async {
+                permits.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    val recipe = if (!needsDetail) null else if (knownDetails.containsKey(preview.id))
+                        knownDetails[preview.id] else source.getRecipe(preview.id)
+                    currentCoroutineContext().ensureActive()
+                    require(recipe == null || recipe.id == preview.id) { "Detail ID does not match candidate." }
+                    Triple(preview, recipe, check(recipe, preferences))
+                }
+            } }.awaitAll()
+        }
+        currentCoroutineContext().ensureActive()
+        return RecipeSearchResult(
+            matches = checked.filter { it.third.first == RecipeDetailStatus.MATCH }.map { it.first },
+            unverified = checked.filter { it.third.first == RecipeDetailStatus.UNVERIFIED }.map { it.first },
+            unverifiedReasons = checked.filter { it.third.first == RecipeDetailStatus.UNVERIFIED }
+                .associate { it.first.id to it.third.second },
+            excludedCount = checked.count { it.third.first == RecipeDetailStatus.EXCLUDED },
+            details = if (needsDetail) checked.associate { it.first.id to it.second } else emptyMap(),
+        )
+    }
+
+    private fun check(recipe: Recipe?, preferences: UserPreferences): Pair<RecipeDetailStatus, List<PreferenceIssue>> {
+        val issues = mutableListOf<PreferenceIssue>()
+        var excluded = false
+        val time = preferences.time
+        if (time != PreferenceOptions.ANY_TIME) {
+            when {
+                time !in PreferenceOptions.times -> issues += PreferenceIssue(time, PreferenceIssueKind.UNKNOWN_OPTION)
+                recipe == null -> issues += PreferenceIssue(time, PreferenceIssueKind.MISSING_DETAIL)
+                recipe.minutes == null -> issues += PreferenceIssue(time, PreferenceIssueKind.UNKNOWN_TIME)
+                recipe.minutes <= 0 -> issues += PreferenceIssue(time, PreferenceIssueKind.INVALID_TIME)
+                else -> excluded = !when (time) {
+                    "Under 10 min" -> recipe.minutes < 10
+                    "10–30 min" -> recipe.minutes < 30 && recipe.minutes >= 10
+                    "30–60 min" -> recipe.minutes in 30..60
+                    "Over 1 hour" -> recipe.minutes > 60
+                    else -> false
+                }
+            }
+        }
+        for (diet in preferences.diets.sorted()) {
+            val requirement = when (diet) {
+                "Vegetarian" -> SpecialRequirement.VEGETARIAN
+                "Halal-friendly" -> SpecialRequirement.HALAL_FRIENDLY
+                "High protein", "Low calorie" -> {
+                    issues += PreferenceIssue(diet, PreferenceIssueKind.MISSING_NUTRITION)
+                    continue
+                }
+                else -> {
+                    issues += PreferenceIssue(diet, PreferenceIssueKind.UNKNOWN_OPTION)
+                    continue
+                }
+            }
+            if (recipe == null) {
+                issues += PreferenceIssue(diet, PreferenceIssueKind.MISSING_DETAIL)
+                continue
+            }
+            when (SpecialRequirementEvaluator.evaluate(recipe, setOf(requirement))) {
+                RecipeDetailStatus.EXCLUDED -> excluded = true
+                RecipeDetailStatus.MATCH -> Unit
+                RecipeDetailStatus.UNVERIFIED -> {
+                    val names = recipe.ingredients.map { it.name }.filter(String::isNotBlank)
+                    if (names.isEmpty()) issues += PreferenceIssue(diet, PreferenceIssueKind.MISSING_INGREDIENTS)
+                    else {
+                        val unknown = names.filter { !IngredientClassifier.classify(it).recognized }
+                        if (unknown.isNotEmpty()) issues += PreferenceIssue(diet, PreferenceIssueKind.UNKNOWN_INGREDIENT, unknown)
+                        val ambiguous = names.filter {
+                            SpecialRequirementEvaluator.evaluate(recipe.copy(ingredients = listOf(Ingredient(it))), setOf(requirement)) ==
+                                RecipeDetailStatus.UNVERIFIED && it !in unknown
+                        }
+                        if (ambiguous.isNotEmpty()) issues += PreferenceIssue(diet, PreferenceIssueKind.AMBIGUOUS_INGREDIENT, ambiguous)
+                    }
+                }
+            }
+        }
+        val status = when {
+            excluded -> RecipeDetailStatus.EXCLUDED
+            issues.isNotEmpty() -> RecipeDetailStatus.UNVERIFIED
+            else -> RecipeDetailStatus.MATCH
+        }
+        return status to issues
+    }
+}

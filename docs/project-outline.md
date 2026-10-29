@@ -163,7 +163,7 @@ The user has selected a Compose + ViewModel/StateFlow UI with Navigation Compose
 
 ## 8. Development Timeline
 
-The current team schedule is P06 (2026-10-19); use the [portable execution baseline](../docs_we_add/p06-execution-baseline.md) and [Hu Zhuoxu's approved W6 plan](../docs_we_add/week-06-p06-plan.md). P06 places Alpha in plan week 8 and Beta in plan week 13. On 2026-10-20 the user confirmed deadlines and years: Alpha 2026-10-26, Beta 2026-11-16, Final 2027-01-10. No exact time of day or additional naming, size or submission-owner requirements were supplied; original teacher material requirements remain applicable. This records the user's information, not an assistant inspection of Moodle. Weekly capacity is committed from actual availability, with integration/checking reserves, rather than a fixed 8–10 hour promise.
+The team schedule recorded on 2026-10-19 is P06, with Alpha in plan week 8 and Beta in plan week 13. On 2026-10-20 the user confirmed deadlines and years: Alpha 2026-10-26, Beta 2026-11-16, Final 2027-01-10. No exact time of day or additional naming, size or submission-owner requirements were supplied; original teacher material requirements remain applicable. This records the user's information, not an assistant inspection of Moodle. Weekly capacity is committed from actual availability, with integration/checking reserves, rather than a fixed 8–10 hour promise.
 
 The following table preserves the superseded 2026-10-13 schedule for traceability only. It must not drive current implementation.
 
@@ -214,7 +214,7 @@ The project depends on recipe, speech, and LLM components working together. Serv
 
 ### Update: 2026-10-20 — P06 implementation baseline
 
-The user approved the complete W6 UI plan, including recipe review snapshots, visual observation/feedback samples, P06 navigation and layout verification. Visual observation is an adopted team feature (P06 F16), not a mandatory teacher feature. Real AI/camera/voice, storage and timers retain their original owners. This task is implementing UI samples; completion and checks are tracked separately in the [implementation record](../docs_we_add/week-06-p06-progress.md). P06 supersedes the older schedule and numbering; no teaching-team message or course submission has been sent.
+The user approved the complete W6 UI plan, including recipe review snapshots, visual observation/feedback samples, P06 navigation and layout verification. Visual observation is an adopted team feature (P06 F16), not a mandatory teacher feature. Real AI/camera/voice, storage and timers retain their original owners. This entry records the approved UI scope, not verification of completion. P06 supersedes the older schedule and numbering; no teaching-team message or course submission has been sent.
 
 **Date:** 2026-10-13
 
@@ -237,5 +237,3 @@ The user then authorized Hu Zhuoxu's Week 06 UI work. The task includes the mini
 - Teacher's outline guidelines and exemplar: required outline content and distinction between reused features and proposed contributions.
 - Teacher's four-aspect requirements and outline evaluation rubric: input, processing, storage, output, robustness, and UI/design expectations.
 - Teacher's general project guidelines, page 16: approximate submission windows.
-
-Original file locations and the detailed requirements are recorded in [Project Requirements](../docs_we_add/project-requirements.md).

@@ -6,8 +6,13 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.PreferenceOptions
 import com.group26.aicooking.domain.model.RecipeQuery
 import com.group26.aicooking.domain.model.UserPreferences
+import com.group26.aicooking.domain.model.RecipePreview
+import com.group26.aicooking.domain.model.PreferenceIssue
+import com.group26.aicooking.domain.usecase.EvaluateRecipePreferences
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.usecase.SearchRecipes
+import com.group26.aicooking.domain.usecase.resolveCuisines
+import com.group26.aicooking.ui.preferences.unappliedDescriptions
 import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,26 +33,28 @@ data class RecipeUiState(
     val category: String = "All",
     val status: ContentStatus = ContentStatus.LOADING,
     val availableCategories: List<String> = emptyList(),
-    val loadedRecipes: List<Recipe> = emptyList(),
     val savedPreferences: UserPreferences = UserPreferences(),
     val appliedCuisines: List<String> = emptyList(),
     val unsupportedCuisines: List<String> = emptyList(),
     val totalCandidateCount: Int = 0,
     val errorMessage: String? = null,
+    val unverified: List<Recipe> = emptyList(),
+    val unverifiedReasons: Map<String, List<PreferenceIssue>> = emptyMap(),
+    val evaluatedCount: Int = 0,
+    val excludedCount: Int = 0,
+    val batchLoading: Boolean = false,
+    val batchError: String? = null,
 ) {
     val hasCuisineSelection get() = savedPreferences.cuisines.isNotEmpty()
-    val unappliedPreferences get() = buildList {
+    val evaluationActive get() = savedPreferences.time != PreferenceOptions.ANY_TIME || savedPreferences.diets.isNotEmpty()
+    val hasPreferenceFilters get() = hasCuisineSelection || evaluationActive
+    val pendingCount get() = if (evaluationActive) (minOf(totalCandidateCount, 60) - evaluatedCount).coerceAtLeast(0) else 0
+    val checkedPreferences get() = buildList {
         if (savedPreferences.time != PreferenceOptions.ANY_TIME) add("Time: ${savedPreferences.time}")
-        if (savedPreferences.flavors.isNotEmpty()) add("Flavors: ${savedPreferences.flavors.sorted().joinToString()}")
         if (savedPreferences.diets.isNotEmpty()) add("Dietary choices: ${savedPreferences.diets.sorted().joinToString()}")
-        savedPreferences.defaultCategory?.takeIf(String::isNotBlank)?.let { add("Saved category: $it") }
-        savedPreferences.defaultArea?.takeIf(String::isNotBlank)?.let { add("Saved region: $it") }
-        if (savedPreferences.requiredIngredients.isNotEmpty()) add("Required ingredients: ${savedPreferences.requiredIngredients.joinToString()}")
-        if (savedPreferences.excludedIngredients.isNotEmpty()) add("Excluded ingredients: ${savedPreferences.excludedIngredients.joinToString()}")
-        if (savedPreferences.specialRequirements.isNotEmpty()) add("Other dietary choices: " +
-            savedPreferences.specialRequirements.sortedBy { it.name }.joinToString { it.name.lowercase(Locale.ROOT).replace('_', ' ') })
     }
-    val categories get() = (listOf("All") + availableCategories + recipes.map { it.category })
+    val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
+    val categories get() = (listOf("All") + availableCategories + (recipes + unverified).map { it.category })
         .filter { it.isNotBlank() }.distinct()
     val visibleRecipes get() = recipes.filter {
         (category == "All" || it.category == category) &&
@@ -56,12 +63,17 @@ data class RecipeUiState(
 }
 
 data class RecipeDetailUiState(val recipeId: String? = null, val source: RecipeSourceInput? = null,
-    val status: ContentStatus = ContentStatus.LOADING)
+    val status: ContentStatus = ContentStatus.LOADING, val preferenceIssues: List<PreferenceIssue> = emptyList())
+
+/** A present wrapper with a null recipe is a completed lookup with no detail, not a cache miss. */
+data class AssessedRecipeDetail(val recipe: Recipe?, val issues: List<PreferenceIssue>)
 
 sealed interface RecipeEvent {
     data class Search(val value: String) : RecipeEvent
     data class SelectCategory(val value: String) : RecipeEvent
     data object Retry : RecipeEvent
+    data object Refresh : RecipeEvent
+    data object ContinueChecking : RecipeEvent
     data object ClearFilters : RecipeEvent
     data object PreviewError : RecipeEvent
 }
@@ -79,21 +91,33 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
     private var browseVisible = false
     private var refreshPending = false
 
-    private data class SearchKey(val name: String, val category: String, val cuisines: Set<String>)
-    private fun searchKey() = state.value.let { SearchKey(it.query.trim(), it.category, it.savedPreferences.cuisines.toSet()) }
+    private data class CandidateKey(val name: String, val category: String, val cuisines: Set<String>)
+    private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>)
+    private data class CandidatePool(val key: CandidateKey, val recipes: List<Recipe>,
+        val candidates: List<RecipePreview>, val total: Int, val applied: List<String>, val unsupported: List<String>)
+    private var pool: CandidatePool? = null
+    // Assessment must not expand the full sources used by ingredient matching.
+    private val evaluationDetails = mutableMapOf<String, Recipe?>()
+    private val recipeOrder get() = compareBy<Recipe>({ it.title.lowercase(Locale.ROOT) }, { it.id })
+    private fun displayRecipe(preview: RecipePreview) = Recipe(preview.id, preview.title,
+        category = preview.category.orEmpty(), cuisine = preview.cuisine.orEmpty(), imageUrl = preview.imageUrl)
+    private fun searchKey() = state.value.let {
+        SearchKey(CandidateKey(it.query.trim(), it.category, it.savedPreferences.cuisines.toSet()),
+            it.savedPreferences.time, it.savedPreferences.diets.toSet())
+    }
     private suspend fun ensureCurrent(key: SearchKey) {
         currentCoroutineContext().ensureActive()
         if (key != searchKey()) throw CancellationException("Search conditions changed")
     }
 
     fun onPreferencesSaved(preferences: UserPreferences) {
-        val changed = preferences.cuisines != state.value.savedPreferences.cuisines
+        val before = searchKey()
         mutableState.update { it.copy(savedPreferences = preferences) }
-        if (changed) {
+        if (before != searchKey()) {
             loadJob?.cancel()
             refreshPending = true
-            mutableState.update { it.copy(status = ContentStatus.LOADING, appliedCuisines = emptyList(),
-                unsupportedCuisines = emptyList(), errorMessage = null) }
+            mutableState.update { it.copy(status = ContentStatus.LOADING, batchLoading = false,
+                batchError = null, errorMessage = null) }
             if (browseVisible) load()
         }
     }
@@ -110,13 +134,9 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
     fun sourceFor(recipe: Recipe): RecipeSourceInput? = sources.values.lastOrNull { it.recipe.id == recipe.id }
     fun registerSource(input: RecipeSourceInput) {
         val frozen = rememberSource(input)
-        mutableState.update { current -> current.copy(recipes = if (current.hasCuisineSelection) current.recipes
-            else current.recipes.filterNot { it.id == input.recipe.id } + frozen.recipe,
-            loadedRecipes = knownRecipes()) }
+        mutableState.update { current -> current.copy(recipes = if (current.hasPreferenceFilters) current.recipes
+            else current.recipes.filterNot { it.id == input.recipe.id } + frozen.recipe) }
     }
-
-    private fun knownRecipes() = sources.values.toList().asReversed().distinctBy { it.recipe.id }
-        .map { it.recipe }.asReversed()
 
     private fun rememberSource(input: RecipeSourceInput): RecipeSourceInput {
         require(input.version.isNotBlank() && input.rawText.isNotBlank())
@@ -147,9 +167,11 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
                 load()
             }
             RecipeEvent.Retry -> if (loadJob?.isActive != true) {
-                supportedAreas = null
-                load()
+                if (state.value.batchError != null && pool?.key == searchKey().candidates) continueChecking()
+                else load(refresh = true)
             }
+            RecipeEvent.Refresh -> if (loadJob?.isActive != true) load(refresh = true)
+            RecipeEvent.ContinueChecking -> if (state.value.status == ContentStatus.READY) continueChecking()
             RecipeEvent.ClearFilters -> {
                 mutableState.update { it.copy(query = "", category = "All") }
                 load()
@@ -157,98 +179,153 @@ class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
             RecipeEvent.PreviewError -> {
                 loadJob?.cancel()
                 refreshPending = false
-                mutableState.update { it.copy(status = ContentStatus.ERROR) }
+                mutableState.update { it.copy(status = ContentStatus.ERROR, batchLoading = false, batchError = null) }
             }
         }
     }
 
-    private fun load(debounce: Boolean = false) {
+    private fun load(debounce: Boolean = false, refresh: Boolean = false) {
         loadJob?.cancel()
         refreshPending = false
         val key = searchKey()
-        mutableState.update { it.copy(status = ContentStatus.LOADING, appliedCuisines = emptyList(),
-            unsupportedCuisines = emptyList(), errorMessage = null) }
+        if (refresh || pool?.key != key.candidates) {
+            pool = null
+            evaluationDetails.clear()
+        }
+        if (refresh) supportedAreas = null
+        mutableState.update { it.copy(status = ContentStatus.LOADING,
+            recipes = if (it.hasPreferenceFilters) emptyList() else it.recipes, unverified = emptyList(),
+            unverifiedReasons = emptyMap(), evaluatedCount = 0, excludedCount = 0, totalCandidateCount = 0,
+            batchLoading = false, batchError = null, appliedCuisines = emptyList(), unsupportedCuisines = emptyList(), errorMessage = null) }
         loadJob = viewModelScope.launch {
             var failureMessage = "Recipes could not be loaded. Check your connection and try again."
             try {
                 if (debounce) delay(300)
                 ensureCurrent(key)
-                if (key.cuisines.isEmpty()) {
-                    val recipes = source.getRecipes(key.name, key.category)
-                    ensureCurrent(key)
-                    recipes.mapNotNull(::snapshot).forEach(::rememberSource)
-                    mutableState.update { it.copy(recipes = recipes, totalCandidateCount = recipes.size,
-                        loadedRecipes = knownRecipes(), status = ContentStatus.READY) }
-                } else {
-                    failureMessage = "Cuisine list could not be loaded. Try again."
-                    val areas = supportedAreas ?: source.listAreas().map(String::trim).filter(String::isNotEmpty)
-                        .sorted().distinctBy { it.lowercase(Locale.ROOT) }.also {
-                            ensureCurrent(key)
-                            check(it.isNotEmpty()) { "Empty area list" }
-                            supportedAreas = it
-                        }
-                    val matched = key.cuisines.sorted().associateWith { selected ->
-                        if (PreferenceOptions.cuisines.none { it.equals(selected.trim(), ignoreCase = true) }) null
-                        else areas.firstOrNull { it.equals(selected.trim(), ignoreCase = true) }
+                if (pool == null) {
+                    val candidateKey = key.candidates
+                    var applied = emptyList<String>()
+                    var unsupported = emptyList<String>()
+                    val recipes: List<Recipe>
+                    if (candidateKey.cuisines.isEmpty()) {
+                        recipes = source.getRecipes(candidateKey.name, candidateKey.category)
+                    } else {
+                        failureMessage = "Cuisine list could not be loaded. Try again."
+                        val areas = supportedAreas ?: source.listAreas().map(String::trim).filter(String::isNotEmpty)
+                            .sorted().distinctBy { it.lowercase(Locale.ROOT) }.also {
+                                ensureCurrent(key)
+                                check(it.isNotEmpty()) { "Empty area list" }
+                                supportedAreas = it
+                            }
+                        val selection = resolveCuisines(candidateKey.cuisines, areas)
+                        applied = selection.applied
+                        unsupported = selection.unsupported
+                        failureMessage = "Cuisine search failed. Try again to load all supported cuisines."
+                        recipes = if (applied.isEmpty()) emptyList() else SearchRecipes(source).search(
+                            RecipeQuery(name = candidateKey.name.takeIf(String::isNotBlank),
+                                category = candidateKey.category.takeUnless { it == "All" }), applied.toSet(),
+                        ).matches.map(::displayRecipe)
                     }
-                    val applied = matched.values.filterNotNull().distinct().sorted()
-                    val unsupported = matched.filterValues { it == null }.keys.toList()
-                    failureMessage = "Cuisine search failed. Try again to load all supported cuisines."
-                    val candidates = if (applied.isEmpty()) emptyList() else SearchRecipes(source).search(
-                        RecipeQuery(name = key.name.takeIf(String::isNotBlank), category = key.category.takeUnless { it == "All" }),
-                        applied.toSet(),
-                    ).matches.sortedWith(compareBy({ it.title.lowercase(Locale.ROOT) }, { it.id }))
                     ensureCurrent(key)
-                    // These are previews, including demo previews. Only loadDetail may register their full source.
-                    val recipes = candidates.take(60).map { Recipe(id = it.id, title = it.title,
-                        category = it.category.orEmpty(), cuisine = it.cuisine.orEmpty(), imageUrl = it.imageUrl) }
-                    mutableState.update { it.copy(recipes = recipes, appliedCuisines = applied,
-                        unsupportedCuisines = unsupported, totalCandidateCount = candidates.size, status = ContentStatus.READY) }
+                    val candidates = recipes.filter {
+                        (candidateKey.category == "All" || it.category == candidateKey.category) &&
+                            it.title.contains(candidateKey.name, true)
+                    }.distinctBy { it.id }.sortedWith(recipeOrder)
+                        .map { RecipePreview(it.id, it.title, it.imageUrl, it.category, it.cuisine) }
+                    pool = CandidatePool(candidateKey, recipes, candidates.take(60), candidates.size, applied, unsupported)
+                    val candidateIds = candidates.take(60).map { it.id }.toSet()
+                    // Previews have neither original text nor demo steps; do not seed them as details.
+                    evaluationDetails.putAll(recipes.filter { it.id in candidateIds &&
+                        (!it.rawInstructions.isNullOrBlank() || (it.id.startsWith("demo-") && it.steps.isNotEmpty()))
+                    }.associateBy { it.id })
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
+                val currentPool = checkNotNull(pool)
+                mutableState.update { it.copy(appliedCuisines = currentPool.applied,
+                    unsupportedCuisines = currentPool.unsupported, totalCandidateCount = currentPool.total) }
+                if (state.value.evaluationActive) evaluateBatch(key)
+                else {
+                    val recipes = if (key.candidates.cuisines.isEmpty()) currentPool.recipes
+                        else currentPool.candidates.map(::displayRecipe)
+                    if (key.candidates.cuisines.isEmpty()) recipes.mapNotNull(::snapshot).forEach(::rememberSource)
+                    mutableState.update { it.copy(recipes = recipes, status = ContentStatus.READY) }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
                 ensureCurrent(key)
                 mutableState.update { it.copy(status = ContentStatus.ERROR, errorMessage = failureMessage) }
                 return@launch
             }
-            if (!categoriesLoaded) {
+            if (!categoriesLoaded && state.value.status == ContentStatus.READY) {
                 try {
                     val categories = source.getCategories()
                     ensureCurrent(key)
                     categoriesLoaded = true
                     mutableState.update { it.copy(availableCategories = categories) }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // The current results still provide usable categories; retry on the next load.
-                }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Results provide usable categories; try again on the next load. */ }
             }
         }
     }
 
-    fun loadDetail(recipeId: String, retry: Boolean = false) {
-        if (!retry && detail.value.recipeId == recipeId && detail.value.status == ContentStatus.READY) return
+    private fun continueChecking() {
+        if (loadJob?.isActive == true || !state.value.evaluationActive || state.value.pendingCount == 0) return
+        val key = searchKey()
+        if (pool?.key != key.candidates) return
+        loadJob = viewModelScope.launch { evaluateBatch(key) }
+    }
+
+    private suspend fun evaluateBatch(key: SearchKey) {
+        val offset = state.value.evaluatedCount
+        val candidates = checkNotNull(pool).candidates.drop(offset).take(20)
+        val preferences = state.value.savedPreferences
+        mutableState.update { it.copy(batchLoading = true, batchError = null, errorMessage = null,
+            status = if (offset == 0) ContentStatus.LOADING else ContentStatus.READY) }
+        try {
+            val result = EvaluateRecipePreferences(source).evaluate(candidates, preferences, evaluationDetails.toMap())
+            ensureCurrent(key)
+            evaluationDetails.putAll(result.details)
+            mutableState.update { it.copy(
+                recipes = (it.recipes + result.matches.map(::displayRecipe)).sortedWith(recipeOrder),
+                unverified = (it.unverified + result.unverified.map(::displayRecipe)).sortedWith(recipeOrder),
+                unverifiedReasons = it.unverifiedReasons + result.unverifiedReasons,
+                evaluatedCount = offset + candidates.size, excludedCount = it.excludedCount + result.excludedCount,
+                batchLoading = false, batchError = null, status = ContentStatus.READY,
+            ) }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            ensureCurrent(key)
+            val message = "This batch could not be checked. Try again; completed results are kept."
+            mutableState.update { it.copy(batchLoading = false, batchError = message, errorMessage = message,
+                status = if (offset == 0) ContentStatus.ERROR else ContentStatus.READY) }
+        }
+    }
+
+    fun loadDetail(recipeId: String, retry: Boolean = false, assessedDetail: AssessedRecipeDetail? = null) {
         detailJob?.cancel()
-        val cached = sources.values.lastOrNull { it.recipe.id == recipeId }
+        val issues = assessedDetail?.issues ?: state.value.unverifiedReasons[recipeId].orEmpty()
+        val assessed = assessedDetail != null ||
+            (pool?.key == searchKey().candidates && evaluationDetails.containsKey(recipeId))
+        // Prefer the exact assessed version to an older cooking snapshot.
+        val cached = if (assessed) null else sources.values.lastOrNull { it.recipe.id == recipeId }
         if (cached != null && !retry) {
-            mutableDetail.value = RecipeDetailUiState(recipeId, cached, ContentStatus.READY)
+            mutableDetail.value = RecipeDetailUiState(recipeId, cached, ContentStatus.READY, issues)
             return
         }
-        mutableDetail.value = RecipeDetailUiState(recipeId)
+        mutableDetail.value = RecipeDetailUiState(recipeId, preferenceIssues = issues)
         detailJob = viewModelScope.launch {
             try {
-                val recipe = requireNotNull(source.getRecipe(recipeId))
+                val recipe = requireNotNull(if (assessed && !retry) {
+                    if (assessedDetail != null) assessedDetail.recipe else evaluationDetails[recipeId]
+                } else source.getRecipe(recipeId))
                 require(recipe.id == recipeId)
                 currentCoroutineContext().ensureActive()
                 val input = rememberSource(requireNotNull(snapshot(recipe)))
-                mutableState.update { it.copy(loadedRecipes = knownRecipes()) }
-                mutableDetail.value = RecipeDetailUiState(recipeId, input, ContentStatus.READY)
+                mutableDetail.value = RecipeDetailUiState(recipeId, input, ContentStatus.READY, issues)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 currentCoroutineContext().ensureActive()
-                mutableDetail.value = RecipeDetailUiState(recipeId, status = ContentStatus.ERROR)
+                mutableDetail.value = RecipeDetailUiState(recipeId, status = ContentStatus.ERROR, preferenceIssues = issues)
             }
         }
     }

@@ -72,4 +72,11 @@ class TheMealDbRecipeDataSourceTest {
         assertEquals(listOf("Chicken", "Seafood"), source.getCategories())
     }
 
+    @Test fun wrongDetailIdIsAnErrorRatherThanMissingData() {
+        val source = source { """{"meals":[$detail]}""" }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { source.getRecipe("themealdb-43") }
+        }
+    }
+
 }

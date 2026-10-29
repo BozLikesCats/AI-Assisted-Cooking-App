@@ -62,7 +62,7 @@
 
 - Week 06 UI prototype prepared with Codex assistance at the user's request: five feature packages/six screens, navigation, shared components and explicit sample-data states.
 - Minimum Android build setup, replaceable fixture data and UI state/event contracts to support the assigned interface work.
-- State tests, emulator interaction checks, actual screenshots, complete development-plan storage and UI handoff documentation. See [Week 06 evidence](docs_we_add/week-06-ui-design.md).
+- State tests, emulator interaction checks, actual screenshots, complete development-plan storage and UI handoff documentation. The separate Week 06 evidence document is no longer stored in this repository.
 - Human review/understanding and final individual contribution assessment remain to be recorded by the team.
 
 ## Important Commits / Pull Requests
@@ -85,7 +85,7 @@
 
 **How were responsibilities divided among the team?**
 
-- The user confirmed Zhang Bo for API/data, Cao Xiang for AI/voice and Hu Zhuoxu for UI. Detailed weekly duties are in docs_we_add/development-plan.md.
+- The user confirmed Zhang Bo for API/data, Cao Xiang for AI/voice and Hu Zhuoxu for UI.
 
 **Any additional comments about teamwork or individual contribution?**
 

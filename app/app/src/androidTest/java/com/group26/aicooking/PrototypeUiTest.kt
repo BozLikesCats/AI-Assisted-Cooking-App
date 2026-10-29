@@ -530,8 +530,8 @@ class PrototypeUiTest {
             ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.recipes
         }
         compose.onNodeWithTag("nav-preferences").performClick()
-        compose.onNodeWithText("Session only · Saved cuisine choices filter Browse when you return.").assertIsDisplayed()
-        compose.onNodeWithText("Time, flavor and dietary choices are saved but are not applied to results yet. Cooking time, flavor and nutrition data remain incomplete.")
+        compose.onNodeWithText("Session only · Saved cuisine, time and dietary choices apply to Browse on return and Ingredients on the next Find.").assertIsDisplayed()
+        compose.onNodeWithText("Recipes with missing time, nutrition or ingredient information need confirmation. Flavors are saved but not used for ranking yet.")
             .assertIsDisplayed()
         capture("preferences-stage1-data-limits")
         for (label in listOf("10–30 min", "Sweet", "Spicy", "Vegetarian", "Halal-friendly",
@@ -608,7 +608,7 @@ class PrototypeUiTest {
     @Test fun savedCuisinesFilterBrowseAndOpenExistingCookingFlow() {
         waitForRecipes()
         compose.onNodeWithTag("nav-preferences").performClick()
-        for (label in listOf("Under 10 min", "Spicy", "High protein", "Italian", "British")) {
+        for (label in listOf("Spicy", "Italian", "British")) {
             scrollTo("preferences-screen", hasText(label))
             compose.onNodeWithText(label).performClick()
         }
@@ -619,7 +619,7 @@ class PrototypeUiTest {
         scrollTo("recipes-screen", hasTestTag("applied-cuisines"))
         compose.onNodeWithTag("applied-cuisines").assertTextEquals("Applied cuisines: British, Italian")
         scrollTo("recipes-screen", hasText("Not applied to these results:", substring = true))
-        compose.onNodeWithText("Not applied to these results:", substring = true).assertTextContains("High protein", substring = true)
+        compose.onNodeWithText("Not applied to these results:", substring = true).assertTextContains("Spicy", substring = true)
         capture("preferences-stage2-cuisine-results")
         compose.runOnIdle {
             val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
@@ -719,8 +719,8 @@ class PrototypeUiTest {
             assertEquals(listOf("tomato"), state.ingredients)
             assertNull(state.results)
         }
-        scrollTo("ingredients-screen", hasText("Cuisine preferences currently apply to Browse only."))
-        compose.onNodeWithText("Cuisine preferences currently apply to Browse only.").assertIsDisplayed()
+        scrollTo("ingredients-screen", hasText("Preferences changed. Your ingredients are kept. Tap Find recipes to apply."))
+        compose.onNodeWithText("Preferences changed. Your ingredients are kept. Tap Find recipes to apply.").assertIsDisplayed()
         scrollTo("ingredients-screen", hasText("Find recipes"))
         compose.onNodeWithText("Find recipes").performClick()
         scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))

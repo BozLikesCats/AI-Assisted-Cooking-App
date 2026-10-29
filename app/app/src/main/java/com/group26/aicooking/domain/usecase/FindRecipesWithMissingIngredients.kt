@@ -4,6 +4,10 @@ import com.group26.aicooking.domain.model.MissingIngredientMatch
 import com.group26.aicooking.domain.model.MissingIngredientSearchResult
 import com.group26.aicooking.domain.model.RecipePreview
 import com.group26.aicooking.domain.model.RecipeQuery
+import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.UserPreferences
+import com.group26.aicooking.domain.model.PreferenceIssue
+import com.group26.aicooking.domain.model.PreferenceIssueKind
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import java.util.Locale
 import kotlinx.coroutines.async
@@ -13,6 +17,44 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
+    suspend fun evaluateBatch(
+        candidates: List<RecipePreview>,
+        availableIngredients: List<String>,
+        preferences: UserPreferences,
+        knownDetails: Map<String, Recipe?> = emptyMap(),
+    ): MissingIngredientSearchResult {
+        val available = availableIngredients.map(::normalizeIngredientName).filter(String::isNotEmpty).distinct()
+        require(available.isNotEmpty() && available.size <= 12) { "Choose 1–12 ingredients." }
+        val checked = EvaluateRecipePreferences(source).evaluate(candidates, preferences, knownDetails,
+            requireIngredientDetails = true)
+        val matches = mutableListOf<MissingIngredientMatch>()
+        val unverified = mutableListOf<RecipePreview>()
+        val reasons = mutableMapOf<String, List<PreferenceIssue>>()
+        val uncertainMatches = mutableMapOf<String, MissingIngredientMatch>()
+        var excluded = checked.excludedCount
+        for (preview in checked.matches + checked.unverified) {
+            val recipe = checked.details[preview.id]
+            val match = recipe?.let { ingredientMatch(preview, it, available) }
+            val issues = checked.unverifiedReasons[preview.id].orEmpty().toMutableList()
+            when {
+                match != null && match.matchedIngredientCount == 0 -> { excluded++; continue }
+                recipe == null -> issues += PreferenceIssue("Available ingredients", PreferenceIssueKind.MISSING_DETAIL)
+                match == null -> issues += PreferenceIssue("Available ingredients", PreferenceIssueKind.MISSING_INGREDIENTS)
+            }
+            if (issues.isEmpty()) matches += checkNotNull(match)
+            else {
+                unverified += preview
+                reasons[preview.id] = issues.distinct()
+                if (match != null) uncertainMatches[preview.id] = match
+            }
+        }
+        return MissingIngredientSearchResult(matches.sortedWith(ingredientMatchOrder),
+            unverified.sortedWith(compareBy<RecipePreview> { uncertainMatches[it.id]?.missingIngredientCount ?: Int.MAX_VALUE }
+                .thenByDescending { uncertainMatches[it.id]?.matchedIngredientCount ?: 0 }
+                .thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.id }),
+            reasons, uncertainMatches, excluded, checked.details)
+    }
+
     suspend fun search(
         availableIngredients: List<String>,
         maxMissingIngredients: Int,
@@ -42,23 +84,13 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
                             recipe == null || recipe.ingredients.none { it.name.isNotBlank() } ->
                                 CandidateResult.Unverified(candidate)
                             else -> {
-                                val names = recipe.ingredients.map { it.name.trim().replace(Regex("\\s+"), " ") }
-                                    .filter(String::isNotEmpty)
-                                    .distinctBy(::normalizeIngredientName)
-                                val missing = names.filter { name ->
-                                    available.none { IngredientNameMatcher.matches(name, it) }
-                                }
-                                if (missing.size > maxMissingIngredients) {
+                                val match = checkNotNull(ingredientMatch(candidate, recipe, available))
+                                if (match.missingIngredientCount > maxMissingIngredients) {
                                     CandidateResult.Excluded
                                 } else if (detailStatus == RecipeDetailStatus.UNVERIFIED) {
                                     CandidateResult.Unverified(candidate)
                                 } else {
-                                    CandidateResult.Match(MissingIngredientMatch(
-                                        recipe = candidate,
-                                        missingIngredients = missing,
-                                        matchedIngredientCount = names.size - missing.size,
-                                        totalIngredientCount = names.size,
-                                    ))
+                                    CandidateResult.Match(match)
                                 }
                             }
                         }
@@ -67,10 +99,7 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
             }.awaitAll()
         }
         val matches = checked.filterIsInstance<CandidateResult.Match>().map { it.value }
-            .sortedWith(compareBy<MissingIngredientMatch> { it.missingIngredientCount }
-                .thenByDescending { it.matchedIngredientCount }
-                .thenBy { it.recipe.title.lowercase(Locale.ROOT) }
-                .thenBy { it.recipe.id })
+            .sortedWith(ingredientMatchOrder)
         val unverified = checked.filterIsInstance<CandidateResult.Unverified>().map { it.preview }
         return MissingIngredientSearchResult(matches, unverified)
     }
@@ -80,4 +109,16 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
         data class Unverified(val preview: RecipePreview) : CandidateResult
         data object Excluded : CandidateResult
     }
+}
+
+val ingredientMatchOrder: Comparator<MissingIngredientMatch> = compareBy<MissingIngredientMatch> { it.missingIngredientCount }
+    .thenByDescending { it.matchedIngredientCount }
+    .thenBy { it.recipe.title.lowercase(Locale.ROOT) }.thenBy { it.recipe.id }
+
+private fun ingredientMatch(preview: RecipePreview, recipe: Recipe, available: List<String>): MissingIngredientMatch? {
+    val names = recipe.ingredients.map { it.name.trim().replace(Regex("\\s+"), " ") }
+        .filter(String::isNotEmpty).distinctBy(::normalizeIngredientName)
+    if (names.isEmpty()) return null
+    val missing = names.filter { name -> available.none { IngredientNameMatcher.matches(name, it) } }
+    return MissingIngredientMatch(preview, missing, names.size - missing.size, names.size)
 }
