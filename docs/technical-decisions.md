@@ -366,3 +366,14 @@ VisualPreview has no CookingViewModel reference. Feedback is attached to the obs
 Actual process-loss verification exposed a navigation loop: the normal tab save/restore behavior restored an expired Cooking stack when the user chose to browse again. Both expired Review and Cooking routes now call `recoverToBrowse()`, which discards the expired path and creates Browse without restoring that stack. The emulator check proves process disappearance, a new PID, honest expiry, and a newly reviewed demo; it remains separate from Activity recreation checks. Normal tab restoration is unchanged.
 
 Page-level layout checks use the real or shared target page frame. Cooking measures after application/system/IME insets, before its 20dp padding and 760dp column limit. Evidence records actual root dimensions and the rendered layout, with independent font and height fallback cases. Component-gallery checks are labelled separately. The current verification helpers archive source snapshots (including untracked additions), hashes, per-run screenshots and actual execution counts; old failed evidence is retained.
+
+
+## Preference persistence integration (2026-10-30)
+
+The Preferences page now receives an explicit `UserPreferencesRepository`. Production creates the existing Room repository with application context; fixed dependencies and isolated scenarios receive separate memory repositories. The database remains version 1 and existing favourites are unaffected.
+
+The Activity-owned preferences ViewModel reads once. The app defers recipe ViewModel creation until that read succeeds, seeding Browse and Ingredients with the restored choices. Failed reads offer explicit retry without resetting data or querying with defaults. The page is the sole production preferences writer; this phase does not add cross-process live synchronization.
+
+Edits and Clear selections change only a draft. Save disables edits, performs one asynchronous upsert and publishes the new applied preferences only after success. Failed saves preserve the draft and prior applied value. Saving merges the four page fields into the loaded object, retaining other existing fields and avoiding derived query rules. Unsaved drafts survive navigation and recreation, while a new process restores only committed data.
+
+This change does not implement favourites UI, new recommendation rules/data, AI extraction or recommendation, cooking-session recovery, or persistent API credentials. Verification is recorded separately in the stage-one preference persistence record.

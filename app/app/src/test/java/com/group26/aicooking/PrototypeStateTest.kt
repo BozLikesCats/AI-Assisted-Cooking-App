@@ -84,16 +84,19 @@ class PrototypeStateTest {
         assertTrue(vm.state.value.results!!.isEmpty())
     }
 
-    @Test fun preferenceDraftIsOnlySavedOnExplicitSave() {
-        val vm = PreferencesViewModel()
+    @Test fun preferenceDraftIsOnlySavedOnExplicitSave() = runTest(dispatcher) {
+        val vm = PreferencesViewModel(com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository())
+        runCurrent()
         vm.onEvent(PreferencesEvent.Toggle(PreferenceGroup.FLAVOR, "Spicy"))
         assertTrue(vm.state.value.saved.flavors.isEmpty())
         vm.onEvent(PreferencesEvent.Save)
+        runCurrent()
         assertTrue("Spicy" in vm.state.value.saved.flavors)
         vm.onEvent(PreferencesEvent.Reset)
         assertTrue(vm.state.value.draft.flavors.isEmpty())
         assertTrue("Spicy" in vm.state.value.saved.flavors)
         vm.onEvent(PreferencesEvent.Save)
+        runCurrent()
         assertTrue(vm.state.value.saved.flavors.isEmpty())
     }
 

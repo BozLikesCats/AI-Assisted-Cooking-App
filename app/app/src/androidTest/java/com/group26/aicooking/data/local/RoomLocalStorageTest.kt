@@ -79,6 +79,10 @@ class RoomLocalStorageTest {
         val name = "local-storage-test-${UUID.randomUUID()}.db"
         val expectedRecipe = recipe("themealdb-3")
         val expectedPreferences = UserPreferences(
+            time = "10–30 min",
+            flavors = setOf("Sweet", "Spicy"),
+            diets = setOf("Vegetarian", "Low calorie"),
+            cuisines = setOf("Italian", "Indian"),
             excludedIngredients = listOf("pork"),
             specialRequirements = setOf(SpecialRequirement.HALAL_FRIENDLY),
         )
@@ -102,6 +106,23 @@ class RoomLocalStorageTest {
         } finally {
             context.deleteDatabase(name)
         }
+    }
+
+    @Test fun corruptedPreferenceJsonIsNotReplacedAndFavoritesRemainIntact() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val favorites = RoomFavoriteRepository(db.favoriteDao())
+            val savedRecipe = recipe("corruption-test")
+            favorites.save(savedRecipe)
+            val preferences = RoomUserPreferencesRepository(db.userPreferencesDao())
+            preferences.save(UserPreferences(time = "30–60 min", flavors = setOf("Sour")))
+            val corrupted = db.userPreferencesDao().get()!!.copy(flavorsJson = "[not valid JSON]")
+            db.userPreferencesDao().upsert(corrupted)
+            val failure = runCatching { preferences.get() }.exceptionOrNull()
+            assertTrue(failure is kotlinx.serialization.SerializationException)
+            assertEquals(corrupted, db.userPreferencesDao().get())
+            assertEquals(savedRecipe, favorites.getById(savedRecipe.id)?.recipe)
+        } finally { db.close() }
     }
 
     private fun recipe(id: String) = Recipe(

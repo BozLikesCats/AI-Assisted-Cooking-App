@@ -67,8 +67,9 @@ sealed interface IngredientsEvent {
     data class ConfirmCandidates(val id: String, val revision: Long) : IngredientsEvent
 }
 
-class IngredientsViewModel(private val ai: AiGatewayClient, private val source: RecipeDataSource) : ViewModel() {
-    private val mutableState = MutableStateFlow(IngredientsUiState())
+class IngredientsViewModel(private val ai: AiGatewayClient, private val source: RecipeDataSource,
+    initialPreferences: UserPreferences = UserPreferences()) : ViewModel() {
+    private val mutableState = MutableStateFlow(IngredientsUiState(savedPreferences = initialPreferences))
     val state = mutableState.asStateFlow()
     fun onPreferencesSaved(preferences: UserPreferences) {
         val before = searchKey()

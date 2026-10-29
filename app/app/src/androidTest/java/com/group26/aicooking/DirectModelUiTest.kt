@@ -64,7 +64,8 @@ class DirectModelUiTest {
         }.build()
     private val client = DirectModelAiClient(settings, transport)
     private val dependencies = AppDependencies(client, settings, false, { FixedVoiceController() },
-        { FixedCameraCaptureController() }, DemoRecipeDataSource())
+        { FixedCameraCaptureController() }, DemoRecipeDataSource(),
+            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() })
     private val vm get() = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
 
     @Before fun show() {

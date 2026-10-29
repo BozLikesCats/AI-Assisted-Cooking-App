@@ -79,7 +79,9 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
     val visual: VisualPreviewViewModel = viewModel()
     val recipes: RecipeViewModel = viewModel(factory = viewModelFactory { initializer { RecipeViewModel(DemoRecipeDataSource()) } })
     val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(fixedAi, DemoRecipeDataSource()) } })
-    val preferences: PreferencesViewModel = viewModel()
+    val preferences: PreferencesViewModel = viewModel(factory = viewModelFactory {
+        initializer { PreferencesViewModel(com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository()) }
+    })
     val cookingState by cooking.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
     val recipeState by recipes.state.collectAsStateWithLifecycle()
@@ -177,7 +179,9 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                 }, if (scenarioId in setOf("explanation-fact-conflict", "explanation-unknown-certain")) "Invalid claim marked by fixture review; not automated semantic verification." else null))
             WhatCanICookScreen(ingredientState, ingredients::onEvent, explanations, onPreferences = { navigate("preferences") }) { navigate("recipe/${it.id}") }
         } }
-        composable("preferences") { AppPage("preferences", back, ::navigate) { PreferencesScreen(preferenceState, preferences::onEvent) } }
+        composable("preferences") { AppPage("preferences", back, ::navigate) {
+            PreferencesScreen(preferenceState, preferences::onEvent, "Sample only: preferences stay in memory.")
+        } }
         composable("saved") { AppPage("saved", back, ::navigate) { SavedScreen { navigate("recipes") } } }
         composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(onPrototypeStates = onExit) } }
         composable("components") { AppPage("prototype", back, ::navigate) { PrototypeComponentsScreen(scenarioId) } }

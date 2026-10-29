@@ -13,6 +13,8 @@ import java.io.File
 import org.json.JSONObject
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.junit.Assert.*
 import androidx.core.view.ViewCompat
@@ -30,7 +32,15 @@ import com.group26.aicooking.ai.DEFAULT_MODEL_NAME
 
 @RunWith(AndroidJUnit4::class)
 class PrototypeUiTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
+        private lateinit var previous: AppDependencies
+        override fun before() {
+            previous = AppDependencyProvider.current()
+            AppDependencyProvider.installForTests(AppDependencies.fixed(previous.recipes))
+        }
+        override fun after() { AppDependencyProvider.installForTests(previous) }
+    }).around(compose)
 
     private fun waitForRecipes() {
         compose.waitUntil(30_000) {
@@ -530,7 +540,7 @@ class PrototypeUiTest {
             ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.recipes
         }
         compose.onNodeWithTag("nav-preferences").performClick()
-        compose.onNodeWithText("Session only · Saved cuisine, time, dietary and flavor choices apply to Browse on return and Ingredients on the next Find.").assertIsDisplayed()
+        compose.onNodeWithText("Saved preferences are kept on this device. Saved cuisine, time, dietary and flavor choices apply to Browse on return and Ingredients on the next Find.").assertIsDisplayed()
         compose.onNodeWithText("Missing time, nutrition or ingredient facts need confirmation. Verified flavor matches rank first after ingredient counts; unknown flavors never exclude recipes. Supplementary data covers a small set of recipes.")
             .assertIsDisplayed()
         capture("preferences-stage1-data-limits")
@@ -551,8 +561,8 @@ class PrototypeUiTest {
         compose.runOnIdle {
             assertEquals(expected, ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
         }
-        scrollTo("preferences-screen", hasText("Saved for this app session. Permanent storage is not connected yet."))
-        compose.onNodeWithText("Saved for this app session. Permanent storage is not connected yet.").assertIsDisplayed()
+        scrollTo("preferences-screen", hasText("Preferences saved."))
+        compose.onNodeWithText("Preferences saved.").assertIsDisplayed()
         capture("preferences-stage1-saved")
         scrollTo("preferences-screen", hasText("Clear selections"))
         compose.onNodeWithText("Clear selections").performClick()
@@ -749,8 +759,8 @@ class PrototypeUiTest {
         scrollTo("preferences-screen", hasText("Save preferences"))
         capture("06c-preferences-actions")
         compose.onNodeWithText("Save preferences").performClick()
-        scrollTo("preferences-screen", hasText("Saved for this app session. Permanent storage is not connected yet."))
-        compose.onNodeWithText("Saved for this app session. Permanent storage is not connected yet.").assertIsDisplayed()
+        scrollTo("preferences-screen", hasText("Preferences saved."))
+        compose.onNodeWithText("Preferences saved.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.onNodeWithText("Find recipes").assertIsNotEnabled()

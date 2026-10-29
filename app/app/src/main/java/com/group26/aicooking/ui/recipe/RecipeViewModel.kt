@@ -85,8 +85,8 @@ sealed interface RecipeEvent {
     data object PreviewError : RecipeEvent
 }
 
-class RecipeViewModel(private val source: RecipeDataSource) : ViewModel() {
-    private val mutableState = MutableStateFlow(RecipeUiState())
+class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: UserPreferences = UserPreferences()) : ViewModel() {
+    private val mutableState = MutableStateFlow(RecipeUiState(savedPreferences = initialPreferences))
     val state = mutableState.asStateFlow()
     private var loadJob: Job? = null
     private var detailJob: Job? = null

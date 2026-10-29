@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -116,9 +117,22 @@ fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit, con
 fun CookingApp(dependencies: AppDependencies) {
     val nav = rememberNavController()
     // These main-flow instances are Activity-owned, outside all navigation entries.
-    val recipes: RecipeViewModel = viewModel(factory = viewModelFactory { initializer { RecipeViewModel(dependencies.recipes) } })
-    val preferences: PreferencesViewModel = viewModel()
-    val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory { initializer { IngredientsViewModel(dependencies.ai, dependencies.recipes) } })
+    val context = LocalContext.current.applicationContext
+    val preferences: PreferencesViewModel = viewModel(factory = viewModelFactory {
+        initializer { PreferencesViewModel(dependencies.createPreferencesRepository(context)) }
+    })
+    val preferenceState by preferences.state.collectAsStateWithLifecycle()
+    // No recipe ViewModel (and therefore no default query) exists before storage is read.
+    if (preferenceState.loadStatus != PreferencesLoadStatus.READY) {
+        PreferencesLoadingScreen(preferenceState) { preferences.onEvent(PreferencesEvent.RetryLoad) }
+        return
+    }
+    val recipes: RecipeViewModel = viewModel(factory = viewModelFactory {
+        initializer { RecipeViewModel(dependencies.recipes, preferenceState.saved) }
+    })
+    val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory {
+        initializer { IngredientsViewModel(dependencies.ai, dependencies.recipes, preferenceState.saved) }
+    })
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(dependencies.ai) } })
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
     val modelConfiguration by dependencies.modelSettings.state.collectAsStateWithLifecycle()
@@ -129,7 +143,6 @@ fun CookingApp(dependencies: AppDependencies) {
     }
     val recipeState by recipes.state.collectAsStateWithLifecycle()
     val recipeDetail by recipes.detail.collectAsStateWithLifecycle()
-    val preferenceState by preferences.state.collectAsStateWithLifecycle()
     LaunchedEffect(preferenceState.saved) {
         recipes.onPreferencesSaved(preferenceState.saved)
         ingredients.onPreferencesSaved(preferenceState.saved)

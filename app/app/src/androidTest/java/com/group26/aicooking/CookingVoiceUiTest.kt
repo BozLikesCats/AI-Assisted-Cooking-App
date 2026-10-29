@@ -80,7 +80,8 @@ class CookingVoiceUiTest {
         // Terminal interceptor: never chain.proceed, never DNS or sockets.
     }.build()
     private val dependencies = AppDependencies(DirectModelAiClient(settings, transport), settings, false,
-        { ControlledVoice().also(voices::add) }, { FixedCameraCaptureController() }, DemoRecipeDataSource())
+        { ControlledVoice().also(voices::add) }, { FixedCameraCaptureController() }, DemoRecipeDataSource(),
+            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() })
     private val vm get() = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
     private val voice get() = voices.last()
     private inner class ControlledVoice : VoiceController {
@@ -319,6 +320,8 @@ class CookingVoiceUiTest {
         assertEquals(1, calls.size); assertEquals("Synthetic voice answer", vm.state.value.messages.last().text)
         val gate = checkNotNull(enqueue(text = "Answer during confirmation", delayed = true)); ask()
         compose.runOnUiThread { voice.final("Confirmation question") }; compose.waitUntil(5000) { calls.size == 2 }
+        // The request-status item can move this lazy row outside the viewport.
+        scroll("cooking-screen", hasTestTag("voice-listen"))
         compose.onNodeWithTag("voice-listen").assertIsNotEnabled()
         compose.onNodeWithText("Read aloud").assertIsNotEnabled()
         compose.onNodeWithTag("complete-step").performClick(); assertTrue(vm.aiState.value.running)

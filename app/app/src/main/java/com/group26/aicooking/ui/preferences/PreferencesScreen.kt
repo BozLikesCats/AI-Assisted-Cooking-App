@@ -15,6 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -26,7 +29,32 @@ import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.domain.model.PreferenceOptions
 
 @Composable
-fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit) {
+fun PreferencesLoadingScreen(state: PreferencesUiState, onRetry: () -> Unit) {
+    // Startup has no AppScaffold; consume system bars here (nested pages already consume them).
+    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+    ScreenList("preferences-startup") {
+        if (state.loadStatus == PreferencesLoadStatus.ERROR) item {
+            Column(Modifier.testTag("preferences-load-error").semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                EmptyState("Preferences could not be loaded", state.loadError.orEmpty())
+                PrimaryAction("Try again", onRetry, Modifier.testTag("preferences-load-retry"))
+            }
+        } else item {
+            Box(Modifier.testTag("preferences-loading").semantics { liveRegion = LiveRegionMode.Polite }) {
+                LoadingState("Loading your preferences…")
+            }
+        }
+    }
+    }
+}
+
+@Composable
+fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,
+    storageNotice: String = "Saved preferences are kept on this device.") {
+    if (state.loadStatus != PreferencesLoadStatus.READY) {
+        PreferencesLoadingScreen(state) { onEvent(PreferencesEvent.RetryLoad) }
+        return
+    }
     ScreenList("preferences-screen") {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -41,7 +69,7 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, null, Modifier.padding(top = 2.dp).size(16.dp),
                         tint = MaterialTheme.colorScheme.primary)
-                Text("Session only · Saved cuisine, time, dietary and flavor choices apply to Browse on return and Ingredients on the next Find.",
+                Text("$storageNotice Saved cuisine, time, dietary and flavor choices apply to Browse on return and Ingredients on the next Find.",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -54,11 +82,12 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
         item {
             PreferenceSection("Cooking time", "How much time do you have? Choose one.") {
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PreferenceTile(PreferenceOptions.ANY_TIME, state.draft.time == PreferenceOptions.ANY_TIME, singleChoice = true) {
+                    PreferenceTile(PreferenceOptions.ANY_TIME, state.draft.time == PreferenceOptions.ANY_TIME,
+                        singleChoice = true, enabled = state.canEdit) {
                         onEvent(PreferencesEvent.SelectTime(PreferenceOptions.ANY_TIME))
                     }
                     PreferenceGrid(PreferenceOptions.times.filterNot { it == PreferenceOptions.ANY_TIME },
-                        selected = { state.draft.time == it }, singleChoice = true) {
+                        selected = { state.draft.time == it }, singleChoice = true, enabled = state.canEdit) {
                         onEvent(PreferencesEvent.SelectTime(it))
                     }
                 }
@@ -66,41 +95,48 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
         }
         item {
             PreferenceSection("Favorite flavors", "Choose all the tastes you enjoy.") {
-                PreferenceGrid(PreferenceOptions.flavors, selected = { it in state.draft.flavors }) {
+                PreferenceGrid(PreferenceOptions.flavors, selected = { it in state.draft.flavors }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.FLAVOR, it))
                 }
             }
         }
         item {
             PreferenceSection("Dietary preferences", "Choose any · Not dietary certification.") {
-                PreferenceGrid(PreferenceOptions.diets, selected = { it in state.draft.diets }) {
+                PreferenceGrid(PreferenceOptions.diets, selected = { it in state.draft.diets }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, it))
                 }
             }
         }
         item {
             PreferenceSection("Go-to cuisines", "Stay with favorites or try something new.") {
-                PreferenceGrid(PreferenceOptions.cuisines, selected = { it in state.draft.cuisines }) {
+                PreferenceGrid(PreferenceOptions.cuisines, selected = { it in state.draft.cuisines }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.CUISINE, it))
                 }
             }
         }
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (state.hasChanges) "You have unsaved changes." else "Preferences are kept for this app session.",
+                Text(if (state.hasChanges) "You have unsaved changes." else "No unsaved changes.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button({ onEvent(PreferencesEvent.Save) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                Button({ onEvent(PreferencesEvent.Save) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("preferences-save"),
+                    enabled = state.canEdit && state.hasChanges,
                     shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(16.dp)) {
                     Icon(Icons.Default.Check, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Save preferences", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (state.isSaving) "Saving…" else "Save preferences", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-                TextButton({ onEvent(PreferencesEvent.Reset) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                TextButton({ onEvent(PreferencesEvent.Reset) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .testTag("preferences-clear"), enabled = state.canEdit) {
                     Text("Clear selections", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        state.message?.let { item { Notice(it) } }
+        if (state.isSaving) item { Notice("Saving…", Modifier.testTag("preferences-saving")
+            .semantics { liveRegion = LiveRegionMode.Polite }) }
+        state.saveError?.let { item { Notice(it, Modifier.testTag("preferences-save-error")
+            .semantics { liveRegion = LiveRegionMode.Polite }) } }
+        state.message?.let { item { Notice(it, Modifier.testTag("preferences-message")
+            .semantics { liveRegion = LiveRegionMode.Polite }) } }
     }
 }
 
@@ -121,7 +157,8 @@ private fun PreferenceSection(title: String, description: String, content: @Comp
 }
 
 @Composable
-private fun PreferenceGrid(options: List<String>, selected: (String) -> Boolean, singleChoice: Boolean = false, onClick: (String) -> Unit) {
+private fun PreferenceGrid(options: List<String>, selected: (String) -> Boolean, singleChoice: Boolean = false,
+    enabled: Boolean = true, onClick: (String) -> Unit) {
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints {
         // Keep full labels and touch targets usable on narrow screens and with larger text.
@@ -130,7 +167,7 @@ private fun PreferenceGrid(options: List<String>, selected: (String) -> Boolean,
             options.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                     row.forEach { label ->
-                        PreferenceTile(label, selected(label), Modifier.weight(1f).fillMaxHeight(), singleChoice) { onClick(label) }
+                        PreferenceTile(label, selected(label), Modifier.weight(1f).fillMaxHeight(), singleChoice, enabled) { onClick(label) }
                     }
                     if (row.size < columns) Spacer(Modifier.weight(1f))
                 }
@@ -140,11 +177,12 @@ private fun PreferenceGrid(options: List<String>, selected: (String) -> Boolean,
 }
 
 @Composable
-private fun PreferenceTile(label: String, selected: Boolean, modifier: Modifier = Modifier, singleChoice: Boolean = false, onClick: () -> Unit) {
+private fun PreferenceTile(label: String, selected: Boolean, modifier: Modifier = Modifier, singleChoice: Boolean = false,
+    enabled: Boolean = true, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
-    val selection = if (singleChoice) Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
-        else Modifier.toggleable(selected, role = Role.Checkbox, onValueChange = { onClick() })
+    val selection = if (singleChoice) Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+        else Modifier.toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
     Surface(modifier.fillMaxWidth().clip(shape).then(selection), shape = shape,
         color = if (selected) colors.primary else colors.background,
         border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)) {
@@ -154,10 +192,10 @@ private fun PreferenceTile(label: String, selected: Boolean, modifier: Modifier 
                 fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
                 color = if (selected) colors.onPrimary else colors.onSurface)
             if (singleChoice) {
-                RadioButton(selected, onClick = null, modifier = Modifier.size(20.dp),
+                RadioButton(selected, onClick = null, modifier = Modifier.size(20.dp), enabled = enabled,
                     colors = RadioButtonDefaults.colors(selectedColor = colors.onPrimary, unselectedColor = colors.onSurfaceVariant))
             } else {
-                Checkbox(selected, onCheckedChange = null, modifier = Modifier.size(20.dp),
+                Checkbox(selected, onCheckedChange = null, modifier = Modifier.size(20.dp), enabled = enabled,
                     colors = CheckboxDefaults.colors(checkedColor = colors.onPrimary,
                         checkmarkColor = colors.primary, uncheckedColor = colors.onSurfaceVariant))
             }

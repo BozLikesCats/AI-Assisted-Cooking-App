@@ -30,10 +30,11 @@ Open `Group_26/app`, not the repository root or `Group_26/app/app`. Choose JDK 1
 - Ingredients queries independently from Browse. Add food, then choose Find to combine ingredient candidates with saved preferences and show matching and missing ingredient names.
 - Checks run in batches of 20, up to 60 candidates. Continue manually; failed batches can be retried. Time and nutrition data may be missing, so uncertain results are labelled explicitly.
 - Verified flavour matches sort first in Browse. Ingredients prioritises fewer missing names, then more matched names, then flavour. Flavour-only checks also run in batches; unknown flavour never excludes a recipe.
-- Preferences are saved for the current session. Advanced preference fields are not applied. Rotation and navigation retain state; process death resets it.
+- Preferences are loaded from Room before recipe queries start. A failed read shows a retry screen and never silently applies default filters. Saving writes to Room first; only a successful write updates Browse and Ingredients. Loading an empty database uses defaults without creating a row.
+- Unsaved preference drafts survive navigation and Activity recreation, but not process death. Clear selections only changes the four-field draft until Save succeeds. Saving disables edits and duplicate submissions; failure keeps the draft and the previously applied conditions. Existing advanced preference fields are retained in storage but remain unapplied to searches.
 - Opening a recipe preserves its source instructions. Review and confirm the steps before entering Cooking. Missing original text cannot start a cooking session.
 - Cooking supports manual step controls, timers, voice input and explicit AI questions. AI never advances a step automatically. Current AI setup and limitations are in [App-to-model direct API](../docs/alpha-direct-api.md); the production app does not use the Python gateway.
-- Saved remains a labelled empty screen. Room repositories exist, but favourites and preference persistence are not connected to these screens.
+- Saved remains a labelled empty screen. The favourites repository is not connected to that screen; preference persistence is connected to the Preferences page.
 - Settings → Developer tools → Prototype states provides isolated demonstrations using fixed dependencies.
 
 Recipe searches do not require a model key. Network failures never fall back to sample recipes. Existing ingredients are matched by name, not quantity; missing ingredient counts do not verify amounts or dietary certification.
@@ -56,3 +57,11 @@ Use `-Pandroid.testInstrumentationRunnerArguments.class=package.Test#method` to 
 Normal tests do not call real services. `CuisineLiveTest` is the combined cuisine, pantry and supplementary-data check: enable only `PREFERENCE_DATA_LIVE_TESTS=true` and select `--tests "*CuisineLiveTest"`. It shares one limit of 12 serial read-only JSON requests across all checks, stops on failure, and does not call AI or download images. The old `CUISINE_LIVE_TESTS` flag also enables this same check. `PantryLiveTest` remains separately opt-in through `PANTRY_LIVE_TESTS`; do not enable it alongside the combined check. A skipped or failed live check is not evidence of online success.
 
 `TheMealDbLiveApiTest` is a separate exploratory suite, enabled only by `THEMEALDB_LIVE_TESTS=true`; it includes image requests and is not part of the bounded preference checks. Never enable it inadvertently during offline validation. Restore the flags to `false` after any intentional live run.
+
+## Preference persistence checks
+
+`PreferencesPersistenceTest` covers delayed and failed storage operations, explicit retry, duplicate submission, cancellation and saved-only restoration. `PreferencesPersistenceUiTest` checks startup query gating, restored initial query conditions, recreation during save, failure propagation and prototype isolation with injected repositories. Room tests use separate databases and also check malformed JSON and preservation of favourite snapshots.
+
+Production dependencies use the existing Room database v1. Fixed dependencies and isolated prototype pages use independent memory stores. No database migration, extra dependency, model call, or persistence of cooking sessions/API credentials is included.
+
+`tools/check_preference_restore.py` verifies a real background process kill and relaunch, all four saved preference groups, discarded unsaved edits, and restored conditions on Browse and Ingredients. It refuses any AVD other than the dedicated `Group26PreferencesStage1`, requires airplane mode with Wi-Fi off, checks the installed APK hash, and never clears app data. Supply `--adb`, `--device`, `--output`, and a unique `--run-id`. Reports belong under `app/build/reports/preferences-persistence`. Activity recreation and injected memory stores alone are not proof of production persistence.

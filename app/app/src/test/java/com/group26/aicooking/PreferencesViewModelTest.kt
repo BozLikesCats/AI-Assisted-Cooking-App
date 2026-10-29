@@ -6,8 +6,12 @@ import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.ui.preferences.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Rule
+import kotlinx.coroutines.test.runTest
+import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
 
 class PreferencesViewModelTest {
+    @get:Rule val main = MainDispatcherRule()
     private val initial = UserPreferences(
         time = "10–30 min",
         flavors = setOf("Sweet", "Spicy"),
@@ -20,23 +24,25 @@ class PreferencesViewModelTest {
         specialRequirements = setOf(SpecialRequirement.ALCOHOL_FREE, SpecialRequirement.VEGAN),
     )
 
-    @Test fun initialDomainPreferencesPopulateDraftWithoutUnsavedChanges() {
-        val state = PreferencesViewModel(initial).state.value
+    @Test fun initialDomainPreferencesPopulateDraftWithoutUnsavedChanges() = runTest {
+        val state = PreferencesViewModel(InMemoryUserPreferencesRepository(initial)).state.value
         assertEquals(initial, state.saved)
         assertEquals(PreferenceValues("10–30 min", setOf("Sweet", "Spicy"),
             setOf("Vegetarian"), setOf("Indian", "Chinese")), state.draft)
         assertFalse(state.hasChanges)
     }
 
-    @Test fun defaultViewModelRemainsAvailableToAndroidsNoArgumentFactory() {
-        val vm = PreferencesViewModel::class.java.getConstructor().newInstance()
+    @Test fun explicitRepositoryIsRequiredAndEmptyStorageLoadsDefaults() = runTest {
+        assertTrue(PreferencesViewModel::class.java.constructors.none { it.parameterCount == 0 })
+        val vm = PreferencesViewModel(InMemoryUserPreferencesRepository())
+        assertEquals(PreferencesLoadStatus.READY, vm.state.value.loadStatus)
         assertEquals(UserPreferences(), vm.state.value.saved)
         assertEquals(PreferenceValues(), vm.state.value.draft)
         assertFalse(vm.state.value.hasChanges)
     }
 
-    @Test fun saveMergesAllFourFieldsAndRepeatedSaveKeepsTheSameState() {
-        val vm = PreferencesViewModel(initial)
+    @Test fun saveMergesAllFourFieldsAndRepeatedSaveKeepsTheSameState() = runTest {
+        val vm = PreferencesViewModel(InMemoryUserPreferencesRepository(initial))
         vm.onEvent(PreferencesEvent.SelectTime("Over 1 hour"))
         vm.onEvent(PreferencesEvent.Toggle(PreferenceGroup.FLAVOR, "Sour"))
         vm.onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, "Low calorie"))
@@ -54,8 +60,8 @@ class PreferencesViewModelTest {
         assertEquals(savedState, vm.state.value)
     }
 
-    @Test fun resetOnlyClearsDraftAndSavePreservesAllAdvancedFields() {
-        val vm = PreferencesViewModel(initial)
+    @Test fun resetOnlyClearsDraftAndSavePreservesAllAdvancedFields() = runTest {
+        val vm = PreferencesViewModel(InMemoryUserPreferencesRepository(initial))
         vm.onEvent(PreferencesEvent.Reset)
         assertEquals(PreferenceValues(), vm.state.value.draft)
         assertEquals(initial, vm.state.value.saved)
@@ -69,7 +75,7 @@ class PreferencesViewModelTest {
         assertFalse(vm.state.value.hasChanges)
     }
 
-    @Test fun conversionsPreserveEveryOptionAndFieldsOutsideThePage() {
+    @Test fun conversionsPreserveEveryOptionAndFieldsOutsideThePage() = runTest {
         for (time in PreferenceOptions.times) {
             val values = PreferenceValues(time, PreferenceOptions.flavors.toSet(),
                 PreferenceOptions.diets.toSet(), PreferenceOptions.cuisines.toSet())
@@ -81,8 +87,8 @@ class PreferencesViewModelTest {
         assertEquals(initial, initial.toPreferenceValues().mergeInto(initial))
     }
 
-    @Test fun savingAndRemovingDietChoicesNeverPersistsDerivedRules() {
-        val vm = PreferencesViewModel(initial)
+    @Test fun savingAndRemovingDietChoicesNeverPersistsDerivedRules() = runTest {
+        val vm = PreferencesViewModel(InMemoryUserPreferencesRepository(initial))
         vm.onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, "Halal-friendly"))
         vm.onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, "High protein"))
         vm.onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, "Low calorie"))
@@ -99,7 +105,7 @@ class PreferencesViewModelTest {
         assertEquals(initial.specialRequirements, vm.state.value.saved.specialRequirements)
     }
 
-    @Test fun conversionDoesNotDiscardUnrecognizedStoredChoices() {
+    @Test fun conversionDoesNotDiscardUnrecognizedStoredChoices() = runTest {
         val stored = initial.copy(time = "Imported time", flavors = setOf("Umami"),
             diets = setOf("Imported diet"), cuisines = setOf("Imported cuisine"))
         assertEquals(stored, stored.toPreferenceValues().mergeInto(stored))
