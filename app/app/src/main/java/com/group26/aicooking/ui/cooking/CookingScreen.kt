@@ -52,12 +52,6 @@ fun CookingUiState.visualContext(): VisualContext? = if (completed) null else {
         current.id, snapshot.recipe.steps.map { it.id }.toSet())
 }
 
-@Composable
-fun BindVisualContext(state: CookingUiState, visual: VisualPreviewViewModel) {
-    val context = state.visualContext()
-    LaunchedEffect(context) { visual.bind(context) }
-}
-
 /** Used by both the real route and isolated whole-page fixtures. */
 @Composable
 fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {

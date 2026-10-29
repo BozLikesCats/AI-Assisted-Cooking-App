@@ -35,11 +35,6 @@ fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
 }
 
 @Composable
-fun PreferenceOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(selected, onClick, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
-}
-
-@Composable
 fun IngredientTag(ingredient: String, onRemove: () -> Unit) {
     InputChip(true, onRemove, label = { Text(ingredient) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("ingredient-$ingredient"),

@@ -47,7 +47,6 @@ import com.group26.aicooking.ui.review.*
 import com.group26.aicooking.ui.saved.SavedScreen
 import com.group26.aicooking.ui.settings.SettingsScreen
 import com.group26.aicooking.ui.whatcanicook.*
-import com.group26.aicooking.ui.visual.VisualPreviewViewModel
 
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
 @OptIn(ExperimentalMaterial3Api::class)

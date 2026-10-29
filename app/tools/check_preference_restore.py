@@ -189,10 +189,10 @@ try:
     step("New process restored saved choices in all four groups and discarded the unsaved draft")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     seek("Selected cuisines: Indian", scroll=True)
-    _, xml = seek("Checking: Time: 30–60 min; Dietary choices: Vegetarian; Flavor priority: Spicy", scroll=True)
+    seek("Checking: Time: 30–60 min; Dietary choices: Vegetarian; Flavor priority: Spicy", scroll=True)
     capture("restored-browse-conditions")
     click("Ingredients")
-    _, xml = seek("Saved conditions: Cuisines: Indian; Time: 30–60 min; Dietary choices: Vegetarian; Flavor priority: Spicy", scroll=True)
+    seek("Saved conditions: Cuisines: Indian; Time: 30–60 min; Dietary choices: Vegetarian; Flavor priority: Spicy", scroll=True)
     capture("restored-ingredient-conditions")
     step("Browse and Ingredients both display the restored conditions while the device remains offline")
     record["result"] = "passed"
