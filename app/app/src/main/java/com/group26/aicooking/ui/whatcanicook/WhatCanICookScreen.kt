@@ -178,7 +178,6 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                     EmptyState("No supported cuisines", "Not supported: ${state.unsupportedCuisines.joinToString()}. Edit your preferences.")
                 } else {
                     item {
-                        state.catalogDescription?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, state.candidateLimit)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
                             Modifier.testTag("ingredient-progress"))
                         DataCoverage(state.dataCoverage, state.evaluatedCount)

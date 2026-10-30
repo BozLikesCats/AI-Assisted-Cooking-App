@@ -127,11 +127,14 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     }
                 }
             }
-            if (!state.hasPreferenceFilters) state.catalogDescription?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
             when (state.status) {
                 ContentStatus.LOADING -> item { LoadingState("Loading recipes…") }
                 ContentStatus.ERROR -> item { ErrorState(message = state.errorMessage ?: "Check your connection and try again.") { onEvent(RecipeEvent.Retry) } }
                 ContentStatus.READY -> {
+                    if (!state.evaluationActive) item {
+                        Text("Recipes: ${state.visibleRecipes.size}", Modifier.testTag("recipe-count"),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
+                    }
                     if (state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())
                         item { EmptyState("No supported cuisines", "Not supported: ${state.unsupportedCuisines.joinToString()}. Edit preferences to choose another cuisine.") }
                     else if (state.evaluationActive && state.totalCandidateCount == 0)
@@ -140,7 +143,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         if (state.totalCandidateCount > state.candidateLimit) item {
                             Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, ordered by title. Narrow your search to check others.")
                         }
-                        item { Text("Matches your preferences (${state.recipes.size})", Modifier.testTag("passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
+                        item { Text("Matches your preferences (${state.visibleRecipes.size})", Modifier.testTag("passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
                         if (state.recipes.isEmpty()) item {
                             Text(if (state.unverified.isNotEmpty()) "No matches yet. Some recipes below are missing information."
                                 else if (state.pendingCount > 0) "No matches yet. There are more recipes to check."
