@@ -105,6 +105,8 @@ class AndroidVoiceController(context: Context) : VoiceController {
                     if (pending?.first == generation)
                         state.value = VoiceState("English TTS data or engine unavailable. Read the visible text.")
                 } else {
+                    // Keep every reading at a comfortable pace, including automatic step guidance.
+                    engine.setSpeechRate(0.8f)
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) { main.post { if (utteranceId == generation.toString() && !closed) state.value = VoiceState("Speaking in English", speaking = true) } }
                         override fun onDone(utteranceId: String?) { main.post { if (utteranceId == generation.toString() && !closed) state.value = VoiceState("Speech finished") } }
