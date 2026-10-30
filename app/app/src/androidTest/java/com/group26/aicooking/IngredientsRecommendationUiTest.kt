@@ -93,7 +93,7 @@ class IngredientsRecommendationUiTest {
     @Test fun independentFindShowsMissingFoodAndReusesDetailsAfterRecreation() {
         openIngredients(); find()
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-passed-results"))
-        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Passed current rules (19)")
+        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matches your preferences (19)")
         compose.runOnIdle {
             val browse = ViewModelProvider(compose.activity)[RecipeViewModel::class.java]
             assertTrue(source.catalog.all { browse.sourceFor(it) == null })
@@ -126,7 +126,7 @@ class IngredientsRecommendationUiTest {
         }
         find()
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-passed-results"))
-        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Passed current rules (17)")
+        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matches your preferences (17)")
         save("Spicy")
         compose.runOnIdle { assertNull(ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results) }
         find()
@@ -141,8 +141,8 @@ class IngredientsRecommendationUiTest {
             hasAnyAncestor(hasTestTag("ingredient-issues-pantry-ui-2"))).assertIsDisplayed()
         compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-pantry-ui-2"))
         compose.onNodeWithTag("recipe-card-pantry-ui-2").performClick()
-        compose.scrollToNode("recipe-detail-screen", hasText("Needs confirmation:", substring = true))
-        compose.onNodeWithText("Needs confirmation:", substring = true).assertTextContains("total time is unknown", substring = true)
+        compose.scrollToNode("recipe-detail-screen", hasText("Missing information:", substring = true))
+        compose.onNodeWithText("Missing information:", substring = true).assertTextContains("total time is unknown", substring = true)
         startCooking()
         compose.runOnIdle { assertEquals(20, source.calls.count { it.startsWith("pantry-ui-") }) }
     }
@@ -199,8 +199,8 @@ class IngredientsRecommendationUiTest {
         compose.onNodeWithText("No supported cuisines").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf("areas"), source.calls) }
         save("Mediterranean", "Under 10 min"); find()
-        compose.scrollToNode("ingredients-screen", hasText("No recipe passed in this batch. More candidates remain to check."))
-        compose.onNodeWithText("No recipe passed in this batch. More candidates remain to check.").assertIsDisplayed()
+        compose.scrollToNode("ingredients-screen", hasText("No matches yet. There are more recipes to check."))
+        compose.onNodeWithText("No matches yet. There are more recipes to check.").assertIsDisplayed()
         compose.scrollToNode("ingredients-screen", hasTestTag("continue-ingredient-checking"))
         compose.onNodeWithTag("continue-ingredient-checking").performClick(); waitForIngredients()
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-progress"))

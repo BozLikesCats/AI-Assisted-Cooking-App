@@ -190,18 +190,20 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                     if (state.totalCandidateCount > state.candidateLimit) item {
                         Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, selected by title. Change ingredients or preferences to narrow the search.")
                     }
-                    item { Text("Passed current rules (${results.size})", Modifier.testTag("ingredient-passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
+                    item { Text("Matches your preferences (${results.size})", Modifier.testTag("ingredient-passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
                     if (results.isEmpty()) item {
                         EmptyState("No matching recipes", when {
-                            state.unverified.isNotEmpty() -> "No checked recipe passed every rule. See Needs confirmation below."
-                            state.pendingCount > 0 -> "No recipe passed in this batch. More candidates remain to check."
+                            state.unverified.isNotEmpty() -> "No matches yet. Some recipes below are missing information."
+                            state.pendingCount > 0 -> "No matches yet. There are more recipes to check."
                             else -> "Change your ingredients or preferences, then tap Find recipes."
                         })
                     }
                     results.forEach { match -> item(key = match.recipe.id) {
                         IngredientResultCard(match.recipe, match, emptyList(), explanations, state.savedPreferences.flavors, onRecipe)
                     } }
-                    item { Text("Needs confirmation (${state.unverified.size})", Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
+                    if (state.unverified.isNotEmpty()) item {
+                        Text("Missing information (${state.unverified.size})", Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    }
                     state.unverified.forEach { preview -> item(key = preview.id) {
                         IngredientResultCard(preview, state.unverifiedIngredientMatches[preview.id],
                             state.unverifiedReasons[preview.id].orEmpty(), null, state.savedPreferences.flavors, onRecipe)
@@ -241,7 +243,7 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
                 if (expanded) Text(match.missingIngredients.joinToString(), Modifier.testTag("missing-list-${preview.id}"))
             } else Text("All listed ingredient names matched. Check quantities before cooking.", style = MaterialTheme.typography.bodySmall)
         }
-        if (issues.isNotEmpty()) Notice("Needs confirmation: ${issues.joinToString("; ") { it.description() }}", Modifier.testTag("ingredient-issues-${preview.id}"))
+        if (issues.isNotEmpty()) Notice("Missing information: ${issues.joinToString("; ") { it.description() }}", Modifier.testTag("ingredient-issues-${preview.id}"))
     }
 }
 

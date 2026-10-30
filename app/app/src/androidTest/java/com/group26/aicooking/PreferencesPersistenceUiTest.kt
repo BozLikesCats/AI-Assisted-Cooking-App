@@ -84,7 +84,10 @@ class PreferencesPersistenceUiTest {
         compose.scrollToNode("preferences-screen", hasTestTag("preferences-save")); compose.onNodeWithTag("preferences-save").performClick()
     }
     private fun capture(name: String) {
+        compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.waitForIdleSync()
+        android.os.SystemClock.sleep(500)
         val runId = checkNotNull(InstrumentationRegistry.getArguments().getString("runId"))
         require(runId.matches(Regex("[A-Za-z0-9_-]+")))
         val file = File(instrumentation.targetContext.filesDir, "screenshots/$runId/$name.png")
@@ -195,5 +198,71 @@ class PreferencesPersistenceUiTest {
         select("Sweet"); save(); compose.waitForIdle()
         assertEquals(0, store.writes.get())
         compose.runOnIdle { assertEquals(initial, preferences().state.value.saved) }
+    }
+
+    @Test fun unchangedChoicesLeaveDirectlyAndUnsavedBackOffersKeepOrDiscard() {
+        ready(); compose.onNodeWithTag("nav-preferences").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        select("Under 10 min"); select(initial.time)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("preferences-exit-dialog").assertDoesNotExist()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        select("Under 10 min")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("preferences-exit-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("preferences-keep-editing").performClick()
+        compose.onNodeWithTag("preferences-exit-dialog").assertDoesNotExist()
+        compose.onNodeWithText("Under 10 min").assertIsSelected()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("preferences-exit-dialog").assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("preferences-exit-dialog").assertIsDisplayed()
+        capture("preferences-unsaved-exit")
+        compose.onNodeWithTag("preferences-discard-exit").performClick()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        compose.scrollToNode("preferences-screen", hasText(initial.time))
+        compose.onNodeWithText(initial.time).assertIsSelected()
+        compose.runOnIdle {
+            assertFalse(preferences().state.value.hasChanges)
+            assertEquals(initial, preferences().state.value.saved)
+            assertEquals(initial, browse().state.value.savedPreferences)
+            assertEquals(0, store.writes.get())
+        }
+    }
+
+    @Test fun saveAndLeaveKeepsFailedDraftAndOnlyLeavesAfterSuccessfulWrite() {
+        ready(); compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        select("Over 1 hour")
+        compose.runOnIdle { store.failWrite = true }
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("preferences-save-exit").performClick()
+        compose.onNodeWithTag("preferences-exit-error").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals("Over 1 hour", preferences().state.value.draft.time)
+            assertEquals(initial, ingredients().state.value.savedPreferences)
+            store.failWrite = false
+            store.writeGate = CompletableDeferred()
+        }
+        compose.onNodeWithTag("preferences-save-exit").performClick()
+        compose.onNodeWithTag("preferences-save-exit").assertIsNotEnabled()
+        compose.onNodeWithTag("preferences-discard-exit").assertIsNotEnabled()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("preferences-exit-dialog").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(initial, preferences().state.value.saved)
+            assertEquals(2, store.writes.get())
+            store.writeGate!!.complete(Unit)
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("nav-preferences").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("ingredients-screen").assertIsDisplayed()
+        compose.onNodeWithTag("preferences-exit-dialog").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(initial.copy(time = "Over 1 hour"), preferences().state.value.saved)
+            assertEquals(initial.copy(time = "Over 1 hour"), ingredients().state.value.savedPreferences)
+            assertFalse(preferences().state.value.hasChanges)
+            assertEquals(2, store.writes.get())
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.group26.aicooking.ui.preferences
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -28,6 +29,68 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.domain.model.PreferenceOptions
+import com.group26.aicooking.ui.AppPage
+
+@Composable
+fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,
+    onBack: () -> Unit, onNavigate: (String) -> Unit,
+    storageNotice: String = "Saved preferences are kept on this device.") {
+    var showExitDialog by rememberSaveable { mutableStateOf(false) }
+    var leaveAfterSave by rememberSaveable { mutableStateOf(false) }
+    val requestExit: () -> Unit = {
+        if (!state.hasChanges && !state.isSaving) onBack()
+        else {
+            showExitDialog = true
+            leaveAfterSave = state.isSaving
+        }
+    }
+    BackHandler(onBack = requestExit)
+    LaunchedEffect(leaveAfterSave, state.hasChanges, state.isSaving, state.saveError) {
+        if (leaveAfterSave && !state.isSaving) {
+            if (!state.hasChanges && state.saveError == null) {
+                leaveAfterSave = false
+                showExitDialog = false
+                onBack()
+            } else if (state.saveError != null) leaveAfterSave = false
+        }
+    }
+    AppPage("preferences", requestExit, onNavigate) {
+        PreferencesScreen(state, onEvent, storageNotice)
+    }
+    if (showExitDialog) AlertDialog(
+        modifier = Modifier.testTag("preferences-exit-dialog"),
+        onDismissRequest = { if (!state.isSaving) { showExitDialog = false; leaveAfterSave = false } },
+        title = { Text("Save your changes?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("You changed your preferences. Save them before leaving?")
+                state.saveError?.let { Text(it, Modifier.testTag("preferences-exit-error")
+                    .semantics { liveRegion = LiveRegionMode.Polite }) }
+            }
+        },
+        confirmButton = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Button({ leaveAfterSave = true; onEvent(PreferencesEvent.Save) },
+                    Modifier.fillMaxWidth().testTag("preferences-save-exit"),
+                    enabled = state.canEdit && state.hasChanges) {
+                    Text(if (state.isSaving) "Saving…" else "Save & leave")
+                }
+                OutlinedButton({
+                    onEvent(PreferencesEvent.DiscardChanges)
+                    showExitDialog = false
+                    leaveAfterSave = false
+                    onBack()
+                }, Modifier.fillMaxWidth().testTag("preferences-discard-exit"), enabled = state.canEdit) {
+                    Text("Leave without saving")
+                }
+                TextButton({ showExitDialog = false; leaveAfterSave = false },
+                    Modifier.fillMaxWidth().testTag("preferences-keep-editing"), enabled = !state.isSaving) {
+                    Text("Keep editing")
+                }
+            }
+        },
+    )
+}
 
 @Composable
 fun PreferencesLoadingScreen(state: PreferencesUiState, onRetry: () -> Unit) {
@@ -76,7 +139,7 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Time and flavor estimates participate in filtering and are labelled. Choose any selected flavor; every selected dietary rule must pass. Missing nutrition or unclear ingredients still need confirmation.",
+                Text("Estimated time and flavor are included. Recipes with missing information are shown separately.",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)

@@ -66,6 +66,7 @@ sealed interface PreferencesEvent {
     data class SelectTime(val value: String) : PreferencesEvent
     data class Toggle(val group: PreferenceGroup, val value: String) : PreferencesEvent
     data object Save : PreferencesEvent
+    data object DiscardChanges : PreferencesEvent
     data object Reset : PreferencesEvent
     data object RetryLoad : PreferencesEvent
 }
@@ -127,6 +128,8 @@ class PreferencesViewModel(private val repository: UserPreferencesRepository) : 
             }
             PreferencesEvent.Reset -> state.copy(draft = PreferenceValues(), saveError = null,
                 message = "Selections cleared. Tap Save preferences to apply.")
+            PreferencesEvent.DiscardChanges -> state.copy(draft = state.saved.toPreferenceValues(),
+                message = null, saveError = null)
             PreferencesEvent.Save, PreferencesEvent.RetryLoad -> state
         }
         }

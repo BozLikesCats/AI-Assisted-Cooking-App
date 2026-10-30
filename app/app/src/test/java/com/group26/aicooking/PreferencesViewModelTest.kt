@@ -87,6 +87,20 @@ class PreferencesViewModelTest {
         assertEquals(initial, initial.toPreferenceValues().mergeInto(initial))
     }
 
+    @Test fun discardingRestoresSavedChoicesWithoutWritingOrClearingAdvancedFields() = runTest {
+        val repository = InMemoryUserPreferencesRepository(initial)
+        val vm = PreferencesViewModel(repository)
+        vm.onEvent(PreferencesEvent.Reset)
+        assertTrue(vm.state.value.hasChanges)
+        vm.onEvent(PreferencesEvent.DiscardChanges)
+        assertEquals(initial.toPreferenceValues(), vm.state.value.draft)
+        assertEquals(initial, vm.state.value.saved)
+        assertEquals(initial, repository.get())
+        assertFalse(vm.state.value.hasChanges)
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.saveError)
+    }
+
     @Test fun savingAndRemovingDietChoicesNeverPersistsDerivedRules() = runTest {
         val vm = PreferencesViewModel(InMemoryUserPreferencesRepository(initial))
         vm.onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, "Halal-friendly"))

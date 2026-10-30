@@ -6,6 +6,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
+import com.group26.aicooking.domain.model.UserPreferences
+import com.group26.aicooking.ui.preferences.PreferencesViewModel
+import com.group26.aicooking.ui.preferences.mergeInto
 import com.group26.aicooking.ui.recipe.ContentStatus
 import com.group26.aicooking.ui.recipe.RecipeViewModel
 import com.group26.aicooking.ui.whatcanicook.IngredientsViewModel
@@ -29,15 +32,21 @@ class CatalogPreferencesUiTest {
     }).around(compose)
 
     private fun browse() = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
-    private fun waitForBrowse() {
-        compose.waitUntil(30_000) { browse().status == ContentStatus.READY && !browse().batchLoading && browse().pendingCount == 0 }
+    private fun waitForBrowse(expected: UserPreferences? = null) {
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithTag("nav-preferences").fetchSemanticsNodes().isNotEmpty() &&
+                (expected == null || browse().savedPreferences == expected) &&
+                browse().status == ContentStatus.READY && !browse().batchLoading && browse().pendingCount == 0
+        }
         compose.waitForIdle()
     }
     private fun save() {
+        val preferences = ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value
+        val expected = preferences.draft.mergeInto(preferences.saved)
         compose.scrollToNode("preferences-screen", hasTestTag("preferences-save"))
         compose.onNodeWithTag("preferences-save").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
-        waitForBrowse()
+        waitForBrowse(expected)
     }
     private fun capture(name: String) {
         compose.waitForIdle()
@@ -77,7 +86,9 @@ class CatalogPreferencesUiTest {
         compose.onNodeWithTag("nav-preferences").performClick()
         compose.scrollToNode("preferences-screen", hasTestTag("cuisine-search"))
         compose.onNodeWithTag("cuisine-search").performTextReplacement("Japanese")
-        compose.onNode(hasText("Japanese") and isToggleable()).performClick()
+        compose.hideKeyboard()
+        compose.scrollToNode("preferences-screen", hasText("Japanese") and isToggleable())
+        compose.onNode(hasText("Japanese") and isToggleable()).assertIsDisplayed().performClick().assertIsOn()
         capture("cuisine-search")
         save()
         assertEquals(listOf("Japanese"), browse().appliedCuisines)

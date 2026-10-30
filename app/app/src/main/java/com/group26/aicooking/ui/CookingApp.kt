@@ -186,7 +186,7 @@ fun CookingApp(dependencies: AppDependencies) {
                     onRecipe = { recipe -> navigate("recipe/${recipe.id}") })
                 }
             }
-            composable("preferences") { AppPage("preferences", back, ::navigate) { PreferencesScreen(preferenceState, preferences::onEvent) } }
+            composable("preferences") { PreferencesPage(preferenceState, preferences::onEvent, back, ::navigate) }
             composable("whatcanicook") {
                 AiPageOperations(ingredients::enterPage)
                 AppPage("whatcanicook", back, ::navigate) {

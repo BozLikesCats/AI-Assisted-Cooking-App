@@ -78,6 +78,7 @@ class PreferencesPersistenceTest {
         assertEquals(UserPreferences(), vm.state.value.saved)
         assertEquals(UserPreferences(), store.memory.get())
         vm.onEvent(PreferencesEvent.Save); vm.onEvent(PreferencesEvent.Reset)
+        vm.onEvent(PreferencesEvent.DiscardChanges)
         vm.onEvent(PreferencesEvent.SelectTime("Under 10 min"))
         assertEquals(1, store.writes); assertEquals("Over 1 hour", vm.state.value.draft.time)
         gate.complete(Unit)

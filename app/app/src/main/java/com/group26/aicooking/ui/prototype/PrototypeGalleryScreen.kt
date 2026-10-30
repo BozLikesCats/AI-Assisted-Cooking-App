@@ -179,9 +179,9 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                 }, if (scenarioId in setOf("explanation-fact-conflict", "explanation-unknown-certain")) "Invalid claim marked by fixture review; not automated semantic verification." else null))
             WhatCanICookScreen(ingredientState, ingredients::onEvent, explanations, onPreferences = { navigate("preferences") }) { navigate("recipe/${it.id}") }
         } }
-        composable("preferences") { AppPage("preferences", back, ::navigate) {
-            PreferencesScreen(preferenceState, preferences::onEvent, "Sample only: preferences stay in memory.")
-        } }
+        composable("preferences") {
+            PreferencesPage(preferenceState, preferences::onEvent, back, ::navigate, "Sample only: preferences stay in memory.")
+        }
         composable("saved") { AppPage("saved", back, ::navigate) { SavedScreen { navigate("recipes") } } }
         composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(onPrototypeStates = onExit) } }
         composable("components") { AppPage("prototype", back, ::navigate) { PrototypeComponentsScreen(scenarioId) } }

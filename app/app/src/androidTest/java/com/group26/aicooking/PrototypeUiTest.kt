@@ -528,7 +528,7 @@ class PrototypeUiTest {
         }
         compose.onNodeWithTag("nav-preferences").performClick()
         compose.onNodeWithText("Saved preferences are kept on this device. Saved cuisine, time, dietary and flavor choices apply to Browse on return and Ingredients on the next Find.").assertIsDisplayed()
-        compose.onNodeWithText("Time and flavor estimates participate in filtering and are labelled. Choose any selected flavor; every selected dietary rule must pass. Missing nutrition or unclear ingredients still need confirmation.")
+        compose.onNodeWithText("Estimated time and flavor are included. Recipes with missing information are shown separately.")
             .assertIsDisplayed()
         capture("preferences-stage1-data-limits")
         for (label in listOf("10–30 min", "Sweet", "Spicy", "Vegetarian", "Halal-friendly",
@@ -577,7 +577,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertIsDisplayed()
     }
 
-    @Test fun preferenceDraftAndSavedValuesSurviveNavigationAndActivityRecreation() {
+    @Test fun preferenceDraftAndSavedValuesSurviveExitPromptAndActivityRecreation() {
         waitForRecipes()
         compose.onNodeWithTag("nav-preferences").performClick()
         scrollTo("preferences-screen", hasText("Spicy"))
@@ -587,8 +587,8 @@ class PrototypeUiTest {
         scrollTo("preferences-screen", hasText("Sour"))
         compose.onNodeWithText("Sour").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
-        waitForRecipes()
-        compose.onNodeWithTag("nav-preferences").performClick()
+        compose.onNodeWithTag("preferences-exit-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("preferences-keep-editing").performClick()
         compose.activityRule.scenario.recreate()
         scrollTo("preferences-screen", hasText("Sour"))
         compose.onNodeWithText("Sour").assertIsOn()

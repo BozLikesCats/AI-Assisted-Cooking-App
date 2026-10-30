@@ -116,7 +116,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
             }
             item(key = "collection-heading") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (state.evaluationActive) "Preference results" else if (state.hasCuisineSelection) "Cuisine results" else if (filtered) "Search results" else "Recipe collection",
+                    Text(if (state.evaluationActive) "Recipes for you" else if (state.hasCuisineSelection) "Cuisine results" else if (filtered) "Search results" else "Recipe collection",
                         Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     if (searchFiltered) TextButton({
                         onEvent(RecipeEvent.ClearFilters)
@@ -148,11 +148,11 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         if (state.totalCandidateCount > state.candidateLimit) item {
                             Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, ordered by title. Narrow your search to check others.")
                         }
-                        item { Text("Passed current rules (${state.recipes.size})", Modifier.testTag("passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
+                        item { Text("Matches your preferences (${state.recipes.size})", Modifier.testTag("passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
                         if (state.recipes.isEmpty()) item {
-                            Text(if (state.unverified.isNotEmpty()) "No checked recipe has passed every active rule. See Needs confirmation below."
-                                else if (state.pendingCount > 0) "No recipe has passed in the checked batches. More candidates remain."
-                                else "No recipes passed the current rules. Adjust your search or preferences.")
+                            Text(if (state.unverified.isNotEmpty()) "No matches yet. Some recipes below are missing information."
+                                else if (state.pendingCount > 0) "No matches yet. There are more recipes to check."
+                                else "No recipes match your preferences. Try changing your choices.")
                         }
                     } else if (state.visibleRecipes.isEmpty()) item { EmptyState("No recipes found", "Try another name, clear the search or edit your cuisine preferences.") }
                     if (!state.evaluationActive && state.hasCuisineSelection && state.totalCandidateCount > state.recipes.size)
@@ -161,7 +161,9 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         CollectionRecipeCard(recipe, selectedFlavors = state.savedPreferences.flavors) { onRecipe(recipe) }
                     }
                     if (state.evaluationActive && !(state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())) {
-                        item { Text("Needs confirmation (${state.unverified.size})", Modifier.testTag("unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
+                        if (state.unverified.isNotEmpty()) item {
+                            Text("Missing information (${state.unverified.size})", Modifier.testTag("unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        }
                         items(state.unverified, key = { it.id }) { recipe ->
                             CollectionRecipeCard(recipe, state.unverifiedReasons[recipe.id].orEmpty(), state.savedPreferences.flavors) { onRecipe(recipe) }
                         }
@@ -239,7 +241,7 @@ private fun CollectionRecipeInfo(recipe: Recipe, issues: List<PreferenceIssue>, 
         if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         RecipeFacts(recipe, selectedFlavors)
-        if (issues.isNotEmpty()) Text("Needs confirmation: ${issues.joinToString("; ") { it.description() }}",
+        if (issues.isNotEmpty()) Text("Missing information: ${issues.joinToString("; ") { it.description() }}",
             Modifier.testTag("recipe-issues-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -287,7 +289,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                         }
                     }
                     if (preferenceIssues.isNotEmpty()) item(key = "detail-preference-issues") {
-                        Notice("Needs confirmation: ${preferenceIssues.joinToString("; ") { it.description() }}")
+                        Notice("Missing information: ${preferenceIssues.joinToString("; ") { it.description() }}")
                     }
                     item(key = "detail-data") { RecipeFacts(recipe, selectedFlavors, showSources = true) }
                     if (recipe.description.isNotBlank()) item { Text(recipe.description, style = MaterialTheme.typography.bodyMedium) }

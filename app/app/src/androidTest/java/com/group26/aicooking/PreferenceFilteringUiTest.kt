@@ -112,7 +112,7 @@ class PreferenceFilteringUiTest {
     @Test fun passedResultsAndNavigationSurviveRecreationWithoutMoreLookups() {
         savePreferences()
         compose.scrollToNode("recipes-screen", hasTestTag("passed-results"))
-        compose.onNodeWithTag("passed-results").assertTextEquals("Passed current rules (18)")
+        compose.onNodeWithTag("passed-results").assertTextEquals("Matches your preferences (18)")
         compose.activityRule.scenario.recreate()
         waitForResults()
         compose.runOnIdle { assertEquals(20, source.lookups.size) }
@@ -123,13 +123,13 @@ class PreferenceFilteringUiTest {
     @Test fun uncertainReasonRemainsVisibleInDetailsAndCanEnterCooking() {
         savePreferences()
         compose.scrollToNode("recipes-screen", hasTestTag("unverified-results"))
-        compose.onNodeWithTag("unverified-results").assertTextEquals("Needs confirmation (1)")
+        compose.onNodeWithTag("unverified-results").assertTextEquals("Missing information (1)")
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-offline-2"))
         compose.onNodeWithTag("recipe-issues-offline-2", useUnmergedTree = true)
             .assertIsDisplayed().assertTextContains("total time is unknown", substring = true)
         compose.onNodeWithTag("recipe-card-offline-2").performClick()
-        compose.scrollToNode("recipe-detail-screen", hasText("Needs confirmation:", substring = true))
-        compose.onNodeWithText("Needs confirmation:", substring = true).assertTextContains("total time is unknown", substring = true)
+        compose.scrollToNode("recipe-detail-screen", hasText("Missing information:", substring = true))
+        compose.onNodeWithText("Missing information:", substring = true).assertTextContains("total time is unknown", substring = true)
         compose.onNodeWithTag("start-cooking").performClick()
         compose.onNodeWithTag("confirm-review").performClick()
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
@@ -165,8 +165,8 @@ class PreferenceFilteringUiTest {
     @Test fun allExcludedBatchStillOffersRemainingCandidates() {
         source.catalog = source.catalog.map { it.copy(minutes = 20) }
         savePreferences("Under 10 min")
-        compose.scrollToNode("recipes-screen", hasText("No recipe has passed in the checked batches. More candidates remain."))
-        compose.onNodeWithText("No recipe has passed in the checked batches. More candidates remain.").assertIsDisplayed()
+        compose.scrollToNode("recipes-screen", hasText("No matches yet. There are more recipes to check."))
+        compose.onNodeWithText("No matches yet. There are more recipes to check.").assertIsDisplayed()
         compose.scrollToNode("recipes-screen", hasTestTag("continue-checking"))
         compose.onNodeWithTag("continue-checking").performClick(); waitForResults()
         compose.scrollToNode("recipes-screen", hasTestTag("evaluation-progress"))
