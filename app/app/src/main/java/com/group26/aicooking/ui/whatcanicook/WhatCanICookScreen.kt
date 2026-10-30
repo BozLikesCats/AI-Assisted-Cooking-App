@@ -196,11 +196,13 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredientMatch?, issues: List<PreferenceIssue>,
     explanations: List<CandidateExplanation>?, onRecipe: (Recipe) -> Unit) {
     var expanded by rememberSaveable(preview.id, match?.missingIngredients) { mutableStateOf(false) }
     val recipe = preview.toDisplayRecipe()
+    val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (explanations != null) {
             Text("Rule: this candidate matched at least one entered ingredient name.")
@@ -210,10 +212,38 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
         }
         RecipeCard(recipe, { onRecipe(recipe) })
         if (match != null && match.missingIngredients.isNotEmpty()) {
-            TextButton({ expanded = !expanded }, Modifier.testTag("missing-ingredients-${preview.id}")) {
-                Text(if (expanded) "Hide missing ingredients" else "Show missing ingredients")
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = colors.surface,
+                border = BorderStroke(1.dp, colors.outlineVariant)) {
+                Column {
+                    Surface({ expanded = !expanded }, Modifier.fillMaxWidth().testTag("missing-ingredients-${preview.id}")
+                        .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }, color = colors.surface) {
+                        Row(Modifier.heightIn(min = 56.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Missing ingredients", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold, color = colors.primary)
+                            Surface(shape = RoundedCornerShape(10.dp), color = colors.surfaceVariant) {
+                                Text(match.missingIngredients.size.toString(), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                            }
+                            Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                null, tint = colors.primary)
+                        }
+                    }
+                    if (expanded) {
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+                        FlowRow(Modifier.fillMaxWidth().padding(16.dp).testTag("missing-list-${preview.id}")
+                            .semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            match.missingIngredients.forEach { ingredient ->
+                                Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryContainer) {
+                                    Text(ingredient, Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer)
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            if (expanded) Text(match.missingIngredients.joinToString(), Modifier.testTag("missing-list-${preview.id}"))
         }
         if (issues.isNotEmpty()) Notice("Missing information: ${issues.joinToString("; ") { it.description() }}", Modifier.testTag("ingredient-issues-${preview.id}"))
     }

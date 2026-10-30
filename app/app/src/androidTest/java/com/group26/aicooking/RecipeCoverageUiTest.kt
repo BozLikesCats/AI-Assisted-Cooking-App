@@ -127,7 +127,10 @@ class RecipeCoverageUiTest {
         compose.runOnIdle { assertEquals(listOf("themealdb-52837"), ingredients().state.value.results!!.map { it.recipe.id }) }
         compose.runOnIdle { assertEquals(6, ingredients().state.value.unverifiedIngredientMatches["themealdb-52835"]!!.missingIngredientCount) }
         compose.scrollToNode("ingredients-screen", hasTestTag("missing-ingredients-themealdb-52835"))
-        compose.onNodeWithTag("missing-ingredients-themealdb-52835").assertIsDisplayed()
+        compose.onNodeWithTag("missing-ingredients-themealdb-52835").assertIsDisplayed().assertTextContains("6").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("missing-list-themealdb-52835"))
+        compose.onNodeWithTag("missing-list-themealdb-52835").assertTextEquals(
+            *ingredients().state.value.unverifiedIngredientMatches["themealdb-52835"]!!.missingIngredients.toTypedArray())
         capture("stage2-pantry-new-facts")
         val before = lookups.get()
         compose.onNodeWithTag("nav-preferences").performClick()

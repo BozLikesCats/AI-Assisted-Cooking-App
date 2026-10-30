@@ -129,6 +129,10 @@ class IngredientsRecommendationUiTest {
     }
 
     @Test fun independentFindShowsMissingFoodAndReusesDetailsAfterRecreation() {
+        source.catalog = source.catalog.map { recipe ->
+            if (recipe.id == "pantry-ui-1") recipe.copy(ingredients = listOf("Tomato", "Thyme", "Olive Oil", "Vegetable Stock").map(::Ingredient))
+            else recipe
+        }
         openIngredients(); find()
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-passed-results"))
         compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matches your preferences (19)")
@@ -140,10 +144,15 @@ class IngredientsRecommendationUiTest {
         compose.scrollToNode("ingredients-screen", hasTestTag("missing-ingredients-pantry-ui-1"))
         compose.onNodeWithTag("missing-ingredients-pantry-ui-1").performClick()
         compose.scrollToNode("ingredients-screen", hasTestTag("missing-list-pantry-ui-1"))
-        compose.onNodeWithTag("missing-list-pantry-ui-1").assertTextEquals("Salt")
+        compose.onNodeWithTag("missing-list-pantry-ui-1").assertTextEquals("Thyme", "Olive Oil", "Vegetable Stock")
         compose.activityRule.scenario.recreate(); waitForIngredients()
         find()
         compose.runOnIdle { assertEquals(20, source.calls.count { it.startsWith("pantry-ui-") }) }
+        compose.scrollToNode("ingredients-screen", hasTestTag("missing-list-pantry-ui-1"))
+        compose.onNodeWithTag("missing-list-pantry-ui-1").assertTextEquals("Thyme", "Olive Oil", "Vegetable Stock")
+        compose.scrollToNode("ingredients-screen", hasTestTag("missing-ingredients-pantry-ui-1"))
+        compose.onNodeWithTag("missing-ingredients-pantry-ui-1").assertTextContains("3").performClick()
+        compose.onNodeWithTag("missing-list-pantry-ui-1").assertDoesNotExist()
         compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-pantry-ui-1"))
         compose.onNodeWithTag("recipe-card-pantry-ui-1").performClick()
         startCooking()
