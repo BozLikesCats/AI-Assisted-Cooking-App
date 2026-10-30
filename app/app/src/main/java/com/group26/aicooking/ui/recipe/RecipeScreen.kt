@@ -106,9 +106,10 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     if (searchFiltered) TextButton({
                         onEvent(RecipeEvent.ClearFilters)
                     }, Modifier.testTag("clear-recipe-filters")) { Text("Clear search") }
-                    IconButton({ onEvent(RecipeEvent.Refresh) }, Modifier.testTag("refresh-recipes"),
-                        enabled = state.status != ContentStatus.LOADING && !state.batchLoading) {
-                        Icon(Icons.Default.Refresh, if (state.catalogDescription == null) "Refresh recipes" else "Recheck catalogue")
+                    IconButton({ onEvent(RecipeEvent.Shuffle) }, Modifier.testTag("refresh-recipes"),
+                        enabled = state.status == ContentStatus.READY && !state.batchLoading &&
+                            (state.visibleRecipes.size > 1 || state.unverified.size > 1)) {
+                        Icon(Icons.Default.Refresh, "Shuffle recipes")
                     }
                 }
             }
@@ -136,7 +137,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         }
                     } else if (state.visibleRecipes.isEmpty()) item { EmptyState("No recipes found", "Try another name, clear the search or edit your cuisine preferences.") }
                     if (!state.evaluationActive && state.hasCuisineSelection && state.totalCandidateCount > state.recipes.size)
-                        item { Notice("Showing the first 60 of ${state.totalCandidateCount} cuisine candidates, ordered by title. Narrow your search to see other recipes.") }
+                        item { Notice("Showing 60 of ${state.totalCandidateCount} cuisine candidates, selected by title. Narrow your search to see other recipes.") }
                     items(state.visibleRecipes, key = { it.id }) { recipe ->
                         CollectionRecipeCard(recipe, selectedFlavors = state.savedPreferences.flavors) { onRecipe(recipe) }
                     }

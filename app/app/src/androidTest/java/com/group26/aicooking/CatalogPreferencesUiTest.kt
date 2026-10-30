@@ -129,6 +129,45 @@ class CatalogPreferencesUiTest {
         capture("full-ingredient-results")
     }
 
+    @Test fun refreshButtonReordersTheSameCatalogueAndSearchResults() {
+        waitForBrowse()
+        fun shuffleAndCheck() {
+            val before = browse()
+            assertTrue(before.visibleRecipes.size > 1)
+            compose.scrollToNode("recipes-screen", hasTestTag("refresh-recipes"))
+            compose.onNodeWithContentDescription("Shuffle recipes").performClick()
+            compose.runOnIdle {
+                val after = browse()
+                assertNotEquals(before.visibleRecipes, after.visibleRecipes)
+                assertEquals(before.visibleRecipes.toSet(), after.visibleRecipes.toSet())
+                assertEquals(before, after.copy(recipes = before.recipes))
+            }
+            compose.scrollToNode("recipes-screen", hasTestTag("recipe-count"))
+            compose.onNodeWithTag("recipe-count").assertTextEquals("Recipes: ${before.visibleRecipes.size}")
+        }
+        shuffleAndCheck()
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-category-filter"))
+        compose.onNodeWithTag("recipe-category-filter").performClick()
+        compose.onNodeWithTag("recipe-category-Chicken").performScrollTo().performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-search"))
+        compose.onNodeWithTag("recipe-search").performTextReplacement("chicken")
+        compose.hideKeyboard()
+        waitForBrowse()
+        shuffleAndCheck()
+        val reordered = browse()
+        compose.activityRule.scenario.recreate()
+        waitForBrowse()
+        compose.runOnIdle { assertEquals(reordered, browse()) }
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-count"))
+        capture("shuffled-search-results")
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-${reordered.visibleRecipes.first().id}"))
+        compose.onNodeWithTag("recipe-card-${reordered.visibleRecipes.first().id}").performClick()
+        compose.onNodeWithTag("start-cooking").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForBrowse()
+        compose.runOnIdle { assertEquals(reordered, browse()) }
+    }
+
     @Test fun recipeInformationAndSourceLinksSurviveRecreation() {
         waitForBrowse()
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-themealdb-52764"))

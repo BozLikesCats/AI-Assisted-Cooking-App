@@ -82,6 +82,7 @@ sealed interface RecipeEvent {
     data class SelectCategory(val value: String) : RecipeEvent
     data object Retry : RecipeEvent
     data object Refresh : RecipeEvent
+    data object Shuffle : RecipeEvent
     data object ContinueChecking : RecipeEvent
     data object ClearFilters : RecipeEvent
     data object PreviewError : RecipeEvent
@@ -181,6 +182,7 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
                 else load(refresh = true)
             }
             RecipeEvent.Refresh -> if (loadJob?.isActive != true) load(refresh = true)
+            RecipeEvent.Shuffle -> shuffleResults()
             RecipeEvent.ContinueChecking -> if (state.value.status == ContentStatus.READY) continueChecking()
             RecipeEvent.ClearFilters -> {
                 mutableState.update { it.copy(query = "", category = "All") }
@@ -192,6 +194,27 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
                 mutableState.update { it.copy(status = ContentStatus.ERROR, batchLoading = false, batchError = null) }
             }
         }
+    }
+
+    private fun shuffleResults() {
+        mutableState.update { current ->
+            if (current.status != ContentStatus.READY || current.batchLoading) current
+            else {
+                val visible = current.visibleRecipes
+                val visibleIds = visible.mapTo(mutableSetOf()) { it.id }
+                val reordered = shuffledRecipes(visible).iterator()
+                current.copy(
+                    recipes = current.recipes.map { if (it.id in visibleIds) reordered.next() else it },
+                    unverified = shuffledRecipes(current.unverified),
+                )
+            }
+        }
+    }
+
+    private fun shuffledRecipes(recipes: List<Recipe>): List<Recipe> {
+        if (recipes.size < 2) return recipes
+        val shuffled = recipes.shuffled()
+        return if (shuffled == recipes) recipes.drop(1) + recipes.first() else shuffled
     }
 
     private fun load(debounce: Boolean = false, refresh: Boolean = false) {

@@ -117,9 +117,26 @@ class PreferenceFilteringUiTest {
         savePreferences()
         compose.scrollToNode("recipes-screen", hasTestTag("passed-results"))
         compose.onNodeWithTag("passed-results").assertTextEquals("Matches your preferences (18)")
+        val vm = ViewModelProvider(compose.activity)[RecipeViewModel::class.java]
+        repeat(2) {
+            val before = vm.state.value
+            compose.scrollToNode("recipes-screen", hasTestTag("refresh-recipes"))
+            compose.onNodeWithContentDescription("Shuffle recipes").performClick()
+            compose.runOnIdle {
+                val after = vm.state.value
+                assertNotEquals(before.recipes, after.recipes)
+                assertEquals(before.recipes.toSet(), after.recipes.toSet())
+                assertEquals(before, after.copy(recipes = before.recipes))
+                assertEquals(20, source.lookups.size)
+            }
+        }
+        val reordered = vm.state.value
         compose.activityRule.scenario.recreate()
         waitForResults()
-        compose.runOnIdle { assertEquals(20, source.lookups.size) }
+        compose.runOnIdle {
+            assertEquals(reordered, vm.state.value)
+            assertEquals(20, source.lookups.size)
+        }
         openAndCook("offline-1")
         compose.runOnIdle { assertEquals(20, source.lookups.size) }
     }

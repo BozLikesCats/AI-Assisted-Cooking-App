@@ -45,6 +45,69 @@ class PreferenceFilteringStateTest {
     }
     private val selected = UserPreferences(cuisines = setOf("Italian"), diets = setOf("Vegetarian"))
 
+    @Test fun shuffleOnlyReordersCurrentResultsAndKeepsSearchAndCategory() = runTest(dispatcher) {
+        val source = Source(5).apply { baseFull = true }
+        val vm = RecipeViewModel(source)
+        val loading = vm.state.value
+        vm.onEvent(RecipeEvent.Shuffle)
+        assertEquals(loading, vm.state.value)
+        advanceUntilIdle()
+
+        fun checkShuffle() {
+            val before = vm.state.value
+            val calls = source.calls.toList()
+            vm.onEvent(RecipeEvent.Shuffle)
+            val after = vm.state.value
+            assertEquals(before.recipes.toSet(), after.recipes.toSet())
+            assertEquals(before, after.copy(recipes = before.recipes))
+            if (before.visibleRecipes.size > 1) assertNotEquals(before.visibleRecipes, after.visibleRecipes)
+            else assertEquals(before, after)
+            assertEquals(calls, source.calls)
+        }
+
+        repeat(5) { checkShuffle() }
+        vm.onEvent(RecipeEvent.SelectCategory("Vegetarian"))
+        vm.onEvent(RecipeEvent.Search("Recipe 00")); advanceUntilIdle()
+        vm.registerSource(RecipeSourceInput.fromRecipe(recipe(99).copy(category = "Seafood")))
+        checkShuffle()
+        vm.onEvent(RecipeEvent.Search("Recipe 001")); advanceUntilIdle()
+        checkShuffle()
+        vm.onEvent(RecipeEvent.Search("missing")); advanceUntilIdle()
+        checkShuffle()
+    }
+
+    @Test fun shuffleKeepsAssessedGroupsProgressAndCachedDetailsWithoutRequests() = runTest(dispatcher) {
+        val source = Source(25).apply { catalog = catalog.mapIndexed { index, recipe ->
+            if (index < 2) recipe.copy(minutes = null) else recipe
+        } }
+        val vm = RecipeViewModel(source, selected.copy(time = "10–30 min"))
+        advanceUntilIdle()
+        assertEquals(18, vm.state.value.recipes.size)
+        assertEquals(2, vm.state.value.unverified.size)
+        assertEquals(5, vm.state.value.pendingCount)
+        val calls = source.calls.toList()
+        repeat(5) {
+            val before = vm.state.value
+            vm.onEvent(RecipeEvent.Shuffle)
+            val after = vm.state.value
+            assertNotEquals(before.recipes, after.recipes)
+            assertNotEquals(before.unverified, after.unverified)
+            assertEquals(before.recipes.toSet(), after.recipes.toSet())
+            assertEquals(before.unverified.toSet(), after.unverified.toSet())
+            assertEquals(before, after.copy(recipes = before.recipes, unverified = before.unverified))
+            assertEquals(calls, source.calls)
+        }
+        vm.loadDetail("themealdb-3"); advanceUntilIdle()
+        assertEquals(source.catalog[2].rawInstructions, vm.detail.value.source!!.rawText)
+        assertEquals(calls, source.calls)
+        vm.onEvent(RecipeEvent.ContinueChecking); runCurrent()
+        val checking = vm.state.value
+        assertTrue(checking.batchLoading)
+        vm.onEvent(RecipeEvent.Shuffle)
+        assertEquals(checking, vm.state.value)
+        advanceUntilIdle()
+    }
+
     @Test fun batchesAreManualBoundedAndDoNotPolluteLoadedSources() = runTest(dispatcher) {
         val source = Source()
         val vm = RecipeViewModel(source); advanceUntilIdle()

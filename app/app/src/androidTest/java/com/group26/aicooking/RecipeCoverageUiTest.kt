@@ -10,6 +10,7 @@ import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
 import com.group26.aicooking.data.remote.themealdb.*
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.ui.recipe.ContentStatus
+import com.group26.aicooking.ui.recipe.RecipeEvent
 import com.group26.aicooking.ui.recipe.RecipeViewModel
 import com.group26.aicooking.ui.whatcanicook.IngredientsViewModel
 import kotlinx.serialization.json.*
@@ -143,7 +144,7 @@ class RecipeCoverageUiTest {
 
     @Test fun changedSourceShowsUnverifiedFactsInsteadOfKeepingOldNutrition() {
         waitForBrowse(); changedId = "52837"
-        compose.scrollToNode("recipes-screen", hasTestTag("refresh-recipes")); compose.onNodeWithTag("refresh-recipes").performClick()
+        compose.runOnIdle { browse().onEvent(RecipeEvent.Refresh) }
         waitForBrowse()
         compose.runOnIdle {
             assertTrue(browse().state.value.recipes.isEmpty())
