@@ -294,7 +294,6 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     preparationControls: (@Composable () -> Unit)? = null, rawSourceTags: String? = null,
     preferenceIssues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(), onStart: (Recipe) -> Unit) {
     var showSource by rememberSaveable(recipe?.id, source?.version) { mutableStateOf(false) }
-    var showOriginal by rememberSaveable(recipe?.id, source?.version) { mutableStateOf(false) }
     val largeText = LocalDensity.current.fontScale > 1.3f
     val ready = !loading && !loadFailed && recipe != null
     Column(Modifier.fillMaxSize()) {
@@ -331,7 +330,8 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                     if (preferenceIssues.isNotEmpty()) item(key = "detail-preference-issues") {
                         Notice("Missing information: ${preferenceIssues.joinToString("; ") { it.description() }}")
                     }
-                    item(key = "detail-data") { RecipeFacts(recipe, selectedFlavors, showSources = true) }
+                    item(key = "detail-data") { RecipeInformationCard(recipe, selectedFlavors) }
+                    item(key = "detail-data-sources") { RecipeDataSources(recipe) }
                     if (recipe.description.isNotBlank()) item { Text(recipe.description, style = MaterialTheme.typography.bodyMedium) }
                     if (preparing) item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -376,17 +376,6 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                     instructions.forEachIndexed { index, paragraph -> item(key = "detail-step-${paragraph.id}-${paragraph.start}") {
                         RecipeInstructionCard(index + 1, paragraph.text)
                     } }
-                    item(key = "detail-original-disclosure") {
-                        TextButton({ showOriginal = !showOriginal }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .testTag("detail-original-toggle").semantics { stateDescription = if (showOriginal) "Expanded" else "Collapsed" },
-                            shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text(if (showOriginal) "Hide original text" else "View original text", Modifier.weight(1f))
-                            Icon(if (showOriginal) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
-                        }
-                    }
-                    if (showOriginal) item(key = "detail-original-text") {
-                        Text(metadata.rawText, Modifier.testTag("detail-original"), style = MaterialTheme.typography.bodyMedium)
-                    }
                     if (preparationControls != null) item(key = "detail-preparation") { preparationControls() }
                     item(key = "detail-source") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

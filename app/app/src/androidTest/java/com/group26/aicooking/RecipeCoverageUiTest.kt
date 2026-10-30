@@ -110,8 +110,9 @@ class RecipeCoverageUiTest {
         capture("stage2-browse-new-facts")
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-themealdb-52837"))
         compose.onNodeWithTag("recipe-card-themealdb-52837").performClick()
-        compose.scrollToNode("recipe-detail-screen", hasText("Data source:", substring = true))
-        compose.onNodeWithText("Data source:", substring = true).assertIsDisplayed()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-data-source-link"))
+        compose.onAllNodesWithTag("detail-data-source-link").assertCountEquals(1)
+        compose.onNodeWithText("View original recipe").assertIsDisplayed()
     }
 
     @Test fun pantryKeepsIngredientOrderAndRechecksSavedTimeWithoutMoreLookups() {
@@ -151,5 +152,14 @@ class RecipeCoverageUiTest {
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-themealdb-52837"))
         compose.onNodeWithTag("nutrition-themealdb-52837", useUnmergedTree = true).assertTextEquals("Per-serving nutrition unavailable")
         capture("stage2-stale-source")
+        compose.onNodeWithTag("recipe-card-themealdb-52837").performClick()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-time"))
+        compose.onNodeWithTag("detail-time").assertTextEquals("Not available")
+        compose.onNodeWithTag("detail-flavor-Spicy").assertDoesNotExist()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-nutrition-unavailable"))
+        compose.onNodeWithTag("detail-nutrition-unavailable").assertIsDisplayed()
+        compose.onNodeWithTag("detail-data-sources").assertDoesNotExist()
+        compose.onNodeWithTag("detail-estimate-note").assertDoesNotExist()
+        compose.onAllNodesWithTag("detail-data-source-link").assertCountEquals(0)
     }
 }

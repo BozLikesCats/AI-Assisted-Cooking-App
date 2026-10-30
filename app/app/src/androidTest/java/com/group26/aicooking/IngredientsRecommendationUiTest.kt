@@ -164,8 +164,9 @@ class IngredientsRecommendationUiTest {
         compose.onNodeWithTag("nutrition-pantry-ui-2").assertTextEquals("Per serving: 350 kcal · 25g protein")
         compose.onNodeWithTag("flavor-pantry-ui-2").assertTextEquals("Flavor match: Spicy")
         compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-pantry-ui-2")); compose.onNodeWithTag("recipe-card-pantry-ui-2").performClick()
-        compose.scrollToNode("recipe-detail-screen", hasTestTag("nutrition-pantry-ui-2"))
-        compose.onNodeWithTag("nutrition-pantry-ui-2").assertTextEquals("Per serving: 350 kcal · 25g protein")
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-calories"))
+        compose.onNodeWithTag("detail-calories").assertTextEquals("350 kcal")
+        compose.onNodeWithTag("detail-protein").assertTextEquals("25 g")
         startCooking()
         compose.runOnIdle { assertEquals(4, source.calls.count { it.startsWith("pantry-ui-") }) }
     }

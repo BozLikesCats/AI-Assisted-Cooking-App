@@ -93,8 +93,8 @@ class CatalogPreferencesUiTest {
         val estimated = browse().recipes.first { it.support.estimatedTime != null }
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-${estimated.id}"))
         compose.onNodeWithTag("recipe-card-${estimated.id}").performClick()
-        compose.scrollToNode("recipe-detail-screen", hasText("Estimated:", substring = true))
-        compose.onNodeWithText("Estimated:", substring = true).assertIsDisplayed()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-time"))
+        compose.onNodeWithTag("detail-time").assertTextEquals(checkNotNull(estimated.support.estimatedTime))
         capture("estimated-detail")
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("nav-preferences").performClick()
@@ -127,5 +127,31 @@ class CatalogPreferencesUiTest {
         assertEquals(state().totalCandidateCount, state().evaluatedCount)
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-progress"))
         capture("full-ingredient-results")
+    }
+
+    @Test fun recipeInformationAndSourceLinksSurviveRecreation() {
+        waitForBrowse()
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-themealdb-52764"))
+        compose.onNodeWithTag("recipe-card-themealdb-52764").performClick()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("recipe-information"))
+        capture("recipe-information")
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-time"))
+        compose.onNodeWithTag("detail-time").assertTextEquals("30–60 min")
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-flavor-Salty"))
+        compose.onNodeWithTag("detail-flavor-Salty").assertIsDisplayed()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-nutrition-unavailable"))
+        compose.onNodeWithTag("detail-nutrition-unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Cooking time and flavor are estimates.").assertDoesNotExist()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-data-source-link"))
+        compose.onNodeWithText("themealdb.com").assertIsDisplayed()
+        compose.onAllNodesWithTag("detail-data-source-link").assertCountEquals(1)
+        compose.onNodeWithTag("detail-data-source-link").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithTag("detail-data-sources-toggle").assertDoesNotExist()
+        compose.onNodeWithText("Filter criteria").assertDoesNotExist()
+        compose.onNodeWithText("Data date:", substring = true).assertDoesNotExist()
+        capture("recipe-data-sources")
+        compose.activityRule.scenario.recreate()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-data-source-link"))
+        compose.onNodeWithTag("detail-data-source-link").assertIsDisplayed().assertHasClickAction()
     }
 }

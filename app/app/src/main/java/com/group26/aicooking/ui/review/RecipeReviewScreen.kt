@@ -148,7 +148,6 @@ private fun ReviewDisclosure(label: String, expanded: Boolean, tag: String, onCl
 private fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, expanded: Boolean,
     focusRequested: Boolean, validationAttempt: Int, onFocused: () -> Unit, onToggle: () -> Unit,
     onInstruction: (String) -> Unit, onReminder: (String) -> Unit, onCondition: (String) -> Unit, onRemove: () -> Unit) {
-    var showSource by rememberSaveable(draft.stepId) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val seconds = draft.reminderInput.trim().toIntOrNull()?.takeIf { it > 0 }
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surface,
@@ -205,17 +204,6 @@ private fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, exp
             if (!expanded && seconds != null) Text("Start when: ${draft.condition.ifBlank { "Add a starting condition." }}",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             if (expanded) {
-                ReviewDisclosure("Source & changes", showSource, "step-source-${draft.stepId}") { showSource = !showSource }
-                if (showSource) {
-                    Text(draft.original?.sourceLocation ?: "User added · no original sentence", Modifier.testTag("source-${draft.stepId}"))
-                    draft.original?.let {
-                        Text("Source quotation: ${it.originalQuote ?: it.step.instruction}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Initial instruction: ${it.step.instruction}", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text("${draft.instructionOrigin.label}; original: ${draft.original?.instructionEvidence?.label ?: "none"}", style = MaterialTheme.typography.bodySmall)
-                    Text("${draft.reminderOrigin.label}; original: ${draft.original?.step?.timerSeconds?.let { "$it seconds" } ?: "not set"} (${draft.original?.reminderEvidence?.label ?: "none"}). Clear for no timer.", style = MaterialTheme.typography.bodySmall)
-                    Text("${draft.conditionOrigin.label}; original: ${draft.original?.conditionEvidence?.label ?: "none"}", style = MaterialTheme.typography.bodySmall)
-                }
                 TextButton(onRemove, Modifier.testTag("delete-${draft.stepId}"),
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text("Delete step ${index + 1}") }
             }
