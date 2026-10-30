@@ -51,7 +51,8 @@ import com.group26.aicooking.ui.whatcanicook.*
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit, content: @Composable (PaddingValues) -> Unit) {
+fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
+    actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
     val root = route in setOf("recipes", "whatcanicook", "saved")
     val appBarHeight = with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() * 2 + 16.dp }.coerceAtLeast(64.dp)
     Scaffold(
@@ -80,7 +81,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Settings, "Settings") }
                     Spacer(Modifier.width(12.dp))
-                } },
+                }; actions() },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
         },
         bottomBar = { if (root) Column {
@@ -106,8 +107,9 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
 }
 
 @Composable
-fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit, content: @Composable () -> Unit) {
-    AppScaffold(route, onBack, onNavigate) { padding ->
+fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
+    actions: @Composable RowScope.() -> Unit = {}, content: @Composable () -> Unit) {
+    AppScaffold(route, onBack, onNavigate, actions) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { content() }
     }
 }
@@ -208,14 +210,16 @@ fun CookingApp(dependencies: AppDependencies) {
                     if (fromIngredients) ingredients.assessedDetail(recipeId) ?: AssessedRecipeDetail(null, emptyList()) else null)
                 LaunchedEffect(recipeId, fromIngredients) { loadDetail() }
                 AiPageOperations(review::enterPage)
-                AppPage("recipe/details", back, ::navigate) {
                 val detail = recipeDetail.takeIf { it.recipeId == recipeId }
                 val input = detail?.source
+                AppPage("recipe/details", back, ::navigate, actions = {
+                    if (detail?.status == ContentStatus.READY && input != null)
+                        RecipeSourceMenu(input.reviewSource(), input.rawTags)
+                }) {
                 val prepared = reviewState.preparedCandidate?.takeIf { it.sourceKey == input?.key }
                 var showPreparation by rememberSaveable(input?.key) { mutableStateOf(false) }
                 RecipeDetailScreen(input?.recipe, detail == null || detail.status == ContentStatus.LOADING, source = input?.reviewSource(),
                     loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { loadDetail(retry = true) },
-                    rawSourceTags = input?.rawTags,
                     preferenceIssues = detail?.preferenceIssues.orEmpty(),
                     selectedFlavors = preferenceState.saved.flavors,
                     preparationControls = {
@@ -243,7 +247,11 @@ fun CookingApp(dependencies: AppDependencies) {
                 }
             }
             composable("review/{recipeId}") { backStack ->
-                AppPage("review/check", back, ::navigate) {
+                AppPage("review/check", back, ::navigate, actions = {
+                    reviewState.source?.takeIf { it.sourceKey == backStack.arguments?.getString("recipeId") }?.let {
+                        RecipeSourceMenu(it, recipes.source(it.sourceKey)?.rawTags, showOriginalText = true)
+                    }
+                }) {
                 if (reviewState.source?.sourceKey == backStack.arguments?.getString("recipeId")) {
                     ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") }, sourceInput = reviewState.source?.sourceKey?.let(recipes::source))
                 } else ExpiredPreviewScreen(::recoverToBrowse)

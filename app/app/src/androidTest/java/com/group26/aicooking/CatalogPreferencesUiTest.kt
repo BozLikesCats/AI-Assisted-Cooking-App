@@ -236,7 +236,9 @@ class CatalogPreferencesUiTest {
         compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-nutrition-unavailable"))
         compose.onNodeWithTag("detail-nutrition-unavailable").assertIsDisplayed()
         compose.onNodeWithText("Cooking time and flavor are estimates.").assertDoesNotExist()
-        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-data-source-link"))
+        compose.onNodeWithTag("detail-data-sources").assertDoesNotExist()
+        compose.onNodeWithTag("detail-source-toggle").assertDoesNotExist()
+        compose.openRecipeSource()
         compose.onNodeWithText("themealdb.com").assertIsDisplayed()
         compose.onAllNodesWithTag("detail-data-source-link").assertCountEquals(1)
         compose.onNodeWithTag("detail-data-source-link").assertIsDisplayed().assertHasClickAction()
@@ -245,7 +247,10 @@ class CatalogPreferencesUiTest {
         compose.onNodeWithText("Data date:", substring = true).assertDoesNotExist()
         capture("recipe-data-sources")
         compose.activityRule.scenario.recreate()
-        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-data-source-link"))
+        compose.onNodeWithTag("recipe-source-dialog").assertIsDisplayed()
         compose.onNodeWithTag("detail-data-source-link").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithTag("recipe-source-close").performClick()
+        compose.onNodeWithTag("detail-data-sources").assertDoesNotExist()
+        compose.onNodeWithTag("start-cooking").assertIsDisplayed()
     }
 }

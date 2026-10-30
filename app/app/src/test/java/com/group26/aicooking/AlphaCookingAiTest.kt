@@ -1,6 +1,7 @@
 package com.group26.aicooking
 
 import androidx.lifecycle.viewModelScope
+import androidx.room.util.copy
 import com.group26.aicooking.ai.*
 import com.group26.aicooking.domain.model.TimerStatus
 import com.group26.aicooking.ui.cooking.*

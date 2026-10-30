@@ -61,7 +61,7 @@ fun PageHeading(eyebrow: String, title: String, description: String? = null) {
 }
 
 @Composable
-fun DemoBanner(text: String = "Week 06 prototype · Sample data") {
+fun DemoBanner(text: String = "Sample data") {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
         Text(text, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)

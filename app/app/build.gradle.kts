@@ -33,6 +33,7 @@ room {
 }
 
 dependencies {
+    implementation(libs.androidx.room.ktx)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.camera.core)

@@ -147,7 +147,11 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                 } else nav.navigate(initial) { popUpTo("entry") { inclusive = true } }
             }
         }
-        composable("review/{id}") { stack -> AppPage("review/check", back, ::navigate) {
+        composable("review/{id}") { stack -> AppPage("review/check", back, ::navigate, actions = {
+            reviewState.source?.takeIf { it.recipe.id == stack.arguments?.getString("id") }?.let {
+                RecipeSourceMenu(it, showOriginalText = true)
+            }
+        }) {
             if (reviewState.source?.recipe?.id == stack.arguments?.getString("id"))
                 ReviewFlow(review, cooking, { navigate("cooking/$it") }, failFirstHandoff = scenarioId == "review-handoff-failure")
             else ExpiredPreviewScreen(onExit)
@@ -156,9 +160,12 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
             if (cookingState.previewId == stack.arguments?.getString("id") && cookingState.previewId != null) CookingRoute(cooking, visual)
             else ExpiredPreviewScreen(onExit)
         } }
-        composable("recipe/{id}") { stack -> AppPage("recipe/details", back, ::navigate) {
+        composable("recipe/{id}") { stack ->
             val id = stack.arguments?.getString("id")
             val recipe = DemoRecipeDataSource.recipes.find { it.id == id }
+            AppPage("recipe/details", back, ::navigate, actions = {
+                recipe?.let { RecipeSourceMenu(metadata(it.id)) }
+            }) {
             RecipeDetailScreen(recipe, false, source = recipe?.let { metadata(it.id) }, imageUnavailable = imageUnavailable,
                 onRetryImage = { imageUnavailable = false }, preparing = preparing, onFinishPreparing = { preparing = false },
                 onStart = { openReview(it.id) })

@@ -46,6 +46,8 @@ Catalogue searches do not require a network or model key. Images and optional AI
 
 Production catalogue collection, field semantics and update commands are documented in [the full catalogue record](../docs/recipe-catalog-2026-10-30.md). `CatalogRecipeDataSourceTest` exports an attribute/decision row for every recipe to `app/build/reports/catalog-enrichment-20261030/attributes.json`. `CatalogPreferencesUiTest` checks the production catalogue with isolated preferences and fixed AI/device dependencies.
 
+Recipe details and Recipe check keep source information under the top-right three-dot menu → Recipe source. The dialog retains original recipe links, snapshot/version information and source tags; Recipe check also includes the original text. Source cards and disclosures no longer occupy the main page, and closing the dialog keeps the current recipe and scroll position.
+
 `IsolatedTestRunner` installs fixed recipe, AI and device dependencies before an Activity starts. With an idle test emulator running:
 
 ```powershell

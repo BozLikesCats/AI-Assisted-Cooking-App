@@ -111,7 +111,8 @@ class RecipeCoverageUiTest {
         capture("stage2-browse-new-facts")
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-themealdb-52837"))
         compose.onNodeWithTag("recipe-card-themealdb-52837").performClick()
-        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-data-source-link"))
+        compose.onNodeWithTag("detail-data-sources").assertDoesNotExist()
+        compose.openRecipeSource()
         compose.onAllNodesWithTag("detail-data-source-link").assertCountEquals(1)
         compose.onNodeWithText("View original recipe").assertIsDisplayed()
     }
@@ -165,6 +166,8 @@ class RecipeCoverageUiTest {
         compose.onNodeWithTag("detail-nutrition-unavailable").assertIsDisplayed()
         compose.onNodeWithTag("detail-data-sources").assertDoesNotExist()
         compose.onNodeWithTag("detail-estimate-note").assertDoesNotExist()
+        compose.openRecipeSource()
+        compose.onNodeWithTag("detail-source").assertExists()
         compose.onAllNodesWithTag("detail-data-source-link").assertCountEquals(0)
     }
 }

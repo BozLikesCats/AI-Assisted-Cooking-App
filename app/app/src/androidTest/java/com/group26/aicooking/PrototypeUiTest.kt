@@ -176,18 +176,16 @@ class PrototypeUiTest {
         assertTrue(review.attempts.value.isEmpty())
         capture("detail-overview")
 
-        scrollTo("recipe-detail-screen", hasTestTag("detail-source-toggle"))
-        compose.onNodeWithTag("detail-source-toggle").assert(collapsed).performClick()
-        scrollTo("recipe-detail-screen", hasTestTag("detail-source"))
+        compose.onNodeWithTag("detail-source-toggle").assertDoesNotExist()
+        compose.openRecipeSource()
         compose.onNodeWithTag("detail-source").assert(
             hasText(source.source, substring = true) or hasAnyDescendant(hasText(source.source, substring = true)))
         compose.onNodeWithTag("detail-source").assert(
             hasText(source.version, substring = true) or hasAnyDescendant(hasText(source.version, substring = true)))
-        compose.onNodeWithTag("start-cooking").assertIsDisplayed()
         capture("detail-source")
         compose.onNodeWithTag("detail-original-toggle").assertDoesNotExist()
-        scrollTo("recipe-detail-screen", hasTestTag("detail-source-toggle"))
-        compose.onNodeWithTag("detail-source-toggle").performClick().assert(collapsed)
+        compose.onNodeWithTag("recipe-source-close").performClick()
+        compose.onNodeWithTag("start-cooking").assertIsDisplayed()
 
         scrollTo("recipe-detail-screen", hasTestTag("detail-preparation-toggle"))
         compose.onNodeWithTag("detail-preparation-toggle").assert(collapsed).performClick()
@@ -209,6 +207,10 @@ class PrototypeUiTest {
         compose.onNodeWithTag("start-cooking").performClick()
         compose.onNodeWithTag("review-screen").assertExists()
         assertEquals(prepared.preparationId, review.state.value.source?.preparationId)
+        compose.onNodeWithTag("review-source-toggle").assertDoesNotExist()
+        compose.openRecipeSource()
+        compose.onNodeWithTag("review-original").assertTextEquals(input.rawText)
+        compose.onNodeWithTag("recipe-source-close").performClick()
         assertEquals(input.rawText, review.state.value.source?.rawText)
         compose.onNodeWithTag("confirm-review").assertIsDisplayed()
     }

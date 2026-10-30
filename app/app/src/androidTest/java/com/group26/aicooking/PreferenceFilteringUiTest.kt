@@ -103,11 +103,12 @@ class PreferenceFilteringUiTest {
         compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-calories"))
         compose.onNodeWithTag("detail-calories").assertTextEquals("400 kcal")
         compose.onNodeWithTag("detail-protein").assertTextEquals("20 g")
-        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-data-source-link"))
+        compose.openRecipeSource()
         compose.onNodeWithText("example.org").assertIsDisplayed()
         compose.onNodeWithText("Offline UI source").assertDoesNotExist()
         compose.onNodeWithTag("detail-estimate-note").assertDoesNotExist()
         compose.onAllNodesWithTag("detail-data-source-link").assertCountEquals(1)
+        compose.onNodeWithTag("recipe-source-close").performClick()
         compose.onNodeWithTag("start-cooking").performClick(); compose.onNodeWithTag("confirm-review").performClick()
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter")); compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
         compose.runOnIdle { assertEquals(3, source.lookups.size) }

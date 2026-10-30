@@ -2,6 +2,7 @@ package com.group26.aicooking
 
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -14,6 +15,12 @@ internal fun ComposeTestRule.scrollToNode(screen: String, matcher: SemanticsMatc
     onNodeWithTag(screen).performScrollToNode(matcher)
     // A lazy item can exceed the viewport; bring the actual child into view too.
     onNode(matcher).performScrollTo()
+}
+
+internal fun ComposeTestRule.openRecipeSource() {
+    onNodeWithTag("recipe-more-options").assertIsDisplayed().performClick()
+    onNodeWithTag("recipe-source-menu-item").assertIsDisplayed().performClick()
+    onNodeWithTag("recipe-source-dialog").assertIsDisplayed()
 }
 
 internal fun ComposeTestRule.toggleIngredientSuggestion(ingredient: String) {

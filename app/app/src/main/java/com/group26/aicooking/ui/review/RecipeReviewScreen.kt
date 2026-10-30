@@ -45,7 +45,6 @@ fun RecipeReviewScreen(
 ) {
     val listState = rememberLazyListState()
     val sourceId = state.source?.let { "${it.sourceKey}|${it.version}|${it.preparationId}" }
-    var showOriginal by rememberSaveable(sourceId) { mutableStateOf(false) }
     var showTools by rememberSaveable(sourceId) { mutableStateOf(false) }
     var editingStep by rememberSaveable(sourceId) { mutableStateOf<String?>(null) }
     var focusStep by remember { mutableStateOf<String?>(null) }
@@ -80,15 +79,6 @@ fun RecipeReviewScreen(
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         Text("Check the steps below. Tap Edit to make a change.",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ReviewDisclosure("Recipe source & original text", showOriginal, "review-source-toggle") {
-                            showOriginal = !showOriginal
-                        }
-                        if (showOriginal) {
-                            Text(state.source?.preparationLabel.orEmpty(), style = MaterialTheme.typography.labelLarge)
-                            Text(state.source?.source.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                            Text("Source version: ${state.source?.version.orEmpty()}", style = MaterialTheme.typography.bodySmall)
-                            Text(state.source?.rawText.orEmpty(), Modifier.testTag("review-original"))
-                        }
                         state.source?.preparationNotice?.let { Notice(it) }
                         state.notice?.let { Text(it, Modifier.testTag("review-notice"), color = MaterialTheme.colorScheme.error) }
                     }
