@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.Locale
 
+const val MAX_INGREDIENTS = 12
+
 data class IngredientsUiState(
     val input: String = "",
     val ingredients: List<String> = emptyList(),
@@ -62,6 +64,7 @@ sealed interface IngredientsEvent {
     data object ContinueChecking : IngredientsEvent
     data object Retry : IngredientsEvent
     data object Refresh : IngredientsEvent
+    data object Shuffle : IngredientsEvent
     data class Description(val value: String) : IngredientsEvent
     data object Extract : IngredientsEvent
     data class EditCandidate(val id: String, val index: Int, val value: String) : IngredientsEvent
@@ -113,6 +116,23 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                 current.unverified.none { it.id == recipeId })) return null
         if (!details.containsKey(recipeId)) return null
         return AssessedRecipeDetail(details[recipeId], current.unverifiedReasons[recipeId].orEmpty())
+    }
+
+    private fun shuffleResults() {
+        if (searchJob?.isActive == true) return
+        mutableState.update { current ->
+            if (current.loading || current.results == null) current
+            else current.copy(
+                results = shuffledRecipes(current.results),
+                unverified = shuffledRecipes(current.unverified),
+            )
+        }
+    }
+
+    private fun <T> shuffledRecipes(recipes: List<T>): List<T> {
+        if (recipes.size < 2) return recipes
+        val shuffled = recipes.shuffled()
+        return if (shuffled == recipes) recipes.drop(1) + recipes.first() else shuffled
     }
 
     private fun find(refresh: Boolean = false) {
@@ -245,6 +265,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             is IngredientsEvent.Remove -> mutableState.update { it.copy(ingredients = it.ingredients - event.value, message = null) }
             IngredientsEvent.Find -> find()
             IngredientsEvent.Refresh -> find(refresh = true)
+            IngredientsEvent.Shuffle -> shuffleResults()
             IngredientsEvent.ContinueChecking -> continueChecking()
             IngredientsEvent.Retry -> if (searchJob?.isActive != true) {
                 if (state.value.batchError != null) continueChecking() else find(refresh = true)
@@ -276,7 +297,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         val error = when {
             names.isEmpty() -> "Keep at least one candidate or continue manually."
             names.any { it.isBlank() || it.length > 40 } -> "Every candidate must contain 1–40 characters. Nothing was imported."
-            merged.size > 12 -> "The combined list exceeds 12 ingredients. Nothing was imported."
+            merged.size > MAX_INGREDIENTS -> "The combined list exceeds $MAX_INGREDIENTS ingredients. Nothing was imported."
             else -> null
         }
         if (error == null) task.invalidate()
@@ -292,7 +313,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             ingredient.isBlank() -> state.copy(message = "Enter an ingredient before adding it.")
             ingredient.length > 40 -> state.copy(message = "Use a short ingredient name, up to 40 characters.")
             ingredient in state.ingredients -> state.copy(input = "", message = "That ingredient is already in your list.")
-            state.ingredients.size >= 12 -> state.copy(message = "You can add up to 12 ingredients.")
+            state.ingredients.size >= MAX_INGREDIENTS -> state.copy(message = "You can add up to $MAX_INGREDIENTS ingredients.")
             else -> state.copy(input = "", ingredients = state.ingredients + ingredient, message = null)
         }
     }

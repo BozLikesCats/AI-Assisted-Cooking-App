@@ -66,7 +66,7 @@ class IngredientsRecommendationUiTest {
     private fun openIngredients() {
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         waitForIngredients()
-        compose.onNodeWithTag("suggestion-tomato").performClick()
+        compose.toggleIngredientSuggestion("tomato")
     }
     private fun find() {
         compose.scrollToNode("ingredients-screen", hasTestTag("find-ingredient-recipes"))
@@ -90,6 +90,44 @@ class IngredientsRecommendationUiTest {
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
     }
 
+    @Test fun shuffleButtonOnlyReordersCurrentResultsAndKeepsThemAfterNavigation() {
+        openIngredients()
+        compose.scrollToNode("ingredients-screen", hasTestTag("refresh-ingredient-recipes"))
+        compose.onNodeWithTag("refresh-ingredient-recipes").assertTextEquals("Shuffle recipes").assertIsNotEnabled()
+        save("10–30 min", "Vegetarian"); find()
+        val vm = ViewModelProvider(compose.activity)[IngredientsViewModel::class.java]
+        val original = compose.runOnIdle { vm.state.value }
+        assertEquals(17, original.results!!.size)
+        assertEquals(2, original.unverified.size)
+        val calls = source.calls.toList()
+        repeat(2) {
+            val before = compose.runOnIdle { vm.state.value }
+            compose.scrollToNode("ingredients-screen", hasTestTag("refresh-ingredient-recipes"))
+            compose.onNodeWithTag("refresh-ingredient-recipes").assertIsEnabled().performClick()
+            compose.runOnIdle {
+                val after = vm.state.value
+                assertNotEquals(before.results, after.results)
+                assertNotEquals(before.unverified, after.unverified)
+                assertEquals(original.results.toSet(), after.results!!.toSet())
+                assertEquals(original.unverified.toSet(), after.unverified.toSet())
+                assertEquals(original.copy(results = after.results, unverified = after.unverified), after)
+                assertEquals(calls, source.calls)
+            }
+        }
+        val shuffled = compose.runOnIdle { vm.state.value }
+        compose.activityRule.scenario.recreate(); waitForIngredients()
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-passed-results"))
+        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matches your preferences (17)")
+        val firstId = shuffled.results!!.first().recipe.id
+        compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-$firstId"))
+        compose.onNodeWithTag("recipe-card-$firstId").performClick()
+        compose.onNodeWithContentDescription("Back").performClick(); waitForIngredients()
+        compose.runOnIdle {
+            assertEquals(shuffled, ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value)
+            assertEquals(calls, source.calls)
+        }
+    }
+
     @Test fun independentFindShowsMissingFoodAndReusesDetailsAfterRecreation() {
         openIngredients(); find()
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-passed-results"))
@@ -99,8 +137,6 @@ class IngredientsRecommendationUiTest {
             assertTrue(source.catalog.all { browse.sourceFor(it) == null })
             assertEquals("pantry-ui-4", ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results!!.first().recipe.id)
         }
-        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-counts-pantry-ui-1"))
-        compose.onNodeWithTag("ingredient-counts-pantry-ui-1").assertTextContains("Missing 1", substring = true)
         compose.scrollToNode("ingredients-screen", hasTestTag("missing-ingredients-pantry-ui-1"))
         compose.onNodeWithTag("missing-ingredients-pantry-ui-1").performClick()
         compose.scrollToNode("ingredients-screen", hasTestTag("missing-list-pantry-ui-1"))
@@ -134,8 +170,6 @@ class IngredientsRecommendationUiTest {
             assertEquals(20, source.calls.count { it.startsWith("pantry-ui-") })
             assertEquals(0, ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results!!.size)
         }
-        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-counts-pantry-ui-5"))
-        compose.onNodeWithTag("ingredient-counts-pantry-ui-5").assertTextEquals("Ingredient match and missing counts are unknown.")
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-issues-pantry-ui-2"))
         compose.onNode(hasText("total time is unknown", substring = true) and
             hasAnyAncestor(hasTestTag("ingredient-issues-pantry-ui-2"))).assertIsDisplayed()
@@ -160,9 +194,6 @@ class IngredientsRecommendationUiTest {
             assertEquals(listOf("pantry-ui-2"), results.map { it.recipe.id })
             assertEquals(4, source.calls.count { it.startsWith("pantry-ui-") })
         }
-        compose.scrollToNode("ingredients-screen", hasTestTag("nutrition-pantry-ui-2"))
-        compose.onNodeWithTag("nutrition-pantry-ui-2").assertTextEquals("Per serving: 350 kcal · 25g protein")
-        compose.onNodeWithTag("flavor-pantry-ui-2").assertTextEquals("Flavor match: Spicy")
         compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-pantry-ui-2")); compose.onNodeWithTag("recipe-card-pantry-ui-2").performClick()
         compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-calories"))
         compose.onNodeWithTag("detail-calories").assertTextEquals("350 kcal")
@@ -187,9 +218,12 @@ class IngredientsRecommendationUiTest {
         compose.runOnIdle { assertEquals(20, ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.evaluatedCount) }
         source.failure = null
         compose.scrollToNode("ingredients-screen", hasText("Try again")); compose.onNodeWithText("Try again").performClick(); waitForIngredients()
-        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-progress"))
-        compose.onNodeWithTag("ingredient-progress").assertTextContains("Checked 25 of 25", substring = true)
-        compose.runOnIdle { assertEquals(firstCalls, source.calls.count { it == "pantry-ui-1" }) }
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-passed-results"))
+        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matches your preferences (24)")
+        compose.runOnIdle {
+            assertEquals(25, ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.evaluatedCount)
+            assertEquals(firstCalls, source.calls.count { it == "pantry-ui-1" })
+        }
         compose.onAllNodesWithTag("continue-ingredient-checking").assertCountEquals(0)
     }
 
@@ -204,8 +238,12 @@ class IngredientsRecommendationUiTest {
         compose.onNodeWithText("No matches yet. There are more recipes to check.").assertIsDisplayed()
         compose.scrollToNode("ingredients-screen", hasTestTag("continue-ingredient-checking"))
         compose.onNodeWithTag("continue-ingredient-checking").performClick(); waitForIngredients()
-        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-progress"))
-        compose.onNodeWithTag("ingredient-progress").assertTextContains("Excluded 25", substring = true)
-        compose.onNodeWithTag("ingredient-progress").assertTextContains("Not checked 0", substring = true)
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-passed-results"))
+        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matches your preferences (0)")
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value
+            assertEquals(25, state.excludedCount)
+            assertEquals(0, state.pendingCount)
+        }
     }
 }

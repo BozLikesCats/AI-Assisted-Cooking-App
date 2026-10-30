@@ -1,0 +1,109 @@
+package com.group26.aicooking.ui.whatcanicook
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+internal val ingredientChoices = linkedMapOf(
+    "Vegetables" to listOf("tomato", "garlic", "onion", "carrot", "potato", "mushroom", "broccoli", "spinach",
+        "cabbage", "green pepper", "cucumber", "zucchini", "eggplant", "celery", "leek", "sweet potato"),
+    "Meat & seafood" to listOf("chicken", "beef", "pork", "lamb", "turkey", "bacon", "salmon", "tuna", "prawn", "cod"),
+    "Eggs & dairy" to listOf("egg", "milk", "butter", "cream", "cheese", "yogurt", "parmesan", "mozzarella"),
+    "Grains & beans" to listOf("rice", "pasta", "noodle", "bread", "flour", "oat", "quinoa", "lentil", "chickpea",
+        "kidney bean", "black bean", "tofu"),
+    "Fruit & nuts" to listOf("lemon", "lime", "apple", "banana", "orange", "avocado", "coconut", "almond", "walnut", "peanut"),
+    "Herbs & seasonings" to listOf("salt", "black pepper", "olive oil", "vegetable oil", "soy sauce", "vinegar",
+        "sugar", "honey", "ginger", "basil", "parsley", "coriander", "cumin", "paprika"),
+)
+
+@Composable
+internal fun IngredientPicker(selected: List<String>, onToggle: (String) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    OutlinedButton({ focus.clearFocus(); expanded = true },
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("ingredient-picker-button"),
+        shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, contentColor = colors.primary)) {
+        Icon(Icons.Default.Add, null, Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text("Select ingredients", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(22.dp))
+    }
+    if (expanded) {
+        var query by rememberSaveable { mutableStateOf("") }
+        val groups = ingredientChoices.mapValues { (_, names) -> names.filter { it.contains(query.trim(), ignoreCase = true) } }
+            .filterValues { it.isNotEmpty() }
+        val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
+        AlertDialog(
+            onDismissRequest = { expanded = false }, modifier = Modifier.testTag("ingredient-picker-dialog"),
+            shape = RoundedCornerShape(24.dp), containerColor = colors.background,
+            title = { Text("Select ingredients", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("ingredient-picker-search"),
+                        label = { Text("Search ingredients") }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        trailingIcon = if (query.isNotEmpty()) { {
+                            IconButton({ query = "" }) { Icon(Icons.Default.Close, "Clear ingredient search") }
+                        } } else null)
+                    Text("${selected.size} / $MAX_INGREDIENTS selected", Modifier.testTag("ingredient-picker-count"),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+                    if (groups.isEmpty()) Text("No matching ingredients. You can type your own on the previous screen.",
+                        Modifier.testTag("ingredient-picker-empty"), style = MaterialTheme.typography.bodyMedium)
+                    else LazyColumn(Modifier.weight(1f, fill = false).testTag("ingredient-picker-list"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        groups.forEach { (group, names) ->
+                            item(key = group) {
+                                Text(group, Modifier.padding(top = 4.dp).semantics { heading() },
+                                    style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                            }
+                            items(names.chunked(columns), key = { it.first() }) { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { ingredient ->
+                                        val checked = ingredient in selected
+                                        FilterChip(checked, { onToggle(ingredient) },
+                                            enabled = checked || selected.size < MAX_INGREDIENTS,
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("suggestion-$ingredient"),
+                                            label = { Text(ingredient.replaceFirstChar { it.uppercase() },
+                                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
+                                            leadingIcon = if (checked) { { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) } } else null,
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = FilterChipDefaults.filterChipColors(containerColor = colors.surface,
+                                                labelColor = colors.onSurface, selectedContainerColor = colors.primary,
+                                                selectedLabelColor = colors.onPrimary, selectedLeadingIconColor = colors.onPrimary),
+                                            border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant))
+                                    }
+                                    if (row.size < columns) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button({ expanded = false }, Modifier.testTag("ingredient-picker-done")) { Text("Done") }
+            },
+        )
+    }
+}

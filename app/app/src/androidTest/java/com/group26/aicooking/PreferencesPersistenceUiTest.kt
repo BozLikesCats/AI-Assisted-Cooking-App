@@ -160,7 +160,7 @@ class PreferencesPersistenceUiTest {
 
     @Test fun failedSaveKeepsIngredientResultsThenRetryInvalidatesOnlyAfterSuccess() {
         ready(); compose.onNodeWithTag("nav-whatcanicook").performClick()
-        compose.onNodeWithTag("suggestion-tomato").performClick()
+        compose.toggleIngredientSuggestion("tomato")
         compose.scrollToNode("ingredients-screen", hasTestTag("find-ingredient-recipes"))
         compose.onNodeWithTag("find-ingredient-recipes").performClick()
         compose.waitForIdle()

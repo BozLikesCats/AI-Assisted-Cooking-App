@@ -125,7 +125,8 @@ class CatalogPreferencesUiTest {
         compose.waitUntil(30_000) { state().results != null && !state().loading && state().pendingCount == 0 }
         assertTrue(state().evaluatedCount > 60)
         assertEquals(state().totalCandidateCount, state().evaluatedCount)
-        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-progress"))
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-passed-results"))
+        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matches your preferences (${state().results!!.size})")
         capture("full-ingredient-results")
     }
 
@@ -166,6 +167,60 @@ class CatalogPreferencesUiTest {
         compose.onNodeWithContentDescription("Back").performClick()
         waitForBrowse()
         compose.runOnIdle { assertEquals(reordered, browse()) }
+    }
+
+    @Test fun ingredientPickerSearchSelectionAndLimitSurviveRecreation() {
+        waitForBrowse()
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        val vm = ViewModelProvider(compose.activity)[IngredientsViewModel::class.java]
+        fun openPicker() {
+            compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-picker-button"))
+            compose.onNodeWithTag("ingredient-picker-button").performClick()
+        }
+        fun search(name: String) {
+            compose.onNodeWithTag("ingredient-picker-search").performTextReplacement(name)
+            compose.hideKeyboard()
+        }
+        openPicker()
+        capture("ingredient-picker")
+        for (name in listOf("tomato", "chicken", "egg", "rice", "lemon", "soy sauce")) {
+            search(name.uppercase())
+            compose.onNodeWithTag("suggestion-$name").assertIsNotSelected().performClick().assertIsSelected()
+        }
+        compose.onNodeWithTag("ingredient-picker-count").assertTextEquals("6 / 12 selected")
+        capture("ingredient-picker-search")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("ingredient-picker-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-picker-search").assertTextContains("SOY SAUCE")
+        compose.onNodeWithTag("suggestion-soy sauce").assertIsSelected().performClick().assertIsNotSelected()
+        search("no-such-ingredient")
+        compose.onNodeWithTag("ingredient-picker-empty").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-picker-done").performClick()
+        compose.onNodeWithTag("ingredient-picker-dialog").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf("tomato", "chicken", "egg", "rice", "lemon"), vm.state.value.ingredients) }
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-tomato"))
+        compose.onNodeWithTag("ingredient-tomato").performClick()
+        openPicker()
+        search("tomato")
+        compose.onNodeWithTag("suggestion-tomato").assertIsNotSelected()
+        for (name in listOf("tomato", "garlic", "onion", "carrot", "potato", "mushroom", "broccoli", "spinach")) {
+            search(name)
+            compose.onNodeWithTag("suggestion-$name").performClick()
+        }
+        compose.onNodeWithTag("ingredient-picker-count").assertTextEquals("12 / 12 selected")
+        search("cabbage")
+        compose.onNodeWithTag("suggestion-cabbage").assertIsNotEnabled()
+        search("garlic")
+        compose.onNodeWithTag("suggestion-garlic").assertIsEnabled().performClick()
+        search("cabbage")
+        compose.onNodeWithTag("suggestion-cabbage").assertIsEnabled().performClick().assertIsSelected()
+        compose.onNodeWithTag("ingredient-picker-done").performClick()
+        compose.runOnIdle {
+            assertEquals(12, vm.state.value.ingredients.size)
+            assertEquals(12, vm.state.value.ingredients.toSet().size)
+        }
+        compose.scrollToNode("ingredients-screen", hasTestTag("find-ingredient-recipes"))
+        compose.onNodeWithTag("find-ingredient-recipes").assertIsEnabled()
     }
 
     @Test fun recipeInformationAndSourceLinksSurviveRecreation() {

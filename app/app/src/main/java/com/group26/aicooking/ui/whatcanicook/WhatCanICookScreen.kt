@@ -8,7 +8,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -65,21 +64,9 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         onEvent(IngredientsEvent.Add)
                         focus.clearFocus()
                     }
-                    Text("Quick add", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("tomato", "garlic", "egg", "mushroom").forEach { ingredient ->
-                            val selected = ingredient in state.ingredients
-                            FilterChip(selected, {
-                                onEvent(if (selected) IngredientsEvent.Remove(ingredient) else IngredientsEvent.AddSuggestion(ingredient))
-                                focus.clearFocus()
-                            }, label = { Text(ingredient, fontWeight = FontWeight.Medium) },
-                                leadingIcon = if (selected) { { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) } } else null,
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("suggestion-$ingredient"),
-                                shape = RoundedCornerShape(50),
-                                colors = FilterChipDefaults.filterChipColors(containerColor = colors.surface, labelColor = colors.onSurfaceVariant,
-                                    selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary, selectedLeadingIconColor = colors.onPrimary),
-                                border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant))
-                        }
+                    IngredientPicker(state.ingredients) { ingredient ->
+                        onEvent(if (ingredient in state.ingredients) IngredientsEvent.Remove(ingredient)
+                            else IngredientsEvent.AddSuggestion(ingredient))
                     }
                 }
             }
@@ -99,8 +86,9 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                             Modifier.testTag("find-ingredient-recipes"), enabled = state.ingredients.isNotEmpty() && !state.loading)
                         Text("Find recipes using at least one listed ingredient and your saved preferences. Missing ingredients are allowed.",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp), color = colors.onSurfaceVariant)
-                        SecondaryAction(if (state.catalogDescription == null) "Refresh recipes" else "Recheck catalogue", { onEvent(IngredientsEvent.Refresh) }, Modifier.testTag("refresh-ingredient-recipes"),
-                            enabled = state.ingredients.isNotEmpty() && !state.loading)
+                        SecondaryAction("Shuffle recipes", { onEvent(IngredientsEvent.Shuffle) }, Modifier.testTag("refresh-ingredient-recipes"),
+                            enabled = !state.loading && state.results != null &&
+                                (state.results.size > 1 || state.unverified.size > 1))
                     }
                 }
             }
@@ -173,19 +161,9 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
             }
             state.errorMessage?.let { item { ErrorState(message = it) { onEvent(IngredientsEvent.Retry) } } }
             state.results?.let { results ->
-                item { Text("Recipe matches", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
                 if (state.savedPreferences.cuisines.isNotEmpty() && state.appliedCuisines.isEmpty()) item {
                     EmptyState("No supported cuisines", "Not supported: ${state.unsupportedCuisines.joinToString()}. Edit your preferences.")
                 } else {
-                    item {
-                        Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, state.candidateLimit)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
-                            Modifier.testTag("ingredient-progress"))
-                        DataCoverage(state.dataCoverage, state.evaluatedCount)
-                        if (state.savedPreferences.diets.any { it == "High protein" || it == "Low calorie" })
-                            Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
-                    }
-                    item { Text("Selected flavors filter results. Sorted by fewest missing types, then most matched. Estimates are labelled; quantities still need checking.",
-                        style = MaterialTheme.typography.bodySmall) }
                     if (state.totalCandidateCount > state.candidateLimit) item {
                         Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, selected by title. Change ingredients or preferences to narrow the search.")
                     }
@@ -198,14 +176,14 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         })
                     }
                     results.forEach { match -> item(key = match.recipe.id) {
-                        IngredientResultCard(match.recipe, match, emptyList(), explanations, state.savedPreferences.flavors, onRecipe)
+                        IngredientResultCard(match.recipe, match, emptyList(), explanations, onRecipe)
                     } }
                     if (state.unverified.isNotEmpty()) item {
                         Text("Missing information (${state.unverified.size})", Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     }
                     state.unverified.forEach { preview -> item(key = preview.id) {
                         IngredientResultCard(preview, state.unverifiedIngredientMatches[preview.id],
-                            state.unverifiedReasons[preview.id].orEmpty(), null, state.savedPreferences.flavors, onRecipe)
+                            state.unverifiedReasons[preview.id].orEmpty(), null, onRecipe)
                     } }
                 }
             }
@@ -220,7 +198,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
 
 @Composable
 private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredientMatch?, issues: List<PreferenceIssue>,
-    explanations: List<CandidateExplanation>?, selectedFlavors: Set<String>, onRecipe: (Recipe) -> Unit) {
+    explanations: List<CandidateExplanation>?, onRecipe: (Recipe) -> Unit) {
     var expanded by rememberSaveable(preview.id, match?.missingIngredients) { mutableStateOf(false) }
     val recipe = preview.toDisplayRecipe()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,16 +209,11 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
             else Notice("No valid explanation for this candidate and source version. The rule and recipe remain available.", Modifier.testTag("explanation-fallback"))
         }
         RecipeCard(recipe, { onRecipe(recipe) })
-        RecipeFacts(recipe, selectedFlavors)
-        if (match == null) Text("Ingredient match and missing counts are unknown.", Modifier.testTag("ingredient-counts-${preview.id}"))
-        else {
-            Text("Matched ${match.matchedIngredientCount} of ${match.totalIngredientCount} ingredient types · Missing ${match.missingIngredientCount}", Modifier.testTag("ingredient-counts-${preview.id}"))
-            if (match.missingIngredients.isNotEmpty()) {
-                TextButton({ expanded = !expanded }, Modifier.testTag("missing-ingredients-${preview.id}")) {
-                    Text(if (expanded) "Hide missing ingredients" else "Show missing ingredients")
-                }
-                if (expanded) Text(match.missingIngredients.joinToString(), Modifier.testTag("missing-list-${preview.id}"))
-            } else Text("All listed ingredient names matched. Check quantities before cooking.", style = MaterialTheme.typography.bodySmall)
+        if (match != null && match.missingIngredients.isNotEmpty()) {
+            TextButton({ expanded = !expanded }, Modifier.testTag("missing-ingredients-${preview.id}")) {
+                Text(if (expanded) "Hide missing ingredients" else "Show missing ingredients")
+            }
+            if (expanded) Text(match.missingIngredients.joinToString(), Modifier.testTag("missing-list-${preview.id}"))
         }
         if (issues.isNotEmpty()) Notice("Missing information: ${issues.joinToString("; ") { it.description() }}", Modifier.testTag("ingredient-issues-${preview.id}"))
     }

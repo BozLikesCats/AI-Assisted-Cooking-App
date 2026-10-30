@@ -53,6 +53,77 @@ class IngredientsRecommendationStateTest {
             it.onEvent(IngredientsEvent.AddSuggestion("tomato"))
         }
 
+    @Test fun shuffleKeepsMatchesCountsConditionsAndCachedDetailsWithoutSourceRequests() = runTest(dispatcher) {
+        val source = Source(25).apply { catalog = catalog.mapIndexed { index, recipe -> when (index) {
+            0, 1 -> recipe.copy(minutes = null)
+            2 -> recipe.copy(ingredients = emptyList())
+            3 -> recipe.copy(minutes = 60)
+            else -> recipe
+        } } }
+        val vm = viewModel(source, UserPreferences(cuisines = setOf("Italian", "British"), time = "10–30 min"))
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
+        vm.onEvent(IngredientsEvent.Input("keep input"))
+        vm.onEvent(IngredientsEvent.Description("keep description"))
+        val original = vm.state.value
+        assertEquals(16, original.results!!.size)
+        assertEquals(3, original.unverified.size)
+        assertEquals(1, original.excludedCount)
+        assertEquals(5, original.pendingCount)
+        val calls = source.calls.toList()
+        val cached = source.catalog.take(20).associate { it.id to vm.assessedDetail(it.id) }
+        repeat(5) {
+            val before = vm.state.value
+            vm.onEvent(IngredientsEvent.Shuffle); advanceUntilIdle()
+            val after = vm.state.value
+            assertNotEquals(before.results, after.results)
+            assertNotEquals(before.unverified, after.unverified)
+            assertEquals(original.results.toSet(), after.results!!.toSet())
+            assertEquals(original.unverified.toSet(), after.unverified.toSet())
+            assertEquals(original.results.size, after.results.size)
+            assertEquals(original.unverified.size, after.unverified.size)
+            assertEquals(original.copy(results = after.results, unverified = after.unverified), after)
+            assertEquals(calls, source.calls)
+            cached.forEach { (id, detail) -> assertEquals(detail, vm.assessedDetail(id)) }
+            vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
+            assertEquals(after, vm.state.value)
+            assertEquals(calls, source.calls)
+        }
+        vm.onEvent(IngredientsEvent.ContinueChecking); advanceUntilIdle()
+        assertEquals(25, vm.state.value.evaluatedCount)
+        assertEquals(21, vm.state.value.results!!.size)
+        assertEquals(calls.size + 5, source.calls.size)
+    }
+
+    @Test fun shuffleLeavesEmptySingleAndLoadingResultsAlone() = runTest(dispatcher) {
+        for (size in listOf(0, 1)) {
+            val source = Source(size)
+            val vm = viewModel(source)
+            val initial = vm.state.value
+            vm.onEvent(IngredientsEvent.Shuffle); advanceUntilIdle()
+            assertEquals(initial, vm.state.value)
+            assertTrue(source.calls.isEmpty())
+            vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
+            val completed = vm.state.value
+            val calls = source.calls.toList()
+            vm.onEvent(IngredientsEvent.Shuffle); advanceUntilIdle()
+            assertEquals(completed, vm.state.value)
+            assertEquals(calls, source.calls)
+        }
+        val source = Source(25).apply { slow = "pantry-21" }
+        val vm = viewModel(source)
+        vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
+        vm.onEvent(IngredientsEvent.ContinueChecking); runCurrent()
+        val loading = vm.state.value
+        assertTrue(loading.loading)
+        assertEquals(20, loading.results!!.size)
+        val calls = source.calls.toList()
+        vm.onEvent(IngredientsEvent.Shuffle)
+        assertEquals(loading, vm.state.value)
+        assertEquals(calls, source.calls)
+        advanceUntilIdle()
+        assertEquals(25, vm.state.value.results!!.size)
+    }
+
     @Test fun standaloneFindIsManualBoundedAndRepeatedActionsDoNotRestartIt() = runTest(dispatcher) {
         val source = Source()
         val vm = viewModel(source)
