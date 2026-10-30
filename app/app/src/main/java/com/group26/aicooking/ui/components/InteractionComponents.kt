@@ -1,14 +1,26 @@
 package com.group26.aicooking.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -16,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Velocity
 
 @Composable
 fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
@@ -47,11 +60,36 @@ fun IngredientTag(ingredient: String, onRemove: () -> Unit) {
 }
 
 @Composable
-fun StepCard(instruction: String) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
+fun StepCard(instruction: String, stepKey: String) {
+    val scroll = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+    // 长说明滑到顶部或底部时，手势仍留在卡片内。
+    val scrollBoundary = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(0f, available.y)
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(0f, available.y)
+        }
+    }
+    LaunchedEffect(stepKey, instruction) { scroll.scrollTo(0) }
+    Surface(Modifier.fillMaxWidth().height(320.dp).testTag("step-card"),
+        shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("YOUR CURRENT STEP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            Text(instruction, Modifier.testTag("step-instruction"), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 30.sp))
+            Text("YOUR CURRENT STEP", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (scroll.maxValue > 0) Modifier.nestedScroll(scrollBoundary) else Modifier)) {
+                Box(Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 12.dp).testTag("step-instruction-scroll")) {
+                    Text(instruction, Modifier.testTag("step-instruction"),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 30.sp))
+                }
+                if (scroll.maxValue > 0) Canvas(Modifier.align(Alignment.CenterEnd).width(3.dp).fillMaxHeight()) {
+                    val thumb = (size.height * scroll.viewportSize / (scroll.viewportSize + scroll.maxValue))
+                        .coerceIn(minOf(24.dp.toPx(), size.height), size.height)
+                    val top = (size.height - thumb) * scroll.value / scroll.maxValue
+                    val radius = CornerRadius(size.width / 2)
+                    drawRoundRect(colors.primary.copy(alpha = 0.12f), cornerRadius = radius)
+                    drawRoundRect(colors.primary.copy(alpha = 0.5f), topLeft = Offset(0f, top),
+                        size = Size(size.width, thumb), cornerRadius = radius)
+                }
+            }
             Text("Take your time. You decide when to move on.", style = MaterialTheme.typography.bodyMedium)
         }
     }

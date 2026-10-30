@@ -180,7 +180,7 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 LinearProgressIndicator(progress = { (state.stepIndex + 1f) / recipe.steps.size }, modifier = Modifier.fillMaxWidth())
             }
         }
-        item { StepCard(step.instruction) }
+        item { StepCard(step.instruction, "${state.previewId}|${step.id}") }
         if (step.timerSeconds != null) item {
             TimerStatusCard(state.timer?.remainingSeconds ?: step.timerSeconds, when (state.timer?.status) {
                 null -> "Waiting for your confirmation"

@@ -63,7 +63,7 @@ class AlphaCookingUiTest {
         "explicit-offline-ui-fixture", "stop", buildJsonObject { put("message", message); put("proposedAction", JsonNull) })
 
     @After fun cleanup() { model?.viewModelScope?.cancel() }
-    private fun show(client: AiGatewayClient): CookingViewModel {
+    private fun show(client: AiGatewayClient, instructions: List<String>? = null): CookingViewModel {
         lateinit var vm: CookingViewModel
         compose.runOnUiThread {
             val preview = RecipeReviewViewModel(FixedAiGatewayClient()).run {
@@ -72,7 +72,9 @@ class AlphaCookingUiTest {
                 condition("soup-1", "User-defined test condition, not a recipe fact.")
                 checkNotNull(beginSubmission())
             }
-            vm = CookingViewModel(client).also { model = it; it.acceptPreview(preview) }
+            val displayedPreview = if (instructions == null) preview else preview.copy(recipe = preview.recipe.copy(
+                steps = preview.recipe.steps.mapIndexed { index, step -> step.copy(instruction = instructions[index]) }))
+            vm = CookingViewModel(client).also { model = it; it.acceptPreview(displayedPreview) }
         }
         val dependencies = AppDependencies(client, ModelApiSettings(), false, { voice },
             { FixedCameraCaptureController() }, DemoRecipeDataSource(),
@@ -105,6 +107,60 @@ class AlphaCookingUiTest {
             .put("frame", "LiveCookingRoute with explicit offline fixtures")
             .put("screenWidthDp", config.screenWidthDp).put("screenHeightDp", config.screenHeightDp)
             .put("fontScale", config.fontScale).put("realModel", false).put("realAudio", false).toString(2))
+    }
+
+    @Test fun fixedStepCardScrollsWithoutChangingSizeAndResetsForIdenticalNextInstruction() {
+        val original = "Using an electric mixer, I use my KitchenAid with the whisk attachment, whisk together the cream cheese, " +
+            "vanilla, and icing sugar until smooth and then add the caramel and whisk again until smooth and lump free – " +
+            "this could take a couple of minutes, I whisk it at half speed so not too quick or slow! " +
+            "Measure 1.5 tablespoons of cream and fold it into the mixture. Leave it to cool for 15–20 minutes before serving."
+        val short = "Stir gently and serve."
+        val client = Scripted { reply(it) }
+        val vm = show(client, listOf(original, original, short))
+        fun range() = compose.onNodeWithTag("step-instruction-scroll").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
+        fun bounds() = compose.onNodeWithTag("step-card").fetchSemanticsNode().boundsInRoot
+        fun next() {
+            compose.onNodeWithTag("complete-step").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+            compose.waitForIdle()
+        }
+        scroll(hasTestTag("step-card"))
+        val card = bounds()
+        assertTrue(range().maxValue() > 0)
+        assertEquals(0f, range().value())
+        compose.onNodeWithTag("step-instruction").assertTextEquals(original)
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithTag("step-instruction").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(22f, layouts.single().layoutInput.style.fontSize.value)
+        assertEquals(androidx.compose.ui.text.font.FontWeight.SemiBold, layouts.single().layoutInput.style.fontWeight)
+        capture("long-step-top")
+        compose.onNodeWithTag("step-instruction-scroll").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertTrue(range().value() > 0)
+        assertEquals(card, bounds())
+        compose.onNodeWithTag("step-instruction-scroll").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        compose.waitForIdle()
+        assertEquals(range().maxValue(), range().value())
+        assertEquals(card, bounds())
+        assertEquals(original, vm.state.value.step!!.instruction)
+        assertEquals(original, voice.spoken)
+        capture("long-step-bottom")
+        next()
+        assertEquals(1, vm.state.value.stepIndex)
+        assertEquals(0f, range().value())
+        compose.onNodeWithTag("step-instruction").assertTextEquals(original)
+        next()
+        assertEquals(2, vm.state.value.stepIndex)
+        assertEquals(0f, range().value())
+        assertEquals(0f, range().maxValue())
+        assertEquals(card.height, bounds().height)
+        compose.onNodeWithTag("step-instruction").assertTextEquals(short)
+        assertEquals(short, voice.spoken)
+        assertTrue(client.requests.isEmpty())
+        capture("short-step")
     }
 
     @Test fun unconfiguredModelShowsFailureWithoutBlockingManualCooking() {
