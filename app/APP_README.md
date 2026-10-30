@@ -27,10 +27,10 @@ Open `Group_26/app`, not the repository root or `Group_26/app/app`. Choose JDK 1
 
 ## Current behaviour
 
-- Browse searches TheMealDB by name and category. Saved cuisines filter candidates; time and diet selections classify recipes as passing current rules, needing confirmation, or excluded.
+- Production Browse searches the bundled, dated TheMealDB catalogue (793 recipes captured on 2026-10-30) by name and category. Country/area aliases are normalized into 64 saved cuisine options, including the existing Mediterranean option for explicitly named recipes. This is a catalogue snapshot, not an automatic live feed or network-error fallback.
 - Ingredients queries independently from Browse. Add food, then choose Find to combine ingredient candidates with saved preferences and show matching and missing ingredient names.
-- Checks run in batches of 20, up to 60 candidates. Continue manually; failed batches can be retried. Time and nutrition data may be missing, so uncertain results are labelled explicitly.
-- Verified flavour matches sort first in Browse. Ingredients prioritises fewer missing names, then more matched names, then flavour. Flavour-only checks also run in batches; unknown flavour never excludes a recipe.
+- Production catalogue checks automatically traverse every candidate in batches of 20; the former first-60 limit applies only to legacy remote/test sources. Recheck catalogue reruns the saved conditions against this snapshot. Updating the underlying catalogue requires the explicit collection/packaging commands below.
+- Time uses verified total minutes when present, otherwise a clearly labelled estimated range. Flavour is a real filter: a recipe must match at least one selected taste. A completed assessment with none of the selected tastes is excluded; missing flavour evidence on legacy records needs confirmation. Ingredients still orders matching results by missing and available ingredient counts. All selected dietary rules must pass; missing nutrition and ambiguous ingredients remain unverified.
 - Preferences are loaded from Room before recipe queries start. A failed read shows a retry screen and never silently applies default filters. Saving writes to Room first; only a successful write updates Browse and Ingredients. Loading an empty database uses defaults without creating a row.
 - Unsaved preference drafts survive navigation and Activity recreation, but not process death. Clear selections only changes the four-field draft until Save succeeds. Saving disables edits and duplicate submissions; failure keeps the draft and the previously applied conditions. Existing advanced preference fields are retained in storage but remain unapplied to searches.
 - Opening a recipe preserves its source instructions. Review and confirm the steps before entering Cooking. Missing original text cannot start a cooking session.
@@ -38,11 +38,13 @@ Open `Group_26/app`, not the repository root or `Group_26/app/app`. Choose JDK 1
 - Saved remains a labelled empty screen. The favourites repository is not connected to that screen; preference persistence is connected to the Preferences page.
 - Settings → Developer tools → Prototype states provides isolated demonstrations using fixed dependencies.
 
-Recipe searches do not require a model key. Network failures never fall back to sample recipes. Existing ingredients are matched by name, not quantity; missing ingredient counts do not verify amounts or dietary certification.
+Catalogue searches do not require a network or model key. Images and optional AI features still use their configured services. Existing ingredients are matched by name, not quantity; missing ingredient counts do not verify amounts or dietary certification. The legacy TheMealDbRecipeDataSource remains available for explicit live integration tests and still propagates network failures.
 
 `VerifiedRecipeData` supplies reviewed facts for 20 TheMealDB recipes: 17 have publisher total time, eight have complete per-serving nutrition and five have explicit flavour evidence. The original five records are retained. Some matching methods have quantity, portion or ingredient-variant differences, so their nutrition is deliberately unavailable. Time follows the published recipe's starting conditions: the chicken hot-pot uses cooked chicken, and Bubble & Squeak uses cooked leftovers. Each fact has a source and review date, and is applied only when the fetched recipe's content fingerprint matches. Changed content or an outdated data version makes the facts unavailable. This is limited coverage, not estimated nutrition for the whole catalogue. The app's filters still use protein ≥20g and calories ≤400 kcal per documented serving. Lists and details show the portion, matched flavours, data coverage and source links; original instructions are unchanged. The complete matrix and field-specific gaps are in the [stage-two coverage record](../docs/preferences-coverage-stage2-2026-10-30.md).
 
 ## Offline device checks
+
+Production catalogue collection, field semantics and update commands are documented in [the full catalogue record](../docs/recipe-catalog-2026-10-30.md). `CatalogRecipeDataSourceTest` exports an attribute/decision row for every recipe to `app/build/reports/catalog-enrichment-20261030/attributes.json`. `CatalogPreferencesUiTest` checks the production catalogue with isolated preferences and fixed AI/device dependencies.
 
 `IsolatedTestRunner` installs fixed recipe, AI and device dependencies before an Activity starts. With an idle test emulator running:
 

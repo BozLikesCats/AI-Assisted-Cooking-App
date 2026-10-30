@@ -104,7 +104,8 @@ class IngredientsRecommendationStateTest {
         assertNull(vm.state.value.results)
         assertEquals(calls, source.calls)
         vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
-        assertEquals(first, vm.state.value.results)
+        assertTrue(vm.state.value.results!!.isEmpty())
+        assertEquals(first!!.size, vm.state.value.unverified.size)
         assertEquals(calls, source.calls)
         val selected = UserPreferences(time = "Under 10 min", diets = setOf("Vegetarian"))
         vm.onPreferencesSaved(selected); advanceUntilIdle()
@@ -123,7 +124,7 @@ class IngredientsRecommendationStateTest {
         assertEquals(calls, source.calls)
     }
 
-    @Test fun savedFlavorWaitsForFindThenReordersWithoutNewRequestsOrLosingCounts() = runTest(dispatcher) {
+    @Test fun savedFlavorWaitsForFindThenFiltersWithoutNewRequestsOrLosingCounts() = runTest(dispatcher) {
         val fact = RecipeFactSource("https://example.org/source", "2026-10-29")
         val source = Source(25).apply { catalog = catalog.mapIndexed { index, recipe -> when (index) {
             0 -> recipe.copy(ingredients = listOf(Ingredient("Tomato")))
@@ -136,7 +137,8 @@ class IngredientsRecommendationStateTest {
         vm.onPreferencesSaved(UserPreferences(flavors = setOf("Spicy")))
         assertNull(vm.state.value.results); assertEquals(before, source.calls)
         vm.onEvent(IngredientsEvent.Find); advanceUntilIdle()
-        assertEquals(listOf("pantry-1", "pantry-20"), vm.state.value.results!!.take(2).map { it.recipe.id })
+        assertEquals(listOf("pantry-20"), vm.state.value.results!!.map { it.recipe.id })
+        assertEquals(19, vm.state.value.unverified.size)
         assertEquals(before, source.calls)
         assertEquals(20, vm.state.value.evaluatedCount)
         assertEquals(RecipeDataCoverage(20, 0, 1), vm.state.value.dataCoverage)

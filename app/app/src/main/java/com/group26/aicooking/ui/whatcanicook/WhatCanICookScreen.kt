@@ -99,7 +99,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                             Modifier.testTag("find-ingredient-recipes"), enabled = state.ingredients.isNotEmpty() && !state.loading)
                         Text("Find recipes using at least one listed ingredient and your saved preferences. Missing ingredients are allowed.",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp), color = colors.onSurfaceVariant)
-                        SecondaryAction("Refresh recipes", { onEvent(IngredientsEvent.Refresh) }, Modifier.testTag("refresh-ingredient-recipes"),
+                        SecondaryAction(if (state.catalogDescription == null) "Refresh recipes" else "Recheck catalogue", { onEvent(IngredientsEvent.Refresh) }, Modifier.testTag("refresh-ingredient-recipes"),
                             enabled = state.ingredients.isNotEmpty() && !state.loading)
                     }
                 }
@@ -112,7 +112,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         if (preferences.cuisines.isNotEmpty()) add("Cuisines: ${preferences.cuisines.sorted().joinToString()}")
                         if (preferences.time != PreferenceOptions.ANY_TIME) add("Time: ${preferences.time}")
                         if (preferences.diets.isNotEmpty()) add("Dietary choices: ${preferences.diets.sorted().joinToString()}")
-                        if (preferences.flavors.isNotEmpty()) add("Flavor priority: ${preferences.flavors.sorted().joinToString()}")
+                        if (preferences.flavors.isNotEmpty()) add("Flavor: ${preferences.flavors.sorted().joinToString()}")
                     }
                     if (conditions.isNotEmpty()) Text("Saved conditions: ${conditions.joinToString("; ")}", Modifier.testTag("ingredient-preferences"))
                     if (state.appliedCuisines.isNotEmpty()) Text("Applied cuisines: ${state.appliedCuisines.joinToString()}")
@@ -178,15 +178,16 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                     EmptyState("No supported cuisines", "Not supported: ${state.unsupportedCuisines.joinToString()}. Edit your preferences.")
                 } else {
                     item {
-                        Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, 60)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
+                        state.catalogDescription?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, state.candidateLimit)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
                             Modifier.testTag("ingredient-progress"))
                         DataCoverage(state.dataCoverage, state.evaluatedCount)
                         if (state.savedPreferences.diets.any { it == "High protein" || it == "Low calorie" })
                             Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
                     }
-                    item { Text("Sorted by fewest missing types, then most matched, then verified flavor matches, within checked candidates only. Quantities still need checking.",
+                    item { Text("Selected flavors filter results. Sorted by fewest missing types, then most matched. Estimates are labelled; quantities still need checking.",
                         style = MaterialTheme.typography.bodySmall) }
-                    if (state.totalCandidateCount > 60) item {
+                    if (state.totalCandidateCount > state.candidateLimit) item {
                         Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, selected by title. Change ingredients or preferences to narrow the search.")
                     }
                     item { Text("Passed current rules (${results.size})", Modifier.testTag("ingredient-passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }

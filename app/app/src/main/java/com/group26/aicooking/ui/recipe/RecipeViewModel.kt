@@ -48,17 +48,19 @@ data class RecipeUiState(
     val batchLoading: Boolean = false,
     val batchError: String? = null,
     val dataCoverage: RecipeDataCoverage = RecipeDataCoverage(),
+    val catalogDescription: String? = null,
 ) {
+    val candidateLimit get() = if (catalogDescription == null) 60 else Int.MAX_VALUE
     val hasCuisineSelection get() = savedPreferences.cuisines.isNotEmpty()
     val evaluationActive get() = savedPreferences.time != PreferenceOptions.ANY_TIME || savedPreferences.diets.isNotEmpty() ||
         savedPreferences.flavors.any { it in PreferenceOptions.flavors }
     val hasPreferenceFilters get() = hasCuisineSelection || evaluationActive
-    val pendingCount get() = if (evaluationActive) (minOf(totalCandidateCount, 60) - evaluatedCount).coerceAtLeast(0) else 0
+    val pendingCount get() = if (evaluationActive) (minOf(totalCandidateCount, candidateLimit) - evaluatedCount).coerceAtLeast(0) else 0
     val checkedPreferences get() = buildList {
         if (savedPreferences.time != PreferenceOptions.ANY_TIME) add("Time: ${savedPreferences.time}")
         if (savedPreferences.diets.isNotEmpty()) add("Dietary choices: ${savedPreferences.diets.sorted().joinToString()}")
         val flavors = savedPreferences.flavors.intersect(PreferenceOptions.flavors.toSet())
-        if (flavors.isNotEmpty()) add("Flavor priority: ${flavors.sorted().joinToString()}")
+        if (flavors.isNotEmpty()) add("Flavor: ${flavors.sorted().joinToString()}")
     }
     val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
     val categories get() = (listOf("All") + availableCategories + (recipes + unverified).map { it.category })
@@ -86,7 +88,7 @@ sealed interface RecipeEvent {
 }
 
 class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: UserPreferences = UserPreferences()) : ViewModel() {
-    private val mutableState = MutableStateFlow(RecipeUiState(savedPreferences = initialPreferences))
+    private val mutableState = MutableStateFlow(RecipeUiState(savedPreferences = initialPreferences, catalogDescription = source.catalogDescription))
     val state = mutableState.asStateFlow()
     private var loadJob: Job? = null
     private var detailJob: Job? = null
@@ -240,22 +242,30 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
                         (candidateKey.category == "All" || it.category == candidateKey.category) &&
                             it.title.contains(candidateKey.name, true)
                     }.distinctBy { it.id }.sortedWith(recipeOrder)
-                        .map { RecipePreview(it.id, it.title, it.imageUrl, it.category, it.cuisine) }
-                    pool = CandidatePool(candidateKey, recipes, candidates.take(60), candidates.size, applied, unsupported)
-                    val candidateIds = candidates.take(60).map { it.id }.toSet()
+                        .map { RecipePreview(it.id, it.title, it.imageUrl, it.category, it.cuisine, it.minutes, it.support) }
+                    val selected = candidates.take(state.value.candidateLimit)
+                    pool = CandidatePool(candidateKey, recipes, selected, candidates.size, applied, unsupported)
+                    val candidateIds = selected.map { it.id }.toSet()
                     // Previews have neither original text nor demo steps; do not seed them as details.
                     evaluationDetails.putAll(recipes.filter { it.id in candidateIds &&
                         (!it.rawInstructions.isNullOrBlank() || (it.id.startsWith("demo-") && it.steps.isNotEmpty()))
                     }.associateBy { it.id })
+                    evaluationDetails.putAll(candidateIds.mapNotNull { source.cachedRecipe(it) }.associateBy { it.id })
                 }
                 val currentPool = checkNotNull(pool)
                 mutableState.update { it.copy(appliedCuisines = currentPool.applied,
                     unsupportedCuisines = currentPool.unsupported, totalCandidateCount = currentPool.total) }
-                if (state.value.evaluationActive) evaluateBatch(key)
+                if (state.value.evaluationActive) {
+                    do {
+                        evaluateBatch(key)
+                        kotlinx.coroutines.yield()
+                    } while (source.catalogDescription != null && state.value.pendingCount > 0 && state.value.batchError == null)
+                }
                 else {
                     val recipes = if (key.candidates.cuisines.isEmpty()) currentPool.recipes
                         else currentPool.candidates.map(RecipePreview::toDisplayRecipe)
-                    if (key.candidates.cuisines.isEmpty()) recipes.mapNotNull(::snapshot).forEach(::rememberSource)
+                    if (key.candidates.cuisines.isEmpty() && source.catalogDescription == null)
+                        recipes.mapNotNull(::snapshot).forEach(::rememberSource)
                     mutableState.update { it.copy(recipes = recipes, status = ContentStatus.READY) }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }

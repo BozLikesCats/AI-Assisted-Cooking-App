@@ -132,7 +132,7 @@ class IngredientsRecommendationUiTest {
         find()
         compose.runOnIdle {
             assertEquals(20, source.calls.count { it.startsWith("pantry-ui-") })
-            assertEquals(17, ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results!!.size)
+            assertEquals(0, ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results!!.size)
         }
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-counts-pantry-ui-5"))
         compose.onNodeWithTag("ingredient-counts-pantry-ui-5").assertTextEquals("Ingredient match and missing counts are unknown.")
@@ -157,7 +157,7 @@ class IngredientsRecommendationUiTest {
         find()
         compose.runOnIdle {
             val results = ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value.results!!
-            assertEquals(listOf("pantry-ui-4", "pantry-ui-2"), results.take(2).map { it.recipe.id })
+            assertEquals(listOf("pantry-ui-2"), results.map { it.recipe.id })
             assertEquals(4, source.calls.count { it.startsWith("pantry-ui-") })
         }
         compose.scrollToNode("ingredients-screen", hasTestTag("nutrition-pantry-ui-2"))

@@ -4,6 +4,9 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.RecipePreview
 
 interface RecipeDataSource {
+    /** An explicit dated catalogue, not a network-error fallback. */
+    val catalogDescription: String? get() = null
+    fun cachedRecipe(id: String): Recipe? = null
     suspend fun getRecipes(query: String = "", category: String = "All"): List<Recipe>
     suspend fun getCategories(): List<String> = emptyList()
     suspend fun getRecipe(id: String): Recipe? = getRecipes().find { it.id == id }

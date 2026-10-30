@@ -39,8 +39,8 @@ class RecipeCoverageIntegrationTest {
         val originals = rows.map { it.jsonObject.getValue("idMeal").jsonPrimitive.content }
         val candidates = originals.map { RecipePreview("themealdb-$it", "Lookup $it") }
         val result = EvaluateRecipePreferences(source).evaluate(candidates, preferences)
-        assertEquals(setOf("themealdb-52835", "themealdb-52837"), result.matches.map { it.id }.toSet())
-        assertEquals(setOf("themealdb-52771", "themealdb-52949", "themealdb-52954", "themealdb-52960"),
+        assertEquals(setOf("themealdb-52837"), result.matches.map { it.id }.toSet())
+        assertEquals(setOf("themealdb-52771", "themealdb-52949", "themealdb-52954", "themealdb-52960", "themealdb-52835"),
             result.unverified.map { it.id }.toSet())
         assertEquals(20, calls.size)
         assertEquals(RecipeDataCoverage(17, 8, 5), RecipeDataCoverage.from(result.details.values))
@@ -59,11 +59,11 @@ class RecipeCoverageIntegrationTest {
         val candidates = recipes.map { RecipePreview(it.id, it.title, category = it.category, cuisine = it.cuisine) }
         val cache = recipes.associateBy { it.id }
         val checked = EvaluateRecipePreferences(source).evaluate(candidates, preferences, cache)
-        assertEquals(setOf("themealdb-52835", "themealdb-52837"), checked.matches.map { it.id }.toSet())
+        assertEquals(setOf("themealdb-52837"), checked.matches.map { it.id }.toSet())
         val before = calls.size
         val pantry = FindRecipesWithMissingIngredients(source).evaluateBatch(candidates, listOf("butter", "olive oil"), preferences, cache)
-        assertEquals(listOf("themealdb-52835", "themealdb-52837"), pantry.matches.map { it.recipe.id })
-        assertTrue(pantry.matches[0].missingIngredientCount < pantry.matches[1].missingIngredientCount)
+        assertEquals(listOf("themealdb-52837"), pantry.matches.map { it.recipe.id })
+        assertTrue(pantry.unverified.any { it.id == "themealdb-52835" })
         assertEquals(checked.matches.map { it.id }.toSet(), pantry.matches.map { it.recipe.id }.toSet())
         assertEquals(before, calls.size)
     }

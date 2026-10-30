@@ -92,8 +92,8 @@ class PreferenceFilteringUiTest {
         compose.onNodeWithContentDescription("Back").performClick(); waitForResults()
         compose.runOnIdle {
             val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
-            assertEquals(listOf("offline-2", "offline-1"), state.recipes.map { it.id })
-            assertEquals(listOf("offline-3"), state.unverified.map { it.id })
+            assertEquals(listOf("offline-2"), state.recipes.map { it.id })
+            assertEquals(listOf("offline-1", "offline-3"), state.unverified.map { it.id })
         }
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-offline-2"))
         compose.onNodeWithTag("nutrition-offline-2", useUnmergedTree = true).assertTextEquals("Per serving: 400 kcal · 20g protein")

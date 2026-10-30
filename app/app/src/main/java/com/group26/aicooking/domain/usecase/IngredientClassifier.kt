@@ -142,6 +142,22 @@ internal object IngredientClassifier {
         "lettuce", "lime", "mint", "mustard powder", "nutmeg", "parsley", "plain flour",
         "rapeseed oil", "raspberries", "red chilli", "red chilli flakes", "rosemary", "sage", "sweetcorn",
         "tomato puree", "truffle oil", "wild mushrooms", "wood ear mushrooms",
+        // Exact single-ingredient names in the 793-recipe snapshot. Unspecified oils,
+        // extracts, pastry, baking powder and composite sauces remain unverified.
+        "vegetable oil", "sunflower oil", "extra virgin olive oil", "all purpose flour",
+        "red pepper", "green pepper", "yellow pepper", "paprika", "smoked paprika",
+        "lemon juice", "lime juice", "lemons", "orange", "thyme", "dried thyme",
+        "cumin", "ground cumin", "cumin seeds", "ground cinnamon", "cinnamon stick",
+        "bay leaf", "cardamom", "ground cardomom", "cilantro", "allspice", "ground allspice",
+        "green chilli", "chilli", "chili powder", "chilli powder", "chilli flakes",
+        "red pepper flakes", "cayenne pepper", "scotch bonnet", "jalapeno",
+        "dill", "dried mint", "aubergine", "turmeric", "cabbage", "red cabbage",
+        "desiccated coconut", "coconut", "tinned tomatos", "plum tomatoes", "passata",
+        "sea salt", "kosher salt", "warm water", "oregano", "dried oregano", "courgettes",
+        "chives", "pumpkin", "squash", "cloves", "strawberries", "cocoa", "cocoa powder",
+        "ground nutmeg", "rocket", "coriander leaves", "ground coriander", "basmati rice",
+        "jasmine rice", "bicarbonate of soda", "mango", "kale", "vanilla pod",
+        "green olives", "saffron", "dried apricots", "raisins", "semolina", "star anise",
     )
 
     fun classify(ingredientName: String): IngredientClassification {

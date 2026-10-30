@@ -101,7 +101,7 @@ class RecipeCoverageUiTest {
         waitForBrowse()
         compose.runOnIdle {
             val state = browse().state.value
-            assertEquals(listOf("themealdb-52837", "themealdb-52835"), state.recipes.map { it.id })
+            assertEquals(listOf("themealdb-52837"), state.recipes.map { it.id })
             assertEquals(RecipeDataCoverage(17, 8, 5), state.dataCoverage)
         }
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-themealdb-52837"))
@@ -122,7 +122,7 @@ class RecipeCoverageUiTest {
             compose.onNodeWithTag("add-ingredient").performClick()
         }
         find()
-        compose.runOnIdle { assertEquals(listOf("themealdb-52835", "themealdb-52837"), ingredients().state.value.results!!.map { it.recipe.id }) }
+        compose.runOnIdle { assertEquals(listOf("themealdb-52837"), ingredients().state.value.results!!.map { it.recipe.id }) }
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-counts-themealdb-52835"))
         compose.onNodeWithTag("ingredient-counts-themealdb-52835").assertTextContains("Missing 6", substring = true)
         capture("stage2-pantry-new-facts")
@@ -145,7 +145,7 @@ class RecipeCoverageUiTest {
         compose.scrollToNode("recipes-screen", hasTestTag("refresh-recipes")); compose.onNodeWithTag("refresh-recipes").performClick()
         waitForBrowse()
         compose.runOnIdle {
-            assertEquals(listOf("themealdb-52835"), browse().state.value.recipes.map { it.id })
+            assertTrue(browse().state.value.recipes.isEmpty())
             assertTrue(browse().state.value.unverified.any { it.id == "themealdb-52837" })
         }
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-themealdb-52837"))

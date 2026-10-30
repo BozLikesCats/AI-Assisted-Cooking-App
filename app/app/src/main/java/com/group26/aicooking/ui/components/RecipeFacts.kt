@@ -36,7 +36,12 @@ fun RecipeFacts(recipe: Recipe, selectedFlavors: Set<String> = emptySet(), showS
             Modifier.testTag("nutrition-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
         if (values.isNotEmpty()) Text("Portion: ${nutrition!!.portionDescription} (${amount(nutrition.servings!!)} servings per recipe)",
             style = MaterialTheme.typography.bodySmall)
-        if (selectedFlavors.isNotEmpty()) Text(if (matched.isEmpty()) "No verified flavor match; recipe remains eligible."
+        if (support.dietaryTags.isNotEmpty()) Text("Dietary matches: ${support.dietaryTags.sorted().joinToString()}",
+            style = MaterialTheme.typography.bodySmall)
+        val estimatedFlavors = support.flavors.filterValues { it.estimated && it.usable }.keys
+        if (!support.stale && estimatedFlavors.isNotEmpty()) Text("Estimated flavors: ${estimatedFlavors.sorted().joinToString()}",
+            Modifier.testTag("estimated-flavors-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
+        if (selectedFlavors.isNotEmpty()) Text(if (matched.isEmpty()) "No matching flavor information."
             else "Flavor match: ${matched.sorted().joinToString()}", Modifier.testTag("flavor-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
         if (support.stale) Text("Supplementary facts no longer match this recipe version.", style = MaterialTheme.typography.bodySmall)
         if (showSources) {
@@ -44,7 +49,7 @@ fun RecipeFacts(recipe: Recipe, selectedFlavors: Set<String> = emptySet(), showS
             if (!support.stale) {
                 val sources = (listOfNotNull(support.timeSource, nutrition?.source) + support.flavors.values).filter { it.usable }.distinct()
                 for (source in sources) {
-                    Text("Checked ${source.checkedOn}. ${source.note}", style = MaterialTheme.typography.bodySmall)
+                    Text("${if (source.estimated) "Estimated" else "Checked"} ${source.checkedOn}. ${source.note}", style = MaterialTheme.typography.bodySmall)
                     TextButton({ uriHandler.openUri(source.url) }) { Text("Data source: ${source.url}") }
                 }
             }

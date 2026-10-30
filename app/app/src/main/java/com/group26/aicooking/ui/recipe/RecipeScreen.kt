@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.R
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.timeLabel
 import com.group26.aicooking.domain.model.PreferenceIssue
 import com.group26.aicooking.domain.model.PreferenceIssueKind
 import com.group26.aicooking.ui.components.*
@@ -51,6 +52,7 @@ internal fun PreferenceIssue.description(): String = "$condition — " + when (k
     PreferenceIssueKind.INVALID_NUTRITION -> "nutrition values are invalid"
     PreferenceIssueKind.MISSING_PORTION -> "the serving basis is missing or invalid"
     PreferenceIssueKind.STALE_SUPPLEMENT -> "supplementary data does not match this recipe version"
+    PreferenceIssueKind.UNKNOWN_FLAVOR -> "flavor information is unavailable"
 }
 
 @Composable
@@ -120,9 +122,12 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         onEvent(RecipeEvent.ClearFilters)
                     }, Modifier.testTag("clear-recipe-filters")) { Text("Clear search") }
                     IconButton({ onEvent(RecipeEvent.Refresh) }, Modifier.testTag("refresh-recipes"),
-                        enabled = state.status != ContentStatus.LOADING && !state.batchLoading) { Icon(Icons.Default.Refresh, "Refresh recipes") }
+                        enabled = state.status != ContentStatus.LOADING && !state.batchLoading) {
+                        Icon(Icons.Default.Refresh, if (state.catalogDescription == null) "Refresh recipes" else "Recheck catalogue")
+                    }
                 }
             }
+            state.catalogDescription?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
             when (state.status) {
                 ContentStatus.LOADING -> item { LoadingState("Loading recipes…") }
                 ContentStatus.ERROR -> item { ErrorState(message = state.errorMessage ?: "Check your connection and try again.") { onEvent(RecipeEvent.Retry) } }
@@ -132,15 +137,15 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     else if (state.evaluationActive && state.totalCandidateCount == 0)
                         item { EmptyState("No recipes found", "Try another name, clear the search or edit your cuisine preferences.") }
                     else if (state.evaluationActive) {
-                        item { Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, 60)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
+                        item { Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, state.candidateLimit)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
                             Modifier.testTag("evaluation-progress"), style = MaterialTheme.typography.bodyMedium) }
                         item {
                             DataCoverage(state.dataCoverage, state.evaluatedCount)
-                            Text("Verified flavor matches first, then title, within checked candidates only.", style = MaterialTheme.typography.bodySmall)
+                            Text("Selected flavors filter results (any selected taste). Estimated values are labelled.", style = MaterialTheme.typography.bodySmall)
                             if (state.savedPreferences.diets.any { it == "High protein" || it == "Low calorie" })
                                 Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (state.totalCandidateCount > 60) item {
+                        if (state.totalCandidateCount > state.candidateLimit) item {
                             Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, ordered by title. Narrow your search to check others.")
                         }
                         item { Text("Passed current rules (${state.recipes.size})", Modifier.testTag("passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
@@ -230,7 +235,7 @@ private fun CollectionRecipeInfo(recipe: Recipe, issues: List<PreferenceIssue>, 
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (recipe.category.isNotBlank()) Text(recipe.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Text(recipe.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
-        val metadata = listOfNotNull(recipe.cuisine.takeIf { it.isNotBlank() }, recipe.minutes?.takeIf { it > 0 && !recipe.support.stale }?.let { "$it min" }).joinToString(" · ")
+        val metadata = listOfNotNull(recipe.cuisine.takeIf { it.isNotBlank() }, recipe.timeLabel()).joinToString(" · ")
         if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         RecipeFacts(recipe, selectedFlavors)
@@ -266,7 +271,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                             Text(recipe.title, Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif))
                             Text(listOf(recipe.category, recipe.cuisine,
-                                recipe.minutes?.takeIf { it > 0 && !recipe.support.stale }?.let { "$it min" } ?: "Total time unknown").filter { it.isNotBlank() }.joinToString(" · "),
+                                recipe.timeLabel()).filter { it.isNotBlank() }.joinToString(" · "),
                                 Modifier.testTag("detail-metadata"), style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

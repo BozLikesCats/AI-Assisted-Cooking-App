@@ -63,9 +63,9 @@ class RecipeCoverageLiveTest {
             val candidates = pantryCandidates.candidates.filter { it.id in details }
             val prefs = UserPreferences(time = "10–30 min", diets = setOf("High protein"), flavors = setOf("Spicy"))
             val checked = EvaluateRecipePreferences(source).evaluate(candidates, prefs, details)
-            assertEquals(setOf("themealdb-52835", "themealdb-52837"), checked.matches.map { it.id }.toSet())
+            assertEquals(setOf("themealdb-52837"), checked.matches.map { it.id }.toSet())
             val pantry = FindRecipesWithMissingIngredients(source).evaluateBatch(candidates, listOf("butter", "olive oil"), prefs, details)
-            assertEquals(listOf("themealdb-52835", "themealdb-52837"), pantry.matches.map { it.recipe.id })
+            assertEquals(listOf("themealdb-52837"), pantry.matches.map { it.recipe.id })
             assertEquals(before, sent.get())
             outcome = "passed"
         } finally {

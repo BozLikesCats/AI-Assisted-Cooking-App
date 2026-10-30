@@ -32,7 +32,7 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
                         knownDetails[preview.id] else source.getRecipe(preview.id)
                     currentCoroutineContext().ensureActive()
                     require(recipe == null || recipe.id == preview.id) { "Detail ID does not match candidate." }
-                    Triple(preview.withDetailData(recipe), recipe, check(recipe, preferences))
+                    Triple(preview.withDetailData(recipe), recipe, checkRecipePreferences(recipe, preferences))
                 }
             } }.awaitAll()
         }
@@ -49,7 +49,9 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
         )
     }
 
-    private fun check(recipe: Recipe?, preferences: UserPreferences): Pair<RecipeDetailStatus, List<PreferenceIssue>> {
+}
+
+internal fun checkRecipePreferences(recipe: Recipe?, preferences: UserPreferences): Pair<RecipeDetailStatus, List<PreferenceIssue>> {
         val issues = mutableListOf<PreferenceIssue>()
         var excluded = false
         val time = preferences.time
@@ -58,6 +60,8 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
                 time !in PreferenceOptions.times -> issues += PreferenceIssue(time, PreferenceIssueKind.UNKNOWN_OPTION)
                 recipe == null -> issues += PreferenceIssue(time, PreferenceIssueKind.MISSING_DETAIL)
                 recipe.support.stale -> issues += PreferenceIssue(time, PreferenceIssueKind.STALE_SUPPLEMENT)
+                recipe.minutes == null && recipe.support.estimatedTime in PreferenceOptions.times.drop(1) ->
+                    excluded = recipe.support.estimatedTime != time
                 recipe.minutes == null -> issues += PreferenceIssue(time, PreferenceIssueKind.UNKNOWN_TIME)
                 recipe.minutes <= 0 -> issues += PreferenceIssue(time, PreferenceIssueKind.INVALID_TIME)
                 else -> excluded = !when (time) {
@@ -113,6 +117,16 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
                 }
             }
         }
+        val flavors = preferences.flavors.intersect(PreferenceOptions.flavors.toSet())
+        if (flavors.isNotEmpty()) {
+            when {
+                recipe == null -> issues += PreferenceIssue("Flavor", PreferenceIssueKind.MISSING_DETAIL)
+                recipe.support.stale -> issues += PreferenceIssue("Flavor", PreferenceIssueKind.STALE_SUPPLEMENT)
+                recipe.support.matchedFlavors(flavors).isNotEmpty() -> Unit
+                recipe.support.flavorAssessmentComplete -> excluded = true
+                else -> issues += PreferenceIssue("Flavor", PreferenceIssueKind.UNKNOWN_FLAVOR)
+            }
+        }
         val status = when {
             excluded -> RecipeDetailStatus.EXCLUDED
             issues.isNotEmpty() -> RecipeDetailStatus.UNVERIFIED
@@ -120,4 +134,3 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
         }
         return status to issues
     }
-}

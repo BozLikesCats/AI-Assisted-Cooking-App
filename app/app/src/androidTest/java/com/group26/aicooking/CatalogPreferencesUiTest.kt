@@ -1,0 +1,106 @@
+package com.group26.aicooking
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
+import com.group26.aicooking.ui.recipe.ContentStatus
+import com.group26.aicooking.ui.recipe.RecipeViewModel
+import com.group26.aicooking.ui.whatcanicook.IngredientsViewModel
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import java.io.File
+
+/** Full production catalogue with isolated preferences and fixed AI/device dependencies. */
+class CatalogPreferencesUiTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
+        private lateinit var previous: AppDependencies
+        override fun before() {
+            previous = AppDependencyProvider.current()
+            AppDependencyProvider.installForTests(AppDependencies.fixed(CatalogRecipeDataSource()))
+        }
+        override fun after() { AppDependencyProvider.installForTests(previous) }
+    }).around(compose)
+
+    private fun browse() = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
+    private fun waitForBrowse() {
+        compose.waitUntil(30_000) { browse().status == ContentStatus.READY && !browse().batchLoading && browse().pendingCount == 0 }
+        compose.waitForIdle()
+    }
+    private fun save() {
+        compose.scrollToNode("preferences-screen", hasTestTag("preferences-save"))
+        compose.onNodeWithTag("preferences-save").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitForBrowse()
+    }
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.waitForIdleSync()
+        // UI Automator screenshots can otherwise contain the previous rendered frame.
+        android.os.SystemClock.sleep(500)
+        val target = File(instrumentation.targetContext.filesDir, "screenshots/catalog-20261030/$name.png")
+        target.parentFile!!.mkdirs()
+        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
+
+    @Test fun timeAndFlavorCheckAllRecipesAndNewCuisineCanBeSearchedAndSaved() {
+        waitForBrowse()
+        assertEquals(793, browse().recipes.size)
+        compose.onNodeWithTag("nav-preferences").performClick()
+        compose.scrollToNode("preferences-screen", hasText("10–30 min"))
+        compose.onNodeWithText("10–30 min").performClick()
+        compose.scrollToNode("preferences-screen", hasText("Spicy"))
+        compose.onNodeWithText("Spicy").performClick()
+        save()
+        assertEquals(793, browse().evaluatedCount)
+        assertTrue(browse().unverified.isEmpty())
+        assertTrue(browse().recipes.isNotEmpty())
+        assertTrue(browse().recipes.all { it.support.matchedFlavors(setOf("Spicy")).isNotEmpty() })
+        compose.scrollToNode("recipes-screen", hasTestTag("passed-results"))
+        capture("time-flavor-results")
+        val estimated = browse().recipes.first { it.support.estimatedTime != null }
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-${estimated.id}"))
+        compose.onNodeWithTag("recipe-card-${estimated.id}").performClick()
+        compose.scrollToNode("recipe-detail-screen", hasText("Estimated:", substring = true))
+        compose.onNodeWithText("Estimated:", substring = true).assertIsDisplayed()
+        capture("estimated-detail")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("nav-preferences").performClick()
+        compose.scrollToNode("preferences-screen", hasTestTag("cuisine-search"))
+        compose.onNodeWithTag("cuisine-search").performTextReplacement("Japanese")
+        compose.onNode(hasText("Japanese") and isToggleable()).performClick()
+        capture("cuisine-search")
+        save()
+        assertEquals(listOf("Japanese"), browse().appliedCuisines)
+        assertEquals(9, browse().evaluatedCount)
+        assertTrue(browse().recipes.all { it.cuisine == "Japanese" })
+        compose.activityRule.scenario.recreate()
+        waitForBrowse()
+        assertEquals(setOf("Japanese"), browse().savedPreferences.cuisines)
+    }
+
+    @Test fun ingredientFindAutomaticallyChecksTheFullLocalCandidateSet() {
+        waitForBrowse()
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-input"))
+        compose.onNodeWithTag("ingredient-input").performTextReplacement("salt")
+        compose.onNodeWithTag("add-ingredient").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("find-ingredient-recipes"))
+        compose.onNodeWithTag("find-ingredient-recipes").performClick()
+        fun state() = ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value
+        compose.waitUntil(30_000) { state().results != null && !state().loading && state().pendingCount == 0 }
+        assertTrue(state().evaluatedCount > 60)
+        assertEquals(state().totalCandidateCount, state().evaluatedCount)
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-progress"))
+        capture("full-ingredient-results")
+    }
+}

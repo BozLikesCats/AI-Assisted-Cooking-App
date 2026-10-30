@@ -7,7 +7,7 @@ import com.group26.aicooking.voice.*
 import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
 import com.group26.aicooking.data.local.LocalRepositories
-import com.group26.aicooking.data.remote.themealdb.TheMealDbRecipeDataSource
+import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.repository.UserPreferencesRepository
 
@@ -24,7 +24,7 @@ class AppDependencies(
         fun production(): AppDependencies {
             val settings = ModelApiSettings()
             return AppDependencies(DirectModelAiClient(settings), settings, true,
-                ::AndroidVoiceController, ::AndroidCameraCaptureController, TheMealDbRecipeDataSource(),
+                ::AndroidVoiceController, ::AndroidCameraCaptureController, CatalogRecipeDataSource(),
                 { context -> LocalRepositories.create(context.applicationContext).preferences })
         }
         fun fixed(recipes: RecipeDataSource = DemoRecipeDataSource(),

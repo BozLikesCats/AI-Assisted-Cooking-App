@@ -6,7 +6,7 @@ const val RECIPE_SUPPLEMENT_VERSION = "2026-10-30.1"
 
 /** Source facts, not inferred flavours or a nutritional certification. */
 @Serializable
-data class RecipeFactSource(val url: String, val checkedOn: String, val note: String = "") {
+data class RecipeFactSource(val url: String, val checkedOn: String, val note: String = "", val estimated: Boolean = false) {
     val usable get() = url.startsWith("https://") && runCatching { java.time.LocalDate.parse(checkedOn) }.isSuccess
 }
 
@@ -40,6 +40,9 @@ data class RecipeSupport(
     val flavors: Map<String, RecipeFactSource> = emptyMap(),
     val version: String? = null,
     val status: SupplementStatus = SupplementStatus.NONE,
+    val estimatedTime: String? = null,
+    val flavorAssessmentComplete: Boolean = false,
+    val dietaryTags: Set<String> = emptySet(),
 ) {
     val stale get() = status == SupplementStatus.STALE ||
         (status == SupplementStatus.VERIFIED && version != RECIPE_SUPPLEMENT_VERSION)
@@ -52,12 +55,20 @@ data class RecipeDataCoverage(val time: Int = 0, val nutrition: Int = 0, val fla
     operator fun plus(other: RecipeDataCoverage) = RecipeDataCoverage(time + other.time, nutrition + other.nutrition, flavor + other.flavor)
     companion object {
         fun from(recipes: Collection<Recipe?>) = RecipeDataCoverage(
-            recipes.count { it != null && !it.support.stale && (it.minutes ?: 0) > 0 },
+            recipes.count { it != null && !it.support.stale && ((it.minutes ?: 0) > 0 ||
+                it.support.estimatedTime in PreferenceOptions.times.drop(1)) },
             recipes.count { it != null && !it.support.stale && it.support.nutrition?.let { n ->
                 n.issueFor("High protein") == null && n.issueFor("Low calorie") == null } == true },
             recipes.count { it?.support?.matchedFlavors(PreferenceOptions.flavors.toSet())?.isNotEmpty() == true },
         )
     }
+}
+
+fun Recipe.timeLabel(): String = when {
+    support.stale -> "Total time unknown"
+    minutes != null && minutes > 0 -> "$minutes min"
+    support.estimatedTime in PreferenceOptions.times.drop(1) -> "Estimated: ${support.estimatedTime}"
+    else -> "Total time unknown"
 }
 
 fun RecipePreview.withDetailData(recipe: Recipe?) = copy(minutes = recipe?.minutes, support = recipe?.support ?: RecipeSupport())

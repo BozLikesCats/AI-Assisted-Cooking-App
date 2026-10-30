@@ -10,7 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +56,8 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
         PreferencesLoadingScreen(state) { onEvent(PreferencesEvent.RetryLoad) }
         return
     }
+    var cuisineSearch by rememberSaveable { mutableStateOf("") }
+    var showAllCuisines by rememberSaveable { mutableStateOf(false) }
     ScreenList("preferences-screen") {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,7 +76,7 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Missing time, nutrition or ingredient facts need confirmation. Verified flavor matches rank first after ingredient counts; unknown flavors never exclude recipes. Supplementary data covers a small set of recipes.",
+                Text("Time and flavor estimates participate in filtering and are labelled. Choose any selected flavor; every selected dietary rule must pass. Missing nutrition or unclear ingredients still need confirmation.",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
@@ -94,7 +97,7 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
             }
         }
         item {
-            PreferenceSection("Favorite flavors", "Choose all the tastes you enjoy.") {
+            PreferenceSection("Favorite flavors", "Match at least one selected taste. Estimates are included.") {
                 PreferenceGrid(PreferenceOptions.flavors, selected = { it in state.draft.flavors }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.FLAVOR, it))
                 }
@@ -109,8 +112,18 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
         }
         item {
             PreferenceSection("Go-to cuisines", "Stay with favorites or try something new.") {
-                PreferenceGrid(PreferenceOptions.cuisines, selected = { it in state.draft.cuisines }, enabled = state.canEdit) {
+                OutlinedTextField(cuisineSearch, { cuisineSearch = it }, Modifier.fillMaxWidth().testTag("cuisine-search"),
+                    label = { Text("Search cuisines") }, singleLine = true, enabled = state.canEdit)
+                val options = PreferenceOptions.cuisines.filter { cuisine ->
+                    if (cuisineSearch.isNotBlank()) cuisine.contains(cuisineSearch.trim(), true)
+                    else showAllCuisines || cuisine in PreferenceOptions.cuisines.take(5) || cuisine in state.draft.cuisines
+                }
+                PreferenceGrid(options, selected = { it in state.draft.cuisines }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.CUISINE, it))
+                }
+                if (options.isEmpty()) Text("No cuisines match your search.")
+                if (cuisineSearch.isBlank()) TextButton({ showAllCuisines = !showAllCuisines }) {
+                    Text(if (showAllCuisines) "Show fewer cuisines" else "Show all ${PreferenceOptions.cuisines.size} cuisines")
                 }
             }
         }

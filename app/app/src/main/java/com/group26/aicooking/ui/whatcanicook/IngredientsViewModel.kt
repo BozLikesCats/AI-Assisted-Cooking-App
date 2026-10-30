@@ -43,8 +43,10 @@ data class IngredientsUiState(
     val errorMessage: String? = null,
     val batchError: String? = null,
     val dataCoverage: RecipeDataCoverage = RecipeDataCoverage(),
+    val catalogDescription: String? = null,
 ) {
-    val pendingCount get() = (minOf(totalCandidateCount, 60) - evaluatedCount).coerceAtLeast(0)
+    val candidateLimit get() = if (catalogDescription == null) 60 else Int.MAX_VALUE
+    val pendingCount get() = (minOf(totalCandidateCount, candidateLimit) - evaluatedCount).coerceAtLeast(0)
     val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
 }
 
@@ -69,7 +71,7 @@ sealed interface IngredientsEvent {
 
 class IngredientsViewModel(private val ai: AiGatewayClient, private val source: RecipeDataSource,
     initialPreferences: UserPreferences = UserPreferences()) : ViewModel() {
-    private val mutableState = MutableStateFlow(IngredientsUiState(savedPreferences = initialPreferences))
+    private val mutableState = MutableStateFlow(IngredientsUiState(savedPreferences = initialPreferences, catalogDescription = source.catalogDescription))
     val state = mutableState.asStateFlow()
     fun onPreferencesSaved(preferences: UserPreferences) {
         val before = searchKey()
@@ -152,12 +154,17 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                         ) } }
                     }.sortedWith(compareBy<RecipePreview> { it.title.lowercase(Locale.ROOT) }.thenBy { it.id })
                     ensureCurrent(key)
-                    pool = CandidatePool(key.candidates, candidates.take(60), candidates.size, cuisines, pantry.emptyIngredients)
+                    val selectedCandidates = candidates.take(state.value.candidateLimit)
+                    pool = CandidatePool(key.candidates, selectedCandidates, candidates.size, cuisines, pantry.emptyIngredients)
+                    details.putAll(selectedCandidates.mapNotNull { source.cachedRecipe(it.id) }.associateBy { it.id })
                 }
                 val current = checkNotNull(pool)
                 mutableState.update { it.copy(appliedCuisines = current.cuisines.applied, unsupportedCuisines = current.cuisines.unsupported,
                     emptyIngredients = current.emptyIngredients, totalCandidateCount = current.total) }
-                evaluateBatch(key)
+                do {
+                    evaluateBatch(key)
+                    kotlinx.coroutines.yield()
+                } while (source.catalogDescription != null && state.value.pendingCount > 0 && state.value.batchError == null)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 ensureCurrent(key)

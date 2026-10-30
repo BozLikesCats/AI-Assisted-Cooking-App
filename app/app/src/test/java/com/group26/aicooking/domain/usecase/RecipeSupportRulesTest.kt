@@ -56,18 +56,18 @@ class RecipeSupportRulesTest {
         assertEquals(RecipeDataCoverage(), RecipeDataCoverage.from(listOf(outdated)))
     }
 
-    @Test fun flavorFactsAreSoftAndNeverInferredFromTitleTagsOrIngredients() = runTest {
+    @Test fun flavorFilteringRequiresAnAssessmentAndDoesNotInventFacts() = runTest {
         val prefs = UserPreferences(flavors = setOf("Sweet", "Spicy", "Umami"))
         val plain = recipe().copy(title = "Spicy soup", tags = listOf("Spicy"), ingredients = listOf(Ingredient("Chilli")))
         val unknown = assess(plain, prefs)
-        assertEquals(1, unknown.matches.size); assertTrue(unknown.unverified.isEmpty())
+        assertTrue(unknown.matches.isEmpty()); assertEquals(1, unknown.unverified.size)
         assertTrue(unknown.matchedFlavors.getValue("a").isEmpty())
         val declared = plain.copy(support = plain.support.copy(flavors = mapOf("Spicy" to fact, "Sweet" to fact, "Umami" to fact)))
         assertEquals(setOf("Sweet", "Spicy"), assess(declared, prefs).matchedFlavors.getValue("a"))
         val noSource = declared.copy(support = declared.support.copy(flavors = mapOf("Spicy" to fact.copy(url = ""))))
         assertTrue(assess(noSource, prefs).matchedFlavors.getValue("a").isEmpty())
         val missing = EvaluateRecipePreferences(source).evaluate(listOf(RecipePreview("a", "A")), prefs, mapOf("a" to null))
-        assertEquals(1, missing.matches.size); assertTrue(missing.unverified.isEmpty())
+        assertTrue(missing.matches.isEmpty()); assertEquals(1, missing.unverified.size)
     }
 
     @Test fun pantryCountsComeBeforeFlavorAndUnknownCountsStayLastInBothSections() = runTest {
@@ -81,8 +81,8 @@ class RecipeSupportRulesTest {
         val checker = FindRecipesWithMissingIngredients(source)
         val prefs = UserPreferences(flavors = setOf("Spicy"))
         val passed = checker.evaluateBatch(candidates, listOf("tomato"), prefs, details)
-        assertEquals(listOf("b", "a", "d", "c"), passed.matches.map { it.recipe.id })
-        assertEquals(listOf("e"), passed.unverified.map { it.id })
+        assertEquals(listOf("b", "c"), passed.matches.map { it.recipe.id })
+        assertEquals(listOf("a", "d", "e"), passed.unverified.map { it.id })
         val pending = checker.evaluateBatch(candidates, listOf("tomato"), prefs.copy(time = "Unknown time"), details)
         assertEquals(listOf("b", "a", "d", "c", "e"), pending.unverified.map { it.id })
     }
