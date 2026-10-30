@@ -127,7 +127,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     }
                 }
             }
-            state.catalogDescription?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
+            if (!state.hasPreferenceFilters) state.catalogDescription?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
             when (state.status) {
                 ContentStatus.LOADING -> item { LoadingState("Loading recipes…") }
                 ContentStatus.ERROR -> item { ErrorState(message = state.errorMessage ?: "Check your connection and try again.") { onEvent(RecipeEvent.Retry) } }
@@ -137,14 +137,6 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     else if (state.evaluationActive && state.totalCandidateCount == 0)
                         item { EmptyState("No recipes found", "Try another name, clear the search or edit your cuisine preferences.") }
                     else if (state.evaluationActive) {
-                        item { Text("Checked ${state.evaluatedCount} of ${minOf(state.totalCandidateCount, state.candidateLimit)} · Excluded ${state.excludedCount} · Not checked ${state.pendingCount}",
-                            Modifier.testTag("evaluation-progress"), style = MaterialTheme.typography.bodyMedium) }
-                        item {
-                            DataCoverage(state.dataCoverage, state.evaluatedCount)
-                            Text("Selected flavors filter results (any selected taste). Estimated values are labelled.", style = MaterialTheme.typography.bodySmall)
-                            if (state.savedPreferences.diets.any { it == "High protein" || it == "Low calorie" })
-                                Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
-                        }
                         if (state.totalCandidateCount > state.candidateLimit) item {
                             Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, ordered by title. Narrow your search to check others.")
                         }

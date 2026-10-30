@@ -144,8 +144,7 @@ class PreferenceFilteringUiTest {
         compose.runOnIdle { assertEquals(0, ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.evaluatedCount) }
         source.failure = null
         compose.onNodeWithText("Try again").performClick(); waitForResults()
-        compose.scrollToNode("recipes-screen", hasTestTag("evaluation-progress"))
-        compose.onNodeWithTag("evaluation-progress").assertTextContains("Checked 20 of 25", substring = true)
+        compose.runOnIdle { assertEquals(20, ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.evaluatedCount) }
         val firstCalls = source.lookups.count { it == "offline-1" }
         source.failure = "offline-21"
         compose.scrollToNode("recipes-screen", hasTestTag("continue-checking"))
@@ -156,9 +155,10 @@ class PreferenceFilteringUiTest {
         source.failure = null
         compose.scrollToNode("recipes-screen", hasText("Try again"))
         compose.onNodeWithText("Try again").performClick(); waitForResults()
-        compose.scrollToNode("recipes-screen", hasTestTag("evaluation-progress"))
-        compose.onNodeWithTag("evaluation-progress").assertTextContains("Checked 25 of 25", substring = true)
-        compose.runOnIdle { assertEquals(firstCalls, source.lookups.count { it == "offline-1" }) }
+        compose.runOnIdle {
+            assertEquals(25, ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.evaluatedCount)
+            assertEquals(firstCalls, source.lookups.count { it == "offline-1" })
+        }
         compose.onAllNodesWithTag("continue-checking").assertCountEquals(0)
     }
 
@@ -169,8 +169,12 @@ class PreferenceFilteringUiTest {
         compose.onNodeWithText("No matches yet. There are more recipes to check.").assertIsDisplayed()
         compose.scrollToNode("recipes-screen", hasTestTag("continue-checking"))
         compose.onNodeWithTag("continue-checking").performClick(); waitForResults()
-        compose.scrollToNode("recipes-screen", hasTestTag("evaluation-progress"))
-        compose.onNodeWithTag("evaluation-progress").assertTextContains("Excluded 25", substring = true)
-        compose.onNodeWithTag("evaluation-progress").assertTextContains("Not checked 0", substring = true)
+        compose.scrollToNode("recipes-screen", hasText("No recipes match your preferences. Try changing your choices."))
+        compose.onNodeWithText("No recipes match your preferences. Try changing your choices.").assertIsDisplayed()
+        compose.runOnIdle {
+            val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
+            assertEquals(25, state.excludedCount)
+            assertEquals(0, state.pendingCount)
+        }
     }
 }
