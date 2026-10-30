@@ -56,28 +56,24 @@ class PreferenceFilteringUiTest {
         }
         compose.waitForIdle()
     }
-    private fun scroll(screen: String, matcher: SemanticsMatcher) {
-        compose.onNodeWithTag(screen).performScrollToNode(matcher)
-        compose.onNode(matcher).performScrollTo()
-    }
     private fun savePreferences(time: String = "10–30 min") {
         waitForResults()
         compose.onNodeWithTag("nav-preferences").performClick()
         for (label in listOf(time, "Vegetarian", "Italian")) {
-            scroll("preferences-screen", hasText(label))
+            compose.scrollToNode("preferences-screen", hasText(label))
             compose.onNodeWithText(label).performClick()
         }
-        scroll("preferences-screen", hasText("Save preferences"))
+        compose.scrollToNode("preferences-screen", hasText("Save preferences"))
         compose.onNodeWithText("Save preferences").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         waitForResults()
     }
     private fun openAndCook(id: String) {
-        scroll("recipes-screen", hasTestTag("recipe-card-$id"))
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-$id"))
         compose.onNodeWithTag("recipe-card-$id").performClick()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed().performClick()
         compose.onNodeWithTag("confirm-review").performClick()
-        scroll("cooking-screen", hasTestTag("step-counter"))
+        compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
     }
 
@@ -90,32 +86,32 @@ class PreferenceFilteringUiTest {
         waitForResults()
         compose.onNodeWithTag("nav-preferences").performClick()
         for (label in listOf("Italian", "High protein", "Low calorie", "Spicy")) {
-            scroll("preferences-screen", hasText(label)); compose.onNodeWithText(label).performClick()
+            compose.scrollToNode("preferences-screen", hasText(label)); compose.onNodeWithText(label).performClick()
         }
-        scroll("preferences-screen", hasText("Save preferences")); compose.onNodeWithText("Save preferences").performClick()
+        compose.scrollToNode("preferences-screen", hasText("Save preferences")); compose.onNodeWithText("Save preferences").performClick()
         compose.onNodeWithContentDescription("Back").performClick(); waitForResults()
         compose.runOnIdle {
             val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
             assertEquals(listOf("offline-2", "offline-1"), state.recipes.map { it.id })
             assertEquals(listOf("offline-3"), state.unverified.map { it.id })
         }
-        scroll("recipes-screen", hasTestTag("recipe-card-offline-2"))
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-offline-2"))
         compose.onNodeWithTag("nutrition-offline-2", useUnmergedTree = true).assertTextEquals("Per serving: 400 kcal · 20g protein")
         compose.onNodeWithTag("flavor-offline-2", useUnmergedTree = true).assertTextEquals("Flavor match: Spicy")
         compose.activityRule.scenario.recreate(); waitForResults()
-        scroll("recipes-screen", hasTestTag("recipe-card-offline-2")); compose.onNodeWithTag("recipe-card-offline-2").performClick()
-        scroll("recipe-detail-screen", hasTestTag("nutrition-offline-2"))
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-offline-2")); compose.onNodeWithTag("recipe-card-offline-2").performClick()
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("nutrition-offline-2"))
         compose.onNodeWithTag("nutrition-offline-2").assertTextEquals("Per serving: 400 kcal · 20g protein")
-        scroll("recipe-detail-screen", hasText("Checked 2026-10-29. Offline UI source"))
+        compose.scrollToNode("recipe-detail-screen", hasText("Checked 2026-10-29. Offline UI source"))
         compose.onNodeWithText("Checked 2026-10-29. Offline UI source").assertIsDisplayed()
         compose.onNodeWithTag("start-cooking").performClick(); compose.onNodeWithTag("confirm-review").performClick()
-        scroll("cooking-screen", hasTestTag("step-counter")); compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
+        compose.scrollToNode("cooking-screen", hasTestTag("step-counter")); compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
         compose.runOnIdle { assertEquals(3, source.lookups.size) }
     }
 
     @Test fun passedResultsAndNavigationSurviveRecreationWithoutMoreLookups() {
         savePreferences()
-        scroll("recipes-screen", hasTestTag("passed-results"))
+        compose.scrollToNode("recipes-screen", hasTestTag("passed-results"))
         compose.onNodeWithTag("passed-results").assertTextEquals("Passed current rules (18)")
         compose.activityRule.scenario.recreate()
         waitForResults()
@@ -126,17 +122,17 @@ class PreferenceFilteringUiTest {
 
     @Test fun uncertainReasonRemainsVisibleInDetailsAndCanEnterCooking() {
         savePreferences()
-        scroll("recipes-screen", hasTestTag("unverified-results"))
+        compose.scrollToNode("recipes-screen", hasTestTag("unverified-results"))
         compose.onNodeWithTag("unverified-results").assertTextEquals("Needs confirmation (1)")
-        scroll("recipes-screen", hasTestTag("recipe-card-offline-2"))
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-offline-2"))
         compose.onNodeWithTag("recipe-issues-offline-2", useUnmergedTree = true)
             .assertIsDisplayed().assertTextContains("total time is unknown", substring = true)
         compose.onNodeWithTag("recipe-card-offline-2").performClick()
-        scroll("recipe-detail-screen", hasText("Needs confirmation:", substring = true))
+        compose.scrollToNode("recipe-detail-screen", hasText("Needs confirmation:", substring = true))
         compose.onNodeWithText("Needs confirmation:", substring = true).assertTextContains("total time is unknown", substring = true)
         compose.onNodeWithTag("start-cooking").performClick()
         compose.onNodeWithTag("confirm-review").performClick()
-        scroll("cooking-screen", hasTestTag("step-counter"))
+        compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
         compose.runOnIdle { assertEquals(20, source.lookups.size) }
     }
@@ -144,23 +140,23 @@ class PreferenceFilteringUiTest {
     @Test fun firstAndLaterBatchErrorsRetryWithoutLosingCompletedResults() {
         source.failure = "offline-1"
         savePreferences()
-        scroll("recipes-screen", hasText("Try again"))
+        compose.scrollToNode("recipes-screen", hasText("Try again"))
         compose.runOnIdle { assertEquals(0, ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.evaluatedCount) }
         source.failure = null
         compose.onNodeWithText("Try again").performClick(); waitForResults()
-        scroll("recipes-screen", hasTestTag("evaluation-progress"))
+        compose.scrollToNode("recipes-screen", hasTestTag("evaluation-progress"))
         compose.onNodeWithTag("evaluation-progress").assertTextContains("Checked 20 of 25", substring = true)
         val firstCalls = source.lookups.count { it == "offline-1" }
         source.failure = "offline-21"
-        scroll("recipes-screen", hasTestTag("continue-checking"))
+        compose.scrollToNode("recipes-screen", hasTestTag("continue-checking"))
         compose.onNodeWithTag("continue-checking").performClick(); waitForResults()
-        scroll("recipes-screen", hasText("Batch not checked"))
+        compose.scrollToNode("recipes-screen", hasText("Batch not checked"))
         compose.onNodeWithText("Batch not checked").assertIsDisplayed()
         compose.runOnIdle { assertEquals(20, ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.evaluatedCount) }
         source.failure = null
-        scroll("recipes-screen", hasText("Try again"))
+        compose.scrollToNode("recipes-screen", hasText("Try again"))
         compose.onNodeWithText("Try again").performClick(); waitForResults()
-        scroll("recipes-screen", hasTestTag("evaluation-progress"))
+        compose.scrollToNode("recipes-screen", hasTestTag("evaluation-progress"))
         compose.onNodeWithTag("evaluation-progress").assertTextContains("Checked 25 of 25", substring = true)
         compose.runOnIdle { assertEquals(firstCalls, source.lookups.count { it == "offline-1" }) }
         compose.onAllNodesWithTag("continue-checking").assertCountEquals(0)
@@ -169,11 +165,11 @@ class PreferenceFilteringUiTest {
     @Test fun allExcludedBatchStillOffersRemainingCandidates() {
         source.catalog = source.catalog.map { it.copy(minutes = 20) }
         savePreferences("Under 10 min")
-        scroll("recipes-screen", hasText("No recipe has passed in the checked batches. More candidates remain."))
+        compose.scrollToNode("recipes-screen", hasText("No recipe has passed in the checked batches. More candidates remain."))
         compose.onNodeWithText("No recipe has passed in the checked batches. More candidates remain.").assertIsDisplayed()
-        scroll("recipes-screen", hasTestTag("continue-checking"))
+        compose.scrollToNode("recipes-screen", hasTestTag("continue-checking"))
         compose.onNodeWithTag("continue-checking").performClick(); waitForResults()
-        scroll("recipes-screen", hasTestTag("evaluation-progress"))
+        compose.scrollToNode("recipes-screen", hasTestTag("evaluation-progress"))
         compose.onNodeWithTag("evaluation-progress").assertTextContains("Excluded 25", substring = true)
         compose.onNodeWithTag("evaluation-progress").assertTextContains("Not checked 0", substring = true)
     }

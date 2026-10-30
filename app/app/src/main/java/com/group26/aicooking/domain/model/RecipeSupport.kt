@@ -2,7 +2,7 @@ package com.group26.aicooking.domain.model
 
 import kotlinx.serialization.Serializable
 
-const val RECIPE_SUPPLEMENT_VERSION = "2026-10-29.1"
+const val RECIPE_SUPPLEMENT_VERSION = "2026-10-30.1"
 
 /** Source facts, not inferred flavours or a nutritional certification. */
 @Serializable

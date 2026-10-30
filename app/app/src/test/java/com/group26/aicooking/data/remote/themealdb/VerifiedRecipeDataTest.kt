@@ -15,11 +15,13 @@ import org.junit.Test
 
 class VerifiedRecipeDataTest {
     private val fixture = checkNotNull(javaClass.getResource("/themealdb/verified-recipes.json")).readText()
-    private val original = Json { ignoreUnknownKeys = true }.decodeFromString<MealDetailResponseDto>(fixture)
+    private val json = Json { ignoreUnknownKeys = true }
+    private val original = json.decodeFromString<MealDetailResponseDto>(fixture)
         .meals!!.map { it.toRecipe().let { r -> r.copy(id = "themealdb-${r.id}") } }
 
-    @Test fun fiveSourceRecordsBindToOriginalDetailsAndTwoHaveTimeAndNutrition() {
-        assertEquals(5, VerifiedRecipeData.entries.size)
+    @Test fun twentySourceRecordsMeetCoverageTargetsAndKeepOriginalFacts() {
+        assertEquals(20, VerifiedRecipeData.entries.size)
+        assertEquals(20, original.map { it.id }.distinct().size)
         assertEquals(original.map { it.id }.toSet(), VerifiedRecipeData.entries.keys)
         val enriched = original.map(VerifiedRecipeData::enrich)
         enriched.forEach { recipe ->
@@ -29,13 +31,22 @@ class VerifiedRecipeDataTest {
             assertEquals(original.first { it.id == recipe.id }.ingredients, recipe.ingredients)
             (listOfNotNull(recipe.support.timeSource, recipe.support.nutrition?.source) + recipe.support.flavors.values)
                 .forEach { assertTrue(it.usable); assertTrue(it.note.isNotBlank()) }
+            assertTrue(recipe.minutes != null || recipe.support.nutrition != null || recipe.support.flavors.isNotEmpty())
         }
-        assertEquals(RecipeDataCoverage(2, 2, 4), RecipeDataCoverage.from(enriched))
+        val coverage = RecipeDataCoverage.from(enriched)
+        assertEquals(RecipeDataCoverage(17, 8, 5), coverage)
+        assertTrue(coverage.time >= 12); assertTrue(coverage.nutrition >= 8)
         val banana = enriched.first { it.id == "themealdb-52855" }
         assertEquals(10, banana.minutes); assertEquals(243.0, banana.support.nutrition!!.kcalPerServing!!, 0.0)
         val salmon = enriched.first { it.id == "themealdb-52959" }
         assertEquals(45, salmon.minutes); assertEquals(37.0, salmon.support.nutrition!!.proteinGramsPerServing!!, 0.0)
-        assertEquals(setOf("Sour"), enriched.last().support.flavors.keys)
+        assertEquals(setOf("Sour"), enriched.first { it.id == "themealdb-52954" }.support.flavors.keys)
+        val pilchard = enriched.first { it.id == "themealdb-52837" }
+        assertEquals(setOf("Spicy"), pilchard.support.flavors.keys)
+        // Similar methods do not establish corresponding nutritional quantities or portions.
+        for (id in listOf("52846", "52848", "52864", "52867", "52884", "52885", "52893", "52960")) {
+            assertNull(enriched.first { it.id == "themealdb-$id" }.support.nutrition)
+        }
     }
 
     @Test fun sourceChangesInvalidateFactsButPresentationChangesDoNot() {

@@ -2,7 +2,6 @@ package com.group26.aicooking
 
 import android.graphics.Bitmap
 import android.os.SystemClock
-import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
@@ -82,21 +81,10 @@ class AlphaCookingUiTest {
         compose.waitForIdle()
         return vm
     }
-    private fun scroll(matcher: SemanticsMatcher) {
-        compose.onNodeWithTag("cooking-screen").performScrollToNode(matcher)
-        compose.onNode(matcher).performScrollTo()
-    }
-    private fun hideKeyboard() {
-        compose.runOnUiThread {
-            compose.activity.getSystemService(InputMethodManager::class.java)
-                .hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
-            compose.activity.currentFocus?.clearFocus()
-        }
-        compose.waitForIdle()
-    }
+    private fun scroll(matcher: SemanticsMatcher) = compose.scrollToNode("cooking-screen", matcher)
     private fun send(text: String) {
         scroll(hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").performTextReplacement(text)
-        hideKeyboard(); scroll(hasContentDescription("Send")); compose.onNodeWithContentDescription("Send").performClick()
+        compose.hideKeyboard(); scroll(hasContentDescription("Send")); compose.onNodeWithContentDescription("Send").performClick()
     }
     private fun listen(): (String) -> Unit {
         scroll(hasTestTag("voice-listen")); compose.onNodeWithTag("voice-listen").performClick()
@@ -127,7 +115,7 @@ class AlphaCookingUiTest {
         assertFalse(vm.aiState.value.canRetry)
         capture("alpha-not-configured")
         scroll(hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").performTextReplacement("New unsent input")
-        hideKeyboard()
+        compose.hideKeyboard()
         assertEquals("New unsent input", vm.state.value.question)
         assertEquals("Explain without a configured gateway", vm.aiState.value.failedInput)
         compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
@@ -146,7 +134,7 @@ class AlphaCookingUiTest {
         assertFalse(vm.aiState.value.canRetry)
         assertEquals(client.requests.first().requestId, client.requests.last().retryOfRequestId)
         scroll(hasTestTag("cooking-question")); compose.onNodeWithTag("cooking-question").performTextReplacement("New question stays here")
-        hideKeyboard()
+        compose.hideKeyboard()
         assertEquals("New question stays here", vm.state.value.question)
         assertEquals("Original failed question", vm.aiState.value.failedInput)
     }

@@ -25,10 +25,6 @@ class CookingTimerUiTest {
     private fun prefix(value: String) = SemanticsMatcher("test tag starts with $value") {
         it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(value) == true
     }
-    private fun scroll(screen: String, matcher: SemanticsMatcher) {
-        compose.onNodeWithTag(screen).performScrollToNode(matcher)
-        compose.onNode(matcher).performScrollTo()
-    }
     private fun hideKeyboard() {
         compose.runOnUiThread {
             compose.activity.getSystemService(InputMethodManager::class.java)
@@ -53,21 +49,21 @@ class CookingTimerUiTest {
         }
         compose.waitUntil(45_000) { compose.onAllNodes(prefix("recipe-card-")).fetchSemanticsNodes().isNotEmpty() }
         val card = compose.onAllNodes(prefix("recipe-card-")).fetchSemanticsNodes().first().config[SemanticsProperties.TestTag]
-        scroll("recipes-screen", hasTestTag(card)); compose.onNodeWithTag(card).performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag(card)); compose.onNodeWithTag(card).performClick()
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").assertIsDisplayed(); compose.onNodeWithTag("start-cooking").performClick()
         val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]
         val edit = "edit-${review.state.value.steps.first().stepId}"
-        scroll("review-screen", hasTestTag(edit)); compose.onNodeWithTag(edit).performClick()
+        compose.scrollToNode("review-screen", hasTestTag(edit)); compose.onNodeWithTag(edit).performClick()
         val reminder = "reminder-${review.state.value.steps.first().stepId}"
-        scroll("review-screen", hasTestTag(reminder))
+        compose.scrollToNode("review-screen", hasTestTag(reminder))
         compose.onNodeWithTag(reminder).performTextReplacement(seconds.toString())
         val condition = reminder.replaceFirst("reminder-", "condition-")
-        scroll("review-screen", hasTestTag(condition))
+        compose.scrollToNode("review-screen", hasTestTag(condition))
         compose.onNodeWithTag(condition).performTextReplacement("User-defined short timer test, not source cooking duration.")
         hideKeyboard()
         compose.onNodeWithTag("confirm-review").performClick()
-        scroll("cooking-screen", hasText("Confirm timer condition")); compose.onNodeWithText("Confirm timer condition").performClick()
+        compose.scrollToNode("cooking-screen", hasText("Confirm timer condition")); compose.onNodeWithText("Confirm timer condition").performClick()
         assertNull(vm().state.value.timer)
         compose.onNodeWithText("Start timer", useUnmergedTree = true).performClick()
         compose.waitUntil(5000) { vm().state.value.timer?.status == TimerStatus.RUNNING }
@@ -76,18 +72,18 @@ class CookingTimerUiTest {
     @Test fun expiryCancellationRestartAndStepChangeUseTheRealClock() {
         review(12)
         val id = vm().state.value.timer!!.timerId
-        scroll("cooking-screen", hasTestTag("timer-status")); capture("timer-running")
+        compose.scrollToNode("cooking-screen", hasTestTag("timer-status")); capture("timer-running")
         compose.waitUntil(35_000) { vm().state.value.timer?.status == TimerStatus.FINISHED }
         assertEquals(id, vm().state.value.timer!!.timerId)
         assertEquals(0, vm().state.value.stepIndex)
         assertEquals(1, vm().state.value.messages.count { it.label == "TIMER" })
-        scroll("cooking-screen", hasTestTag("timer-status")); capture("timer-finished")
-        scroll("cooking-screen", hasText("Restart timer")); compose.onNodeWithText("Restart timer").performClick()
+        compose.scrollToNode("cooking-screen", hasTestTag("timer-status")); capture("timer-finished")
+        compose.scrollToNode("cooking-screen", hasText("Restart timer")); compose.onNodeWithText("Restart timer").performClick()
         compose.onNodeWithText("Start timer", useUnmergedTree = true).performClick()
-        scroll("cooking-screen", hasText("Cancel timer")); compose.onNodeWithText("Cancel timer").performClick()
+        compose.scrollToNode("cooking-screen", hasText("Cancel timer")); compose.onNodeWithText("Cancel timer").performClick()
         assertEquals(TimerStatus.CANCELLED, vm().state.value.timer!!.status)
-        scroll("cooking-screen", hasTestTag("timer-status")); capture("timer-cancelled")
-        scroll("cooking-screen", hasText("Restart timer")); compose.onNodeWithText("Restart timer").performClick()
+        compose.scrollToNode("cooking-screen", hasTestTag("timer-status")); capture("timer-cancelled")
+        compose.scrollToNode("cooking-screen", hasText("Restart timer")); compose.onNodeWithText("Restart timer").performClick()
         compose.onNodeWithText("Start timer", useUnmergedTree = true).performClick()
         assertNotEquals(id, vm().state.value.timer!!.timerId)
         compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
@@ -116,7 +112,7 @@ class CookingTimerUiTest {
         compose.waitUntil(5000) { compose.activity.lifecycle.currentState == Lifecycle.State.RESUMED }
         compose.waitUntil(5000) { vm().state.value.timer!!.remainingSeconds < before }
         assertEquals(id, vm().state.value.timer!!.timerId)
-        scroll("cooking-screen", hasTestTag("timer-status")); capture("timer-after-return")
+        compose.scrollToNode("cooking-screen", hasTestTag("timer-status")); capture("timer-after-return")
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("confirm-review").performClick()
         assertEquals(id, vm().state.value.timer!!.timerId)
@@ -129,7 +125,7 @@ class CookingTimerUiTest {
         val preview = vm().state.value.preview!!
         assertFalse(preview.recipe.id.startsWith("demo-"))
         println("ONLINE_TIMER recipeId=${preview.recipe.id} sourceVersion=${preview.sourceVersion} source=${preview.source}")
-        scroll("cooking-screen", hasTestTag("timer-status")); capture("online-timer-running")
+        compose.scrollToNode("cooking-screen", hasTestTag("timer-status")); capture("online-timer-running")
         compose.waitUntil(30_000) { vm().state.value.timer?.status == TimerStatus.FINISHED }
         assertEquals(0, vm().state.value.stepIndex)
         repeat(preview.recipe.steps.size) {

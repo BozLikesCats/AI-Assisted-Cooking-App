@@ -51,7 +51,7 @@ internal object IngredientClassifier {
         "fish", "seafood", "salmon", "tuna", "cod", "haddock", "trout", "sardine",
         "sardines", "anchovy", "anchovies", "mackerel", "herring", "tilapia",
         "sea bass", "bass", "snapper", "pollock", "halibut", "flounder", "carp",
-        "catfish", "eel", "shark", "sturgeon", "swordfish",
+        "catfish", "eel", "shark", "sturgeon", "swordfish", "pilchard", "pilchards",
     )
     private val kosherFish = terms(
         "salmon", "tuna", "cod", "haddock", "trout", "sardine", "sardines",
@@ -70,6 +70,7 @@ internal object IngredientClassifier {
         "milk", "cream", "butter", "cheese", "yogurt", "yoghurt", "ghee",
         "whey", "casein", "paneer", "curd", "buttermilk", "mascarpone",
         "parmesan", "mozzarella", "cheddar", "feta", "ricotta",
+        "creme fraiche", "crème fraîche", "fromage frais", "parmigiano reggiano",
     )
     private val plantDairy = terms(
         "coconut milk", "coconut cream", "almond milk", "oat milk", "soy milk",
@@ -100,7 +101,7 @@ internal object IngredientClassifier {
         "onion", "onions", "garlic", "potato", "potatoes", "sweet potato",
         "carrot", "carrots", "radish", "radishes", "turnip", "turnips",
         "beet", "beetroot", "ginger", "leek", "leeks", "shallot", "shallots",
-        "scallion", "scallions", "spring onion", "spring onions",
+        "scallion", "scallions", "spring onion", "spring onions", "challots",
     )
     private val legumes = terms(
         "bean", "beans", "lentil", "lentils", "chickpea", "chickpeas",
@@ -109,7 +110,7 @@ internal object IngredientClassifier {
     private val nutsAndSeeds = terms(
         "almond", "almonds", "peanut", "peanuts", "walnut", "walnuts",
         "cashew", "cashews", "pistachio", "pistachios", "hazelnut", "hazelnuts",
-        "sesame", "chia", "pumpkin seed", "pumpkin seeds", "sunflower seed", "sunflower seeds",
+        "sesame", "chia", "pumpkin seed", "pumpkin seeds", "sunflower seed", "sunflower seeds", "pecan", "pecans",
     )
     private val lowProteinLegumes = terms("green bean", "green beans", "string bean", "string beans", "soy sauce")
     private val lowProteinAnimalFoods = terms("lard", "butter", "cream", "ghee")
@@ -117,7 +118,7 @@ internal object IngredientClassifier {
     private val vegetableStock = terms("vegetable stock", "vegetable broth", "vegetarian stock", "vegan stock")
     private val complexFood = terms(
         "sauce", "dressing", "marinade", "seasoning", "flavouring", "flavoring",
-        "emulsifier", "shortening", "margarine", "extract",
+        "emulsifier", "shortening", "margarine", "extract", "hotsauce",
     )
     private val sweetenedFood = terms("chocolate", "ketchup", "jam", "jelly", "cereal", "bread", "condensed milk")
     private val chocolate = terms("chocolate")
@@ -127,11 +128,20 @@ internal object IngredientClassifier {
     private val proteinPowder = terms("protein powder", "protein isolate")
     private val sugarFree = terms("sugar free", "no added sugar", "unsweetened")
     private val sugarSnapPeas = terms("sugar snap pea", "sugar snap peas")
-    // Explicit single ingredients used by existing fixtures; unknown names stay unknown.
+    // These pasta names can include egg; recognition must not certify an egg-free recipe.
+    private val possiblyEggPasta = setOf("fettuccine", "spaghetti", "linguine pasta", "paccheri pasta", "lasagne sheets", "penne rigate")
+    private val possiblyRootIngredient = setOf("fennel", "starch")
+    // Exact names reviewed in the source-bound recipe fixtures; generic mixtures stay unknown.
     private val neutralIngredients = setOf(
         "tomato", "tomatoes", "apple", "apples", "lemon", "rice", "pasta",
         "spinach", "mushroom", "mushrooms", "eggplant", "oyster mushroom", "oyster mushrooms",
         "olive oil", "water", "salt", "pepper", "black pepper", "flour", "chamomile tea",
+        "avocado", "banana", "basil", "basil leaves", "bay leaves", "black olives", "blackberries",
+        "braeburn apples", "broccoli", "brussels sprouts", "celery", "cherry tomatoes", "chestnuts",
+        "chopped tomatoes", "cinnamon", "coriander", "corn flour", "cornstarch", "cucumber",
+        "lettuce", "lime", "mint", "mustard powder", "nutmeg", "parsley", "plain flour",
+        "rapeseed oil", "raspberries", "red chilli", "red chilli flakes", "rosemary", "sage", "sweetcorn",
+        "tomato puree", "truffle oil", "wild mushrooms", "wood ear mushrooms",
     )
 
     fun classify(ingredientName: String): IngredientClassification {
@@ -164,6 +174,8 @@ internal object IngredientClassifier {
         if (isEgg) groups += IngredientGroup.EGG
         if (isDairy) groups += IngredientGroup.DAIRY
         if (isHoney) groups += IngredientGroup.HONEY
+        if (name in possiblyEggPasta) uncertain += IngredientGroup.EGG
+        if (name in possiblyRootIngredient) uncertain += IngredientGroup.ROOT_VEGETABLE
         if (animalDerived.containsMatchIn(name) && !isPlantMeat) groups += IngredientGroup.ANIMAL_PRODUCT
         if (blood.containsMatchIn(name)) groups += IngredientGroup.BLOOD
         val alcoholRelevantName = ambiguousBeer.replace(

@@ -72,20 +72,16 @@ class PreferencesPersistenceUiTest {
     private fun preferences() = ViewModelProvider(compose.activity)[PreferencesViewModel::class.java]
     private fun browse() = ViewModelProvider(compose.activity)[RecipeViewModel::class.java]
     private fun ingredients() = ViewModelProvider(compose.activity)[IngredientsViewModel::class.java]
-    private fun scroll(screen: String, matcher: SemanticsMatcher) {
-        compose.onNodeWithTag(screen).performScrollToNode(matcher)
-        compose.onNode(matcher).performScrollTo()
-    }
     private fun ready() {
         compose.runOnIdle { store.readGate.complete(Unit) }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("nav-preferences").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
     private fun select(label: String) {
-        scroll("preferences-screen", hasText(label)); compose.onNodeWithText(label).performClick()
+        compose.scrollToNode("preferences-screen", hasText(label)); compose.onNodeWithText(label).performClick()
     }
     private fun save() {
-        scroll("preferences-screen", hasTestTag("preferences-save")); compose.onNodeWithTag("preferences-save").performClick()
+        compose.scrollToNode("preferences-screen", hasTestTag("preferences-save")); compose.onNodeWithTag("preferences-save").performClick()
     }
     private fun capture(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -136,7 +132,7 @@ class PreferencesPersistenceUiTest {
         compose.onNodeWithTag("preferences-save").assertIsNotEnabled()
         compose.onNodeWithTag("preferences-clear").assertIsNotEnabled()
         capture("preferences-saving")
-        scroll("preferences-screen", hasText("Sweet")); compose.onNodeWithText("Sweet").assertIsNotEnabled()
+        compose.scrollToNode("preferences-screen", hasText("Sweet")); compose.onNodeWithText("Sweet").assertIsNotEnabled()
         compose.activityRule.scenario.recreate()
         compose.runOnIdle {
             assertTrue(preferences().state.value.isSaving); assertEquals(1, store.writes.get())
@@ -155,19 +151,19 @@ class PreferencesPersistenceUiTest {
             assertEquals(1, store.writes.get()); assertEquals(1, store.reads.get())
         }
         compose.onNodeWithTag("nav-preferences").performClick()
-        scroll("preferences-screen", hasTestTag("preferences-message"))
+        compose.scrollToNode("preferences-screen", hasTestTag("preferences-message"))
         compose.onNodeWithText("Preferences saved.").assertIsDisplayed()
     }
 
     @Test fun failedSaveKeepsIngredientResultsThenRetryInvalidatesOnlyAfterSuccess() {
         ready(); compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.onNodeWithTag("suggestion-tomato").performClick()
-        scroll("ingredients-screen", hasTestTag("find-ingredient-recipes"))
+        compose.scrollToNode("ingredients-screen", hasTestTag("find-ingredient-recipes"))
         compose.onNodeWithTag("find-ingredient-recipes").performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertNotNull(ingredients().state.value.results); store.failWrite = true }
         compose.onNodeWithTag("nav-preferences").performClick(); select("Over 1 hour"); save()
-        scroll("preferences-screen", hasTestTag("preferences-save-error"))
+        compose.scrollToNode("preferences-screen", hasTestTag("preferences-save-error"))
         compose.onNodeWithTag("preferences-save-error").assertIsDisplayed()
         capture("preferences-save-error")
         compose.runOnIdle {
@@ -190,10 +186,10 @@ class PreferencesPersistenceUiTest {
         ready(); compose.onNodeWithTag("nav-settings").performClick()
         compose.onNodeWithTag("settings-more").performClick()
         compose.onNodeWithText("Developer tools").performClick()
-        scroll("developer-settings-screen", hasText("Prototype states")); compose.onNodeWithText("Prototype states").performClick()
-        scroll("prototype-gallery", hasTestTag("scenario-explanation-normal"))
+        compose.scrollToNode("developer-settings-screen", hasText("Prototype states")); compose.onNodeWithText("Prototype states").performClick()
+        compose.scrollToNode("prototype-gallery", hasTestTag("scenario-explanation-normal"))
         compose.onNodeWithTag("scenario-explanation-normal").performClick()
-        scroll("ingredients-screen", hasTestTag("edit-ingredient-preferences"))
+        compose.scrollToNode("ingredients-screen", hasTestTag("edit-ingredient-preferences"))
         compose.onNodeWithTag("edit-ingredient-preferences").performClick()
         compose.onNodeWithText("Sample only: preferences stay in memory.", substring = true).assertIsDisplayed()
         select("Sweet"); save(); compose.waitForIdle()

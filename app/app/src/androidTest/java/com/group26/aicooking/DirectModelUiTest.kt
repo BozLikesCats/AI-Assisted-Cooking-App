@@ -1,7 +1,6 @@
 package com.group26.aicooking
 
 import android.graphics.Bitmap
-import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -96,33 +95,21 @@ class DirectModelUiTest {
         scripts.add(Script(code, body, gate))
         return gate
     }
-    private fun scroll(screen: String, matcher: SemanticsMatcher) {
-        compose.onNodeWithTag(screen).performScrollToNode(matcher)
-        compose.onNode(matcher).performScrollTo()
-    }
-    private fun hideKeyboard() {
-        compose.runOnUiThread {
-            compose.activity.getSystemService(InputMethodManager::class.java)
-                .hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
-            compose.activity.currentFocus?.clearFocus()
-        }
-        compose.waitForIdle()
-    }
     private fun configureThroughSettings() {
         compose.onNodeWithTag("nav-settings").performClick()
-        scroll("settings-screen", hasTestTag("ai-temporary-key"))
+        compose.scrollToNode("settings-screen", hasTestTag("ai-temporary-key"))
         compose.onNodeWithTag("ai-temporary-key").performTextReplacement("st-synthetic-ui-only")
         compose.onNodeWithTag("ai-key-expiry").performScrollTo().performTextReplacement((now.get() + 1200).toString())
-        hideKeyboard(); scroll("settings-screen", hasText("Save settings"))
+        compose.hideKeyboard(); compose.scrollToNode("settings-screen", hasText("Save settings"))
         compose.onNodeWithText("Save settings").performClick()
-        scroll("settings-screen", hasText("Ready to try"))
+        compose.scrollToNode("settings-screen", hasText("Ready to try"))
         compose.onNodeWithText("Ready to try").assertIsDisplayed()
         assertTrue(settings.state.value.configured)
         assertEquals(0, calls.size)
         compose.onNodeWithContentDescription("Back").performClick()
     }
     private fun openCooking(timer: Boolean = false) {
-        scroll("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
         compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick()
@@ -130,7 +117,7 @@ class DirectModelUiTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("cooking-screen").fetchSemanticsNodes().isNotEmpty() }
         if (timer) {
             nextStep()
-            scroll("cooking-screen", hasText("Confirm timer condition"))
+            compose.scrollToNode("cooking-screen", hasText("Confirm timer condition"))
             compose.onNodeWithText("Confirm timer condition").performClick()
             compose.onNodeWithText("Start timer", useUnmergedTree = true).performClick()
             compose.waitUntil(5000) { vm.state.value.timer?.status == TimerStatus.RUNNING }
@@ -142,13 +129,13 @@ class DirectModelUiTest {
         compose.waitForIdle()
     }
     private fun edit(text: String) {
-        scroll("cooking-screen", hasTestTag("cooking-question"))
+        compose.scrollToNode("cooking-screen", hasTestTag("cooking-question"))
         compose.onNodeWithTag("cooking-question").performTextReplacement(text)
-        hideKeyboard()
+        compose.hideKeyboard()
     }
     private fun send(text: String = "Explain this step") {
         edit(text)
-        scroll("cooking-screen", hasContentDescription("Send"))
+        compose.scrollToNode("cooking-screen", hasContentDescription("Send"))
         compose.onNodeWithContentDescription("Send").performClick()
     }
     private fun settled() { compose.waitUntil(10_000) { !vm.aiState.value.running && vm.attempts.value.lastOrNull()?.outcome != "STARTED" } }
@@ -169,7 +156,7 @@ class DirectModelUiTest {
         configureThroughSettings(); openCooking(); enqueue()
         val before = vm.state.value
         send(); settled()
-        scroll("cooking-screen", hasText("Synthetic offline answer"))
+        compose.scrollToNode("cooking-screen", hasText("Synthetic offline answer"))
         compose.onNodeWithText("Synthetic offline answer").assertIsDisplayed()
         assertEquals(1, calls.size)
         assertEquals(before.previewId, vm.state.value.previewId)
@@ -182,7 +169,7 @@ class DirectModelUiTest {
 
     @Test fun unconfiguredAndExpiredRequestsStayLocalAndManualCookingRemainsAvailable() {
         openCooking(); send(); settled()
-        scroll("cooking-screen", hasTestTag("ai-error"))
+        compose.scrollToNode("cooking-screen", hasTestTag("ai-error"))
         compose.onNodeWithTag("ai-error").assertTextContains("not configured", substring = true)
         assertFalse(vm.aiState.value.canRetry)
         compose.runOnUiThread {
@@ -190,7 +177,7 @@ class DirectModelUiTest {
         }
         compose.waitForIdle(); now.addAndGet(1200)
         send("Expired question"); settled()
-        scroll("cooking-screen", hasTestTag("ai-error"))
+        compose.scrollToNode("cooking-screen", hasTestTag("ai-error"))
         compose.onNodeWithTag("ai-error").assertTextContains("expired", substring = true)
         assertEquals(0, calls.size)
         assertFalse(vm.aiState.value.error!!.contains("usage may have occurred"))
@@ -202,12 +189,12 @@ class DirectModelUiTest {
         for ((status, outcome) in listOf(401 to "ACCESS_DENIED", 429 to "LIMIT", 503 to "SERVICE", 200 to "INVALID_RESPONSE")) {
             enqueue(status, malformed = status == 200)
             send("Synthetic status $status"); settled()
-            scroll("cooking-screen", hasTestTag("ai-error"))
+            compose.scrollToNode("cooking-screen", hasTestTag("ai-error"))
             compose.onNodeWithTag("ai-error").assertTextContains("usage may have occurred", substring = true)
             assertEquals(outcome, vm.attempts.value.last().outcome)
             assertEquals(status == 503, vm.aiState.value.canRetry)
             if (status == 503) {
-                scroll("cooking-screen", hasTestTag("ai-retry")); compose.onNodeWithTag("ai-retry").assertIsDisplayed()
+                compose.scrollToNode("cooking-screen", hasTestTag("ai-retry")); compose.onNodeWithTag("ai-retry").assertIsDisplayed()
             } else compose.onNodeWithTag("ai-retry").assertDoesNotExist()
         }
         assertEquals(4, calls.size)
@@ -220,9 +207,9 @@ class DirectModelUiTest {
         send(); settled()
         val first = vm.attempts.value.single()
         val timer = vm.state.value.timer!!
-        scroll("cooking-screen", hasTestTag("ai-retry")); compose.onNodeWithTag("ai-retry").performClick()
+        compose.scrollToNode("cooking-screen", hasTestTag("ai-retry")); compose.onNodeWithTag("ai-retry").performClick()
         settled()
-        scroll("cooking-screen", hasText("Synthetic retried answer"))
+        compose.scrollToNode("cooking-screen", hasText("Synthetic retried answer"))
         compose.onNodeWithText("Synthetic retried answer").assertIsDisplayed()
         assertEquals(2, calls.size)
         assertEquals(inputs.first(), inputs.last())
@@ -239,7 +226,7 @@ class DirectModelUiTest {
         send(); compose.waitUntil(5000) { calls.size == 1 }
         edit("New unsent draft")
         compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
-        scroll("cooking-screen", hasText("Cancel AI request")); compose.onNodeWithText("Cancel AI request").performClick()
+        compose.scrollToNode("cooking-screen", hasText("Cancel AI request")); compose.onNodeWithText("Cancel AI request").performClick()
         gate.countDown(); settled()
         assertTrue(calls.single().isCanceled())
         assertEquals(1, calls.size)
@@ -261,10 +248,10 @@ class DirectModelUiTest {
         // Return through the actual navigation stack to Settings; keep the accepted cooking session.
         repeat(3) { compose.onNodeWithContentDescription("Back").performClick(); compose.waitForIdle() }
         compose.onNodeWithTag("nav-settings").performClick()
-        scroll("settings-screen", hasText("Clear settings")); compose.onNodeWithText("Clear settings").performClick()
+        compose.scrollToNode("settings-screen", hasText("Clear settings")); compose.onNodeWithText("Clear settings").performClick()
         assertFalse(settings.state.value.configured)
         compose.onNodeWithContentDescription("Back").performClick()
-        scroll("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
+        compose.scrollToNode("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
         send("Question after clearing"); settled()
         assertEquals("NOT_CONFIGURED", vm.attempts.value.last().outcome)
         assertEquals(1, calls.size)

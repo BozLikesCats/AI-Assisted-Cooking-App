@@ -15,6 +15,7 @@ $env:THEMEALDB_LIVE_TESTS = "false"
 $env:CUISINE_LIVE_TESTS = "false"
 $env:PANTRY_LIVE_TESTS = "false"
 $env:PREFERENCE_DATA_LIVE_TESTS = "false"
+$env:RECIPE_COVERAGE_LIVE_TESTS = "false"
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
@@ -39,7 +40,7 @@ Open `Group_26/app`, not the repository root or `Group_26/app/app`. Choose JDK 1
 
 Recipe searches do not require a model key. Network failures never fall back to sample recipes. Existing ingredients are matched by name, not quantity; missing ingredient counts do not verify amounts or dietary certification.
 
-`VerifiedRecipeData` supplies reviewed facts for five TheMealDB recipes; Banana Pancakes (52855) and Baked salmon with fennel & tomatoes (52959) include publisher total time and per-serving nutrition. The other records supply explicit flavour labels only. Each fact has a source and review date, and is applied only when the fetched recipe's content fingerprint matches. Changed content or an outdated data version makes the facts unavailable. This is limited coverage, not estimated nutrition for the whole catalogue. The app's filters use protein ≥20g and calories ≤400 kcal per documented serving. Lists and details show the portion, matched flavours, data coverage and source links; original instructions are unchanged.
+`VerifiedRecipeData` supplies reviewed facts for 20 TheMealDB recipes: 17 have publisher total time, eight have complete per-serving nutrition and five have explicit flavour evidence. The original five records are retained. Some matching methods have quantity, portion or ingredient-variant differences, so their nutrition is deliberately unavailable. Time follows the published recipe's starting conditions: the chicken hot-pot uses cooked chicken, and Bubble & Squeak uses cooked leftovers. Each fact has a source and review date, and is applied only when the fetched recipe's content fingerprint matches. Changed content or an outdated data version makes the facts unavailable. This is limited coverage, not estimated nutrition for the whole catalogue. The app's filters still use protein ≥20g and calories ≤400 kcal per documented serving. Lists and details show the portion, matched flavours, data coverage and source links; original instructions are unchanged. The complete matrix and field-specific gaps are in the [stage-two coverage record](../docs/preferences-coverage-stage2-2026-10-30.md).
 
 ## Offline device checks
 
@@ -57,6 +58,10 @@ Use `-Pandroid.testInstrumentationRunnerArguments.class=package.Test#method` to 
 Normal tests do not call real services. `CuisineLiveTest` is the combined cuisine, pantry and supplementary-data check: enable only `PREFERENCE_DATA_LIVE_TESTS=true` and select `--tests "*CuisineLiveTest"`. It shares one limit of 12 serial read-only JSON requests across all checks, stops on failure, and does not call AI or download images. The old `CUISINE_LIVE_TESTS` flag also enables this same check. `PantryLiveTest` remains separately opt-in through `PANTRY_LIVE_TESTS`; do not enable it alongside the combined check. A skipped or failed live check is not evidence of online success.
 
 `TheMealDbLiveApiTest` is a separate exploratory suite, enabled only by `THEMEALDB_LIVE_TESTS=true`; it includes image requests and is not part of the bounded preference checks. Never enable it inadvertently during offline validation. Restore the flags to `false` after any intentional live run.
+
+`RecipeCoverageLiveTest` is a separate opt-in for the 20-record expansion. Set only `RECIPE_COVERAGE_LIVE_TESTS=true`, select `--tests "*RecipeCoverageLiveTest"`, and use a unique `RECIPE_COVERAGE_RUN_ID`. It makes 28 serial JSON GET requests with a hard ceiling of 32: one area list, four area filters, 20 details and three ingredient filters (butter, olive oil, salmon). Further checks reuse details; no images, model calls, automatic retries or fixture updates occur. Restore its flag to `false` afterward. `--offline` controls Gradle dependency resolution; it does not disable an explicitly enabled HTTP test. A currently listed area can have no candidates: Indian returned empty during source review; no replacement area is inferred.
+
+Normal offline checks keep all five live flags false. `RecipeCoverageIntegrationTest` verifies source-bound facts, cache reuse, time/nutrition judgments and ingredient ordering. `IngredientCoverageTest` checks reviewed aliases without approving ambiguous mixtures. `RecipeCoverageUiTest` uses a terminal HTTP interceptor and the same test JSON asset as JVM tests; the production APK does not contain this catalog.
 
 ## Preference persistence checks
 

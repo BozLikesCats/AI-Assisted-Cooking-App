@@ -377,3 +377,14 @@ The Activity-owned preferences ViewModel reads once. The app defers recipe ViewM
 Edits and Clear selections change only a draft. Save disables edits, performs one asynchronous upsert and publishes the new applied preferences only after success. Failed saves preserve the draft and prior applied value. Saving merges the four page fields into the loaded object, retaining other existing fields and avoiding derived query rules. Unsaved drafts survive navigation and recreation, while a new process restores only committed data.
 
 This change does not implement favourites UI, new recommendation rules/data, AI extraction or recommendation, cooking-session recovery, or persistent API credentials. Verification is recorded separately in the stage-one preference persistence record.
+
+
+## Preference data coverage expansion (2026-10-30)
+
+The existing source-bound fact table now covers 20 recipes (the original five plus 15 additions): 17 publisher total times, eight complete per-serving nutrition records and five explicit flavour records. Source review records correspondences and withheld fields; similar names or cooking methods alone do not establish matching nutritional amounts. Timing retains the publisher's stated starting conditions, including cooked chicken or cooked leftovers where required.
+
+The fingerprint algorithm and adapter paths are unchanged. New facts are only attached after full-detail identity/content verification. Supplement version 2026-10-30.1 invalidates older supplemental facts without rewriting Room data or changing snapshot decoding. Filter thresholds, ordering, query limits and saved-preference propagation are unchanged.
+
+Exact reviewed ingredient names extend the existing classifier. Pasta names retain possible egg content; ambiguous carriers/mixtures remain unverified. Halal-friendly remains a limited ingredient rule, not a certification. The source list includes Indian while its filter currently returns no candidates; no alternate area mapping is introduced.
+
+The 20-record JSON fixture is shared with instrumented test assets, not the production APK. The separate RECIPE_COVERAGE_LIVE_TESTS gate controls a serial 28-request acceptance run with a hard cap of 32 and cached-detail reuse. The existing combined suite retains its own 12-request limit. Coverage evidence, explicit gaps and actual verification results are recorded in the stage-two preference coverage record.

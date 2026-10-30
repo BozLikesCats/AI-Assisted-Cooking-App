@@ -38,7 +38,7 @@ def hierarchy():
     return adb("exec-out", "cat", dump_path)
 
 def seek(text, scroll=False, up=False):
-    for attempt in range(18 if scroll else 6):
+    for _ in range(18 if scroll else 6):
         xml = hierarchy()
         root = ET.fromstring(xml)
         nodes = list(root.iter("node"))

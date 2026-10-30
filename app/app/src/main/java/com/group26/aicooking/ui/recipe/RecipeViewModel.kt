@@ -107,7 +107,6 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
     // Batch details must not register cooking sources or alter other result lists.
     private val evaluationDetails = mutableMapOf<String, Recipe?>()
     private val recipeOrder get() = compareBy<Recipe>({ it.title.lowercase(Locale.ROOT) }, { it.id })
-    private fun displayRecipe(preview: RecipePreview) = preview.toDisplayRecipe()
     private fun resultOrder(flavors: Set<String>) = compareByDescending<Recipe> { it.support.matchedFlavors(flavors).isNotEmpty() }
         .then(recipeOrder)
     private fun searchKey() = state.value.let {
@@ -234,7 +233,7 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
                         recipes = if (applied.isEmpty()) emptyList() else SearchRecipes(source).search(
                             RecipeQuery(name = candidateKey.name.takeIf(String::isNotBlank),
                                 category = candidateKey.category.takeUnless { it == "All" }), applied.toSet(),
-                        ).matches.map(::displayRecipe)
+                        ).matches.map(RecipePreview::toDisplayRecipe)
                     }
                     ensureCurrent(key)
                     val candidates = recipes.filter {
@@ -255,7 +254,7 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
                 if (state.value.evaluationActive) evaluateBatch(key)
                 else {
                     val recipes = if (key.candidates.cuisines.isEmpty()) currentPool.recipes
-                        else currentPool.candidates.map(::displayRecipe)
+                        else currentPool.candidates.map(RecipePreview::toDisplayRecipe)
                     if (key.candidates.cuisines.isEmpty()) recipes.mapNotNull(::snapshot).forEach(::rememberSource)
                     mutableState.update { it.copy(recipes = recipes, status = ContentStatus.READY) }
                 }
@@ -295,8 +294,8 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
             ensureCurrent(key)
             evaluationDetails.putAll(result.details)
             mutableState.update { it.copy(
-                recipes = (it.recipes + result.matches.map(::displayRecipe)).sortedWith(resultOrder(key.flavors)),
-                unverified = (it.unverified + result.unverified.map(::displayRecipe)).sortedWith(resultOrder(key.flavors)),
+                recipes = (it.recipes + result.matches.map(RecipePreview::toDisplayRecipe)).sortedWith(resultOrder(key.flavors)),
+                unverified = (it.unverified + result.unverified.map(RecipePreview::toDisplayRecipe)).sortedWith(resultOrder(key.flavors)),
                 unverifiedReasons = it.unverifiedReasons + result.unverifiedReasons,
                 evaluatedCount = offset + candidates.size, excludedCount = it.excludedCount + result.excludedCount,
                 dataCoverage = it.dataCoverage + RecipeDataCoverage.from(result.details.values),

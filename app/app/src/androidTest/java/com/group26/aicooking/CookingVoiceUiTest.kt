@@ -118,38 +118,28 @@ class CookingVoiceUiTest {
         val gate = if (delayed) CountDownLatch(1).also(gates::add) else null
         scripts.add(Script(code, text, gate)); return gate
     }
-    private fun scroll(screen: String, matcher: SemanticsMatcher) {
-        compose.onNodeWithTag(screen).performScrollToNode(matcher); compose.onNode(matcher).performScrollTo()
-    }
     private fun show(configure: Boolean = true) {
         compose.setContent { CookingTheme { CookingApp(dependencies) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipe-card-demo-tomato-soup").fetchSemanticsNodes().isNotEmpty() }
         if (configure) {
             compose.onNodeWithTag("nav-settings").performClick()
-            scroll("settings-screen", hasTestTag("ai-temporary-key"))
+            compose.scrollToNode("settings-screen", hasTestTag("ai-temporary-key"))
             compose.onNodeWithTag("ai-temporary-key").performTextReplacement("st-synthetic-voice-only")
             compose.onNodeWithTag("ai-key-expiry").performScrollTo().performTextReplacement((System.currentTimeMillis() / 1000 + 1200).toString())
-            hideKeyboard(); scroll("settings-screen", hasText("Save settings")); compose.onNodeWithText("Save settings").performClick()
+            compose.hideKeyboard(); compose.scrollToNode("settings-screen", hasText("Save settings")); compose.onNodeWithText("Save settings").performClick()
             assertEquals(0, calls.size); compose.onNodeWithContentDescription("Back").performClick()
         }
-        scroll("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick(); compose.onNodeWithTag("confirm-review").performClick()
         compose.waitUntil(5000) { spoken.size == 1 }
     }
-    private fun hideKeyboard() {
-        compose.runOnUiThread {
-            compose.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-                .hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
-            compose.activity.currentFocus?.clearFocus()
-        }; compose.waitForIdle()
-    }
     private fun draft(text: String) {
-        scroll("cooking-screen", hasTestTag("cooking-question"))
-        compose.onNodeWithTag("cooking-question").performTextReplacement(text); hideKeyboard()
+        compose.scrollToNode("cooking-screen", hasTestTag("cooking-question"))
+        compose.onNodeWithTag("cooking-question").performTextReplacement(text); compose.hideKeyboard()
     }
     private fun ask(): (String) -> Unit {
-        scroll("cooking-screen", hasTestTag("voice-listen")); compose.onNodeWithTag("voice-listen").performClick()
+        compose.scrollToNode("cooking-screen", hasTestTag("voice-listen")); compose.onNodeWithTag("voice-listen").performClick()
         compose.waitUntil(5000) { vm.voiceState.value.round != null && voice.state.value.listening }
         return checkNotNull(voice.result)
     }
@@ -177,19 +167,19 @@ class CookingVoiceUiTest {
         assertEquals("Synthetic voice answer", spoken.last())
         compose.runOnUiThread { voice.finish() }; compose.waitForIdle(); assertEquals(1, listens.get())
         enqueue(text = "Synthetic typed answer")
-        scroll("cooking-screen", hasContentDescription("Send"))
+        compose.scrollToNode("cooking-screen", hasContentDescription("Send"))
         compose.onNodeWithContentDescription("Send").performClick(); settled()
         enqueue(text = "Synthetic explanation")
-        scroll("cooking-screen", hasText("Explain step")); compose.onNodeWithText("Explain step").performClick(); settled()
+        compose.scrollToNode("cooking-screen", hasText("Explain step")); compose.onNodeWithText("Explain step").performClick(); settled()
         assertEquals(3, calls.size); assertEquals(2, spoken.size)
-        scroll("cooking-screen", hasText("Synthetic explanation")); capture("voice-and-text")
+        compose.scrollToNode("cooking-screen", hasText("Synthetic explanation")); capture("voice-and-text")
     }
 
     @Test fun automaticStepsSurviveScrollingAndDoNotReplayAfterReturnOrRotation() {
         show(false); assertEquals(vm.state.value.step!!.instruction, spoken.single())
         compose.onNodeWithTag("voice-stop").assertIsDisplayed()
         val stops = voice.stops
-        scroll("cooking-screen", hasTestTag("voice-listen")); scroll("cooking-screen", hasTestTag("step-counter"))
+        compose.scrollToNode("cooking-screen", hasTestTag("voice-listen")); compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         assertEquals(stops, voice.stops); assertTrue(voice.state.value.speaking)
         compose.onNodeWithTag("complete-step").performClick(); compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
         assertEquals(1, spoken.size); next(); compose.waitUntil(5000) { spoken.size == 2 }
@@ -200,7 +190,7 @@ class CookingVoiceUiTest {
         compose.activityRule.scenario.recreate()
         compose.runOnUiThread { compose.activity.setContent { CookingTheme { CookingApp(dependencies) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
-        scroll("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
+        compose.scrollToNode("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
         compose.waitForIdle(); assertEquals(3, spoken.size); assertEquals(0, calls.size)
     }
 
@@ -223,11 +213,11 @@ class CookingVoiceUiTest {
         assertTrue(vm.aiState.value.toString(), vm.aiState.value.canRetry)
         val interrupted = ask()
         compose.waitForIdle(); compose.onNodeWithTag("cooking-screen").performScrollToIndex(0)
-        scroll("cooking-screen", hasTestTag("ai-retry")); compose.onNodeWithTag("ai-retry").performClick(); settled()
+        compose.scrollToNode("cooking-screen", hasTestTag("ai-retry")); compose.onNodeWithTag("ai-retry").performClick(); settled()
         compose.waitUntil(5000) { spoken.size == 2 }
         compose.runOnUiThread { interrupted("Late transcript after manual retry") }
         assertEquals(2, calls.size); assertFalse(vm.aiState.value.canRetry)
-        scroll("cooking-screen", hasTestTag("voice-status"))
+        compose.scrollToNode("cooking-screen", hasTestTag("voice-status"))
         compose.onNodeWithTag("voice-status").assertTextContains("too long", substring = true)
         assertEquals(5000, vm.state.value.messages.last().text.length)
         compose.waitForIdle(); assertEquals(2, spoken.size); assertEquals(2, listens.get()); capture("tts-fallback")
@@ -250,7 +240,7 @@ class CookingVoiceUiTest {
 
     @Test fun backgroundAndTimerTransitionsStopAudioButTicksAndAiCancelKeepTimer() {
         show(); next(); compose.waitUntil(5000) { spoken.size == 2 }
-        scroll("cooking-screen", hasText("Confirm timer condition")); compose.onNodeWithText("Confirm timer condition").performClick()
+        compose.scrollToNode("cooking-screen", hasText("Confirm timer condition")); compose.onNodeWithText("Confirm timer condition").performClick()
         compose.onNodeWithText("Start timer", useUnmergedTree = true).performClick(); compose.waitForIdle()
         val round = ask(); val timer = vm.state.value.timer!!
         compose.mainClock.advanceTimeBy(1200); compose.waitForIdle()
@@ -269,7 +259,7 @@ class CookingVoiceUiTest {
     @Test fun invalidTranscriptsStayVisibleWithoutReplacingTheDraftOrSendingHttp() {
         show(false); draft("Preserved draft"); ask(); compose.runOnUiThread { voice.final(" ") }; settled()
         val text = "x".repeat(1001); ask(); compose.runOnUiThread { voice.final(text) }; settled()
-        scroll("cooking-screen", hasTestTag("voice-transcript")); compose.onNodeWithTag("voice-transcript").assertTextEquals(text)
+        compose.scrollToNode("cooking-screen", hasTestTag("voice-transcript")); compose.onNodeWithTag("voice-transcript").assertTextEquals(text)
         assertEquals("Preserved draft", vm.state.value.question); assertEquals(0, calls.size)
         ask(); compose.runOnUiThread { voice.final("Unconfigured spoken question") }; settled()
         assertEquals("NOT_CONFIGURED", vm.attempts.value.last().outcome); assertEquals(0, calls.size)
@@ -314,14 +304,14 @@ class CookingVoiceUiTest {
         assertEquals(1, listens.get())
         compose.runOnUiThread { voice.failNextSpeech = true; voice.final("Playback failure question") }
         settled(); compose.waitUntil(5000) { spoken.size == 2 }
-        scroll("cooking-screen", hasTestTag("voice-status"))
+        compose.scrollToNode("cooking-screen", hasTestTag("voice-status"))
         compose.onNodeWithTag("voice-status").assertTextContains("playback failed", substring = true)
         compose.runOnUiThread { duplicate("Repeated final callback") }
         assertEquals(1, calls.size); assertEquals("Synthetic voice answer", vm.state.value.messages.last().text)
         val gate = checkNotNull(enqueue(text = "Answer during confirmation", delayed = true)); ask()
         compose.runOnUiThread { voice.final("Confirmation question") }; compose.waitUntil(5000) { calls.size == 2 }
         // The request-status item can move this lazy row outside the viewport.
-        scroll("cooking-screen", hasTestTag("voice-listen"))
+        compose.scrollToNode("cooking-screen", hasTestTag("voice-listen"))
         compose.onNodeWithTag("voice-listen").assertIsNotEnabled()
         compose.onNodeWithText("Read aloud").assertIsNotEnabled()
         compose.onNodeWithTag("complete-step").performClick(); assertTrue(vm.aiState.value.running)
@@ -338,7 +328,7 @@ class CookingVoiceUiTest {
         }
         rotationGate.countDown()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
-        scroll("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
+        compose.scrollToNode("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
         settled(); assertTrue(previousVoice.closed); assertTrue(calls.last().isCanceled())
         assertEquals(3, calls.size); assertEquals(2, spoken.size)
     }
