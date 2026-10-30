@@ -2,7 +2,7 @@ package com.group26.aicooking.ui.recipe
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -21,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.R
@@ -62,7 +63,6 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     onRecipe: (Recipe) -> Unit) {
     val searchFiltered = state.query.isNotBlank() || state.category != "All"
     val filtered = searchFiltered || state.hasPreferenceFilters
-    val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("recipes-screen").semantics {
             stateDescription = when (state.status) {
@@ -80,22 +80,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
             item(key = "search") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RecipeSearchField(state.query) { onEvent(RecipeEvent.Search(it)) }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.categories.forEach { category ->
-                            val selected = state.category == category
-                            FilterChip(selected, { onEvent(RecipeEvent.SelectCategory(category)) },
-                                label = { Text(category, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium) },
-                                leadingIcon = if (selected) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("recipe-category-$category"),
-                                shape = RoundedCornerShape(50),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = colors.surface, labelColor = colors.onSurfaceVariant,
-                                    selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary,
-                                    selectedLeadingIconColor = colors.onPrimary),
-                                border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant))
-                        }
-                    }
+                    RecipeCategoryFilter(state.categories, state.category) { onEvent(RecipeEvent.SelectCategory(it)) }
                 }
             }
             if (state.hasPreferenceFilters || state.unappliedPreferences.isNotEmpty()) item(key = "preferences") {
@@ -174,6 +159,66 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
             }
         }
     }
+}
+
+@Composable
+private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: String, onSelect: (String) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
+    val filtered = selectedCategory != "All"
+    OutlinedButton({ focus.clearFocus(); expanded = true },
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("recipe-category-filter")
+            .semantics { stateDescription = "Selected category: $selectedCategory" },
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        border = BorderStroke(1.dp, if (filtered) colors.primary else colors.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (filtered) colors.primaryContainer else colors.surface,
+            contentColor = colors.primary)) {
+        Icon(painterResource(R.drawable.ic_filter), null, Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(if (filtered) selectedCategory else "All categories", Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(22.dp))
+    }
+    if (expanded) AlertDialog(
+        onDismissRequest = { expanded = false },
+        modifier = Modifier.testTag("recipe-category-dialog"),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = colors.background,
+        title = { Text("Choose a category", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                categories.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { category ->
+                            val selected = category == selectedCategory
+                            FilterChip(selected, {
+                                expanded = false
+                                if (!selected) onSelect(category)
+                            }, label = {
+                                Text(if (category == "All") "All categories" else category,
+                                    Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("recipe-category-$category"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = colors.surface, labelColor = colors.onSurface,
+                                    selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                                border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant))
+                        }
+                        if (row.size < columns) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({ expanded = false }, Modifier.testTag("close-category-dialog")) { Text("Close") }
+        })
 }
 
 @Composable

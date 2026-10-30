@@ -57,6 +57,20 @@ class PrototypeUiTest {
         compose.waitForIdle()
     }
 
+    private fun openCategoryFilter() {
+        scrollTo("recipes-screen", hasTestTag("recipe-category-filter"))
+        compose.onNodeWithTag("recipe-category-filter").performClick()
+        compose.onNodeWithTag("recipe-category-dialog").assertIsDisplayed()
+    }
+
+    private fun selectCategory(category: String) {
+        openCategoryFilter()
+        compose.onNodeWithTag("recipe-category-$category").performScrollTo().performClick()
+        compose.onNodeWithTag("recipe-category-dialog").assertDoesNotExist()
+        waitForRecipes()
+        compose.onNodeWithTag("recipe-category-filter").assertTextEquals(if (category == "All") "All categories" else category)
+    }
+
     private fun capture(name: String) {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -398,8 +412,17 @@ class PrototypeUiTest {
         compose.onNodeWithTag("ingredients-screen").assertExists()
         compose.onNodeWithTag("nav-recipes").performClick()
 
-        scrollTo("recipes-screen", hasTestTag("recipe-category-Chicken"))
-        compose.onNodeWithTag("recipe-category-Chicken").performClick().assertIsSelected()
+        openCategoryFilter()
+        compose.onNodeWithTag("recipe-category-All").assertIsSelected()
+        capture("home-category-dialog")
+        compose.onNodeWithTag("close-category-dialog").performClick()
+        selectCategory("Chicken")
+        openCategoryFilter()
+        compose.onNodeWithTag("recipe-category-Chicken").assertIsSelected()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("recipe-category-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-category-Chicken").assertIsSelected()
+        compose.onNodeWithTag("close-category-dialog").performClick()
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-lemon-chicken"))
         compose.onNodeWithTag("recipe-card-demo-lemon-chicken").assertIsDisplayed()
         compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertDoesNotExist()
@@ -408,8 +431,8 @@ class PrototypeUiTest {
         capture("home-category")
         scrollTo("recipes-screen", hasTestTag("clear-recipe-filters"))
         compose.onNodeWithTag("clear-recipe-filters").performClick()
-        scrollTo("recipes-screen", hasTestTag("recipe-category-All"))
-        compose.onNodeWithTag("recipe-category-All").assertIsSelected()
+        scrollTo("recipes-screen", hasTestTag("recipe-category-filter"))
+        compose.onNodeWithTag("recipe-category-filter").assertTextEquals("All categories")
 
         scrollTo("recipes-screen", hasTestTag("recipe-search"))
         compose.onNodeWithTag("recipe-search").performTextInput("pasta")
@@ -425,8 +448,8 @@ class PrototypeUiTest {
             androidx.compose.ui.text.AnnotatedString(""),
         ))
         compose.hideKeyboard()
-        scrollTo("recipes-screen", hasTestTag("recipe-category-All"))
-        compose.onNodeWithTag("recipe-category-All").assertIsSelected()
+        scrollTo("recipes-screen", hasTestTag("recipe-category-filter"))
+        compose.onNodeWithTag("recipe-category-filter").assertTextEquals("All categories")
         compose.onNodeWithTag("clear-recipe-filters").assertDoesNotExist()
 
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
@@ -477,8 +500,7 @@ class PrototypeUiTest {
         repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
         scrollTo("recipes-screen", hasTestTag("clear-recipe-filters"))
         compose.onNodeWithTag("clear-recipe-filters").performClick(); waitForOnlineRecipes()
-        scrollTo("recipes-screen", hasTestTag("recipe-category-Seafood"))
-        compose.onNodeWithTag("recipe-category-Seafood").performClick(); waitForOnlineRecipes()
+        selectCategory("Seafood"); waitForOnlineRecipes()
         capture("online-category")
         openFirstRecipe(); capture("online-lookup")
     }
@@ -605,7 +627,7 @@ class PrototypeUiTest {
     @Test fun savedCuisinesFilterBrowseAndOpenExistingCookingFlow() {
         waitForRecipes()
         compose.onNodeWithTag("nav-preferences").performClick()
-        for (label in listOf("Spicy", "Italian", "British")) {
+        for (label in listOf("10–30 min", "Italian", "British")) {
             scrollTo("preferences-screen", hasText(label))
             compose.onNodeWithText(label).performClick()
         }
@@ -616,14 +638,13 @@ class PrototypeUiTest {
         scrollTo("recipes-screen", hasTestTag("applied-cuisines"))
         compose.onNodeWithTag("applied-cuisines").assertTextEquals("Applied cuisines: British, Italian")
         scrollTo("recipes-screen", hasTestTag("checked-preferences"))
-        compose.onNodeWithTag("checked-preferences").assertTextContains("Flavor: Spicy", substring = true)
+        compose.onNodeWithTag("checked-preferences").assertTextContains("Time: 10–30 min", substring = true)
         capture("preferences-stage2-cuisine-results")
         compose.runOnIdle {
             val state = ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value
             assertEquals(setOf("demo-tomato-soup", "demo-mushroom-pasta", "demo-egg-toast"), state.visibleRecipes.map { it.id }.toSet())
         }
-        scrollTo("recipes-screen", hasTestTag("recipe-category-Vegetarian"))
-        compose.onNodeWithTag("recipe-category-Vegetarian").performClick()
+        selectCategory("Vegetarian")
         scrollTo("recipes-screen", hasTestTag("recipe-search"))
         compose.onNodeWithTag("recipe-search").performTextInput("Garden")
         compose.hideKeyboard(); waitForRecipes()
