@@ -42,7 +42,7 @@ class CookingVoiceTest {
     }
     private fun consume(vm: CookingViewModel): CookingSpeech? = vm.voiceState.value.speech?.let { vm.takeSpeech(it.id) }
     private fun voice(vm: CookingViewModel, text: String = "Explain this step"): CookingVoiceRound {
-        val round = checkNotNull(vm.beginVoiceQuestion()); vm.submitVoiceTranscript(round, text); return round
+        val round = checkNotNull(vm.beginVoiceInput()); vm.submitVoiceTranscript(round, text); return round
     }
     private fun startTimer(vm: CookingViewModel) { vm.onEvent(CookingEvent.StartTimer); vm.onEvent(CookingEvent.Confirm) }
 
@@ -66,11 +66,11 @@ class CookingVoiceTest {
     }
 
     @Test fun editsStopAndNewRoundsRejectOldCallbacksBeforeRecomposition() = runTest(dispatcher) {
-        val vm = model(); val first = checkNotNull(vm.beginVoiceQuestion())
-        assertNull(vm.beginVoiceQuestion())
+        val vm = model(); val first = checkNotNull(vm.beginVoiceInput())
+        assertNull(vm.beginVoiceInput())
         vm.onEvent(CookingEvent.Question("Keep my edit")); vm.submitVoiceTranscript(first, "Stale edit")
-        val second = checkNotNull(vm.beginVoiceQuestion()); vm.stopVoice()
-        val third = checkNotNull(vm.beginVoiceQuestion()); vm.submitVoiceTranscript(second, "Stale round")
+        val second = checkNotNull(vm.beginVoiceInput()); vm.stopVoice()
+        val third = checkNotNull(vm.beginVoiceInput()); vm.submitVoiceTranscript(second, "Stale round")
         vm.submitVoiceTranscript(third, "Current question"); runCurrent()
         assertEquals("Current question", requests.single().input.getValue("question").jsonPrimitive.content)
         assertEquals("Keep my edit", vm.state.value.question)
@@ -100,7 +100,7 @@ class CookingVoiceTest {
         val vm = model()
         respond = { throw AiFailure("SERVICE", "Synthetic service failure", true) }
         voice(vm, "Original voice question"); runCurrent()
-        val newRound = checkNotNull(vm.beginVoiceQuestion())
+        val newRound = checkNotNull(vm.beginVoiceInput())
         respond = { reply(it) }; vm.retryAi(); runCurrent()
         assertFalse(vm.isVoiceRoundCurrent(newRound))
         vm.submitVoiceTranscript(newRound, "Late transcript after retry"); runCurrent()
@@ -118,18 +118,18 @@ class CookingVoiceTest {
         release(); vm.enterPage(); assertNull(consume(vm))
         vm.onEvent(CookingEvent.Restart); assertNotNull(consume(vm))
         repeat(vm.state.value.recipe!!.steps.size) { vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm); consume(vm) }
-        assertTrue(vm.state.value.completed); assertNull(vm.beginVoiceQuestion()); assertNull(consume(vm))
+        assertTrue(vm.state.value.completed); assertNull(vm.beginVoiceInput()); assertNull(consume(vm))
     }
 
     @Test fun timerTicksKeepRecordingButSemanticChangesAndConfigurationInvalidateIt() = runTest(dispatcher) {
         val vm = model(); startTimer(vm); runCurrent(); assertNull(consume(vm))
-        val round = checkNotNull(vm.beginVoiceQuestion()); advanceTimeBy(1000); runCurrent()
+        val round = checkNotNull(vm.beginVoiceInput()); advanceTimeBy(1000); runCurrent()
         assertTrue(vm.isVoiceRoundCurrent(round)); vm.onEvent(CookingEvent.CancelTimer)
         assertFalse(vm.isVoiceRoundCurrent(round)); vm.submitVoiceTranscript(round, "Old timer"); assertNull(consume(vm))
-        val next = checkNotNull(vm.beginVoiceQuestion()); vm.onAiConfigurationChanged()
+        val next = checkNotNull(vm.beginVoiceInput()); vm.onAiConfigurationChanged()
         vm.submitVoiceTranscript(next, "Old config"); runCurrent(); assertTrue(requests.isEmpty())
         assertNull(consume(vm))
-        startTimer(vm); runCurrent(); val finishing = checkNotNull(vm.beginVoiceQuestion())
+        startTimer(vm); runCurrent(); val finishing = checkNotNull(vm.beginVoiceInput())
         advanceTimeBy(60_000); runCurrent()
         assertEquals(TimerStatus.FINISHED, vm.state.value.timer!!.status)
         assertFalse(vm.isVoiceRoundCurrent(finishing)); assertNull(consume(vm))
@@ -137,10 +137,10 @@ class CookingVoiceTest {
 
     @Test fun pageLeaveAndConfirmationDiscardSpeechWithoutReplayingOnReturn() = runTest(dispatcher) {
         val vm = model(); val leave = vm.enterPage(); startTimer(vm); runCurrent()
-        val round = checkNotNull(vm.beginVoiceQuestion()); leave(); vm.submitVoiceTranscript(round, "Left page")
+        val round = checkNotNull(vm.beginVoiceInput()); leave(); vm.submitVoiceTranscript(round, "Left page")
         vm.enterPage(); assertNull(consume(vm)); assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
         respond = { delay(1000); reply(it) }; voice(vm); runCurrent()
-        assertNull(vm.beginVoiceQuestion()); vm.onEvent(CookingEvent.Next)
+        assertNull(vm.beginVoiceInput()); vm.onEvent(CookingEvent.Next)
         advanceTimeBy(1000); runCurrent(); assertTrue(vm.state.value.messages.any { it.text == "Synthetic spoken answer" })
         assertNull(consume(vm)); vm.onEvent(CookingEvent.Dismiss); assertNull(consume(vm))
     }

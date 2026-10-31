@@ -13,10 +13,11 @@ import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 data class VoiceState(val status: String = "Voice idle", val listening: Boolean = false, val speaking: Boolean = false)
+enum class SpeechOutcome { COMPLETED, FAILED, CANCELLED }
 interface VoiceController {
     val state: StateFlow<VoiceState>
     fun listen(onText: (String) -> Unit)
-    fun speak(text: String)
+    fun speak(text: String, onFinished: (SpeechOutcome) -> Unit = {})
     fun stop()
     fun close()
 }
@@ -31,6 +32,7 @@ class AndroidVoiceController(context: Context) : VoiceController {
     private var generation = 0L
     private var closed = false
     private var pendingSpeech: Pair<Long, String>? = null
+    private var speechCompletion: Pair<Long, (SpeechOutcome) -> Unit>? = null
 
     override fun listen(onText: (String) -> Unit) {
         check(Looper.myLooper() == Looper.getMainLooper())
@@ -81,40 +83,55 @@ class AndroidVoiceController(context: Context) : VoiceController {
         } catch (_: Exception) { recognizer?.destroy(); recognizer = null; state.value = VoiceState("Speech service could not start. Use text input.") }
     }
 
-    override fun speak(text: String) {
+    override fun speak(text: String, onFinished: (SpeechOutcome) -> Unit) {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (closed || text.isBlank()) return
+        if (closed || text.isBlank()) { onFinished(SpeechOutcome.FAILED); return }
         stop()
         if (text.length > TextToSpeech.getMaxSpeechInputLength()) {
-            state.value = VoiceState("Text is too long for one utterance. Read the text on screen."); return
+            state.value = VoiceState("Text is too long for one utterance. Read the text on screen.")
+            onFinished(SpeechOutcome.FAILED); return
         }
         pendingSpeech = generation to text
+        speechCompletion = generation to onFinished
         state.value = VoiceState("Preparing speech…", speaking = true)
         if (ready) speakPending()
         else if (tts == null) {
             state.value = VoiceState("Initializing English TTS…", speaking = true)
-            tts = TextToSpeech(context) { result -> main.post {
+            tts = try { TextToSpeech(context) { result -> main.post {
                 if (closed) return@post
                 val engine = tts ?: return@post
-                val language = if (result == TextToSpeech.SUCCESS) engine.setLanguage(Locale.US) else TextToSpeech.ERROR
+                val language = runCatching {
+                    if (result == TextToSpeech.SUCCESS) engine.setLanguage(Locale.US) else TextToSpeech.ERROR
+                }.getOrDefault(TextToSpeech.ERROR)
                 ready = language >= TextToSpeech.LANG_AVAILABLE
                 if (!ready) {
-                    val pending = pendingSpeech
-                    pendingSpeech = null
                     engine.shutdown(); tts = null
-                    if (pending?.first == generation)
-                        state.value = VoiceState("English TTS data or engine unavailable. Read the visible text.")
+                    finishSpeech(generation, SpeechOutcome.FAILED, "English TTS data or engine unavailable. Read the visible text.")
                 } else {
                     // Keep every reading at a comfortable pace, including automatic step guidance.
                     engine.setSpeechRate(0.8f)
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) { main.post { if (utteranceId == generation.toString() && !closed) state.value = VoiceState("Speaking in English", speaking = true) } }
-                        override fun onDone(utteranceId: String?) { main.post { if (utteranceId == generation.toString() && !closed) state.value = VoiceState("Speech finished") } }
-                        @Deprecated("Platform callback") override fun onError(utteranceId: String?) { main.post { if (utteranceId == generation.toString() && !closed) state.value = VoiceState("TTS engine failed. Read the visible text.") } }
+                        override fun onStart(utteranceId: String?) { main.post {
+                            if (utteranceId == generation.toString() && !closed && speechCompletion?.first == generation)
+                                state.value = VoiceState("Speaking in English", speaking = true)
+                        } }
+                        override fun onDone(utteranceId: String?) = complete(utteranceId, SpeechOutcome.COMPLETED, "Speech finished")
+                        @Deprecated("Platform callback") override fun onError(utteranceId: String?) =
+                            complete(utteranceId, SpeechOutcome.FAILED, "TTS engine failed. Read the visible text.")
+                        override fun onError(utteranceId: String?, errorCode: Int) =
+                            complete(utteranceId, SpeechOutcome.FAILED, "TTS engine failed. Read the visible text.")
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) =
+                            complete(utteranceId, SpeechOutcome.CANCELLED, "Voice stopped")
+                        private fun complete(id: String?, outcome: SpeechOutcome, status: String) {
+                            main.post { id?.toLongOrNull()?.let { finishSpeech(it, outcome, status) } }
+                        }
                     })
                     speakPending()
                 }
-            } }
+            } } } catch (_: Exception) {
+                finishSpeech(generation, SpeechOutcome.FAILED, "TTS could not start. Read the visible text.")
+                null
+            }
         }
     }
 
@@ -122,16 +139,26 @@ class AndroidVoiceController(context: Context) : VoiceController {
         val (token, text) = pendingSpeech ?: return
         pendingSpeech = null
         if (!valid(token)) return
-        if (tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, token.toString()) != TextToSpeech.SUCCESS)
-            state.value = VoiceState("TTS could not speak. Read the visible text.")
+        if (runCatching { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, token.toString()) }.getOrNull() != TextToSpeech.SUCCESS)
+            finishSpeech(token, SpeechOutcome.FAILED, "TTS could not speak. Read the visible text.")
+    }
+    // 先消费回调再通知调用者；同步停止和迟到的系统回调不能重复完成同一次播报。
+    private fun finishSpeech(token: Long, outcome: SpeechOutcome, status: String) {
+        val callback = speechCompletion?.takeIf { valid(token) && it.first == token }?.second ?: return
+        speechCompletion = null; pendingSpeech = null
+        state.value = VoiceState(status)
+        callback(outcome)
     }
     private fun valid(token: Long) = !closed && generation == token
     override fun stop() {
         check(Looper.myLooper() == Looper.getMainLooper())
+        val callback = speechCompletion?.second
+        speechCompletion = null
         generation++; pendingSpeech = null
         recognizer?.cancel(); recognizer?.destroy(); recognizer = null
         tts?.stop()
         state.value = VoiceState("Voice stopped")
+        callback?.invoke(SpeechOutcome.CANCELLED)
     }
     override fun close() { stop(); closed = true; tts?.shutdown(); tts = null; ready = false }
 }
@@ -139,7 +166,10 @@ class AndroidVoiceController(context: Context) : VoiceController {
 class FixedVoiceController : VoiceController {
     override val state = MutableStateFlow(VoiceState("Voice test double · no audio"))
     override fun listen(onText: (String) -> Unit) { state.value = VoiceState("Fixed transcript · no recording"); onText("tomato and garlic") }
-    override fun speak(text: String) { state.value = VoiceState("Fixed TTS state · no playback", speaking = true) }
+    override fun speak(text: String, onFinished: (SpeechOutcome) -> Unit) {
+        state.value = VoiceState("Fixed TTS completed · no playback")
+        onFinished(SpeechOutcome.COMPLETED)
+    }
     override fun stop() { state.value = VoiceState("Voice test double stopped") }
     override fun close() = stop()
 }

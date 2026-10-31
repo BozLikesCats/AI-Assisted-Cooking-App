@@ -4,6 +4,9 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.*
+import com.group26.aicooking.voice.CookingVoiceIntent
+import com.group26.aicooking.voice.parseCookingVoiceIntent
+import com.group26.aicooking.voice.SpeechOutcome
 import kotlinx.serialization.json.*
 import com.group26.aicooking.ui.prototype.ReviewedRecipePreview
 import com.group26.aicooking.domain.model.Timer
@@ -12,6 +15,8 @@ import com.group26.aicooking.domain.usecase.TimerManager
 import com.group26.aicooking.domain.usecase.TimerStartResult
 import java.util.UUID
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,11 +25,16 @@ import kotlinx.coroutines.flow.update
 data class ChatMessage(val text: String, val fromUser: Boolean = false, val label: String = "LOCAL")
 enum class PendingCookingAction { NEXT, PREVIOUS, START_TIMER, FINISH }
 enum class PreviewAcceptance { ACCEPTED, ALREADY_ACCEPTED, REPLACE_REQUIRED, EXPIRED, INVALID }
+enum class CookingVoicePurpose { INPUT, CONFIRMATION }
+enum class CookingSpeechPurpose { GUIDANCE, CONFIRMATION, COMPLETION }
+enum class VoiceSubmission { COMMAND, QUESTION, CONFIRMATION, REJECTED }
 
 data class CookingVoiceRound(val id: Long, val sessionId: String, val stepId: String,
-    val contextGeneration: Long, val inputRevision: Long)
+    val contextGeneration: Long, val inputRevision: Long,
+    val purpose: CookingVoicePurpose = CookingVoicePurpose.INPUT, val confirmationId: String? = null)
 data class CookingSpeech(val id: String, val text: String, val sessionId: String, val stepId: String,
-    val contextGeneration: Long)
+    val contextGeneration: Long, val purpose: CookingSpeechPurpose = CookingSpeechPurpose.GUIDANCE,
+    val confirmationId: String? = null)
 data class CookingVoiceState(val revision: Long = 0, val round: CookingVoiceRound? = null,
     val speech: CookingSpeech? = null, val transcript: String? = null)
 
@@ -35,6 +45,7 @@ data class CookingUiState(
     val messages: List<ChatMessage> = emptyList(),
     val question: String = "",
     val pending: PendingCookingAction? = null,
+    val confirmationId: String? = null,
     val timer: Timer? = null,
     val completed: Boolean = false,
     val notice: String? = null,
@@ -45,6 +56,19 @@ data class CookingUiState(
     val previewId get() = preview?.previewId
     val step get() = recipe?.steps?.getOrNull(stepIndex)
     val isLastStep get() = recipe?.steps?.lastIndex == stepIndex
+    val hasStepConfirmation get() = confirmationId != null && pending in
+        setOf(PendingCookingAction.NEXT, PendingCookingAction.PREVIOUS, PendingCookingAction.FINISH)
+    val confirmationTitle get() = when (pending) {
+        PendingCookingAction.NEXT -> "Have you completed this step?"
+        PendingCookingAction.PREVIOUS -> "Return to the previous step?"
+        PendingCookingAction.FINISH -> "Have you finished the final step?"
+        else -> "Is the starting condition met?"
+    }
+    val confirmationDescription get() = if (pending == PendingCookingAction.START_TIMER)
+        step?.startCondition.orEmpty() + " The countdown starts after you confirm."
+        else if (timer?.status == TimerStatus.RUNNING) "Continuing will cancel the active timer."
+        else "Your step changes only after you confirm."
+    val confirmationPrompt get() = "$confirmationTitle $confirmationDescription Say yes or confirm to continue, or no or cancel to stay."
 }
 
 sealed interface CookingEvent {
@@ -79,6 +103,9 @@ class CookingViewModel(
     private var voiceRound = 0L
     private var stepVisit = 0L
     private var announcedVisit = -1L
+    private var activeSpeech: CookingSpeech? = null
+    private var speechDeadline: Job? = null
+    private var listeningDeadline: Job? = null
     init { viewModelScope.launch { timers.state.collect { it?.let(::publishTimer) } } }
     val aiState = task.state
     val aiLabel get() = ai.label
@@ -107,30 +134,91 @@ class CookingViewModel(
     }
 
     // 轮次先消费再发送，草稿独立保留；配置、页面与业务变化会直接清除当前轮次。
-    fun beginVoiceQuestion(): CookingVoiceRound? {
+    fun beginVoiceInput(): CookingVoiceRound? = beginVoiceRound(CookingVoicePurpose.INPUT)
+
+    fun beginVoiceConfirmation(confirmationId: String): CookingVoiceRound? =
+        if (state.value.confirmationId == confirmationId) beginVoiceRound(CookingVoicePurpose.CONFIRMATION) else null
+
+    private fun beginVoiceRound(purpose: CookingVoicePurpose): CookingVoiceRound? {
         val current = state.value
-        if (!canUseVoice() || voiceState.value.round != null) return null
+        if (!canUseVoice(purpose) || voiceState.value.round != null) return null
         stopVoice()
         val round = CookingVoiceRound(++voiceRound, current.sessionId!!, current.step!!.id,
-            current.contextGeneration, current.inputRevision)
+            current.contextGeneration, current.inputRevision, purpose,
+            current.confirmationId.takeIf { purpose == CookingVoicePurpose.CONFIRMATION })
+        mutableState.update { it.copy(notice = null) }
         mutableVoice.value = voiceState.value.copy(round = round, transcript = null)
         return round
     }
 
-    fun isVoiceRoundCurrent(round: CookingVoiceRound): Boolean = canUseVoice() && voiceState.value.round == round &&
+    fun isVoiceRoundCurrent(round: CookingVoiceRound): Boolean = canUseVoice(round.purpose) && voiceState.value.round == round &&
         state.value.sessionId == round.sessionId && state.value.step?.id == round.stepId &&
-        state.value.contextGeneration == round.contextGeneration && state.value.inputRevision == round.inputRevision
+        state.value.contextGeneration == round.contextGeneration && state.value.inputRevision == round.inputRevision &&
+        (round.purpose != CookingVoicePurpose.CONFIRMATION || round.confirmationId == state.value.confirmationId)
 
-    fun submitVoiceTranscript(round: CookingVoiceRound, text: String) {
-        if (!isVoiceRoundCurrent(round)) return
+    fun onVoiceListening(round: CookingVoiceRound) {
+        if (!isVoiceRoundCurrent(round) || round.purpose != CookingVoicePurpose.CONFIRMATION) return
+        listeningDeadline?.cancel()
+        listeningDeadline = viewModelScope.launch {
+            delay(10_000)
+            if (isVoiceRoundCurrent(round)) voiceFailed("No confirmation heard. Use the buttons or try voice confirmation again.")
+        }
+    }
+
+    fun submitVoiceTranscript(round: CookingVoiceRound, text: String): VoiceSubmission {
+        if (!isVoiceRoundCurrent(round)) return VoiceSubmission.REJECTED
         stopVoice()
         val question = text.trim()
         mutableVoice.value = voiceState.value.copy(transcript = question)
-        ask(question, clearEditor = false, spokenQuestion = true)
+        if (question.isBlank() || question.length > 1000) {
+            mutableState.update { it.copy(notice = "Use 1–1000 characters. Nothing was sent or truncated.") }
+            return VoiceSubmission.REJECTED
+        }
+        val intent = parseCookingVoiceIntent(question, round.purpose == CookingVoicePurpose.CONFIRMATION)
+        if (round.purpose == CookingVoicePurpose.CONFIRMATION) {
+            when (intent) {
+                CookingVoiceIntent.CONFIRM -> onEvent(CookingEvent.Confirm)
+                CookingVoiceIntent.CANCEL -> {
+                    onEvent(CookingEvent.Dismiss)
+                    offerSpeech(UUID.randomUUID().toString(), "The current step is unchanged.")
+                }
+                else -> mutableState.update { it.copy(notice = "Say yes or confirm, or no or cancel. You can also use the buttons.") }
+            }
+            return if (intent == CookingVoiceIntent.CONFIRM || intent == CookingVoiceIntent.CANCEL)
+                VoiceSubmission.CONFIRMATION else VoiceSubmission.REJECTED
+        }
+        when (intent) {
+            CookingVoiceIntent.NEXT, CookingVoiceIntent.COMPLETE, CookingVoiceIntent.PREVIOUS -> {
+                onEvent(if (intent == CookingVoiceIntent.PREVIOUS) CookingEvent.Previous else CookingEvent.Next)
+                if (state.value.hasStepConfirmation) offerSpeech(UUID.randomUUID().toString(), state.value.confirmationPrompt,
+                    CookingSpeechPurpose.CONFIRMATION)
+                else {
+                    mutableState.update { it.copy(notice = "You are already at the first step.") }
+                    offerSpeech(UUID.randomUUID().toString(), "You are already at the first step.")
+                }
+            }
+            CookingVoiceIntent.REPEAT -> {
+                onEvent(CookingEvent.Repeat)
+                offerSpeech(UUID.randomUUID().toString(), state.value.step!!.instruction)
+            }
+            else -> {
+                ask(question, clearEditor = false, spokenQuestion = true)
+                return VoiceSubmission.QUESTION
+            }
+        }
+        return VoiceSubmission.COMMAND
     }
 
     fun stopVoice() {
+        speechDeadline?.cancel(); speechDeadline = null
+        listeningDeadline?.cancel(); listeningDeadline = null
+        activeSpeech = null
         mutableVoice.value = voiceState.value.copy(revision = voiceState.value.revision + 1, round = null, speech = null)
+    }
+
+    fun voiceFailed(message: String) {
+        stopVoice()
+        mutableState.update { it.copy(notice = message) }
     }
 
     fun prepareManualSpeech(): Boolean {
@@ -139,14 +227,16 @@ class CookingViewModel(
         return true
     }
 
-    private fun canUseVoice() = pageActive && !state.value.completed && state.value.step != null &&
-        state.value.sessionId != null && state.value.pending == null && !aiState.value.running
+    private fun canUseVoice(purpose: CookingVoicePurpose = CookingVoicePurpose.INPUT) = pageActive &&
+        !state.value.completed && state.value.step != null && state.value.sessionId != null && !aiState.value.running &&
+        if (purpose == CookingVoicePurpose.CONFIRMATION) state.value.hasStepConfirmation else state.value.pending == null
 
-    private fun offerSpeech(id: String, text: String) {
+    private fun offerSpeech(id: String, text: String, purpose: CookingSpeechPurpose = CookingSpeechPurpose.GUIDANCE) {
         val current = state.value
-        if (!pageActive || current.pending != null || current.completed || current.sessionId == null || current.step == null) return
-        mutableVoice.value = voiceState.value.copy(speech = CookingSpeech(id, text, current.sessionId,
-            current.step!!.id, current.contextGeneration))
+        if (current.sessionId == null || current.step == null) return
+        val speech = CookingSpeech(id, text, current.sessionId, current.step!!.id, current.contextGeneration,
+            purpose, current.confirmationId.takeIf { purpose == CookingSpeechPurpose.CONFIRMATION })
+        if (speechFitsContext(speech)) mutableVoice.value = voiceState.value.copy(speech = speech)
     }
 
     private fun offerStepSpeech() {
@@ -157,10 +247,39 @@ class CookingViewModel(
 
     // 在调用 TTS 前取走事件：失败、重组、返回页面都不自动补播。
     fun takeSpeech(id: String): CookingSpeech? {
+        if (aiState.value.running) return null
         val speech = voiceState.value.speech?.takeIf { it.id == id } ?: return null
         mutableVoice.value = voiceState.value.copy(speech = null)
-        return speech.takeIf { canUseVoice() && it.sessionId == state.value.sessionId && it.stepId == state.value.step?.id &&
-            it.contextGeneration == state.value.contextGeneration }
+        if (!speechFitsContext(speech)) return null
+        activeSpeech = speech
+        if (speech.purpose == CookingSpeechPurpose.CONFIRMATION) speechDeadline = viewModelScope.launch {
+            delay(30_000)
+            if (isSpeechCurrent(speech)) voiceFailed("Confirmation speech did not finish. Use the buttons or try voice confirmation again.")
+        }
+        return speech
+    }
+
+    private fun speechFitsContext(speech: CookingSpeech): Boolean = pageActive &&
+        speech.sessionId == state.value.sessionId && speech.stepId == state.value.step?.id &&
+        speech.contextGeneration == state.value.contextGeneration && when (speech.purpose) {
+            CookingSpeechPurpose.GUIDANCE -> !state.value.completed && state.value.pending == null
+            CookingSpeechPurpose.CONFIRMATION -> !state.value.completed && state.value.hasStepConfirmation &&
+                speech.confirmationId == state.value.confirmationId
+            CookingSpeechPurpose.COMPLETION -> state.value.completed && state.value.pending == null
+        }
+
+    fun isSpeechCurrent(speech: CookingSpeech) = !aiState.value.running && activeSpeech == speech && speechFitsContext(speech)
+
+    fun onSpeechFinished(speech: CookingSpeech, outcome: SpeechOutcome): CookingVoiceRound? {
+        if (!isSpeechCurrent(speech)) return null
+        activeSpeech = null
+        speechDeadline?.cancel(); speechDeadline = null
+        if (speech.purpose != CookingSpeechPurpose.CONFIRMATION) return null
+        if (outcome != SpeechOutcome.COMPLETED) {
+            voiceFailed("Confirmation speech stopped or failed. Use the buttons or try voice confirmation again.")
+            return null
+        }
+        return beginVoiceConfirmation(checkNotNull(speech.confirmationId))
     }
 
     private fun cancelCurrentTimer() { state.value.timer?.let { timers.cancel(it.timerId) } }
@@ -235,7 +354,8 @@ class CookingViewModel(
     fun onEvent(event: CookingEvent) {
         when (event) {
             is CookingEvent.Question -> {
-                if (voiceState.value.round != null) stopVoice()
+                if (voiceState.value.round != null || activeSpeech?.purpose == CookingSpeechPurpose.CONFIRMATION ||
+                    voiceState.value.speech?.purpose == CookingSpeechPurpose.CONFIRMATION) stopVoice()
                 task.invalidateRetry(); mutableState.update { it.copy(question = event.value, inputRevision = it.inputRevision + 1) }; return
             }
             CookingEvent.Send -> { stopVoice(); ask(state.value.question.trim(), true); return }
@@ -247,17 +367,20 @@ class CookingViewModel(
         when (event) {
             is CookingEvent.Question, CookingEvent.Send, CookingEvent.Explain -> Unit // Handled above.
             CookingEvent.Repeat -> reply("Current instruction: ${current.step?.instruction.orEmpty()}")
-            CookingEvent.Next -> if (current.recipe != null && !current.completed) mutableState.value = current.copy(pending =
-                if (current.isLastStep) PendingCookingAction.FINISH else PendingCookingAction.NEXT)
-            CookingEvent.Previous -> if (current.stepIndex > 0 && !current.completed) mutableState.value = current.copy(pending = PendingCookingAction.PREVIOUS)
-            CookingEvent.StartTimer -> if (canStartTimer(current)) mutableState.value = current.copy(pending = PendingCookingAction.START_TIMER)
+            CookingEvent.Next -> if (current.recipe != null && !current.completed && current.pending == null)
+                mutableState.value = current.copy(pending = if (current.isLastStep) PendingCookingAction.FINISH else PendingCookingAction.NEXT,
+                    confirmationId = UUID.randomUUID().toString(), notice = null)
+            CookingEvent.Previous -> if (current.stepIndex > 0 && !current.completed && current.pending == null)
+                mutableState.value = current.copy(pending = PendingCookingAction.PREVIOUS, confirmationId = UUID.randomUUID().toString(), notice = null)
+            CookingEvent.StartTimer -> if (canStartTimer(current) && current.pending == null)
+                mutableState.value = current.copy(pending = PendingCookingAction.START_TIMER, confirmationId = UUID.randomUUID().toString())
             CookingEvent.CancelTimer -> if (current.timer?.status == TimerStatus.RUNNING) {
                 cancelCurrentTimer()
                 timers.state.value?.let(::publishTimer)
-                mutableState.update { it.copy(pending = null) }
+                mutableState.update { it.copy(pending = null, confirmationId = null) }
             }
             CookingEvent.Confirm -> confirm(current)
-            CookingEvent.Dismiss -> mutableState.value = current.copy(pending = null)
+            CookingEvent.Dismiss -> { stopVoice(); mutableState.value = current.copy(pending = null, confirmationId = null, notice = null) }
             CookingEvent.Voice -> mutableState.value = current.copy(notice = "Use the microphone control or continue with text and buttons.")
             CookingEvent.Restart -> if (current.preview != null) {
                 cancelCurrentTimer()
@@ -278,20 +401,21 @@ class CookingViewModel(
                 val step = current.step!!
                 when (val result = timers.start(current.sessionId!!, current.recipe!!.id, step.id,
                     step.timerSeconds!!, ::publishTimer)) {
-                    is TimerStartResult.Started -> changeContext(current.copy(pending = null, timer = result.timer))
-                    is TimerStartResult.AlreadyRunning -> mutableState.value = current.copy(pending = null, notice = "A timer is already running.")
-                    TimerStartResult.ScopeInactive -> mutableState.value = current.copy(pending = null, notice = "This cooking session is no longer active.")
+                    is TimerStartResult.Started -> changeContext(current.copy(pending = null, confirmationId = null, timer = result.timer))
+                    is TimerStartResult.AlreadyRunning -> mutableState.value = current.copy(pending = null, confirmationId = null, notice = "A timer is already running.")
+                    TimerStartResult.ScopeInactive -> mutableState.value = current.copy(pending = null, confirmationId = null, notice = "This cooking session is no longer active.")
                 }
             }
             PendingCookingAction.NEXT, PendingCookingAction.PREVIOUS -> {
                 cancelCurrentTimer()
                 val index = if (current.pending == PendingCookingAction.NEXT) current.stepIndex + 1 else current.stepIndex - 1
-                changeContext(current.copy(stepIndex = index.coerceIn(0, current.recipe!!.steps.lastIndex), pending = null,
+                changeContext(current.copy(stepIndex = index.coerceIn(0, current.recipe!!.steps.lastIndex), pending = null, confirmationId = null,
                     timer = null, messages = emptyList(), question = "", notice = null))
             }
             PendingCookingAction.FINISH -> {
                 cancelCurrentTimer()
-                changeContext(current.copy(pending = null, completed = true, timer = null))
+                changeContext(current.copy(pending = null, confirmationId = null, completed = true, timer = null))
+                offerSpeech(UUID.randomUUID().toString(), "Cooking session complete.", CookingSpeechPurpose.COMPLETION)
             }
             null -> Unit
         }

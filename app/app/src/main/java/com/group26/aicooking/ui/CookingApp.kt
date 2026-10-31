@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -54,11 +55,14 @@ import com.group26.aicooking.ui.whatcanicook.*
 fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
     actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
     val root = route in setOf("recipes", "whatcanicook", "saved")
+    val windowSize = LocalWindowInfo.current.containerSize
+    val compactCookingInput = route.startsWith("cooking") && windowSize.width > windowSize.height &&
+        WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val appBarHeight = with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() * 2 + 16.dp }.coerceAtLeast(64.dp)
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(), containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(title = { Text(when {
+            if (!compactCookingInput) TopAppBar(title = { Text(when {
                 root -> "AI Cooking"
                 route.startsWith("cooking") -> "Cooking guide"
                 route.startsWith("review") -> "Recipe check"

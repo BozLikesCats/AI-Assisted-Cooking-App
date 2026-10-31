@@ -47,7 +47,7 @@ class AlphaCookingUiTest {
             transcript = onText
             state.value = VoiceState("Fixture awaiting transcript · no recording", listening = true)
         }
-        override fun speak(text: String) { spoken = text; state.value = VoiceState("Fixture playback only · no audio", speaking = true) }
+        override fun speak(text: String, onFinished: (SpeechOutcome) -> Unit) { spoken = text; state.value = VoiceState("Fixture playback only · no audio", speaking = true) }
         override fun stop() { stops++; state.value = VoiceState("Fixture stopped") }
         override fun close() = stop()
     }
@@ -89,7 +89,7 @@ class AlphaCookingUiTest {
         compose.hideKeyboard(); scroll(hasContentDescription("Send")); compose.onNodeWithContentDescription("Send").performClick()
     }
     private fun listen(): (String) -> Unit {
-        scroll(hasTestTag("voice-listen")); compose.onNodeWithTag("voice-listen").performClick()
+        compose.onNodeWithTag("voice-listen").performClick()
         compose.waitForIdle()
         return checkNotNull(voice.transcript)
     }
@@ -110,10 +110,10 @@ class AlphaCookingUiTest {
     }
 
     @Test fun stepCardWrapsShortTextCapsLongTextAndResetsForIdenticalNextInstruction() {
-        val original = "Using an electric mixer, I use my KitchenAid with the whisk attachment, whisk together the cream cheese, " +
+        val original = ("Using an electric mixer, I use my KitchenAid with the whisk attachment, whisk together the cream cheese, " +
             "vanilla, and icing sugar until smooth and then add the caramel and whisk again until smooth and lump free – " +
             "this could take a couple of minutes, I whisk it at half speed so not too quick or slow! " +
-            "Measure 1.5 tablespoons of cream and fold it into the mixture. Leave it to cool for 15–20 minutes before serving."
+            "Measure 1.5 tablespoons of cream and fold it into the mixture. Leave it to cool for 15–20 minutes before serving. ").repeat(3)
         val short = "Stir gently and serve."
         val client = Scripted { reply(it) }
         val vm = show(client, listOf(original, original, short))
@@ -126,12 +126,13 @@ class AlphaCookingUiTest {
             compose.waitForIdle()
         }
         scroll(hasTestTag("step-card"))
-        val card = bounds()
         assertTrue(range().maxValue() > 0)
         assertEquals(0f, range().value())
         compose.onNodeWithTag("step-scrollbar").assertExists()
-        compose.onNodeWithText("YOUR CURRENT STEP").assertIsDisplayed()
-        compose.onNodeWithText("Take your time. You decide when to move on.").assertIsDisplayed()
+        compose.onNodeWithText("YOUR CURRENT STEP").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Take your time. You decide when to move on.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("step-instruction-scroll").performScrollTo()
+        val card = bounds()
         compose.onNodeWithTag("step-instruction").assertTextEquals(original)
         val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         compose.onNodeWithTag("step-instruction").performSemanticsAction(
@@ -162,9 +163,9 @@ class AlphaCookingUiTest {
         assertTrue("Short instructions should shrink the card", bounds().height < card.height)
         compose.onNodeWithTag("step-scrollbar").assertDoesNotExist()
         compose.onNodeWithTag("step-instruction").assertTextEquals(short)
-        val instruction = compose.onNodeWithTag("step-instruction").fetchSemanticsNode().boundsInRoot
         val guidance = compose.onNodeWithText("Take your time. You decide when to move on.")
-            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            .performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val instruction = compose.onNodeWithTag("step-instruction").fetchSemanticsNode().boundsInRoot
         assertEquals(16f * compose.activity.resources.displayMetrics.density, guidance.top - instruction.bottom, 1f)
         assertEquals(short, voice.spoken)
         assertTrue(client.requests.isEmpty())
@@ -265,7 +266,7 @@ class AlphaCookingUiTest {
         val lateTranscript = listen()
         compose.runOnUiThread { lateTranscript("Slow offline request") }
         compose.waitUntil(5000) { vm.aiState.value.running }
-        scroll(hasTestTag("voice-listen")); compose.onNodeWithTag("voice-listen").assertIsNotEnabled()
+        compose.onNodeWithTag("voice-listen").assertIsNotEnabled()
         val before = vm.state.value.timer!!
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         SystemClock.sleep(1100)
@@ -303,11 +304,13 @@ class AlphaCookingUiTest {
             val actual = dependencies.createVoice(compose.activity)
             try {
                 assertTrue(actual is AndroidVoiceController)
-                actual.speak("x".repeat(android.speech.tts.TextToSpeech.getMaxSpeechInputLength() + 1))
+                val outcomes = mutableListOf<SpeechOutcome>()
+                actual.speak("x".repeat(android.speech.tts.TextToSpeech.getMaxSpeechInputLength() + 1)) { outcomes += it }
                 assertTrue(actual.state.value.status.contains("too long"))
                 assertFalse(actual.state.value.speaking)
                 actual.stop()
                 assertFalse(actual.state.value.listening)
+                assertEquals(listOf(SpeechOutcome.FAILED), outcomes)
             } finally { actual.close() }
         }
     }

@@ -35,7 +35,19 @@ internal fun AndroidComposeTestRule<*, *>.hideKeyboard() {
     runOnUiThread {
         activity.getSystemService(InputMethodManager::class.java)
             .hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
-        activity.currentFocus?.clearFocus()
     }
+    waitUntil(5_000) {
+        androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
+            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) != true
+    }
+    androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5_000)
     waitForIdle()
+}
+
+/** Keep real IME input isolated to the test that explicitly verifies keyboard layout. */
+internal fun setHardwareKeyboardIme(enabled: Boolean) {
+    val command = "settings put secure show_ime_with_hard_keyboard ${if (enabled) 1 else 0}"
+    android.os.ParcelFileDescriptor.AutoCloseInputStream(
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+    ).use { it.readBytes() }
 }

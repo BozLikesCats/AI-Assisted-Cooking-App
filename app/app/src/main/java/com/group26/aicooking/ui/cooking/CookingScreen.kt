@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +37,7 @@ import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ai.AiTaskState
 import com.group26.aicooking.camera.CameraPreviewPanel
 import com.group26.aicooking.voice.CookingVoiceControls
+import com.group26.aicooking.voice.CookingVoiceActions
 import com.group26.aicooking.voice.rememberCookingVoice
 import com.group26.aicooking.domain.model.TimerStatus
 
@@ -82,6 +85,7 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
     CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, aiState = ai, aiLabel = cooking.aiLabel,
         onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi,
         onStopVoice = voice.stop.takeIf { voice.active },
+        voiceActions = { confirmation -> CookingVoiceActions(voice, confirmation) },
         devicePanel = { CameraPreviewPanel(dependencies, identity) },
         voiceControls = { CookingVoiceControls(voice, listOf("Read current step" to state.step?.instruction.orEmpty(),
             "Read latest answer" to state.messages.lastOrNull { !it.fromUser && it.label == cooking.aiLabel }?.text.orEmpty()),
@@ -92,15 +96,16 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
 fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit,
     aiState: AiTaskState = AiTaskState(), aiLabel: String = "Fixed AI sample", onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
     devicePanel: (@Composable () -> Unit)? = null, voiceControls: (@Composable () -> Unit)? = null,
-    onStopVoice: (() -> Unit)? = null) {
+    onStopVoice: (() -> Unit)? = null, voiceActions: (@Composable (Boolean) -> Unit)? = null) {
     var showHistory by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     var showSource by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val focus = LocalFocusManager.current
     LaunchedEffect(state.previewId, state.step?.id, state.completed) { listState.scrollToItem(0) }
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = state.recipe != null && !state.completed && cookingUsesColumns(maxWidth.value, maxHeight.value, fontScale)
+        val compactFooter = maxWidth >= 600.dp && maxHeight < 480.dp
+        val showFooterProgress = !compactFooter || maxHeight >= 180.dp
         val root = Modifier.fillMaxSize().testTag("cooking-layout").semantics {
             this[CookingLayoutMode] = if (columns) "side-by-side" else "single-column"
             this[CookingRootWidth] = maxWidth.value
@@ -122,7 +127,7 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
                 }
             }
             if (state.step != null && !state.completed) Surface(shadowElevation = 6.dp) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compactFooter) 8.dp else 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val timer = state.timer
                     val timerSummary = when (timer?.status) {
@@ -130,35 +135,56 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
                         TimerStatus.FINISHED -> " · Timer finished — check your food"
                         else -> ""
                     }
-                    Text("Step ${state.stepIndex + 1} of ${state.recipe!!.steps.size}$timerSummary",
+                    if (showFooterProgress) Text("Step ${state.stepIndex + 1} of ${state.recipe!!.steps.size}$timerSummary",
                         Modifier.testTag("cooking-progress").semantics {
                             if (timer?.status == TimerStatus.FINISHED) liveRegion = LiveRegionMode.Polite
                         }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    if (onStopVoice != null) TextButton(onStopVoice, Modifier.testTag("voice-stop")) { Text("Stop voice") }
-                    Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (state.stepIndex > 0) OutlinedIconButton({ focus.clearFocus(); onEvent(CookingEvent.Previous) },
-                            Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous step") }
-                        PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step",
-                            { focus.clearFocus(); onEvent(CookingEvent.Next) }, Modifier.weight(1f).testTag("complete-step"), minHeight = 56.dp)
+                    if (compactFooter && voiceActions != null && state.pending == null) {
+                        Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { voiceActions(false) }
+                            CookingStepButtons(state, onEvent, Modifier.weight(1f))
+                        }
+                    } else {
+                        if (voiceActions != null) {
+                            if (state.pending == null) Box(Modifier.widthIn(max = 760.dp).fillMaxWidth()) { voiceActions(false) }
+                        } else if (onStopVoice != null) TextButton(onStopVoice, Modifier.testTag("voice-stop")) { Text("Stop voice") }
+                        CookingStepButtons(state, onEvent, Modifier.widthIn(max = 760.dp).fillMaxWidth())
                     }
                 }
             }
+            if (state.completed && onStopVoice != null) TextButton(onStopVoice,
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("voice-stop")) { Text("Stop voice") }
         }
     }
     state.pending?.let { action ->
         val startingTimer = action == PendingCookingAction.START_TIMER
-        val title = when (action) {
-            PendingCookingAction.NEXT -> "Have you completed this step?"
-            PendingCookingAction.PREVIOUS -> "Return to the previous step?"
-            PendingCookingAction.START_TIMER -> "Is the starting condition met?"
-            PendingCookingAction.FINISH -> "Have you finished the final step?"
-        }
-        val description = if (startingTimer) state.step?.startCondition.orEmpty() + " The countdown starts after you confirm."
-            else if (state.timer?.status == TimerStatus.RUNNING) "Continuing will cancel the active timer."
-            else "Your step changes only after you confirm."
-        ConfirmationDialog(title, description, if (startingTimer) "Start timer" else "Confirm",
-            { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) })
+        if (startingTimer || voiceActions == null) ConfirmationDialog(state.confirmationTitle, state.confirmationDescription,
+            if (startingTimer) "Start timer" else "Confirm", { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) })
+        else AlertDialog(onDismissRequest = { onEvent(CookingEvent.Dismiss) },
+            modifier = Modifier.safeDrawingPadding().imePadding().testTag("step-confirmation-dialog"),
+            properties = androidx.compose.ui.window.DialogProperties(decorFitsSystemWindows = false),
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(state.confirmationTitle, style = MaterialTheme.typography.headlineSmall)
+                    Text(state.confirmationDescription)
+                    voiceActions(true)
+                    Text("Say yes or confirm to continue, or no or cancel to stay.", style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = { TextButton({ onEvent(CookingEvent.Confirm) }) { Text("Confirm") } },
+            dismissButton = { TextButton({ onEvent(CookingEvent.Dismiss) }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun CookingStepButtons(state: CookingUiState, onEvent: (CookingEvent) -> Unit, modifier: Modifier) {
+    val focus = LocalFocusManager.current
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (state.stepIndex > 0) OutlinedIconButton({ focus.clearFocus(); onEvent(CookingEvent.Previous) },
+            Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous step") }
+        PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step",
+            { focus.clearFocus(); onEvent(CookingEvent.Next) }, Modifier.weight(1f).testTag("complete-step"), minHeight = 56.dp)
     }
 }
 

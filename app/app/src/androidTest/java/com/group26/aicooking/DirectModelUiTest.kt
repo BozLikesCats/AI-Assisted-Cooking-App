@@ -68,6 +68,10 @@ class DirectModelUiTest {
     private val vm get() = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
 
     @Before fun show() {
+        setHardwareKeyboardIme(false)
+        compose.runOnUiThread {
+            compose.activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         compose.setContent { CookingTheme { CookingApp(dependencies) } }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("recipe-card-demo-tomato-soup").fetchSemanticsNodes().isNotEmpty() }
     }
@@ -101,7 +105,15 @@ class DirectModelUiTest {
         compose.onNodeWithTag("ai-temporary-key").performTextReplacement("st-synthetic-ui-only")
         compose.onNodeWithTag("ai-key-expiry").performScrollTo().performTextReplacement((now.get() + 1200).toString())
         compose.hideKeyboard(); compose.scrollToNode("settings-screen", hasText("Save settings"))
-        compose.onNodeWithText("Save settings").performClick()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5_000)
+        val fields = listOf("ai-api-base-url", "ai-model", "ai-temporary-key", "ai-key-expiry").associateWith { tag ->
+            val value = compose.onNodeWithTag(tag).fetchSemanticsNode().config
+                .getOrElse(androidx.compose.ui.semantics.SemanticsProperties.EditableText) { androidx.compose.ui.text.AnnotatedString("<missing>") }.text
+            if (tag == "ai-temporary-key") "length=${value.length}" else value
+        }
+        compose.onNodeWithText("Save settings").assertIsEnabled()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { assertTrue(it()) }
+        compose.runOnIdle { assertTrue("Settings setup failed: $fields; test clock=${now.get()}", settings.state.value.configured) }
         compose.scrollToNode("settings-screen", hasText("Ready to try"))
         compose.onNodeWithText("Ready to try").assertIsDisplayed()
         assertTrue(settings.state.value.configured)
@@ -131,12 +143,17 @@ class DirectModelUiTest {
     private fun edit(text: String) {
         compose.scrollToNode("cooking-screen", hasTestTag("cooking-question"))
         compose.onNodeWithTag("cooking-question").performTextReplacement(text)
+        compose.runOnIdle { assertEquals("The editor must update the current ViewModel before continuing", text, vm.state.value.question) }
         compose.hideKeyboard()
+        compose.runOnIdle { assertEquals("Hiding the keyboard must keep the typed draft", text, vm.state.value.question) }
     }
     private fun send(text: String = "Explain this step") {
+        val previousAttempts = vm.attempts.value.size
         edit(text)
         compose.scrollToNode("cooking-screen", hasContentDescription("Send"))
-        compose.onNodeWithContentDescription("Send").performClick()
+        compose.onNodeWithContentDescription("Send").assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        compose.waitUntil(5000) { vm.attempts.value.size > previousAttempts }
     }
     private fun settled() { compose.waitUntil(10_000) { !vm.aiState.value.running && vm.attempts.value.lastOrNull()?.outcome != "STARTED" } }
     private fun capture(name: String) {

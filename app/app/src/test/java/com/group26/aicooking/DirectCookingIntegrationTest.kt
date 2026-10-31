@@ -124,7 +124,7 @@ class DirectCookingIntegrationTest {
         val vm = model(); vm.enterPage()
         vm.voiceState.value.speech?.let { vm.takeSpeech(it.id) }
         vm.onEvent(CookingEvent.Question("Existing typed draft"))
-        val round = checkNotNull(vm.beginVoiceQuestion())
+        val round = checkNotNull(vm.beginVoiceInput())
         vm.submitVoiceTranscript(round, "Synthetic spoken question")
         vm.submitVoiceTranscript(round, "Duplicate final callback")
         settled(vm); assertEquals(1, calls.size); assertTrue(vm.aiState.value.canRetry)
@@ -142,11 +142,11 @@ class DirectCookingIntegrationTest {
         val vm = model(); vm.enterPage()
         vm.voiceState.value.speech?.let { vm.takeSpeech(it.id) }
         for (question in listOf(" ", "x".repeat(1001), "Unconfigured question")) {
-            vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceQuestion()), question); settled(vm)
+            vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceInput()), question); settled(vm)
         }
         assertEquals("NOT_CONFIGURED", vm.attempts.value.last().outcome)
         configure(); now += 1200
-        vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceQuestion()), "Expired question"); settled(vm)
+        vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceInput()), "Expired question"); settled(vm)
         assertEquals("KEY_EXPIRED", vm.attempts.value.last().outcome)
         assertEquals(0, calls.size); assertNull(vm.voiceState.value.speech)
     }
@@ -244,4 +244,20 @@ class DirectCookingIntegrationTest {
             assertEquals("CANCELLED_USAGE_UNCONFIRMED", vm.attempts.value.last().outcome)
         }
     }
+    @Test fun localCommandsNeverReachDirectTransportWithMissingOrExpiredConfiguration() = runBlocking(main) {
+        for (expired in listOf(false, true)) {
+            if (expired) { configure(); now += 1201 }
+            val vm = model(); vm.enterPage()
+            vm.voiceState.value.speech?.let { vm.takeSpeech(it.id) }
+            vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceInput()), "repeat this step")
+            assertEquals(vm.state.value.step!!.instruction, vm.voiceState.value.speech!!.text)
+            vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceInput()), "next step")
+            val prompt = vm.takeSpeech(vm.voiceState.value.speech!!.id)!!
+            val round = vm.onSpeechFinished(prompt, com.group26.aicooking.voice.SpeechOutcome.COMPLETED)!!
+            vm.submitVoiceTranscript(round, "yes")
+            assertEquals(1, vm.state.value.stepIndex)
+            assertTrue(vm.attempts.value.isEmpty()); assertTrue(calls.isEmpty())
+        }
+    }
+
 }

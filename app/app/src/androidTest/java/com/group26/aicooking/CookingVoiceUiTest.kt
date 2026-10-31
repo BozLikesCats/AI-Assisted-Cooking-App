@@ -2,6 +2,8 @@ package com.group26.aicooking
 
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
@@ -37,6 +39,7 @@ import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -84,30 +87,52 @@ class CookingVoiceUiTest {
             { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() })
     private val vm get() = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
     private val voice get() = voices.last()
+    @Before fun useProductionWindowBehavior() {
+        setHardwareKeyboardIme(false)
+        compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
+            compose.activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    }
     private inner class ControlledVoice : VoiceController {
         override val state = MutableStateFlow(VoiceState("Synthetic voice · no audio"))
         var result: ((String) -> Unit)? = null
         var stops = 0
         var closed = false
         var failNextSpeech = false
+        var completion: ((SpeechOutcome) -> Unit)? = null
         override fun listen(onText: (String) -> Unit) { result = onText; listens.incrementAndGet(); state.value = VoiceState("Synthetic listening", listening = true) }
-        override fun speak(text: String) {
+        override fun speak(text: String, onFinished: (SpeechOutcome) -> Unit) {
             spoken += text
+            completion = onFinished
             state.value = if (failNextSpeech) {
                 failNextSpeech = false; VoiceState("Synthetic TTS playback failed. Read the text on screen.")
             } else if (text.length > android.speech.tts.TextToSpeech.getMaxSpeechInputLength())
                 VoiceState("Text is too long for one utterance. Read the text on screen.")
             else VoiceState("Synthetic speaking · no audio", speaking = true)
+            if (!state.value.speaking) {
+                val callback = completion; completion = null
+                callback?.invoke(SpeechOutcome.FAILED)
+            }
         }
-        override fun stop() { stops++; state.value = VoiceState("Synthetic voice stopped") }
+        override fun stop() {
+            stops++; state.value = VoiceState("Synthetic voice stopped")
+            val callback = completion; completion = null; callback?.invoke(SpeechOutcome.CANCELLED)
+        }
         override fun close() { closed = true; stop() }
-        fun finish() { state.value = VoiceState("Synthetic speech finished") }
+        fun finish(outcome: SpeechOutcome = SpeechOutcome.COMPLETED) {
+            state.value = VoiceState(if (outcome == SpeechOutcome.FAILED) "Synthetic TTS playback failed. Use the buttons." else "Synthetic speech finished")
+            val callback = completion; completion = null; callback?.invoke(outcome)
+        }
         fun final(text: String, duplicate: Boolean = false) {
             state.value = VoiceState("Synthetic final result")
             checkNotNull(result)(text); if (duplicate) checkNotNull(result)(text)
         }
     }
     @After fun cleanup() {
+        setHardwareKeyboardIme(false)
         gates.forEach { it.countDown() }
         compose.runOnUiThread { settings.clear(); standaloneModel?.viewModelScope?.cancel(); voices.forEach { it.close() } }
         transport.dispatcher.executorService.shutdown()
@@ -119,16 +144,13 @@ class CookingVoiceUiTest {
         scripts.add(Script(code, text, gate)); return gate
     }
     private fun show(configure: Boolean = true) {
-        compose.setContent { CookingTheme { CookingApp(dependencies) } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipe-card-demo-tomato-soup").fetchSemanticsNodes().isNotEmpty() }
-        if (configure) {
-            compose.onNodeWithTag("nav-settings").performClick()
-            compose.scrollToNode("settings-screen", hasTestTag("ai-temporary-key"))
-            compose.onNodeWithTag("ai-temporary-key").performTextReplacement("st-synthetic-voice-only")
-            compose.onNodeWithTag("ai-key-expiry").performScrollTo().performTextReplacement((System.currentTimeMillis() / 1000 + 1200).toString())
-            compose.hideKeyboard(); compose.scrollToNode("settings-screen", hasText("Save settings")); compose.onNodeWithText("Save settings").performClick()
-            assertEquals(0, calls.size); compose.onNodeWithContentDescription("Back").performClick()
+        if (configure) compose.runOnUiThread {
+            settings.configure(DEFAULT_MODEL_BASE_URL, DEFAULT_MODEL_NAME, "st-synthetic-voice-only", System.currentTimeMillis() / 1000 + 1200)
         }
+        compose.setContent { CookingTheme { CookingApp(dependencies) } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
+        // Settings-page integration is covered by DirectModelUiTest; voice cases use an in-memory synthetic key.
+        assertEquals(0, calls.size)
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick(); compose.onNodeWithTag("confirm-review").performClick()
@@ -139,7 +161,7 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("cooking-question").performTextReplacement(text); compose.hideKeyboard()
     }
     private fun ask(): (String) -> Unit {
-        compose.scrollToNode("cooking-screen", hasTestTag("voice-listen")); compose.onNodeWithTag("voice-listen").performClick()
+        compose.onNodeWithTag("voice-listen").performClick()
         compose.waitUntil(5000) { vm.voiceState.value.round != null && voice.state.value.listening }
         return checkNotNull(voice.result)
     }
@@ -156,6 +178,11 @@ class CookingVoiceUiTest {
         File(file.parentFile, "$name-synthetic.json").writeText(buildJsonObject {
             put("synthetic", true); put("realModel", false); put("realAudio", false)
             put("requests", calls.size); put("speechAttempts", spoken.size)
+            put("fontScale", compose.activity.resources.configuration.fontScale)
+            put("widthDp", compose.activity.resources.configuration.screenWidthDp)
+            put("heightDp", compose.activity.resources.configuration.screenHeightDp)
+            put("imeVisible", androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true)
         }.toString())
     }
 
@@ -179,7 +206,7 @@ class CookingVoiceUiTest {
         show(false); assertEquals(vm.state.value.step!!.instruction, spoken.single())
         compose.onNodeWithTag("voice-stop").assertIsDisplayed()
         val stops = voice.stops
-        compose.scrollToNode("cooking-screen", hasTestTag("voice-listen")); compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
+        compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         assertEquals(stops, voice.stops); assertTrue(voice.state.value.speaking)
         compose.onNodeWithTag("complete-step").performClick(); compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
         assertEquals(1, spoken.size); next(); compose.waitUntil(5000) { spoken.size == 2 }
@@ -280,6 +307,7 @@ class CookingVoiceUiTest {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
                 val controls = rememberCookingVoice(model, dependencies, hasPermission = { false })
                 Column {
+                    CookingVoiceActions(controls)
                     CookingVoiceControls(controls, emptyList(), null)
                     TextButton(controls.stop, Modifier.testTag("permission-stop")) { Text("Stop") }
                 }
@@ -310,8 +338,6 @@ class CookingVoiceUiTest {
         assertEquals(1, calls.size); assertEquals("Synthetic voice answer", vm.state.value.messages.last().text)
         val gate = checkNotNull(enqueue(text = "Answer during confirmation", delayed = true)); ask()
         compose.runOnUiThread { voice.final("Confirmation question") }; compose.waitUntil(5000) { calls.size == 2 }
-        // The request-status item can move this lazy row outside the viewport.
-        compose.scrollToNode("cooking-screen", hasTestTag("voice-listen"))
         compose.onNodeWithTag("voice-listen").assertIsNotEnabled()
         compose.onNodeWithText("Read aloud").assertIsNotEnabled()
         compose.onNodeWithTag("complete-step").performClick(); assertTrue(vm.aiState.value.running)
@@ -331,5 +357,184 @@ class CookingVoiceUiTest {
         compose.scrollToNode("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
         settled(); assertTrue(previousVoice.closed); assertTrue(calls.last().isCanceled())
         assertEquals(3, calls.size); assertEquals(2, spoken.size)
+    }
+
+    @Test fun localCommandsConfirmOnceWithoutHttpAndOldSpeechCannotReopenMic() {
+        show(false); draft("Keep draft")
+        compose.onNodeWithTag("voice-listen").assertIsDisplayed()
+        ask(); compose.runOnUiThread { voice.final("Next step", duplicate = true) }
+        compose.waitUntil(5000) { spoken.size == 2 }
+        assertEquals(0, vm.state.value.stepIndex); assertEquals("Keep draft", vm.state.value.question)
+        assertEquals(1, listens.get()); assertEquals(0, calls.size)
+        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        capture("command-confirmation")
+        val oldCompletion = checkNotNull(voice.completion)
+        compose.runOnUiThread { voice.finish() }
+        compose.waitUntil(5000) { vm.voiceState.value.round?.purpose == CookingVoicePurpose.CONFIRMATION }
+        assertEquals(2, listens.get())
+        compose.runOnUiThread { voice.final("yes", duplicate = true); oldCompletion(SpeechOutcome.COMPLETED) }
+        compose.waitUntil(5000) { spoken.size == 3 }
+        assertEquals(1, vm.state.value.stepIndex); assertEquals(2, listens.get()); assertEquals(0, calls.size)
+        assertEquals(vm.state.value.step!!.instruction, spoken.last())
+        compose.onNodeWithTag("step-confirmation-dialog").assertDoesNotExist()
+        capture("command-next-step")
+        ask(); compose.runOnUiThread { voice.final("repeat this step") }
+        compose.waitUntil(5000) { spoken.size == 4 }; assertEquals(0, calls.size)
+        assertEquals(vm.state.value.step!!.instruction, spoken.last())
+    }
+
+    @Test fun failedPromptAndStoppedConfirmationKeepManualFallbackAndNeverAutoRetry() {
+        show(false); ask(); compose.runOnUiThread { voice.final("done") }
+        compose.waitUntil(5000) { spoken.size == 2 }
+        compose.runOnUiThread { voice.finish(SpeechOutcome.FAILED) }
+        compose.waitForIdle(); assertEquals(1, listens.get())
+        compose.onNodeWithTag("voice-confirm-listen").assertIsEnabled().performClick()
+        compose.waitUntil(5000) { listens.get() == 2 }
+        val late = checkNotNull(voice.result)
+        compose.onNodeWithTag("voice-stop").assertIsDisplayed().performClick()
+        compose.runOnUiThread { late("yes") }
+        assertEquals(0, vm.state.value.stepIndex)
+        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("voice-confirm-listen").performClick()
+        compose.waitUntil(5000) { listens.get() == 3 }
+        compose.runOnUiThread { voice.final("not yes") }
+        compose.onNodeWithTag("voice-confirm-status").assertTextContains("Say yes", substring = true)
+        assertEquals(3, listens.get()); assertEquals(0, calls.size)
+        capture("confirmation-fallback")
+        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+        assertEquals(1, vm.state.value.stepIndex)
+    }
+
+    @Test fun confirmationListeningTimesOutWithoutChangingStepAndCanBeCancelledByVoice() {
+        show(false); ask(); compose.runOnUiThread { voice.final("next") }
+        compose.waitUntil(5000) { spoken.size == 2 }
+        compose.runOnUiThread { voice.finish() }
+        compose.waitUntil(5000) { vm.voiceState.value.round != null }
+        compose.waitUntil(15_000) { vm.voiceState.value.round == null }
+        assertEquals(0, vm.state.value.stepIndex); assertEquals(2, listens.get())
+        compose.onNodeWithTag("voice-confirm-status").assertTextContains("No confirmation heard", substring = true)
+        compose.onNodeWithTag("voice-confirm-listen").performClick()
+        compose.waitUntil(5000) { listens.get() == 3 }
+        compose.runOnUiThread { voice.final("no") }
+        compose.onNodeWithTag("step-confirmation-dialog").assertDoesNotExist()
+        assertEquals(0, vm.state.value.stepIndex); assertEquals(0, calls.size)
+    }
+
+    @Test fun pauseAndRecreationInvalidatePromptAndOldConfirmationWithoutResumingListening() {
+        show(false); ask(); compose.runOnUiThread { voice.final("next") }
+        compose.waitUntil(5000) { spoken.size == 2 }
+        val oldCompletion = checkNotNull(voice.completion)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.runOnUiThread { oldCompletion(SpeechOutcome.COMPLETED) }
+        compose.waitForIdle(); assertEquals(1, listens.get())
+        compose.onNodeWithTag("voice-confirm-listen").performClick()
+        compose.waitUntil(5000) { listens.get() == 2 }
+        val late = checkNotNull(voice.result)
+        compose.activityRule.scenario.recreate()
+        compose.runOnUiThread { compose.activity.setContent { CookingTheme { CookingApp(dependencies) } }; late("yes") }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
+        compose.scrollToNode("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
+        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        assertEquals(0, vm.state.value.stepIndex); assertEquals(2, listens.get()); assertEquals(2, spoken.size)
+        compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
+    }
+
+    @Test fun manualDialogDoesNotAutoListenAndConfigurationChangeRejectsOldVoiceYes() {
+        show(false); compose.onNodeWithTag("complete-step").performClick()
+        assertEquals(0, listens.get()); assertEquals(1, spoken.size)
+        compose.onNodeWithTag("voice-confirm-listen").performClick()
+        compose.waitUntil(5000) { listens.get() == 1 }
+        val old = checkNotNull(voice.result)
+        compose.runOnUiThread { settings.clear() }
+        compose.waitUntil(5000) { vm.voiceState.value.round == null }
+        compose.runOnUiThread { old("yes") }
+        assertEquals(0, vm.state.value.stepIndex)
+        compose.onNodeWithTag("voice-confirm-listen").performClick()
+        compose.waitUntil(5000) { listens.get() == 2 }
+        compose.runOnUiThread { voice.final("no") }
+        assertNull(vm.state.value.pending); assertEquals(0, calls.size)
+    }
+
+    @Test fun fixedVoiceEntryAndStepButtonsRemainReachableWithKeyboard() {
+        show(false)
+        setHardwareKeyboardIme(true)
+        compose.scrollToNode("cooking-screen", hasTestTag("cooking-question"))
+        compose.onNodeWithTag("cooking-question").performClick().performTextInput("Keep typing")
+        compose.waitUntil(5000) {
+            androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        }
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5_000)
+        compose.waitForIdle()
+        capture("fixed-entry-keyboard")
+        listOf("voice-listen", "complete-step").forEach { tag ->
+            val node = compose.onNodeWithTag(tag).assertIsDisplayed()
+            val full = node.getUnclippedBoundsInRoot()
+            val visible = node.fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag must retain its touch target and readable label", (full.bottom - full.top).value >=
+                if (tag == "complete-step") 56f else 48f)
+            assertEquals("$tag must remain fully visible above the IME", (full.bottom - full.top).value *
+                compose.activity.resources.displayMetrics.density, visible.height, 1f)
+        }
+        compose.hideKeyboard()
+        ask(); compose.runOnUiThread { voice.final("I am done") }
+        compose.waitUntil(5000) { spoken.size == 2 }
+        compose.onNodeWithTag("voice-confirm-listen").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Confirm", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Cancel", useUnmergedTree = true).assertIsDisplayed()
+        capture("fixed-entry-dialog")
+        compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
+    }
+
+    @Test fun missingAutomaticPermissionDoesNotRequestPermissionOrListen() {
+        var granted = true
+        var permissionRequests = 0
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                permissionRequests++
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
+        val model = CookingViewModel(dependencies.ai) { 0L }.also { standaloneModel = it }
+        compose.runOnUiThread {
+            val preview = RecipeReviewViewModel(FixedAiGatewayClient()).run { open(PrototypeFixtures.normal); checkNotNull(beginSubmission()) }
+            model.acceptPreview(preview)
+        }
+        compose.setContent { CookingTheme {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                val controls = rememberCookingVoice(model, dependencies, hasPermission = { granted })
+                Column {
+                    CookingVoiceActions(controls)
+                    CookingVoiceControls(controls, emptyList(), null)
+                }
+            }
+        } }
+        compose.onNodeWithTag("voice-listen").performClick()
+        compose.runOnUiThread { voice.final("next step") }
+        compose.waitUntil(5000) { spoken.size == 2 }
+        compose.runOnUiThread { granted = false; voice.finish() }
+        compose.waitUntil(5000) { model.state.value.notice?.contains("permission is unavailable") == true }
+        assertEquals(1, listens.get()); assertEquals(0, permissionRequests)
+        assertNotNull(model.state.value.pending); assertNull(model.voiceState.value.round)
+        compose.runOnUiThread { model.onEvent(CookingEvent.Confirm) }
+        assertEquals(1, model.state.value.stepIndex); assertEquals(0, calls.size)
+    }
+
+    @Test fun finalConfirmationSpeaksOnceAndCompletionOnlyOffersStop() {
+        show(false)
+        repeat(vm.state.value.recipe!!.steps.lastIndex) { next() }
+        ask(); compose.runOnUiThread { voice.final("done") }
+        compose.waitUntil(5000) { vm.voiceState.value.speech == null && voice.completion != null }
+        compose.runOnUiThread { voice.finish() }
+        compose.waitUntil(5000) { vm.voiceState.value.round?.purpose == CookingVoicePurpose.CONFIRMATION }
+        compose.runOnUiThread { voice.final("yes", duplicate = true) }
+        compose.waitUntil(5000) { spoken.last() == "Cooking session complete." }
+        assertTrue(vm.state.value.completed)
+        assertEquals(1, spoken.count { it == "Cooking session complete." })
+        compose.onNodeWithTag("voice-listen").assertDoesNotExist()
+        compose.onNodeWithTag("voice-stop").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("voice-stop").assertDoesNotExist()
+        assertEquals(0, calls.size)
     }
 }
