@@ -71,23 +71,26 @@ fun StepCard(instruction: String, stepKey: String) {
         }
     }
     LaunchedEffect(stepKey, instruction) { scroll.scrollTo(0) }
-    Surface(Modifier.fillMaxWidth().height(320.dp).testTag("step-card"),
+    Surface(Modifier.fillMaxWidth().heightIn(max = 320.dp).testTag("step-card"),
         shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("YOUR CURRENT STEP", style = MaterialTheme.typography.labelSmall, color = colors.primary)
-            Box(Modifier.weight(1f).fillMaxWidth().then(if (scroll.maxValue > 0) Modifier.nestedScroll(scrollBoundary) else Modifier)) {
-                Box(Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 12.dp).testTag("step-instruction-scroll")) {
+            Box(Modifier.weight(1f, fill = false).fillMaxWidth().then(if (scroll.maxValue > 0) Modifier.nestedScroll(scrollBoundary) else Modifier)) {
+                Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(end = 12.dp).testTag("step-instruction-scroll")) {
                     Text(instruction, Modifier.testTag("step-instruction"),
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 30.sp))
                 }
-                if (scroll.maxValue > 0) Canvas(Modifier.align(Alignment.CenterEnd).width(3.dp).fillMaxHeight()) {
+                if (scroll.maxValue > 0) Canvas(Modifier.matchParentSize().testTag("step-scrollbar")) {
+                    val width = 3.dp.toPx()
+                    val left = size.width - width
                     val thumb = (size.height * scroll.viewportSize / (scroll.viewportSize + scroll.maxValue))
                         .coerceIn(minOf(24.dp.toPx(), size.height), size.height)
                     val top = (size.height - thumb) * scroll.value / scroll.maxValue
-                    val radius = CornerRadius(size.width / 2)
-                    drawRoundRect(colors.primary.copy(alpha = 0.12f), cornerRadius = radius)
-                    drawRoundRect(colors.primary.copy(alpha = 0.5f), topLeft = Offset(0f, top),
-                        size = Size(size.width, thumb), cornerRadius = radius)
+                    val radius = CornerRadius(width / 2)
+                    drawRoundRect(colors.primary.copy(alpha = 0.12f), topLeft = Offset(left, 0f),
+                        size = Size(width, size.height), cornerRadius = radius)
+                    drawRoundRect(colors.primary.copy(alpha = 0.5f), topLeft = Offset(left, top),
+                        size = Size(width, thumb), cornerRadius = radius)
                 }
             }
             Text("Take your time. You decide when to move on.", style = MaterialTheme.typography.bodyMedium)

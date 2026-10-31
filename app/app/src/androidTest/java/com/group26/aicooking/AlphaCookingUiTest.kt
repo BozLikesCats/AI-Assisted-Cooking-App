@@ -109,7 +109,7 @@ class AlphaCookingUiTest {
             .put("fontScale", config.fontScale).put("realModel", false).put("realAudio", false).toString(2))
     }
 
-    @Test fun fixedStepCardScrollsWithoutChangingSizeAndResetsForIdenticalNextInstruction() {
+    @Test fun stepCardWrapsShortTextCapsLongTextAndResetsForIdenticalNextInstruction() {
         val original = "Using an electric mixer, I use my KitchenAid with the whisk attachment, whisk together the cream cheese, " +
             "vanilla, and icing sugar until smooth and then add the caramel and whisk again until smooth and lump free – " +
             "this could take a couple of minutes, I whisk it at half speed so not too quick or slow! " +
@@ -129,6 +129,9 @@ class AlphaCookingUiTest {
         val card = bounds()
         assertTrue(range().maxValue() > 0)
         assertEquals(0f, range().value())
+        compose.onNodeWithTag("step-scrollbar").assertExists()
+        compose.onNodeWithText("YOUR CURRENT STEP").assertIsDisplayed()
+        compose.onNodeWithText("Take your time. You decide when to move on.").assertIsDisplayed()
         compose.onNodeWithTag("step-instruction").assertTextEquals(original)
         val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         compose.onNodeWithTag("step-instruction").performSemanticsAction(
@@ -156,8 +159,13 @@ class AlphaCookingUiTest {
         assertEquals(2, vm.state.value.stepIndex)
         assertEquals(0f, range().value())
         assertEquals(0f, range().maxValue())
-        assertEquals(card.height, bounds().height)
+        assertTrue("Short instructions should shrink the card", bounds().height < card.height)
+        compose.onNodeWithTag("step-scrollbar").assertDoesNotExist()
         compose.onNodeWithTag("step-instruction").assertTextEquals(short)
+        val instruction = compose.onNodeWithTag("step-instruction").fetchSemanticsNode().boundsInRoot
+        val guidance = compose.onNodeWithText("Take your time. You decide when to move on.")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(16f * compose.activity.resources.displayMetrics.density, guidance.top - instruction.bottom, 1f)
         assertEquals(short, voice.spoken)
         assertTrue(client.requests.isEmpty())
         capture("short-step")
