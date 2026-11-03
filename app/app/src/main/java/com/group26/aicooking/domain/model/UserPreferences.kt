@@ -10,4 +10,5 @@ data class UserPreferences(
     val requiredIngredients: List<String> = emptyList(),
     val excludedIngredients: List<String> = emptyList(),
     val specialRequirements: Set<SpecialRequirement> = emptySet(),
+    val difficulties: Set<String> = emptySet(),
 )

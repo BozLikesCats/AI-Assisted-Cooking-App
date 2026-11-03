@@ -33,6 +33,7 @@ class RoomUserPreferencesRepository(private val dao: UserPreferencesDao) : UserP
         requiredIngredientsJson = json.encodeToString(requiredIngredients.normalized()),
         excludedIngredientsJson = json.encodeToString(excludedIngredients.normalized()),
         specialRequirementsJson = json.encodeToString(specialRequirements.map { it.name }.sorted()),
+        difficultiesJson = json.encodeToString(difficulties.normalized().sorted()),
     )
 
     private fun UserPreferencesEntity.toPreferences() = UserPreferences(
@@ -40,6 +41,7 @@ class RoomUserPreferencesRepository(private val dao: UserPreferencesDao) : UserP
         flavors = json.decodeFromString<List<String>>(flavorsJson).toSet(),
         diets = json.decodeFromString<List<String>>(dietsJson).toSet(),
         cuisines = json.decodeFromString<List<String>>(cuisinesJson).toSet(),
+        difficulties = json.decodeFromString<List<String>>(difficultiesJson).toSet(),
         defaultCategory = defaultCategory,
         defaultArea = defaultArea,
         requiredIngredients = json.decodeFromString(requiredIngredientsJson),

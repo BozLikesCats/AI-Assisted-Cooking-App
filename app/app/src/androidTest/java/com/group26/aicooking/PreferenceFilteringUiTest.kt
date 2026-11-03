@@ -70,7 +70,7 @@ class PreferenceFilteringUiTest {
     }
     private fun openAndCook(id: String) {
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-$id"))
-        compose.onNodeWithTag("recipe-card-$id").performClick()
+        compose.onNodeWithTag("recipe-card-$id").openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed().performClick()
         compose.onNodeWithTag("confirm-review").performClick()
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
@@ -99,7 +99,7 @@ class PreferenceFilteringUiTest {
         compose.onNodeWithTag("nutrition-offline-2", useUnmergedTree = true).assertTextEquals("Per serving: 400 kcal · 20g protein")
         compose.onNodeWithTag("flavor-offline-2", useUnmergedTree = true).assertTextEquals("Flavor match: Spicy")
         compose.activityRule.scenario.recreate(); waitForResults()
-        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-offline-2")); compose.onNodeWithTag("recipe-card-offline-2").performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-offline-2")); compose.onNodeWithTag("recipe-card-offline-2").openRecipeDetails()
         compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-calories"))
         compose.onNodeWithTag("detail-calories").assertTextEquals("400 kcal")
         compose.onNodeWithTag("detail-protein").assertTextEquals("20 g")
@@ -149,7 +149,7 @@ class PreferenceFilteringUiTest {
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-offline-2"))
         compose.onNodeWithTag("recipe-issues-offline-2", useUnmergedTree = true)
             .assertIsDisplayed().assertTextContains("total time is unknown", substring = true)
-        compose.onNodeWithTag("recipe-card-offline-2").performClick()
+        compose.onNodeWithTag("recipe-card-offline-2").openRecipeDetails()
         compose.scrollToNode("recipe-detail-screen", hasText("Missing information:", substring = true))
         compose.onNodeWithText("Missing information:", substring = true).assertTextContains("total time is unknown", substring = true)
         compose.onNodeWithTag("start-cooking").performClick()

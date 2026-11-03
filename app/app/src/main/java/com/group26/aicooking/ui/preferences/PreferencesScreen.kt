@@ -135,11 +135,11 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Info, null, Modifier.padding(top = 2.dp).size(16.dp),
                         tint = MaterialTheme.colorScheme.primary)
-                Text("$storageNotice Saved cuisine, time, dietary and flavor choices apply to Browse on return and Ingredients on the next Find.",
+                Text("$storageNotice Saved choices apply to Browse on return and Ingredients on the next Find.",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Estimated time and flavor are included. Recipes with missing information are shown separately.",
+                Text("Time, flavor and difficulty estimates are included. Recipes with missing information are shown separately.",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
@@ -156,6 +156,13 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                         selected = { state.draft.time == it }, singleChoice = true, enabled = state.canEdit) {
                         onEvent(PreferencesEvent.SelectTime(it))
                     }
+                }
+            }
+        }
+        item {
+            PreferenceSection("Cooking difficulty", "Choose any level. Leave empty for all levels. Difficulty is estimated.") {
+                PreferenceGrid(PreferenceOptions.difficulties, selected = { it in state.draft.difficulties }, enabled = state.canEdit) {
+                    onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIFFICULTY, it))
                 }
             }
         }

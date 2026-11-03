@@ -162,7 +162,7 @@ class PrototypeUiTest {
     @Test fun detailKeepsReviewVisibleAndAiOptional() {
         waitForRecipes()
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         val recipes = ViewModelProvider(compose.activity)[RecipeViewModel::class.java]
         val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]
@@ -231,7 +231,7 @@ class PrototypeUiTest {
         val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]
         compose.runOnIdle { recipes.registerSource(input) }
         scrollTo("recipes-screen", hasTestTag("recipe-card-test-flan-source"))
-        compose.onNodeWithTag("recipe-card-test-flan-source").performClick()
+        compose.onNodeWithTag("recipe-card-test-flan-source").openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed().assertIsEnabled()
 
         scrollTo("recipe-detail-screen", hasText("Preparation steps"))
@@ -293,7 +293,7 @@ class PrototypeUiTest {
         val cooking = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
         compose.runOnIdle { recipes.registerSource(input) }
         scrollTo("recipes-screen", hasTestTag("recipe-card-test-labelled-instructions"))
-        compose.onNodeWithTag("recipe-card-test-labelled-instructions").performClick()
+        compose.onNodeWithTag("recipe-card-test-labelled-instructions").openRecipeDetails()
         instructions.forEachIndexed { index, instruction ->
             scrollTo("recipe-detail-screen", hasTestTag("detail-step-${index + 1}"))
             compose.onNodeWithTag("detail-step-${index + 1}").assertTextEquals(instruction)
@@ -341,7 +341,7 @@ class PrototypeUiTest {
         val cooking = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
         compose.runOnIdle { recipes.registerSource(input) }
         scrollTo("recipes-screen", hasTestTag("recipe-card-test-long-instructions"))
-        compose.onNodeWithTag("recipe-card-test-long-instructions").performClick()
+        compose.onNodeWithTag("recipe-card-test-long-instructions").openRecipeDetails()
         // Scroll through every item: segments from one source line must have separate lazy keys.
         instructions.forEachIndexed { index, instruction ->
             scrollTo("recipe-detail-screen", hasTestTag("detail-step-${index + 1}"))
@@ -433,7 +433,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("clear-recipe-filters").assertDoesNotExist()
 
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithTag("recipe-detail-screen").assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         listOf("demo-tomato-soup", "demo-lemon-chicken", "demo-mushroom-pasta", "demo-egg-toast").forEach { id ->
@@ -456,7 +456,7 @@ class PrototypeUiTest {
         fun openFirstRecipe() {
             val tag = compose.onAllNodes(hasTestTagPrefix("recipe-card-themealdb-")).fetchSemanticsNodes().first()
                 .config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
-            scrollTo("recipes-screen", hasTestTag(tag)); compose.onNodeWithTag(tag).performClick()
+            scrollTo("recipes-screen", hasTestTag(tag)); compose.onNodeWithTag(tag).openRecipeDetails()
             compose.waitUntil(45_000) { compose.onAllNodesWithTag("loading-state").fetchSemanticsNodes().isEmpty() }
             scrollTo("recipe-detail-screen", hasTestTag("detail-step-1"))
             compose.onNodeWithTag("detail-step-1").assertIsDisplayed()
@@ -493,7 +493,7 @@ class PrototypeUiTest {
         compose.hideKeyboard()
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
         capture("02-recipes")
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed()
         capture("03-recipe-detail")
         compose.onNodeWithTag("start-cooking").performClick()
@@ -529,8 +529,8 @@ class PrototypeUiTest {
             ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.recipes
         }
         compose.onNodeWithTag("nav-preferences").performClick()
-        compose.onNodeWithText("Saved preferences are kept on this device. Saved cuisine, time, dietary and flavor choices apply to Browse on return and Ingredients on the next Find.").assertIsDisplayed()
-        compose.onNodeWithText("Estimated time and flavor are included. Recipes with missing information are shown separately.")
+        compose.onNodeWithText("Saved preferences are kept on this device. Saved choices apply to Browse on return and Ingredients on the next Find.").assertIsDisplayed()
+        compose.onNodeWithText("Time, flavor and difficulty estimates are included. Recipes with missing information are shown separately.")
             .assertIsDisplayed()
         capture("preferences-stage1-data-limits")
         for (label in listOf("10–30 min", "Sweet", "Spicy", "Vegetarian", "Halal-friendly",
@@ -640,7 +640,7 @@ class PrototypeUiTest {
             assertEquals(setOf("Italian", "British"), state.savedPreferences.cuisines)
         }
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithText("Garden tomato soup").assertExists()
         compose.onNodeWithTag("start-cooking").performClick()
         confirmReview()
@@ -773,7 +773,7 @@ class PrototypeUiTest {
         compose.onNodeWithText("Find recipes").performClick()
         scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))
         capture("08-suggestions")
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithText("Garden tomato soup").assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("ingredients-screen").fetchSemanticsNodes().isNotEmpty() }
@@ -815,7 +815,7 @@ class PrototypeUiTest {
     @Test fun cookingInputAndSendRemainReachableWithKeyboard() {
         waitForRecipes()
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed()
         compose.onNodeWithTag("start-cooking").performClick()
         confirmReview()
@@ -836,7 +836,7 @@ class PrototypeUiTest {
     @Test fun editedDraftSurvivesPageExitAndIsHandedToCooking() {
         waitForRecipes()
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed()
         compose.onNodeWithTag("start-cooking").performClick()
         editReviewStep("soup-1")
@@ -873,7 +873,7 @@ class PrototypeUiTest {
     private fun openSoupReview() {
         waitForRecipes()
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed()
         compose.onNodeWithTag("start-cooking").performClick()
     }
@@ -1049,7 +1049,7 @@ class PrototypeUiTest {
         compose.hideKeyboard(); scrollTo("developer-settings-screen", hasTestTag("source-json")); compose.onNodeWithTag("source-json").performTextInput(json)
         compose.hideKeyboard(); scrollTo("developer-settings-screen", hasTestTag("register-source")); compose.onNodeWithTag("register-source").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
-        scrollTo("recipes-screen", hasTestTag("recipe-card-themealdb-52772")); compose.onNodeWithTag("recipe-card-themealdb-52772").performClick()
+        scrollTo("recipes-screen", hasTestTag("recipe-card-themealdb-52772")); compose.onNodeWithTag("recipe-card-themealdb-52772").openRecipeDetails()
         scrollTo("recipe-detail-screen", hasTestTag("detail-metadata")); compose.onNodeWithTag("detail-metadata").assertTextContains("Total time unknown", substring = true)
         compose.onNodeWithTag("start-cooking").assertIsDisplayed(); compose.onNodeWithTag("start-cooking").performClick()
         compose.onNodeWithText("Cancel").performClick()
@@ -1138,7 +1138,7 @@ class PrototypeUiTest {
         scrollTo("recipes-screen", hasTestTag("recipe-search"))
         compose.onNodeWithTag("recipe-search").assertTextContains("tomato")
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertIsDisplayed().openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed()
         compose.onNodeWithTag("start-cooking").assertIsEnabled()
         capture("sample-browse-recovered")
@@ -1186,7 +1186,7 @@ class PrototypeUiTest {
             compose.onNode(explanation).assertIsDisplayed()
             capture("sample-explanation-$id")
             scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-            compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+            compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
             scrollTo("recipe-detail-screen", hasText("Garden tomato soup"))
             compose.onNodeWithText("Garden tomato soup").assertIsDisplayed()
             compose.onNodeWithTag("start-cooking").assertIsDisplayed(); compose.onNodeWithTag("start-cooking").performClick()
@@ -1371,7 +1371,7 @@ class PrototypeUiTest {
         scrollTo("cooking-screen", hasTestTag("step-instruction"))
         compose.onNodeWithTag("step-instruction").assertTextEquals("Main accepted instruction.")
         compose.onNodeWithContentDescription("Back").performClick()
-        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed(); compose.onNodeWithTag("start-cooking").performClick()
         editReviewStep("soup-1")
         scrollTo("review-screen", hasTestTag("instruction-soup-1")); compose.onNodeWithTag("instruction-soup-1").assertTextContains("Main unsubmitted edit.")
@@ -1505,7 +1505,7 @@ class PrototypeUiTest {
     @Test fun layoutScreensAndVisualPanel() {
         waitForRecipes(); capture("layout-browse-top")
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); capture("layout-browse-card")
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.onNodeWithTag("start-cooking").assertIsDisplayed(); capture("layout-detail-action")
         scrollTo("recipe-detail-screen", hasTestTag("detail-step-1"))
         compose.onNodeWithTag("detail-step-1").assertIsDisplayed()

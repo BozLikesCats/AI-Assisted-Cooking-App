@@ -34,6 +34,8 @@ class CatalogRecipeDataSourceTest {
         recipes.forEach { recipe ->
             assertTrue(recipe.id, recipe.cuisine in PreferenceOptions.cuisines)
             assertTrue(recipe.id, (recipe.minutes ?: 0) > 0 || recipe.support.estimatedTime in PreferenceOptions.times.drop(1))
+            assertNotNull(recipe.support.estimatedDifficulty)
+            assertTrue(recipe.difficulty().label in PreferenceOptions.difficulties)
             assertTrue(recipe.support.flavorAssessmentComplete)
             assertTrue(PreferenceOptions.flavors.containsAll(recipe.support.flavors.keys))
             assertTrue(PreferenceOptions.diets.containsAll(recipe.support.dietaryTags))
@@ -55,6 +57,8 @@ class CatalogRecipeDataSourceTest {
                 put("sourceCategory", recipe.category)
                 put("time", recipe.support.estimatedTime ?: timeBucket(recipe.minutes!!))
                 put("timeEstimated", recipe.support.estimatedTime != null)
+                put("difficulty", recipe.difficulty().label)
+                put("difficultyEstimated", true)
                 put("timeReason", recipe.support.timeSource?.note.orEmpty())
                 put("flavors", buildJsonObject { recipe.support.flavors.forEach { (flavor, fact) ->
                     put(flavor, if (fact.estimated) "estimated" else "verified")
@@ -122,6 +126,37 @@ class CatalogRecipeDataSourceTest {
         assertEquals(RecipeDetailStatus.EXCLUDED, checkRecipePreferences(recipe, UserPreferences(flavors = setOf("Sweet"))).first)
         assertEquals(RecipeDetailStatus.MATCH, checkRecipePreferences(recipe, UserPreferences(flavors = setOf("Sweet", "Spicy"))).first)
         assertEquals(RecipeDetailStatus.UNVERIFIED, checkRecipePreferences(recipe, UserPreferences(diets = setOf("High protein"))).first)
+    }
+
+    @Test fun difficultyLevelsPartitionAllRecipesAndChangingOnlyDifficultyRefreshesBothSearches() = runBlocking {
+        val recipes = source.getRecipes()
+        val browse = RecipeViewModel(source)
+        val all = mutableSetOf<String>()
+        for (difficulty in PreferenceOptions.difficulties) {
+            val preferences = UserPreferences(difficulties = setOf(difficulty))
+            browse.onBrowseVisible(preferences)
+            val state = withTimeout(20_000) { browse.state.first {
+                it.savedPreferences == preferences && it.evaluatedCount == recipes.size && !it.batchLoading
+            } }
+            assertTrue(state.recipes.isNotEmpty())
+            assertTrue(state.unverified.isEmpty())
+            assertTrue(state.recipes.all { it.difficulty().label == difficulty })
+            state.recipes.forEach { assertTrue(all.add(it.id)) }
+        }
+        assertEquals(recipes.map { it.id }.toSet(), all)
+        val ingredients = IngredientsViewModel(FixedAiGatewayClient(), source)
+        ingredients.onEvent(IngredientsEvent.AddSuggestion("salt"))
+        for (difficulty in listOf("Easy", "Hard")) {
+            ingredients.onPreferencesSaved(UserPreferences(difficulties = setOf(difficulty)))
+            assertNull(ingredients.state.value.results)
+            ingredients.onEvent(IngredientsEvent.Find)
+            val state = withTimeout(20_000) { ingredients.state.first {
+                it.results != null && !it.loading && it.pendingCount == 0
+            } }
+            assertTrue(state.results!!.isNotEmpty())
+            assertTrue(state.results!!.all { it.recipe.support.estimatedDifficulty?.label == difficulty })
+            assertTrue(state.unverified.isEmpty())
+        }
     }
 
     private fun timeBucket(minutes: Int) = when {

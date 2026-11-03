@@ -78,7 +78,8 @@ class AlphaCookingUiTest {
         }
         val dependencies = AppDependencies(client, ModelApiSettings(), false, { voice },
             { FixedCameraCaptureController() }, DemoRecipeDataSource(),
-            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() })
+            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() },
+            { com.group26.aicooking.data.demo.InMemoryFavoriteRepository() })
         compose.setContent { CookingTheme { if (visible.value) LiveCookingRoute(vm, dependencies) else Text("Left cooking page") } }
         compose.waitForIdle()
         return vm
@@ -286,7 +287,8 @@ class AlphaCookingUiTest {
         val ingredients = IngredientsViewModel(FixedAiGatewayClient(), DemoRecipeDataSource())
         val dependencies = AppDependencies(FixedAiGatewayClient(), ModelApiSettings(), false,
             { voice }, { FixedCameraCaptureController() }, DemoRecipeDataSource(),
-            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() })
+            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() },
+            { com.group26.aicooking.data.demo.InMemoryFavoriteRepository() })
         compose.setContent { CookingTheme {
             VoiceControls(dependencies, { "ingredients-${ingredients.state.value.inputRevision}" },
                 { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true)

@@ -2,6 +2,9 @@ package com.group26.aicooking
 
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -10,6 +13,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+
+/** Activate the card's detail action; tapping its image now opens a separate preview.
+ * Physical image/text taps are covered by RecipePreviewUiTest. */
+internal fun SemanticsNodeInteraction.openRecipeDetails() = performSemanticsAction(SemanticsActions.OnClick) { it() }
 
 internal fun ComposeTestRule.scrollToNode(screen: String, matcher: SemanticsMatcher) {
     onNodeWithTag(screen).performScrollToNode(matcher)

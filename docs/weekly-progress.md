@@ -13,6 +13,18 @@ This report records the actual Week 06 UI work prepared with Codex assistance at
 
 ## Initial Development Plan
 
+### Recipe image preview update — 2026-11-03
+
+Browse, Ingredients and Saved open a shared information preview when the user taps a recipe image. Native close/Back controls, touch scrolling and a View recipe action support phone use. Card text still opens details, and saved previews retain their original snapshots. Phone, tablet, large-text, error/retry and regression checks are recorded in [the image preview report](recipe-preview-2026-11-03.md).
+
+### Recipe difficulty update — 2026-11-03
+
+All 793 catalogue recipes now have estimated Beginner/Easy/Medium/Hard difficulty. Preferences support selecting difficulty levels; Browse and Ingredients apply them after saving. Recipe information shows distinct light green, green, yellow and red badges. Room migration 1→2 preserves existing preferences and favorites while adding difficulty selections. Rules, coverage and actual test results are recorded in [the difficulty integration report](recipe-difficulty-2026-11-03.md).
+
+### Favorites integration update — 2026-11-03
+
+The existing Room favorites foundation from commit `467cfcc` is now connected to recipe details, Saved, and the cooking completion screen. Favorites retain original recipe snapshots, support removal/undo, and remain visible when preferences change. Source metadata is backward-compatible JSON in the existing version-1 database. Implementation and verification, including limitations and separate process-restart evidence, are recorded in [the favorites integration report](favorites-integration-2026-11-03.md). This work was implemented with Codex at the user's request; human review and individual contribution assessment are not implied.
+
 Historical 2026-10-13 outline (current scope is in P06):
 
 1. **Week 6:** Engineering/UI skeleton, shared contracts and separate API/AI/voice feasibility tasks. The current implementation covers the UI task and its minimum scaffolding.

@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FavoriteDao {
-    @Query("SELECT * FROM favorite_recipes ORDER BY savedAtEpochMillis DESC")
+    @Query("SELECT * FROM favorite_recipes ORDER BY savedAtEpochMillis DESC, recipeId ASC")
     fun observeAll(): Flow<List<FavoriteEntity>>
 
     @Query("SELECT * FROM favorite_recipes WHERE recipeId = :recipeId LIMIT 1")

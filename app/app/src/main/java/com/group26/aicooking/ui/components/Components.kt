@@ -16,6 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +41,16 @@ import com.group26.aicooking.R
 import coil3.compose.AsyncImage
 import kotlin.math.cos
 import kotlin.math.sin
+
+val LocalActionFooterHeight = staticCompositionLocalOf<MutableIntState?> { null }
+
+/** Keep feedback above persistent actions, including when text size changes. */
+@Composable
+fun ActionFooter(content: @Composable () -> Unit) {
+    val height = LocalActionFooterHeight.current
+    DisposableEffect(height) { onDispose { height?.intValue = 0 } }
+    Surface(Modifier.fillMaxWidth().onSizeChanged { height?.intValue = it.height }, shadowElevation = 6.dp, content = content)
+}
 
 @Composable
 fun ScreenList(tag: String, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
@@ -172,7 +186,7 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifie
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            RecipeImage(recipe, Modifier.fillMaxWidth().height(156.dp))
+            PreviewRecipeImage(recipe, onClick, Modifier.fillMaxWidth().height(156.dp))
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${recipe.category.uppercase()}  ·  ${recipe.timeLabel()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text(recipe.title, style = MaterialTheme.typography.titleLarge)

@@ -120,7 +120,7 @@ class IngredientsRecommendationUiTest {
         compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matches your preferences (17)")
         val firstId = shuffled.results!!.first().recipe.id
         compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-$firstId"))
-        compose.onNodeWithTag("recipe-card-$firstId").performClick()
+        compose.onNodeWithTag("recipe-card-$firstId").openRecipeDetails()
         compose.onNodeWithContentDescription("Back").performClick(); waitForIngredients()
         compose.runOnIdle {
             assertEquals(shuffled, ViewModelProvider(compose.activity)[IngredientsViewModel::class.java].state.value)
@@ -154,7 +154,7 @@ class IngredientsRecommendationUiTest {
         compose.onNodeWithTag("missing-ingredients-pantry-ui-1").assertTextContains("3").performClick()
         compose.onNodeWithTag("missing-list-pantry-ui-1").assertDoesNotExist()
         compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-pantry-ui-1"))
-        compose.onNodeWithTag("recipe-card-pantry-ui-1").performClick()
+        compose.onNodeWithTag("recipe-card-pantry-ui-1").openRecipeDetails()
         startCooking()
         compose.runOnIdle { assertEquals(20, source.calls.count { it.startsWith("pantry-ui-") }) }
     }
@@ -183,7 +183,7 @@ class IngredientsRecommendationUiTest {
         compose.onNode(hasText("total time is unknown", substring = true) and
             hasAnyAncestor(hasTestTag("ingredient-issues-pantry-ui-2"))).assertIsDisplayed()
         compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-pantry-ui-2"))
-        compose.onNodeWithTag("recipe-card-pantry-ui-2").performClick()
+        compose.onNodeWithTag("recipe-card-pantry-ui-2").openRecipeDetails()
         compose.scrollToNode("recipe-detail-screen", hasText("Missing information:", substring = true))
         compose.onNodeWithText("Missing information:", substring = true).assertTextContains("total time is unknown", substring = true)
         startCooking()
@@ -203,7 +203,7 @@ class IngredientsRecommendationUiTest {
             assertEquals(listOf("pantry-ui-2"), results.map { it.recipe.id })
             assertEquals(4, source.calls.count { it.startsWith("pantry-ui-") })
         }
-        compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-pantry-ui-2")); compose.onNodeWithTag("recipe-card-pantry-ui-2").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("recipe-card-pantry-ui-2")); compose.onNodeWithTag("recipe-card-pantry-ui-2").openRecipeDetails()
         compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-calories"))
         compose.onNodeWithTag("detail-calories").assertTextEquals("350 kcal")
         compose.onNodeWithTag("detail-protein").assertTextEquals("25 g")

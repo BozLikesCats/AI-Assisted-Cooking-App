@@ -29,6 +29,7 @@ data class PreferenceValues(
     val flavors: Set<String> = emptySet(),
     val diets: Set<String> = emptySet(),
     val cuisines: Set<String> = emptySet(),
+    val difficulties: Set<String> = emptySet(),
 )
 
 fun UserPreferences.toPreferenceValues() = PreferenceValues(
@@ -36,6 +37,7 @@ fun UserPreferences.toPreferenceValues() = PreferenceValues(
     flavors = flavors.toSet(),
     diets = diets.toSet(),
     cuisines = cuisines.toSet(),
+    difficulties = difficulties.toSet(),
 )
 
 /** Merge only this page's fields. Query-derived dietary rules must not be saved here. */
@@ -44,6 +46,7 @@ fun PreferenceValues.mergeInto(base: UserPreferences) = base.copy(
     flavors = flavors.toSet(),
     diets = diets.toSet(),
     cuisines = cuisines.toSet(),
+    difficulties = difficulties.toSet(),
 )
 
 enum class PreferencesLoadStatus { LOADING, READY, ERROR }
@@ -61,7 +64,7 @@ data class PreferencesUiState(
     val canEdit get() = loadStatus == PreferencesLoadStatus.READY && !isSaving
 }
 
-enum class PreferenceGroup { FLAVOR, DIET, CUISINE }
+enum class PreferenceGroup { FLAVOR, DIET, CUISINE, DIFFICULTY }
 sealed interface PreferencesEvent {
     data class SelectTime(val value: String) : PreferencesEvent
     data class Toggle(val group: PreferenceGroup, val value: String) : PreferencesEvent
@@ -124,6 +127,7 @@ class PreferencesViewModel(private val repository: UserPreferencesRepository) : 
                     PreferenceGroup.FLAVOR -> draft.copy(flavors = draft.flavors.toggle())
                     PreferenceGroup.DIET -> draft.copy(diets = draft.diets.toggle())
                     PreferenceGroup.CUISINE -> draft.copy(cuisines = draft.cuisines.toggle())
+                    PreferenceGroup.DIFFICULTY -> draft.copy(difficulties = draft.difficulties.toggle())
                 }, message = null, saveError = null)
             }
             PreferencesEvent.Reset -> state.copy(draft = PreferenceValues(), saveError = null,

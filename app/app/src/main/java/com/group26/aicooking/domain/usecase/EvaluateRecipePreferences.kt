@@ -22,7 +22,7 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
         require(distinct.size <= 20) { "Evaluate at most 20 candidates per batch." }
         val needsDetail = requireIngredientDetails || preferences.time in PreferenceOptions.times.drop(1) ||
             preferences.diets.any { it in PreferenceOptions.diets } ||
-            preferences.flavors.any { it in PreferenceOptions.flavors }
+            preferences.flavors.any { it in PreferenceOptions.flavors } || preferences.difficulties.isNotEmpty()
         val permits = Semaphore(4)
         val checked = coroutineScope {
             distinct.map { preview -> async {
@@ -125,6 +125,14 @@ internal fun checkRecipePreferences(recipe: Recipe?, preferences: UserPreference
                 recipe.support.matchedFlavors(flavors).isNotEmpty() -> Unit
                 recipe.support.flavorAssessmentComplete -> excluded = true
                 else -> issues += PreferenceIssue("Flavor", PreferenceIssueKind.UNKNOWN_FLAVOR)
+            }
+        }
+        if (preferences.difficulties.isNotEmpty()) {
+            val valid = preferences.difficulties.intersect(PreferenceOptions.difficulties.toSet())
+            (preferences.difficulties - valid).forEach { issues += PreferenceIssue(it, PreferenceIssueKind.UNKNOWN_OPTION) }
+            when {
+                recipe == null -> issues += PreferenceIssue("Difficulty", PreferenceIssueKind.MISSING_DETAIL)
+                valid.isNotEmpty() && recipe.difficulty().label !in valid -> excluded = true
             }
         }
         val status = when {

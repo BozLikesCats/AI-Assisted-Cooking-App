@@ -344,6 +344,8 @@ class CookingViewModel(
         if (replacePreviewId != null && replacePreviewId != currentId) return PreviewAcceptance.EXPIRED
         val independent = preview.copy(recipe = preview.recipe.copy(
             ingredients = preview.recipe.ingredients.map { it.copy() }, steps = preview.recipe.steps.map { it.copy() }),
+            originalRecipe = preview.originalRecipe?.let { original -> original.copy(
+                ingredients = original.ingredients.map { it.copy() }, steps = original.steps.map { it.copy() }) },
             stepSources = preview.stepSources.toMap())
         consumedIds += preview.previewId
         cancelCurrentTimer()

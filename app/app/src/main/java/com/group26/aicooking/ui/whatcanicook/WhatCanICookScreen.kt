@@ -39,11 +39,12 @@ import com.group26.aicooking.ai.AiTaskState
 fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) -> Unit,
     explanations: List<CandidateExplanation>? = null, aiTask: AiTaskState = AiTaskState(),
     onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
-    voiceControls: (@Composable () -> Unit)? = null, onPreferences: () -> Unit = {}, onRecipe: (Recipe) -> Unit) {
+    voiceControls: (@Composable () -> Unit)? = null, onPreferences: () -> Unit = {},
+    loadPreview: suspend (Recipe) -> Recipe? = { it }, onRecipe: (Recipe) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     var showAssistant by rememberSaveable { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    RecipePreviewHost(loadPreview, state.savedPreferences.flavors) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("ingredients-screen").semantics {
             stateDescription = if (state.loading) "Checking recipes" else "Ready for ingredients"
         },
@@ -101,6 +102,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         if (preferences.time != PreferenceOptions.ANY_TIME) add("Time: ${preferences.time}")
                         if (preferences.diets.isNotEmpty()) add("Dietary choices: ${preferences.diets.sorted().joinToString()}")
                         if (preferences.flavors.isNotEmpty()) add("Flavor: ${preferences.flavors.sorted().joinToString()}")
+                        if (preferences.difficulties.isNotEmpty()) add("Difficulty: ${preferences.difficulties.sorted().joinToString()}")
                     }
                     if (conditions.isNotEmpty()) Text("Saved conditions: ${conditions.joinToString("; ")}", Modifier.testTag("ingredient-preferences"))
                     if (state.appliedCuisines.isNotEmpty()) Text("Applied cuisines: ${state.appliedCuisines.joinToString()}")

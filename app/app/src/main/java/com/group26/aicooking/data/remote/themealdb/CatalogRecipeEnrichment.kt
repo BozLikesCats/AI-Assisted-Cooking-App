@@ -34,6 +34,7 @@ internal object CatalogRecipeEnrichment {
                 },
                 flavors = flavors,
                 flavorAssessmentComplete = true,
+                estimatedDifficulty = original.estimateDifficulty(),
             ),
         )
         // Uses the exact same dietary rules as Browse and Ingredients. Unknown is not a positive tag.

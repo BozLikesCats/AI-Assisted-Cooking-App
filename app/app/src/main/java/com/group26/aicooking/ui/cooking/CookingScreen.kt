@@ -76,13 +76,14 @@ fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
 }
 
 @Composable
-fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
+fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, favoriteControls: (@Composable () -> Unit)? = null) {
     val state by cooking.state.collectAsStateWithLifecycle()
     val ai by cooking.aiState.collectAsStateWithLifecycle()
     val voice = rememberCookingVoice(cooking, dependencies)
     val audio by cooking.voiceState.collectAsStateWithLifecycle()
     val identity = "${state.previewId}|${state.contextGeneration}"
     CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, aiState = ai, aiLabel = cooking.aiLabel,
+        favoriteControls = favoriteControls,
         onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi,
         onStopVoice = voice.stop.takeIf { voice.active },
         voiceActions = { confirmation -> CookingVoiceActions(voice, confirmation) },
@@ -96,7 +97,8 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies) {
 fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit,
     aiState: AiTaskState = AiTaskState(), aiLabel: String = "Fixed AI sample", onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
     devicePanel: (@Composable () -> Unit)? = null, voiceControls: (@Composable () -> Unit)? = null,
-    onStopVoice: (() -> Unit)? = null, voiceActions: (@Composable (Boolean) -> Unit)? = null) {
+    onStopVoice: (() -> Unit)? = null, voiceActions: (@Composable (Boolean) -> Unit)? = null,
+    favoriteControls: (@Composable () -> Unit)? = null) {
     var showHistory by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     var showSource by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -117,7 +119,7 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
                 Box(Modifier.weight(1f)) {
                     ScreenList("cooking-screen", listState) {
                         cookingContent(state, onEvent, showHistory, { showHistory = !showHistory },
-                            showSource, { showSource = !showSource }, aiState, aiLabel, onCancelAi, onRetryAi, voiceControls) {
+                            showSource, { showSource = !showSource }, aiState, aiLabel, onCancelAi, onRetryAi, voiceControls, favoriteControls) {
                             if (!columns) item(key = "device-panel") { if (devicePanel != null) devicePanel() else ObservationPanel(visual, state.recipe!!, onVisual) }
                         }
                     }
@@ -126,7 +128,7 @@ fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (C
                     ScreenList("visual-screen") { item { if (devicePanel != null) devicePanel() else ObservationPanel(visual, state.recipe!!, onVisual) } }
                 }
             }
-            if (state.step != null && !state.completed) Surface(shadowElevation = 6.dp) {
+            if (state.step != null && !state.completed) ActionFooter {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compactFooter) 8.dp else 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val timer = state.timer
@@ -190,13 +192,15 @@ private fun CookingStepButtons(state: CookingUiState, onEvent: (CookingEvent) ->
 
 private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (CookingEvent) -> Unit,
     showHistory: Boolean, toggleHistory: () -> Unit, showSource: Boolean, toggleSource: () -> Unit, aiState: AiTaskState, aiLabel: String,
-    onCancelAi: () -> Unit, onRetryAi: () -> Unit, voiceControls: (@Composable () -> Unit)?, visualPanel: LazyListScope.() -> Unit = {}) {
+    onCancelAi: () -> Unit, onRetryAi: () -> Unit, voiceControls: (@Composable () -> Unit)?,
+    favoriteControls: (@Composable () -> Unit)? = null, visualPanel: LazyListScope.() -> Unit = {}) {
     val recipe = state.recipe
     val step = state.step
     if (recipe == null || step == null) item { EmptyState("Choose a recipe first", "Open a recipe and check it before starting.") }
     else if (state.completed) {
         item { PageHeading("Nicely done", "Your cooking session is complete.", recipe.title) }
         item { Notice("Your timer has stopped. This session is kept in memory only.") }
+        if (favoriteControls != null) item { favoriteControls() }
         item { PrimaryAction("Start again", { onEvent(CookingEvent.Restart) }) }
     } else {
         item {

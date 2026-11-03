@@ -84,7 +84,8 @@ class CookingVoiceUiTest {
     }.build()
     private val dependencies = AppDependencies(DirectModelAiClient(settings, transport), settings, false,
         { ControlledVoice().also(voices::add) }, { FixedCameraCaptureController() }, DemoRecipeDataSource(),
-            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() })
+            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() },
+            { com.group26.aicooking.data.demo.InMemoryFavoriteRepository() })
     private val vm get() = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
     private val voice get() = voices.last()
     @Before fun useProductionWindowBehavior() {
@@ -151,7 +152,7 @@ class CookingVoiceUiTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
         // Settings-page integration is covered by DirectModelUiTest; voice cases use an in-memory synthetic key.
         assertEquals(0, calls.size)
-        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick(); compose.onNodeWithTag("confirm-review").performClick()
         compose.waitUntil(5000) { spoken.size == 1 }

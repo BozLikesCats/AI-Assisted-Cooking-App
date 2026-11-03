@@ -103,7 +103,7 @@ fun RecipeReviewScreen(
                 }
             }
         }
-        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp) {
+        ActionFooter {
             Box(contentAlignment = Alignment.Center) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -217,7 +217,9 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
             review.handoffFailed(id, "Simulated handoff failure. Your draft and submission ID are kept; try again.")
             return
         }
-        when (cooking.acceptPreview(pending, replaceId)) {
+        val original = sourceInput?.takeIf { it.key == review.state.value.source?.sourceKey }
+        val snapshot = pending.copy(originalRecipe = original?.recipe, originalSource = original?.metadata())
+        when (cooking.acceptPreview(snapshot, replaceId)) {
             PreviewAcceptance.ACCEPTED, PreviewAcceptance.ALREADY_ACCEPTED -> if (review.accepted(id)) onAccepted(id)
             PreviewAcceptance.REPLACE_REQUIRED -> cooking.state.value.previewId?.let { review.requestReplacement(id, it) }
             PreviewAcceptance.EXPIRED -> review.handoffFailed(id, "This submission has expired. Edit your draft and start again.")

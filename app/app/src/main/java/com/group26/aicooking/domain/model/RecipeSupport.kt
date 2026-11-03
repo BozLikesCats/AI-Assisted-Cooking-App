@@ -43,6 +43,7 @@ data class RecipeSupport(
     val estimatedTime: String? = null,
     val flavorAssessmentComplete: Boolean = false,
     val dietaryTags: Set<String> = emptySet(),
+    val estimatedDifficulty: RecipeDifficulty? = null,
 ) {
     val stale get() = status == SupplementStatus.STALE ||
         (status == SupplementStatus.VERIFIED && version != RECIPE_SUPPLEMENT_VERSION)

@@ -53,7 +53,7 @@ data class RecipeUiState(
     val candidateLimit get() = if (catalogDescription == null) 60 else Int.MAX_VALUE
     val hasCuisineSelection get() = savedPreferences.cuisines.isNotEmpty()
     val evaluationActive get() = savedPreferences.time != PreferenceOptions.ANY_TIME || savedPreferences.diets.isNotEmpty() ||
-        savedPreferences.flavors.any { it in PreferenceOptions.flavors }
+        savedPreferences.flavors.any { it in PreferenceOptions.flavors } || savedPreferences.difficulties.isNotEmpty()
     val hasPreferenceFilters get() = hasCuisineSelection || evaluationActive
     val pendingCount get() = if (evaluationActive) (minOf(totalCandidateCount, candidateLimit) - evaluatedCount).coerceAtLeast(0) else 0
     val checkedPreferences get() = buildList {
@@ -61,6 +61,7 @@ data class RecipeUiState(
         if (savedPreferences.diets.isNotEmpty()) add("Dietary choices: ${savedPreferences.diets.sorted().joinToString()}")
         val flavors = savedPreferences.flavors.intersect(PreferenceOptions.flavors.toSet())
         if (flavors.isNotEmpty()) add("Flavor: ${flavors.sorted().joinToString()}")
+        if (savedPreferences.difficulties.isNotEmpty()) add("Difficulty: ${savedPreferences.difficulties.sorted().joinToString()}")
     }
     val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
     val categories get() = (listOf("All") + availableCategories + (recipes + unverified).map { it.category })
@@ -72,7 +73,8 @@ data class RecipeUiState(
 }
 
 data class RecipeDetailUiState(val recipeId: String? = null, val source: RecipeSourceInput? = null,
-    val status: ContentStatus = ContentStatus.LOADING, val preferenceIssues: List<PreferenceIssue> = emptyList())
+    val status: ContentStatus = ContentStatus.LOADING, val preferenceIssues: List<PreferenceIssue> = emptyList(),
+    val errorMessage: String? = null)
 
 /** A present wrapper with a null recipe is a completed lookup with no detail, not a cache miss. */
 data class AssessedRecipeDetail(val recipe: Recipe?, val issues: List<PreferenceIssue>)
@@ -103,7 +105,7 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
 
     private data class CandidateKey(val name: String, val category: String, val cuisines: Set<String>)
     private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
-        val flavors: Set<String>, val supportVersion: String = VerifiedRecipeData.VERSION)
+        val flavors: Set<String>, val difficulties: Set<String>, val supportVersion: String = VerifiedRecipeData.VERSION)
     private data class CandidatePool(val key: CandidateKey, val recipes: List<Recipe>,
         val candidates: List<RecipePreview>, val total: Int, val applied: List<String>, val unsupported: List<String>)
     private var pool: CandidatePool? = null
@@ -114,7 +116,7 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
         .then(recipeOrder)
     private fun searchKey() = state.value.let {
         SearchKey(CandidateKey(it.query.trim(), it.category, it.savedPreferences.cuisines.toSet()),
-            it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet())
+            it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet(), it.savedPreferences.difficulties.toSet())
     }
     private suspend fun ensureCurrent(key: SearchKey) {
         currentCoroutineContext().ensureActive()
@@ -341,6 +343,14 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
             mutableState.update { it.copy(batchLoading = false, batchError = message, errorMessage = message,
                 status = if (offset == 0) ContentStatus.ERROR else ContentStatus.READY) }
         }
+    }
+
+    /** Preview uses the assessed snapshot without changing detail, review or cooking state. */
+    suspend fun previewRecipe(recipe: Recipe): Recipe? {
+        if (pool?.key == searchKey().candidates && evaluationDetails.containsKey(recipe.id))
+            return evaluationDetails[recipe.id]
+        if (recipe.ingredients.isNotEmpty() && !recipe.rawInstructions.isNullOrBlank()) return recipe
+        return source.cachedRecipe(recipe.id) ?: source.getRecipe(recipe.id)
     }
 
     fun loadDetail(recipeId: String, retry: Boolean = false, assessedDetail: AssessedRecipeDetail? = null) {

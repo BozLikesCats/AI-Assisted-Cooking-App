@@ -64,7 +64,8 @@ class DirectModelUiTest {
     private val client = DirectModelAiClient(settings, transport)
     private val dependencies = AppDependencies(client, settings, false, { FixedVoiceController() },
         { FixedCameraCaptureController() }, DemoRecipeDataSource(),
-            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() })
+            { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() },
+            { com.group26.aicooking.data.demo.InMemoryFavoriteRepository() })
     private val vm get() = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
 
     @Before fun show() {
@@ -122,7 +123,7 @@ class DirectModelUiTest {
     }
     private fun openCooking(timer: Boolean = false) {
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performClick()
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick()
         compose.onNodeWithTag("confirm-review").performClick()

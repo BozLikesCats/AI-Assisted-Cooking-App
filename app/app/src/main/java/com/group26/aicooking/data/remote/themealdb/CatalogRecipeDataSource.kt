@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 /** A dated, complete API snapshot. Deliberately usable offline; never an implicit failure fallback. */
 class CatalogRecipeDataSource : RecipeDataSource {
     private val json = Json { ignoreUnknownKeys = true }
-    override val catalogDescription = "Catalogue: 793 recipes · Retrieved 30 Oct 2026. Estimated time and flavor are labelled."
+    override val catalogDescription = "Catalogue: 793 recipes · Retrieved 30 Oct 2026. Time, flavor and difficulty estimates are labelled."
     private val byId by lazy {
         val text = checkNotNull(javaClass.getResourceAsStream("/themealdb/catalog.json"))
             .bufferedReader().use { it.readText() }

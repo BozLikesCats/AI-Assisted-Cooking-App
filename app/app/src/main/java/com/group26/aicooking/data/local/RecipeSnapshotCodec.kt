@@ -4,6 +4,8 @@ import com.group26.aicooking.domain.model.Ingredient
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.RecipeSupport
+import com.group26.aicooking.domain.model.RecipeSourceMetadata
+import com.group26.aicooking.domain.model.SavedRecipe
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -11,9 +13,13 @@ import kotlinx.serialization.json.Json
 internal object RecipeSnapshotCodec {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
-    fun encode(recipe: Recipe): String = json.encodeToString(RecipeSnapshot.from(recipe))
+    fun encode(recipe: Recipe, source: RecipeSourceMetadata? = null): String =
+        json.encodeToString(RecipeSnapshot.from(recipe).copy(source = source))
 
     fun decode(value: String): Recipe = json.decodeFromString<RecipeSnapshot>(value).toRecipe()
+
+    fun decodeSaved(value: String, savedAtEpochMillis: Long): SavedRecipe =
+        json.decodeFromString<RecipeSnapshot>(value).let { SavedRecipe(it.toRecipe(), savedAtEpochMillis, it.source) }
 }
 
 @Serializable
@@ -37,6 +43,7 @@ private data class RecipeSnapshot(
     val creativeCommonsConfirmed: String? = null,
     val dateModified: String? = null,
     val support: RecipeSupport = RecipeSupport(),
+    val source: RecipeSourceMetadata? = null,
 ) {
     fun toRecipe() = Recipe(
         id = id,

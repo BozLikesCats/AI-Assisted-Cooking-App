@@ -59,11 +59,11 @@ internal fun PreferenceIssue.description(): String = "$condition — " + when (k
 @Composable
 fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     currentPreviewId: String? = null, onResume: (String) -> Unit = {}, onIngredients: () -> Unit,
-    onPreferences: () -> Unit = {},
+    onPreferences: () -> Unit = {}, loadPreview: suspend (Recipe) -> Recipe? = { it },
     onRecipe: (Recipe) -> Unit) {
     val searchFiltered = state.query.isNotBlank() || state.category != "All"
     val filtered = searchFiltered || state.hasPreferenceFilters
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    RecipePreviewHost(loadPreview, state.savedPreferences.flavors) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("recipes-screen").semantics {
             stateDescription = when (state.status) {
                 ContentStatus.LOADING -> "Loading recipes"
@@ -250,7 +250,8 @@ private fun IngredientsShortcut(onClick: () -> Unit) {
 }
 
 @Composable
-private fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(), onClick: () -> Unit) {
+fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(),
+    trailingAction: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val fontScale = LocalDensity.current.fontScale
     Card(onClick, Modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}"),
         shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -258,14 +259,18 @@ private fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> =
         BoxWithConstraints(Modifier.padding(12.dp)) {
             if (maxWidth < 300.dp || fontScale > 1.2f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RecipeImage(recipe, Modifier.fillMaxWidth().height(120.dp))
-                    CollectionRecipeInfo(recipe, issues, selectedFlavors)
+                    PreviewRecipeImage(recipe, onClick, Modifier.fillMaxWidth().height(120.dp))
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe, issues, selectedFlavors) }
+                        trailingAction?.invoke()
+                    }
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    RecipeImage(recipe, Modifier.size(100.dp))
+                    PreviewRecipeImage(recipe, onClick, Modifier.size(100.dp))
                     Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe, issues, selectedFlavors) }
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp),
+                    if (trailingAction != null) trailingAction()
+                    else Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -307,8 +312,6 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                     val instructions = recipeInstructionParagraphs(metadata.rawText)
                     item(key = "detail-summary") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(if (recipe.id.startsWith("demo-")) "SAMPLE RECIPE" else "RECIPE",
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             Text(recipe.title, Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif))
                             Text(listOf(recipe.category, recipe.cuisine,
@@ -366,11 +369,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                         }
                     }
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Preparation steps", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                            Text("${instructions.size} steps from the recipe source. Expand a step to read it in full.", style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text("Preparation steps", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     }
                     instructions.forEachIndexed { index, paragraph -> item(key = "detail-step-${paragraph.id}-${paragraph.start}") {
                         RecipeInstructionCard(index + 1, paragraph.text)
@@ -379,7 +378,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                 }
             }
         }
-        if (ready) Surface(shadowElevation = 6.dp) {
+        if (ready) ActionFooter {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

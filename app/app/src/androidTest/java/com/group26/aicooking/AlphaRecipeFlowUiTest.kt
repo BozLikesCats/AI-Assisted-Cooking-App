@@ -30,7 +30,7 @@ class AlphaRecipeFlowUiTest {
         compose.onNodeWithTag("recipe-search").performTextInput("Arrabiata"); compose.hideKeyboard()
         compose.waitUntil(45_000) { compose.onAllNodes(cardPrefix).fetchSemanticsNodes().isNotEmpty() }
         val card = compose.onAllNodes(cardPrefix).fetchSemanticsNodes().first().config[SemanticsProperties.TestTag]
-        compose.scrollToNode("recipes-screen", hasTestTag(card)); compose.onNodeWithTag(card).performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag(card)); compose.onNodeWithTag(card).openRecipeDetails()
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").assertIsDisplayed(); compose.onNodeWithTag("start-cooking").performClick()
         val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]

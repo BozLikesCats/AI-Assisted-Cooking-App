@@ -6,10 +6,12 @@ import com.group26.aicooking.camera.*
 import com.group26.aicooking.voice.*
 import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
+import com.group26.aicooking.data.demo.InMemoryFavoriteRepository
 import com.group26.aicooking.data.local.LocalRepositories
 import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.repository.UserPreferencesRepository
+import com.group26.aicooking.domain.repository.FavoriteRepository
 
 class AppDependencies(
     val ai: AiGatewayClient,
@@ -19,18 +21,21 @@ class AppDependencies(
     val createCamera: (Context) -> CameraCaptureController,
     val recipes: RecipeDataSource,
     val createPreferencesRepository: (Context) -> UserPreferencesRepository,
+    val createFavoriteRepository: (Context) -> FavoriteRepository,
 ) {
     companion object {
         fun production(): AppDependencies {
             val settings = ModelApiSettings()
             return AppDependencies(DirectModelAiClient(settings), settings, true,
                 ::AndroidVoiceController, ::AndroidCameraCaptureController, CatalogRecipeDataSource(),
-                { context -> LocalRepositories.create(context.applicationContext).preferences })
+                { context -> LocalRepositories.create(context.applicationContext).preferences },
+                { context -> LocalRepositories.create(context.applicationContext).favorites })
         }
         fun fixed(recipes: RecipeDataSource = DemoRecipeDataSource(),
-            preferences: UserPreferencesRepository = InMemoryUserPreferencesRepository()) =
+            preferences: UserPreferencesRepository = InMemoryUserPreferencesRepository(),
+            favorites: FavoriteRepository = InMemoryFavoriteRepository()) =
             AppDependencies(FixedAiGatewayClient(), ModelApiSettings(), false,
-                { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes, { preferences })
+                { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes, { preferences }, { favorites })
     }
 }
 

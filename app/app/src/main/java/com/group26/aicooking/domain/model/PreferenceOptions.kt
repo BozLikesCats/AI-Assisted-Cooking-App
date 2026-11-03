@@ -6,6 +6,7 @@ object PreferenceOptions {
     val times = listOf(ANY_TIME, "Under 10 min", "10–30 min", "30–60 min", "Over 1 hour")
     val flavors = listOf("Sweet", "Salty", "Sour", "Spicy")
     val diets = listOf("Vegetarian", "Halal-friendly", "High protein", "Low calorie")
+    val difficulties = RecipeDifficulty.entries.map { it.label }
     val cuisines = listOf(
         "Italian",
         "Indian",

@@ -2,6 +2,8 @@ package com.group26.aicooking.ui.recipe
 
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.Step
+import com.group26.aicooking.domain.model.SavedRecipe
+import com.group26.aicooking.domain.model.RecipeSourceMetadata
 import com.group26.aicooking.data.remote.themealdb.MealDetailDto
 import com.group26.aicooking.data.remote.themealdb.toIngredients
 import com.group26.aicooking.ui.prototype.PrototypeRecipe
@@ -22,7 +24,12 @@ data class RecipeSourceInput(
 ) {
     val key: String = UUID.nameUUIDFromBytes("$kind|${recipe.id}|$version".toByteArray(Charsets.UTF_8)).toString()
     val referenceText get() = referenceText(rawText)
-    val label get() = if (sample != null) "Local recipe sample" else "Fetched recipe snapshot · $kind"
+    val label get() = when (kind) {
+        "sample" -> "Local recipe sample"
+        "Local" -> "Saved recipe"
+        else -> "Fetched recipe snapshot · $kind"
+    }
+    fun metadata() = RecipeSourceMetadata(kind, version, sourceUrl, publicationUrl, rawText, rawTags)
     fun reviewSource(): PrototypeRecipe {
         sample?.let { return it.copy(sourceKey = key) }
         val paragraphs = recipeInstructionParagraphs(rawText)
@@ -39,6 +46,28 @@ data class RecipeSourceInput(
     }
 
     companion object {
+        /** Rebuild only from persisted content, never from the current catalogue. */
+        fun fromSaved(saved: SavedRecipe): RecipeSourceInput {
+            val recipe = saved.recipe
+            saved.source?.let { source ->
+                require(source.kind.isNotBlank() && source.version.isNotBlank() && source.rawText.isNotBlank())
+                return RecipeSourceInput(recipe, source.kind, source.version, source.sourceUrl,
+                    source.publicationUrl, source.rawText, rawTags = source.rawTags)
+            }
+            val rawText = recipe.rawInstructions?.takeIf { it.isNotBlank() }
+                ?: recipe.steps.joinToString("\n\n") { it.instruction }.also { require(it.isNotBlank()) }
+            val version = UUID.nameUUIDFromBytes(recipe.toString().toByteArray(Charsets.UTF_8)).toString()
+            val steps = recipe.steps.ifEmpty {
+                recipeInstructionParagraphs(rawText).mapIndexed { index, paragraph ->
+                    Step("${recipe.id}-paragraph-${index + 1}", paragraph.text)
+                }
+            }
+            val mealDb = recipe.id.startsWith("themealdb-")
+            return RecipeSourceInput(recipe.copy(steps = steps), if (mealDb) "TheMealDB" else "Local", version,
+                if (mealDb) "https://www.themealdb.com/api/json/v1/1/lookup.php?i=${recipe.id.removePrefix("themealdb-")}" else null,
+                recipe.sourceUrl, rawText, rawTags = recipe.tags.joinToString(","))
+        }
+
         fun fromRecipe(recipe: Recipe): RecipeSourceInput {
             val rawText = requireNotNull(recipe.rawInstructions).also { require(it.isNotBlank()) }
             val version = UUID.nameUUIDFromBytes(recipe.toString().toByteArray(Charsets.UTF_8)).toString()
@@ -56,7 +85,8 @@ data class RecipeSourceInput(
         fun fromMeal(dto: MealDetailDto, sourceVersion: String, sourceUrl: String): RecipeSourceInput {
             require(dto.id.isNotBlank() && !dto.instructions.isNullOrBlank() && sourceVersion.isNotBlank())
             return RecipeSourceInput(Recipe("themealdb-${dto.id}", dto.name, dto.category.orEmpty(),
-                dto.cuisine.orEmpty(), null, "Fetched detail snapshot; total cooking time is unknown.", dto.toIngredients(), emptyList()),
+                dto.cuisine.orEmpty(), null, "Fetched detail snapshot; total cooking time is unknown.", dto.toIngredients(), emptyList(),
+                rawInstructions = dto.instructions, sourceUrl = dto.sourceUrl),
                 "TheMealDB", sourceVersion, sourceUrl, dto.sourceUrl, dto.instructions!!, rawTags = dto.tags)
         }
     }

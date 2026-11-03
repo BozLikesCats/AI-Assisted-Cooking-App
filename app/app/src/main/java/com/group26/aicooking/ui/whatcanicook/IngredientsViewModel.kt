@@ -83,7 +83,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     }
     private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>)
     private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
-        val flavors: Set<String>, val supportVersion: String = VerifiedRecipeData.VERSION)
+        val flavors: Set<String>, val difficulties: Set<String>, val supportVersion: String = VerifiedRecipeData.VERSION)
     private data class CandidatePool(val key: CandidateKey, val candidates: List<RecipePreview>, val total: Int,
         val cuisines: CuisineSelection, val emptyIngredients: List<String>)
     private var pool: CandidatePool? = null
@@ -92,7 +92,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private var searchJob: Job? = null
     private var completedKey: SearchKey? = null
     private fun searchKey() = state.value.let { SearchKey(CandidateKey(it.ingredients.toSet(), it.savedPreferences.cuisines.toSet()),
-        it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet()) }
+        it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet(), it.savedPreferences.difficulties.toSet()) }
 
     private suspend fun ensureCurrent(key: SearchKey) {
         currentCoroutineContext().ensureActive()
