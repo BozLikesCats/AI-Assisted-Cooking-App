@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -48,6 +50,7 @@ import com.group26.aicooking.ui.review.*
 import com.group26.aicooking.ui.saved.*
 import com.group26.aicooking.ui.settings.SettingsScreen
 import com.group26.aicooking.ui.whatcanicook.*
+import com.group26.aicooking.ui.startup.*
 
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,6 +132,10 @@ fun CookingApp(dependencies: AppDependencies) {
     val nav = rememberNavController()
     // These main-flow instances are Activity-owned, outside all navigation entries.
     val context = LocalContext.current.applicationContext
+    val startup: StartupRecommendationViewModel = viewModel(factory = viewModelFactory {
+        initializer { StartupRecommendationViewModel(dependencies.recipes,
+            dependencies.startupRecommendationEnabled, dependencies.localTimeProvider) }
+    })
     val preferences: PreferencesViewModel = viewModel(factory = viewModelFactory {
         initializer { PreferencesViewModel(dependencies.createPreferencesRepository(context)) }
     })
@@ -137,6 +144,12 @@ fun CookingApp(dependencies: AppDependencies) {
     if (preferenceState.loadStatus != PreferencesLoadStatus.READY) {
         PreferencesLoadingScreen(preferenceState) { preferences.onEvent(PreferencesEvent.RetryLoad) }
         return
+    }
+    val startupState by startup.state.collectAsStateWithLifecycle()
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    LifecycleResumeEffect(startup) {
+        startup.load()
+        onPauseOrDispose { }
     }
     val recipes: RecipeViewModel = viewModel(factory = viewModelFactory {
         initializer { RecipeViewModel(dependencies.recipes, preferenceState.saved) }
@@ -319,6 +332,13 @@ fun CookingApp(dependencies: AppDependencies) {
                 else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }
+        }
+    }
+    if (lifecycleState == Lifecycle.State.RESUMED && startupState.status == StartupRecommendationStatus.READY) {
+        startupState.recipe?.let { recipe ->
+            StartupRecommendationDialog(recipe, startupState.kind, { startup.dismiss() }, {
+                startup.dismiss()?.let { navigate("recipe/${it.id}") }
+            })
         }
     }
     requestedDraft?.let { target -> ConfirmationDialog("Discard the previous recipe draft?",

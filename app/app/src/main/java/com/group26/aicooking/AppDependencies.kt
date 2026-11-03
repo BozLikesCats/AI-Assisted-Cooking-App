@@ -12,6 +12,7 @@ import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.repository.UserPreferencesRepository
 import com.group26.aicooking.domain.repository.FavoriteRepository
+import java.time.LocalTime
 
 class AppDependencies(
     val ai: AiGatewayClient,
@@ -22,6 +23,8 @@ class AppDependencies(
     val recipes: RecipeDataSource,
     val createPreferencesRepository: (Context) -> UserPreferencesRepository,
     val createFavoriteRepository: (Context) -> FavoriteRepository,
+    val startupRecommendationEnabled: Boolean = false,
+    val localTimeProvider: () -> LocalTime = { LocalTime.now() },
 ) {
     companion object {
         fun production(): AppDependencies {
@@ -29,13 +32,17 @@ class AppDependencies(
             return AppDependencies(DirectModelAiClient(settings), settings, true,
                 ::AndroidVoiceController, ::AndroidCameraCaptureController, CatalogRecipeDataSource(),
                 { context -> LocalRepositories.create(context.applicationContext).preferences },
-                { context -> LocalRepositories.create(context.applicationContext).favorites })
+                { context -> LocalRepositories.create(context.applicationContext).favorites },
+                startupRecommendationEnabled = true)
         }
         fun fixed(recipes: RecipeDataSource = DemoRecipeDataSource(),
             preferences: UserPreferencesRepository = InMemoryUserPreferencesRepository(),
-            favorites: FavoriteRepository = InMemoryFavoriteRepository()) =
+            favorites: FavoriteRepository = InMemoryFavoriteRepository(),
+            startupRecommendationEnabled: Boolean = false,
+            localTimeProvider: () -> LocalTime = { LocalTime.now() }) =
             AppDependencies(FixedAiGatewayClient(), ModelApiSettings(), false,
-                { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes, { preferences }, { favorites })
+                { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes, { preferences }, { favorites },
+                startupRecommendationEnabled, localTimeProvider)
     }
 }
 
