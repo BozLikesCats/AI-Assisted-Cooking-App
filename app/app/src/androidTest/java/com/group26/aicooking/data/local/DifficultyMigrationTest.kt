@@ -26,7 +26,7 @@ class DifficultyMigrationTest {
                 close()
             }
             helper.runMigrationsAndValidate(name, 2, true, AppDatabase.MIGRATION_1_2).close()
-            var db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_1_2).build()
+            var db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3).build()
             try {
                 val preferences = RoomUserPreferencesRepository(db.userPreferencesDao())
                 val old = preferences.get()
@@ -41,7 +41,7 @@ class DifficultyMigrationTest {
                 val expected = old.copy(difficulties = setOf("Beginner", "Easy"))
                 preferences.save(expected)
                 db.close()
-                db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_1_2).build()
+                db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3).build()
                 assertEquals(expected, RoomUserPreferencesRepository(db.userPreferencesDao()).get())
                 assertEquals(saved, RoomFavoriteRepository(db.favoriteDao()).getById("legacy"))
             } finally { db.close() }

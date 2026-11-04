@@ -1,0 +1,56 @@
+# Shopping list
+
+Implemented against `main / ed44b9f`, using the existing Compose navigation, local recipe catalogue and Room database.
+
+## Behaviour
+
+- Full recipe details offer **Add to shopping list** for all valid ingredient rows. Saved details use the saved snapshot. Browse, Ingredients and startup recommendation details share this action.
+- Ingredients result cards offer **Add missing ingredients** for the current assessed result. Missing names are resolved against the same complete recipe snapshot to preserve amounts. Invalidated results cannot generate a list. No missing items means no write.
+- The fourth bottom tab, **Shopping**, contains one persistent list, split into **To buy** and **Purchased**. Groups and their requirements retain insertion order.
+- Names merge only after whitespace normalization and case folding. Different varieties, synonyms and singular/plural forms remain separate. Amounts remain text and are shown per source; they are never summed or converted.
+- Recipe requirements are identified by recipe ID, normalized original ingredient name and its occurrence within that recipe. Repeated additions do not duplicate rows or overwrite edits. Adding missing items followed by all ingredients fills only the gaps. Deleted requirements can be added again.
+- Each group has one purchased checkbox. A new requirement or real edit resets the target group to To buy. Duplicate adds and unchanged edits preserve purchased state. Moving a requirement keeps the remaining old group's state.
+- Manual additions and individual source requirements can be edited. Renaming regroups the requirement. Original recipe names/amounts remain available; edits affect only the shopping list.
+- Remove individual requirements, remove a whole group, clear purchased groups or clear the entire list. Group/bulk removal requires confirmation.
+- **Share list** opens the system Sharesheet with plain text for pending items only, including each source and amount. The user chooses the recipient. Cancellation leaves the list unchanged.
+- An empty amount is displayed as **Amount not specified**. Ingredient matching expresses name availability, not sufficient quantities or dietary certification.
+
+## Storage and failure handling
+
+Room v3 adds `shopping_groups` and `shopping_entries`, with a foreign key and stable primary keys. Manual migration `2→3` and the existing `1→2` path preserve preferences and favorites. No destructive migration is enabled. The exported schema is checked in with the implementation.
+
+Production uses `RoomShoppingListRepository`; fixed dependencies use a per-dependency in-memory repository. Both share the same pure change function. A small personal list is rewritten atomically inside a transaction; if very large lists become a real use case, replace this with row diffs. No new dependency, permission or model API is required.
+
+Read errors show a retry state, never an empty success. Writes report success only after commit. Non-editor failures offer explicit retry using the original operation; editor failures retain input. Duplicate submissions are blocked while saving and deduplicated in storage. A stale edit cannot recreate a deleted requirement. Activity recreation keeps the editor; committed data survives process loss.
+
+## Verification
+
+Offline JVM tests cover generation, strict grouping, ordering, original row identity, edited/purchased state, merging, deletion, sharing, stale Ingredients results, failed writes, duplicate requests and load recovery. Android tests cover real Room transactions and upgrades, full/missing generation, startup and saved detail snapshots, manual editing, recreation, sharing and list persistence. A separately parameterized process test verifies a different PID after force-stop.
+
+Build command (JDK 17, from `app`):
+
+```powershell
+.\gradlew.bat --offline --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+```
+
+All five live-service test switches remained false. Evidence is kept in the ignored `app/app/build/reports/shopping-list` directory.
+
+### Observed results — 2026-11-04
+
+- Final offline build: JVM tests, Debug APK, Android test APK and Lint succeeded (`build-final.txt`). JVM: 339 discovered, 324 passed, 15 opt-in live tests skipped; no failures. The 10 shopping JVM tests passed.
+- Lint: zero errors, five dependency-version warnings and two duplicate-dependency hints in the existing version catalogue.
+- Final UI/storage/regression run selected 44 cases: 38 passed, two phase-only tests skipped, and four preference cases stopped because the invocation omitted their required screenshot `runId`. Rerunning the entire six-case PreferencesPersistenceUiTest with `runId=shopping-final` passed. Thus all 42 ordinary selected cases passed across the two runs; the initial interrupted invocation is retained in `ui-final.txt`, and the correction in `preferences-final.txt`.
+- Coverage includes all four ordinary shopping UI cases, three shopping storage tests, the existing difficulty migration, favorites, preference persistence, recipe preview/image interactions, startup recommendations, Ingredients and two offline cooking-timer scenarios.
+- Final manual-editor UI flow passed separately at phone font scale 2.0, phone landscape and tablet dimensions (`layout-*-final.txt`). Phone portrait is covered by the main run. The exported `shopping-*-final.png` screenshots were visually inspected. At large font scale, bottom labels use single-line ellipses while retaining full accessibility text.
+- The separately parameterized force-stop probe verifies that a different process PID restores both requirements and purchased state. Its first/reopen receipts are separate from normal Activity recreation.
+- Early UI failures from trying to find uncomposed lazy-list nodes were corrected in test navigation. Transient success notifications for local edits were removed after landscape interaction checks showed they could cover the next action; recipe additions still provide the View shortcut. These preliminary runs are not the final acceptance evidence.
+
+No physical-device acceptance or actual delivery to a share recipient was performed. The Sharesheet was opened and cancelled in automation, with its outgoing intent/content also asserted. The independent emulator used port 5582 with a read-only AVD; it did not reuse a user's running app session.
+
+### User acceptance, one phase at a time
+
+1. Install the Debug APK; open a recipe, add ingredients, and verify Shopping names and per-recipe amounts. Repeat the addition and confirm no duplication. Stop here for the user's confirmation.
+2. After phase 1 confirmation: generate missing ingredients from Ingredients, add/edit a manual requirement, mark purchased, then fully restart and verify persistence.
+3. After phase 2 confirmation: review clear/cancel operations and share the pending list to a recipient chosen by the user.
+
+The Git delivery includes source, migration schemas, tests and this document. Build outputs, screenshots and local verification receipts remain excluded from version control.

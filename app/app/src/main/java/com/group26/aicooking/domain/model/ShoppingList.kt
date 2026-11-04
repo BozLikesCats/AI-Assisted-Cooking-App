@@ -1,0 +1,87 @@
+package com.group26.aicooking.domain.model
+
+import com.group26.aicooking.domain.usecase.normalizeIngredientName
+import java.util.UUID
+
+data class ShoppingEntry(
+    val id: String,
+    val name: String,
+    val amount: String,
+    val recipeId: String? = null,
+    val recipeTitle: String? = null,
+    val originalName: String = name,
+    val originalAmount: String = amount,
+    val addedAt: Long = 0,
+) {
+    val key get() = normalizeIngredientName(name)
+    val edited get() = name != originalName || amount != originalAmount
+    val sourceLabel get() = recipeTitle ?: "Manual entry"
+    val amountLabel get() = amount.ifBlank { "Amount not specified" }
+}
+
+data class ShoppingItem(val key: String, val purchased: Boolean, val addedAt: Long, val entries: List<ShoppingEntry>) {
+    val name get() = entries.first().name
+}
+
+/** IDs are based on the original row, before selection or user edits. */
+fun shoppingEntries(recipe: Recipe, missingNames: List<String>? = null): List<ShoppingEntry> {
+    val selected = missingNames?.map(::normalizeIngredientName)?.toSet()
+    val occurrences = mutableMapOf<String, Int>()
+    return recipe.ingredients.mapNotNull { ingredient ->
+        val name = ingredient.name.trim().replace(Regex("\\s+"), " ")
+        val key = normalizeIngredientName(name)
+        if (key.isEmpty()) return@mapNotNull null
+        val ordinal = occurrences.getOrDefault(key, 0)
+        occurrences[key] = ordinal + 1
+        if (selected != null && key !in selected) return@mapNotNull null
+        ShoppingEntry("recipe:${recipe.id.length}:${recipe.id}:$key:$ordinal", name, ingredient.amount.trim(), recipe.id, recipe.title)
+    }
+}
+
+sealed interface ShoppingChange {
+    data class Add(val entries: List<ShoppingEntry>) : ShoppingChange
+    data class Edit(val id: String, val name: String, val amount: String) : ShoppingChange
+    data class Purchased(val key: String, val value: Boolean) : ShoppingChange
+    data class DeleteEntry(val id: String) : ShoppingChange
+    data class DeleteGroup(val key: String) : ShoppingChange
+    data object ClearPurchased : ShoppingChange
+    data object ClearAll : ShoppingChange
+}
+
+fun manualShoppingEntry(name: String, amount: String) = ShoppingEntry("manual:${UUID.randomUUID()}", name, amount)
+
+/** One reducer keeps the production and fixed repositories' rules identical. */
+fun changeShoppingList(before: List<ShoppingItem>, change: ShoppingChange, now: Long): List<ShoppingItem> {
+    val groups = before.associateBy { it.key }.toMutableMap()
+    val entries = before.flatMap { it.entries }.associateBy { it.id }.toMutableMap()
+    var sequence = maxOf(now, (before.maxOfOrNull { it.addedAt } ?: 0) + 1,
+        (entries.values.maxOfOrNull { it.addedAt } ?: 0) + 1)
+    fun put(entry: ShoppingEntry) {
+        val cleaned = entry.copy(name = entry.name.trim().replace(Regex("\\s+"), " "), amount = entry.amount.trim())
+        require(cleaned.name.isNotEmpty()) { "Enter an ingredient name." }
+        entries[entry.id] = cleaned
+        val group = groups[cleaned.key]
+        groups[cleaned.key] = group?.copy(purchased = false) ?: ShoppingItem(cleaned.key, false, sequence++, emptyList())
+    }
+    when (change) {
+        is ShoppingChange.Add -> change.entries.forEach { if (it.id !in entries) put(it.copy(addedAt = sequence++)) }
+        is ShoppingChange.Edit -> {
+            val old = checkNotNull(entries[change.id]) { "This item was deleted. Close the editor and try again." }
+            val edited = old.copy(name = change.name.trim().replace(Regex("\\s+"), " "), amount = change.amount.trim())
+            if (edited != old) put(edited)
+        }
+        is ShoppingChange.Purchased -> groups[change.key]?.let { groups[change.key] = it.copy(purchased = change.value) }
+        is ShoppingChange.DeleteEntry -> entries.remove(change.id)
+        is ShoppingChange.DeleteGroup -> entries.values.removeAll { it.key == change.key }
+        ShoppingChange.ClearPurchased -> entries.values.removeAll { groups[it.key]?.purchased == true }
+        ShoppingChange.ClearAll -> entries.clear()
+    }
+    return entries.values.groupBy { it.key }.map { (key, rows) ->
+        checkNotNull(groups[key]).copy(entries = rows.sortedWith(compareBy<ShoppingEntry> { it.addedAt }.thenBy { it.id }))
+    }.sortedWith(compareBy<ShoppingItem> { it.addedAt }.thenBy { it.key })
+}
+
+fun shoppingShareText(items: List<ShoppingItem>): String = items.filterNot { it.purchased }.takeIf { it.isNotEmpty() }
+    ?.joinToString("\n\n", prefix = "Shopping list\n\n") { item ->
+        item.name + "\n" + item.entries.joinToString("\n") { "  ${it.sourceLabel} — ${it.amountLabel}" }
+    }.orEmpty()

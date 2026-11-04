@@ -6,6 +6,7 @@ import com.group26.aicooking.domain.repository.UserPreferencesRepository
 
 class LocalRepositories private constructor(
     val favorites: FavoriteRepository,
+    val shopping: com.group26.aicooking.domain.repository.ShoppingListRepository,
     val preferences: UserPreferencesRepository,
 ) {
     companion object {
@@ -13,6 +14,7 @@ class LocalRepositories private constructor(
             val database = AppDatabase.getInstance(context)
             return LocalRepositories(
                 RoomFavoriteRepository(database.favoriteDao()),
+                RoomShoppingListRepository(database),
                 RoomUserPreferencesRepository(database.userPreferencesDao()),
             )
         }

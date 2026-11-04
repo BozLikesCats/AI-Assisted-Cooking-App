@@ -118,6 +118,13 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         return AssessedRecipeDetail(details[recipeId], current.unverifiedReasons[recipeId].orEmpty())
     }
 
+    fun shoppingEntriesFor(recipeId: String): List<ShoppingEntry>? {
+        val detail = assessedDetail(recipeId)?.recipe ?: return null
+        val match = state.value.results.orEmpty().find { it.recipe.id == recipeId }
+            ?: state.value.unverifiedIngredientMatches[recipeId] ?: return null
+        return shoppingEntries(detail, match.missingIngredients)
+    }
+
     private fun shuffleResults() {
         if (searchJob?.isActive == true) return
         mutableState.update { current ->

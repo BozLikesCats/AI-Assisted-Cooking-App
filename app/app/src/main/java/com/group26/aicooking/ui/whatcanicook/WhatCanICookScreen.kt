@@ -40,6 +40,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
     explanations: List<CandidateExplanation>? = null, aiTask: AiTaskState = AiTaskState(),
     onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
     voiceControls: (@Composable () -> Unit)? = null, onPreferences: () -> Unit = {},
+    shoppingEnabled: Boolean = false, onAddMissing: ((String) -> Unit)? = null,
     loadPreview: suspend (Recipe) -> Recipe? = { it }, onRecipe: (Recipe) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
@@ -172,14 +173,14 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         })
                     }
                     results.forEach { match -> item(key = match.recipe.id) {
-                        IngredientResultCard(match.recipe, match, emptyList(), explanations, onRecipe)
+                        IngredientResultCard(match.recipe, match, emptyList(), explanations, onRecipe, shoppingEnabled, onAddMissing)
                     } }
                     if (state.unverified.isNotEmpty()) item {
                         Text("Missing information (${state.unverified.size})", Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     }
                     state.unverified.forEach { preview -> item(key = preview.id) {
                         IngredientResultCard(preview, state.unverifiedIngredientMatches[preview.id],
-                            state.unverifiedReasons[preview.id].orEmpty(), null, onRecipe)
+                            state.unverifiedReasons[preview.id].orEmpty(), null, onRecipe, shoppingEnabled, onAddMissing)
                     } }
                 }
             }
@@ -195,7 +196,8 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredientMatch?, issues: List<PreferenceIssue>,
-    explanations: List<CandidateExplanation>?, onRecipe: (Recipe) -> Unit) {
+    explanations: List<CandidateExplanation>?, onRecipe: (Recipe) -> Unit,
+    shoppingEnabled: Boolean, onAddMissing: ((String) -> Unit)?) {
     var expanded by rememberSaveable(preview.id, match?.missingIngredients) { mutableStateOf(false) }
     val recipe = preview.toDisplayRecipe()
     val colors = MaterialTheme.colorScheme
@@ -240,6 +242,11 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
                     }
                 }
             }
+        }
+        if (onAddMissing != null && match != null) {
+            if (match.missingIngredients.isEmpty()) Text("All ingredients available")
+            else SecondaryAction("Add missing ingredients", { onAddMissing(preview.id) },
+                Modifier.testTag("add-missing-${preview.id}"), enabled = shoppingEnabled)
         }
         if (issues.isNotEmpty()) Notice("Missing information: ${issues.joinToString("; ") { it.description() }}", Modifier.testTag("ingredient-issues-${preview.id}"))
     }

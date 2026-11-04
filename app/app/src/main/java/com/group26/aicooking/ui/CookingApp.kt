@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
@@ -52,13 +53,15 @@ import com.group26.aicooking.ui.saved.*
 import com.group26.aicooking.ui.settings.SettingsScreen
 import com.group26.aicooking.ui.whatcanicook.*
 import com.group26.aicooking.ui.startup.*
+import com.group26.aicooking.ui.shopping.*
+import com.group26.aicooking.domain.model.shoppingEntries
 
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
     actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
-    val root = route in setOf("recipes", "whatcanicook", "saved")
+    val root = route in setOf("recipes", "whatcanicook", "saved", "shopping")
     val windowSize = LocalWindowInfo.current.containerSize
     val compactCookingInput = route.startsWith("cooking") && windowSize.width > windowSize.height &&
         WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -102,9 +105,10 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 listOf(Triple("recipes", "Browse", Icons.Default.Search),
                     Triple("whatcanicook", "Ingredients", Icons.AutoMirrored.Filled.List),
-                    Triple("saved", "Saved", Icons.Default.FavoriteBorder)).forEach { (destination, label, icon) ->
+                    Triple("saved", "Saved", Icons.Default.FavoriteBorder),
+                    Triple("shopping", "Shopping", Icons.Default.ShoppingCart)).forEach { (destination, label, icon) ->
                     NavigationBarItem(route == destination, { onNavigate(destination) },
-                        icon = { Icon(icon, null) }, label = { Text(label,
+                        icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontWeight = if (route == destination) FontWeight.SemiBold else FontWeight.Medium) },
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = MaterialTheme.colorScheme.primary,
@@ -163,6 +167,10 @@ fun CookingApp(dependencies: AppDependencies) {
     val favorites: FavoritesViewModel = viewModel(factory = viewModelFactory {
         initializer { FavoritesViewModel(dependencies.createFavoriteRepository(context)) }
     })
+    val shopping: ShoppingListViewModel = viewModel(factory = viewModelFactory {
+        initializer { ShoppingListViewModel(dependencies.createShoppingRepository(context)) }
+    })
+    val shoppingState by shopping.state.collectAsStateWithLifecycle()
     val favoriteState by favorites.state.collectAsStateWithLifecycle()
     val savedDetail by favorites.detail.collectAsStateWithLifecycle()
     val favoriteControls: @Composable (Recipe) -> Unit = { recipe ->
@@ -204,7 +212,7 @@ fun CookingApp(dependencies: AppDependencies) {
     var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
     fun navigate(destination: String) {
         nav.navigate(destination) {
-            if (destination in setOf("recipes", "whatcanicook", "saved")) {
+            if (destination in setOf("recipes", "whatcanicook", "saved", "shopping")) {
                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                 restoreState = true
             }
@@ -222,6 +230,17 @@ fun CookingApp(dependencies: AppDependencies) {
     fun reviewInput(key: String) = recipes.source(key) ?: favorites.source(key)
     fun openReview(target: PrototypeRecipe) {
         if (review.open(target)) navigate("review/${target.sourceKey}") else requestedDraft = target
+    }
+    LaunchedEffect(shoppingState.message?.id) {
+        shoppingState.message?.let { message ->
+            val result = snackbar.showSnackbar(message.text, message.action, withDismissAction = true,
+                duration = if (message.action == null) SnackbarDuration.Short else SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) when (message.action) {
+                "View" -> navigate("shopping")
+                "Retry" -> shopping.retryMessage(message.id)
+            }
+            shopping.dismissMessage(message.id)
+        }
     }
     val showStartup = lifecycleState == Lifecycle.State.RESUMED && startupState.status == StartupRecommendationStatus.READY
     CompositionLocalProvider(LocalFavoriteSnackbarHost provides snackbar.takeUnless { showStartup }) {
@@ -250,12 +269,21 @@ fun CookingApp(dependencies: AppDependencies) {
                     voiceControls = { VoiceControls(dependencies, { "ingredients-${ingredients.state.value.inputRevision}" },
                         { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true) },
                     onPreferences = { navigate("preferences") },
+                    shoppingEnabled = shoppingState.canChange,
+                    onAddMissing = { id ->
+                        val entries = ingredients.shoppingEntriesFor(id)
+                        if (entries == null) shopping.notice("Results changed. Find recipes again before adding ingredients.")
+                        else shopping.add(entries)
+                    },
                     loadPreview = { ingredients.assessedDetail(it.id)?.recipe }) { recipe -> navigate("recipe/${recipe.id}?origin=ingredients") }
                 }
             }
             composable("saved") { AppPage("saved", back, ::navigate) {
                 SavedScreen(favoriteState, { navigate("recipes") },
                     { navigate("recipe/$it?origin=saved") }, favorites::remove, favorites::retryLoad)
+            } }
+            composable("shopping") { AppPage("shopping", back, ::navigate) {
+                ShoppingScreen(shoppingState, shopping) { navigate("recipes") }
             } }
             composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(dependencies = dependencies, onRegisterSource = recipes::registerSource) { navigate("prototype") } } }
             composable("prototype") { AppPage("prototype", back, ::navigate) { PrototypeGalleryScreen { navigate("sample/$it") } } }
@@ -291,6 +319,10 @@ fun CookingApp(dependencies: AppDependencies) {
                     loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { loadDetail(retry = true) },
                     preferenceIssues = detail?.preferenceIssues.orEmpty(),
                     selectedFlavors = preferenceState.saved.flavors,
+                    shoppingControls = { recipe ->
+                        SecondaryAction("Add to shopping list", { shopping.add(shoppingEntries(recipe)) },
+                            Modifier.testTag("detail-add-shopping"), enabled = shoppingState.canChange && recipe.ingredients.any { it.name.isNotBlank() })
+                    },
                     preparationControls = {
                         if (input != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

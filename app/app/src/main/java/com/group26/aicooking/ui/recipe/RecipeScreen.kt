@@ -303,6 +303,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     imageUnavailable: Boolean = false, onRetryImage: () -> Unit = {},
     preparing: Boolean = false, onFinishPreparing: () -> Unit = {},
     preparationControls: (@Composable () -> Unit)? = null,
+    shoppingControls: (@Composable (Recipe) -> Unit)? = null,
     preferenceIssues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(), onStart: (Recipe) -> Unit) {
     val largeText = LocalDensity.current.fontScale > 1.3f
     val ready = !loading && !loadFailed && recipe != null
@@ -373,6 +374,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                             }
                         }
                     }
+                    if (shoppingControls != null) item(key = "detail-shopping") { shoppingControls(recipe) }
                     item {
                         Text("Preparation steps", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     }

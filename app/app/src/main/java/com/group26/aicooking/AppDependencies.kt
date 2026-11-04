@@ -13,6 +13,8 @@ import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.repository.UserPreferencesRepository
 import com.group26.aicooking.domain.repository.FavoriteRepository
 import java.time.LocalTime
+import com.group26.aicooking.domain.repository.ShoppingListRepository
+import com.group26.aicooking.data.demo.InMemoryShoppingListRepository
 
 class AppDependencies(
     val ai: AiGatewayClient,
@@ -25,6 +27,7 @@ class AppDependencies(
     val createFavoriteRepository: (Context) -> FavoriteRepository,
     val startupRecommendationEnabled: Boolean = false,
     val localTimeProvider: () -> LocalTime = { LocalTime.now() },
+    val createShoppingRepository: (Context) -> ShoppingListRepository = fixedShoppingFactory(),
 ) {
     companion object {
         fun production(): AppDependencies {
@@ -33,16 +36,18 @@ class AppDependencies(
                 ::AndroidVoiceController, ::AndroidCameraCaptureController, CatalogRecipeDataSource(),
                 { context -> LocalRepositories.create(context.applicationContext).preferences },
                 { context -> LocalRepositories.create(context.applicationContext).favorites },
-                startupRecommendationEnabled = true)
+                startupRecommendationEnabled = true,
+                createShoppingRepository = { context -> LocalRepositories.create(context).shopping })
         }
         fun fixed(recipes: RecipeDataSource = DemoRecipeDataSource(),
             preferences: UserPreferencesRepository = InMemoryUserPreferencesRepository(),
             favorites: FavoriteRepository = InMemoryFavoriteRepository(),
             startupRecommendationEnabled: Boolean = false,
-            localTimeProvider: () -> LocalTime = { LocalTime.now() }) =
+            localTimeProvider: () -> LocalTime = { LocalTime.now() },
+            shopping: ShoppingListRepository = InMemoryShoppingListRepository()) =
             AppDependencies(FixedAiGatewayClient(), ModelApiSettings(), false,
                 { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes, { preferences }, { favorites },
-                startupRecommendationEnabled, localTimeProvider)
+                startupRecommendationEnabled, localTimeProvider, { shopping })
     }
 }
 
@@ -56,4 +61,9 @@ object AppDependencyProvider {
     }
     fun clearTests() { test = null /* Fail closed if an instrumented Activity is launched after cleanup. */ }
     fun current(): AppDependencies = if (testRequired) checkNotNull(test) { "Test dependencies were not installed." } else production
+}
+
+private fun fixedShoppingFactory(): (Context) -> ShoppingListRepository {
+    val repository = InMemoryShoppingListRepository()
+    return { repository }
 }
