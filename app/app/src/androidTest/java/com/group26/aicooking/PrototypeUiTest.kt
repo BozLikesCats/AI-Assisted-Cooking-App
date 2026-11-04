@@ -529,10 +529,8 @@ class PrototypeUiTest {
             ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.recipes
         }
         compose.onNodeWithTag("nav-preferences").performClick()
-        compose.onNodeWithText("Saved preferences are kept on this device. Saved choices apply to Browse on return and Ingredients on the next Find.").assertIsDisplayed()
-        compose.onNodeWithText("Time, flavor and difficulty estimates are included. Recipes with missing information are shown separately.")
-            .assertIsDisplayed()
-        capture("preferences-stage1-data-limits")
+        compose.onNodeWithText("Cooking time").assertIsDisplayed()
+        capture("preferences-compact")
         for (label in listOf("10–30 min", "Sweet", "Spicy", "Vegetarian", "Halal-friendly",
             "High protein", "Low calorie", "Indian", "Mediterranean")) {
             scrollTo("preferences-screen", hasText(label))

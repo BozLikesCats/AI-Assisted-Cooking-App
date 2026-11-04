@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.recipe.CollectionRecipeCard
@@ -44,7 +45,7 @@ fun SavedScreen(state: FavoritesUiState, onBrowse: () -> Unit, onOpen: (String) 
     onRemove: (String) -> Unit, onRetry: () -> Unit) {
     RecipePreviewHost {
         ScreenList("saved-screen") {
-            item { PageHeading("Your collection", "Saved recipes") }
+            item { Text("Saved recipes", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
             when (state.status) {
                 ContentStatus.LOADING -> item { LoadingState("Loading saved recipes…") }
                 ContentStatus.ERROR -> item { ErrorState("Saved recipes could not be loaded",

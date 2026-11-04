@@ -19,8 +19,6 @@ import androidx.core.net.toUri
 import com.group26.aicooking.domain.model.*
 import java.util.Locale
 
-const val NUTRITION_RULES = "App rules per serving: High protein ≥20g; Low calorie ≤400 kcal. These are app filters, not dietary certification."
-
 @Composable
 fun DataCoverage(coverage: RecipeDataCoverage, checked: Int) {
     Text("Data in $checked checked recipes · Time ${coverage.time} · Nutrition ${coverage.nutrition} · Flavor ${coverage.flavor}",

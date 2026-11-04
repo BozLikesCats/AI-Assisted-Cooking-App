@@ -51,13 +51,9 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "heading") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Choose ingredients", Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif,
-                            fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp))
-                    Text("Start with what’s in your kitchen.", style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant)
-                }
+                Text("Choose ingredients", Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif,
+                        fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp))
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -85,8 +81,6 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         }
                         PrimaryAction("Find recipes", { focus.clearFocus(); onEvent(IngredientsEvent.Find) },
                             Modifier.testTag("find-ingredient-recipes"), enabled = state.ingredients.isNotEmpty() && !state.loading)
-                        Text("Find recipes using at least one listed ingredient and your saved preferences. Missing ingredients are allowed.",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp), color = colors.onSurfaceVariant)
                         SecondaryAction("Shuffle recipes", { onEvent(IngredientsEvent.Shuffle) }, Modifier.testTag("refresh-ingredient-recipes"),
                             enabled = !state.loading && state.results != null &&
                                 (state.results.size > 1 || state.unverified.size > 1))

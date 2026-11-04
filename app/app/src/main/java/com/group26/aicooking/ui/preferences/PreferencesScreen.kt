@@ -9,7 +9,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,7 +22,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,7 +32,7 @@ import com.group26.aicooking.ui.AppPage
 @Composable
 fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,
     onBack: () -> Unit, onNavigate: (String) -> Unit,
-    storageNotice: String = "Saved preferences are kept on this device.") {
+    storageNotice: String? = null) {
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
     var leaveAfterSave by rememberSaveable { mutableStateOf(false) }
     val requestExit: () -> Unit = {
@@ -114,7 +112,7 @@ fun PreferencesLoadingScreen(state: PreferencesUiState, onRetry: () -> Unit) {
 
 @Composable
 fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,
-    storageNotice: String = "Saved preferences are kept on this device.") {
+    storageNotice: String? = null) {
     if (state.loadStatus != PreferencesLoadStatus.READY) {
         PreferencesLoadingScreen(state) { onEvent(PreferencesEvent.RetryLoad) }
         return
@@ -122,31 +120,9 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
     var cuisineSearch by rememberSaveable { mutableStateOf("") }
     var showAllCuisines by rememberSaveable { mutableStateOf(false) }
     ScreenList("preferences-screen") {
+        storageNotice?.let { notice -> item { DemoBanner(notice) } }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("MAKE IT YOURS", style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.primary)
-                Text("Your kitchen, your way.", modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
-                        fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.5).sp))
-                Text("A few choices to make cooking feel more like you.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Info, null, Modifier.padding(top = 2.dp).size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary)
-                Text("$storageNotice Saved choices apply to Browse on return and Ingredients on the next Find.",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text("Time, flavor and difficulty estimates are included. Recipes with missing information are shown separately.",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(NUTRITION_RULES, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        item {
-            PreferenceSection("Cooking time", "How much time do you have? Choose one.") {
+            PreferenceSection("Cooking time") {
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PreferenceTile(PreferenceOptions.ANY_TIME, state.draft.time == PreferenceOptions.ANY_TIME,
                         singleChoice = true, enabled = state.canEdit) {
@@ -160,28 +136,34 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
             }
         }
         item {
-            PreferenceSection("Cooking difficulty", "Choose any level. Leave empty for all levels. Difficulty is estimated.") {
+            PreferenceSection("Difficulty (estimated)") {
                 PreferenceGrid(PreferenceOptions.difficulties, selected = { it in state.draft.difficulties }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIFFICULTY, it))
                 }
             }
         }
         item {
-            PreferenceSection("Favorite flavors", "Match at least one selected taste. Estimates are included.") {
+            PreferenceSection("Flavors") {
                 PreferenceGrid(PreferenceOptions.flavors, selected = { it in state.draft.flavors }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.FLAVOR, it))
                 }
             }
         }
         item {
-            PreferenceSection("Dietary preferences", "Choose any · Not dietary certification.") {
+            PreferenceSection("Dietary preferences") {
                 PreferenceGrid(PreferenceOptions.diets, selected = { it in state.draft.diets }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, it))
                 }
+                if ("High protein" in state.draft.diets) Text("High protein: at least 20 g per serving.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if ("Low calorie" in state.draft.diets) Text("Low calorie: up to 400 kcal per serving.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if ("Halal-friendly" in state.draft.diets) Text("Halal-friendly is not a certification.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
-            PreferenceSection("Go-to cuisines", "Stay with favorites or try something new.") {
+            PreferenceSection("Cuisines") {
                 OutlinedTextField(cuisineSearch, { cuisineSearch = it }, Modifier.fillMaxWidth().testTag("cuisine-search"),
                     label = { Text("Search cuisines") }, singleLine = true, enabled = state.canEdit)
                 val options = PreferenceOptions.cuisines.filter { cuisine ->
@@ -199,9 +181,10 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
         }
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (state.hasChanges) "You have unsaved changes." else "No unsaved changes.",
+                if (state.hasChanges && !state.isSaving) Text("You have unsaved changes.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button({ onEvent(PreferencesEvent.Save) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("preferences-save"),
+                Button({ onEvent(PreferencesEvent.Save) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("preferences-save")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
                     enabled = state.canEdit && state.hasChanges,
                     shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(16.dp)) {
                     Icon(Icons.Default.Check, null, Modifier.size(20.dp))
@@ -214,8 +197,6 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                 }
             }
         }
-        if (state.isSaving) item { Notice("Saving…", Modifier.testTag("preferences-saving")
-            .semantics { liveRegion = LiveRegionMode.Polite }) }
         state.saveError?.let { item { Notice(it, Modifier.testTag("preferences-save-error")
             .semantics { liveRegion = LiveRegionMode.Polite }) } }
         state.message?.let { item { Notice(it, Modifier.testTag("preferences-message")
@@ -224,16 +205,12 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
 }
 
 @Composable
-private fun PreferenceSection(title: String, description: String, content: @Composable () -> Unit) {
+private fun PreferenceSection(title: String, content: @Composable () -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(title, Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
-                Text(description, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
             content()
         }
     }
