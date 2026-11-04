@@ -158,6 +158,43 @@ class ShoppingListUiTest {
         waitCount(0); compose.onNodeWithText("Your shopping list is empty").assertExists()
     }
 
+    @Test fun recipeSectionsShowSharedTotalsAndUpdateAfterEdits() {
+        val salad = Recipe("shopping-salad", "Shopping salad", ingredients = listOf(Ingredient("Tomato", "3"), Ingredient("Lettuce", "1")))
+        runBlocking { repo.change(ShoppingChange.Add(shoppingEntries(recipe) + shoppingEntries(salad))) }
+        launch()
+        compose.onNodeWithTag("nav-shopping").performClick()
+        scroll("shopping-section-false-shared")
+        compose.onNodeWithTag("shopping-section-false-shared").assertTextEquals("Shared ingredients")
+        scroll("shopping-total-tomato"); compose.onNodeWithTag("shopping-total-tomato").assertTextEquals("Needed: 5")
+        capture()
+        scroll("shopping-section-false-recipe:${recipe.id}")
+        compose.onNodeWithTag("shopping-section-false-recipe:${recipe.id}").assertTextEquals(recipe.title)
+        scroll("shopping-check-onion"); compose.onNodeWithTag("shopping-check-onion").assertIsDisplayed()
+        scroll("shopping-section-false-recipe:${salad.id}")
+        compose.onNodeWithTag("shopping-section-false-recipe:${salad.id}").assertTextEquals(salad.title)
+        scroll("shopping-check-lettuce"); compose.onNodeWithTag("shopping-check-lettuce").assertIsDisplayed()
+        val tomatoId = shoppingEntries(salad).first().id
+        scroll("shopping-expand-tomato"); compose.onNodeWithTag("shopping-expand-tomato").performClick()
+        scroll("shopping-edit-$tomatoId"); compose.onNodeWithTag("shopping-edit-$tomatoId").performClick()
+        compose.onNodeWithTag("shopping-amount").performTextReplacement("4")
+        compose.onNodeWithTag("shopping-save").performClick()
+        compose.waitUntil { rows().single { it.key == "tomato" }.amountSummary == "6" }
+        scroll("shopping-total-tomato"); compose.onNodeWithTag("shopping-total-tomato").assertTextEquals("Needed: 6")
+        scenario!!.recreate()
+        scroll("shopping-total-tomato"); compose.onNodeWithTag("shopping-total-tomato").assertTextEquals("Needed: 6")
+        scroll("shopping-check-tomato"); compose.onNodeWithTag("shopping-check-tomato").performClick()
+        compose.waitUntil { rows().single { it.key == "tomato" }.purchased }
+        scroll("shopping-section-true-shared"); compose.onNodeWithTag("shopping-section-true-shared").assertExists()
+        scroll("shopping-check-tomato"); compose.onNodeWithTag("shopping-check-tomato").assertIsOn()
+        assertFalse(shoppingShareText(rows()).contains("Shared ingredients"))
+        // Removing one source moves the remaining requirement back under its recipe.
+        runBlocking { repo.change(ShoppingChange.DeleteEntry(tomatoId)) }
+        compose.waitUntil { rows().single { it.key == "tomato" }.entries.size == 1 }
+        scroll("shopping-section-true-recipe:${recipe.id}")
+        compose.onNodeWithTag("shopping-section-true-recipe:${recipe.id}").assertTextEquals(recipe.title)
+        scroll("shopping-total-tomato"); compose.onNodeWithTag("shopping-total-tomato").assertTextEquals("Needed: 2")
+    }
+
     @Test fun forceStoppedProcessRestoresShoppingList() {
         val phase = InstrumentationRegistry.getArguments().getString("shoppingProbePhase")
         Assume.assumeTrue(phase == "first" || phase == "reopen")

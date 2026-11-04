@@ -94,6 +94,81 @@ class ShoppingListTest {
         assertEquals("", shoppingShareText(apply(items, ShoppingChange.ClearAll)))
     }
 
+    @Test fun sectionsSeparateRecipesAndOnlyShareIngredientsFromDistinctRecipeIds() {
+        var items = added()
+        assertEquals(listOf("recipe:soup"), shoppingSections(items).map { it.id })
+        // A second recipe with the same title is still a separate source.
+        val curry = Recipe("curry", "Soup", ingredients = listOf(Ingredient(" ONION ", "2"), Ingredient("Rice", "200g")))
+        items = apply(items, ShoppingChange.Add(shoppingEntries(curry)))
+        items = apply(items, ShoppingChange.Add(listOf(manualShoppingEntry("Soap", "1 bar"), manualShoppingEntry("Rice", "100g"))))
+        val sections = shoppingSections(items)
+        assertEquals(listOf("shared", "recipe:soup", "recipe:curry", "manual"), sections.map { it.id })
+        assertEquals(listOf("onion"), sections[0].items.map { it.key })
+        assertEquals(listOf("red onion", "milk"), sections[1].items.map { it.key })
+        assertEquals(listOf("rice"), sections[2].items.map { it.key })
+        assertEquals("300 g", sections[2].items.single().amountSummary)
+        assertEquals(listOf("soap"), sections[3].items.map { it.key })
+        assertEquals(items.map { it.key }.toSet(), sections.flatMap { it.items }.map { it.key }.toSet())
+        assertEquals(items.size, sections.sumOf { it.items.size })
+    }
+
+    @Test fun amountsSumDecimalsFractionsAliasesAndCompatibleMetricUnitsExactly() {
+        val examples = listOf(
+            listOf("200g", "300 grams", "0.5 KG") to "1000 g",
+            listOf("250ml", "1 litre") to "1250 ml",
+            listOf("1", "2", "0.5") to "3.5",
+            listOf("0.1 tsp", "0.2 teaspoons") to "0.3 tsp",
+            listOf("1/3 cup", "2/3 Cups") to "1 cup",
+            listOf("1/3 cup", "1 cup") to "1 1/3 cup",
+            listOf("1 1/2 tbs", "½ tablespoon", "1-¼ tbsp.") to "3.25 tbsp",
+            listOf("2½ tsp", "1 / 2 tsp") to "3 tsp",
+            listOf(".5 lb", "1/2 pounds") to "1 lb",
+            listOf("1 clove", "2 cloves") to "3 clove"
+        )
+        examples.forEach { (input, expected) -> assertEquals(input.toString(), expected, shoppingAmountSummary(input)) }
+    }
+
+    @Test fun uncertainAmountsAndIncompatibleUnitsRemainVisibleWithoutInventedConversions() {
+        assertEquals("500 g + 1 cup + 2; To taste; Amount not specified",
+            shoppingAmountSummary(listOf("200g", "300g", "1 cup", "2", "To taste", "")))
+        assertEquals("1 tbsp + 2 tsp", shoppingAmountSummary(listOf("1 tbsp", "2 tsp")))
+        listOf("1/0 tsp", "1-2 cups", "1,5 kg", "-2 g", "1e3 g", "200g chopped", "25g/1oz", "2 x 400g cans", "1 can")
+            .forEach { raw -> assertEquals("1 g; $raw", shoppingAmountSummary(listOf(raw, "1 g"))) }
+        assertEquals("Amount not specified; Amount not specified", shoppingAmountSummary(listOf("", " ")))
+        assertEquals("200g chopped", shoppingAmountSummary(listOf("200g chopped")))
+    }
+
+    @Test fun sharedTotalsRecalculateFromEditsAndMoveBackToRecipeAfterRemoval() {
+        val first = Recipe("a", "Curry", ingredients = listOf(Ingredient("Rice", "200g")))
+        val second = Recipe("b", "Soup", ingredients = listOf(Ingredient("Rice", "100g")))
+        val third = Recipe("c", "Salad", ingredients = listOf(Ingredient("Rice", "50g")))
+        var items = apply(added(first), ShoppingChange.Add(shoppingEntries(second) + shoppingEntries(third)))
+        assertEquals("350 g", items.single().amountSummary)
+        assertEquals("shared", shoppingSections(items).single().id)
+        val secondId = shoppingEntries(second).single().id
+        items = apply(items, ShoppingChange.Edit(secondId, "Rice", "0.5kg"))
+        assertEquals("750 g", items.single().amountSummary)
+        assertEquals("100g", items.single().entries.single { it.id == secondId }.originalAmount)
+        items = apply(items, ShoppingChange.Edit(secondId, "Brown rice", "0.5kg"))
+        assertEquals("250 g", items.single { it.key == "rice" }.amountSummary)
+        items = apply(items, ShoppingChange.DeleteEntry(shoppingEntries(third).single().id))
+        assertEquals(listOf("recipe:a", "recipe:b"), shoppingSections(items).map { it.id })
+        assertEquals("200g", items.single { it.key == "rice" }.amountSummary)
+    }
+
+    @Test fun shareUsesTheSameSectionsTotalsAndOriginalSourceAmountsForPendingItems() {
+        val first = Recipe("a", "Curry", ingredients = listOf(Ingredient("Rice", "200g"), Ingredient("Chicken", "1")))
+        val second = Recipe("b", "Soup", ingredients = listOf(Ingredient("Rice", "300g"), Ingredient("Carrot", "2")))
+        var items = apply(added(first), ShoppingChange.Add(shoppingEntries(second)))
+        val share = shoppingShareText(items)
+        assertTrue(share.startsWith("Shopping list\n\nShared ingredients\nRice — 500 g\n  Curry — 200g\n  Soup — 300g"))
+        assertTrue(share.contains("\n\nCurry\nChicken — 1"))
+        assertTrue(share.contains("\n\nSoup\nCarrot — 2"))
+        items = apply(items, ShoppingChange.Purchased("rice", true))
+        assertFalse(shoppingShareText(items).contains("Shared ingredients"))
+        assertFalse(shoppingShareText(items).contains("Rice"))
+    }
+
     @Test fun ingredientsEntryUsesCurrentMatchedSnapshotAndRejectsStaleResults() = runTest {
         val source = object : RecipeDataSource {
             override suspend fun getRecipes(query: String, category: String) = listOf(soup)

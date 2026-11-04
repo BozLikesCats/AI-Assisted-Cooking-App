@@ -6,13 +6,15 @@ Implemented against `main / ed44b9f`, using the existing Compose navigation, loc
 
 - Full recipe details offer **Add to shopping list** for all valid ingredient rows. Saved details use the saved snapshot. Browse, Ingredients and startup recommendation details share this action.
 - Ingredients result cards offer **Add missing ingredients** for the current assessed result. Missing names are resolved against the same complete recipe snapshot to preserve amounts. Invalidated results cannot generate a list. No missing items means no write.
-- The fourth bottom tab, **Shopping**, contains one persistent list, split into **To buy** and **Purchased**. Groups and their requirements retain insertion order.
-- Names merge only after whitespace normalization and case folding. Different varieties, synonyms and singular/plural forms remain separate. Amounts remain text and are shown per source; they are never summed or converted.
+- The fourth bottom tab, **Shopping**, contains one persistent list, split into **To buy** and **Purchased**. Within each status, **Shared ingredients** comes first, followed by a separate section for each recipe and then **Manual items**. An ingredient used by two or more distinct recipe IDs appears only in the shared section. Duplicate rows within one recipe do not make it shared. Empty sections are omitted; ingredient/source order is retained within each section.
+- Names merge only after whitespace normalization and case folding. Different varieties, synonyms and singular/plural forms remain separate. Manual entries with a name already on the list join that ingredient's requirements; manual-only ingredients appear in Manual items.
+- **Needed** shows the sum of explicit, compatible amounts, using current edits. Whole numbers, decimals, fractions, mixed fractions and common Unicode fractions are supported. Common unit spellings normalize (for example, tablespoon/tbs/tbsp); kg and g sum in g, and litres and ml sum in ml. Other units remain separate: `200g + 300g + 1 cup` becomes `500 g + 1 cup`. Counts without units remain separate from weights/volumes. Fractions use exact arithmetic.
+- Original amount text remains stored and visible in **Edit / details** with each recipe contribution. Unknown/blank quantities, ranges, annotations and variable-size packaging are retained as text rather than guessed or silently discarded. For example, `200g chopped`, `1 can` and `To taste` stay unchanged; no cup-to-gram or spoon-to-ml conversion is inferred. A single requirement displays its original/current text. Editing or deleting a requirement immediately recalculates the total and its section.
 - Recipe requirements are identified by recipe ID, normalized original ingredient name and its occurrence within that recipe. Repeated additions do not duplicate rows or overwrite edits. Adding missing items followed by all ingredients fills only the gaps. Deleted requirements can be added again.
 - Each group has one purchased checkbox. A new requirement or real edit resets the target group to To buy. Duplicate adds and unchanged edits preserve purchased state. Moving a requirement keeps the remaining old group's state.
 - Manual additions and individual source requirements can be edited. Renaming regroups the requirement. Original recipe names/amounts remain available; edits affect only the shopping list.
 - Remove individual requirements, remove a whole group, clear purchased groups or clear the entire list. Group/bulk removal requires confirmation.
-- **Share list** opens the system Sharesheet with plain text for pending items only, including each source and amount. The user chooses the recipient. Cancellation leaves the list unchanged.
+- **Share list** opens the system Sharesheet with plain text for pending items only, using the same recipe/shared sections and totals, and including each source's amount. The user chooses the recipient. Cancellation leaves the list unchanged.
 - An empty amount is displayed as **Amount not specified**. Ingredient matching expresses name availability, not sufficient quantities or dietary certification.
 
 ## Storage and failure handling
@@ -20,6 +22,8 @@ Implemented against `main / ed44b9f`, using the existing Compose navigation, loc
 Room v3 adds `shopping_groups` and `shopping_entries`, with a foreign key and stable primary keys. Manual migration `2→3` and the existing `1→2` path preserve preferences and favorites. No destructive migration is enabled. The exported schema is checked in with the implementation.
 
 Production uses `RoomShoppingListRepository`; fixed dependencies use a per-dependency in-memory repository. Both share the same pure change function. A small personal list is rewritten atomically inside a transaction; if very large lists become a real use case, replace this with row diffs. No new dependency, permission or model API is required.
+
+The 2026-11-05 section/total revision is derived from the existing rows and uses the same Room v3 schema. Existing shopping data needs no migration or reset.
 
 Read errors show a retry state, never an empty success. Writes report success only after commit. Non-editor failures offer explicit retry using the original operation; editor failures retain input. Duplicate submissions are blocked while saving and deduplicated in storage. A stale edit cannot recreate a deleted requirement. Activity recreation keeps the editor; committed data survives process loss.
 
@@ -47,9 +51,17 @@ All five live-service test switches remained false. Evidence is kept in the igno
 
 No physical-device acceptance or actual delivery to a share recipient was performed. The Sharesheet was opened and cancelled in automation, with its outgoing intent/content also asserted. The independent emulator used port 5582 with a read-only AVD; it did not reuse a user's running app session.
 
+### Section and total revision — 2026-11-05
+
+- Based on `main / cec6012` (`Shopping`). Changed only derived grouping, quantity summaries, screen/share rendering, tests and this description. Room tables and stored raw contributions are unchanged.
+- Offline JDK 17 build passed: JVM tests, Debug APK, Android test APK and Lint. 344 JVM cases were discovered: 329 passed, 15 live-service cases skipped, no failures. All 15 shopping tests passed. Lint retained the existing five dependency warnings and two hints, with no errors.
+- On the independent read-only emulator at port 5582, all five ordinary shopping UI cases and all three storage cases passed. The separately parameterized force-stop probe was skipped in this revision's ordinary run; its prior run is recorded above. Activity recreation and database reopen were checked again.
+- The new shared/recipe section flow also passed with 2x font, landscape and tablet dimensions. It checks totals before/after editing, recreation, purchased grouping, share exclusion and moving an ingredient back to its sole remaining recipe after source removal.
+- Evidence: ignored `app/app/build/reports/shopping-sections/` contains `build.txt`, `ui-phone.txt`, the three layout test logs, four inspected screenshots and `verification-receipt.json`. Screenshots show the shared summary at the current scroll position; automated assertions additionally scroll through both recipe sections. No real service/model calls or physical-device acceptance were performed.
+
 ### User acceptance, one phase at a time
 
-1. Install the Debug APK; open a recipe, add ingredients, and verify Shopping names and per-recipe amounts. Repeat the addition and confirm no duplication. Stop here for the user's confirmation.
+1. Install the Debug APK; add two recipes with a common ingredient and verify their separate sections plus the shared ingredient total. Expand the shared entry to review each recipe's amount. Repeat the addition and confirm no duplication. Stop here for the user's confirmation.
 2. After phase 1 confirmation: generate missing ingredients from Ingredients, add/edit a manual requirement, mark purchased, then fully restart and verify persistence.
 3. After phase 2 confirmation: review clear/cancel operations and share the pending list to a recipient chosen by the user.
 

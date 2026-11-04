@@ -49,11 +49,17 @@ fun ShoppingScreen(state: ShoppingUiState, model: ShoppingListViewModel, onBrows
                 listOf(false, true).forEach { purchased ->
                     val items = state.items.filter { it.purchased == purchased }
                     item { Text("${if (purchased) "Purchased" else "To buy"} (${items.size})", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
-                    items.forEach { item -> item(key = item.key) {
-                        ShoppingGroupCard(item, state.canChange,
-                            { model.change(ShoppingChange.Purchased(item.key, it)) }, model::openEditor,
-                            { model.change(ShoppingChange.DeleteEntry(it)) }, { deletion = ShoppingChange.DeleteGroup(item.key) })
-                    } }
+                    shoppingSections(items).forEach { section ->
+                        item(key = "section:$purchased:${section.id}") {
+                            Text(section.title, Modifier.testTag("shopping-section-$purchased-${section.id}").semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        section.items.forEach { item -> item(key = item.key) {
+                            ShoppingGroupCard(item, state.canChange,
+                                { model.change(ShoppingChange.Purchased(item.key, it)) }, model::openEditor,
+                                { model.change(ShoppingChange.DeleteEntry(it)) }, { deletion = ShoppingChange.DeleteGroup(item.key) })
+                        } }
+                    }
                 }
             }
         }
@@ -87,7 +93,7 @@ fun ShoppingScreen(state: ShoppingUiState, model: ShoppingListViewModel, onBrows
 private fun ShoppingGroupCard(item: ShoppingItem, enabled: Boolean, onPurchased: (Boolean) -> Unit,
     onEdit: (ShoppingEntry) -> Unit, onDelete: (String) -> Unit, onDeleteGroup: () -> Unit) {
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
-    Surface(shape = MaterialTheme.shapes.large, tonalElevation = 1.dp) {
+    Surface(Modifier.testTag("shopping-item-${item.key}"), shape = MaterialTheme.shapes.large, tonalElevation = 1.dp) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(item.purchased, onPurchased, Modifier.testTag("shopping-check-${item.key}").semantics {
@@ -95,14 +101,16 @@ private fun ShoppingGroupCard(item: ShoppingItem, enabled: Boolean, onPurchased:
                 }, enabled = enabled)
                 Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             }
-            item.entries.forEach { entry -> Text("${entry.sourceLabel} — ${entry.amountLabel}${if (entry.edited) " · Edited" else ""}") }
+            Text("Needed: ${item.amountSummary}", Modifier.testTag("shopping-total-${item.key}"))
+            if (item.entries.size > 1) Text("From: ${item.entries.map { it.sourceLabel }.distinct().joinToString()}",
+                style = MaterialTheme.typography.bodySmall)
             TextButton({ expanded = !expanded }, Modifier.testTag("shopping-expand-${item.key}")) {
                 Text(if (expanded) "Hide details" else "Edit / details")
             }
             if (expanded) {
                 item.entries.forEach { entry ->
                     HorizontalDivider()
-                    Text(entry.sourceLabel)
+                    Text("${entry.sourceLabel} — ${entry.amountLabel}${if (entry.edited) " · Edited" else ""}")
                     if (entry.recipeId != null) Text("Original: ${entry.originalName} — ${entry.originalAmount.ifBlank { "Amount not specified" }}",
                         style = MaterialTheme.typography.bodySmall)
                     Row {

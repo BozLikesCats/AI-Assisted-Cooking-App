@@ -21,7 +21,27 @@ data class ShoppingEntry(
 
 data class ShoppingItem(val key: String, val purchased: Boolean, val addedAt: Long, val entries: List<ShoppingEntry>) {
     val name get() = entries.first().name
+    val amountSummary get() = shoppingAmountSummary(entries.map { it.amount })
 }
+
+data class ShoppingSection(val id: String, val title: String, val items: List<ShoppingItem>)
+
+/** An ingredient appears once: shared by distinct recipes, under its recipe, or in manual items. */
+fun shoppingSections(items: List<ShoppingItem>): List<ShoppingSection> = items.groupBy { item ->
+    val recipeIds = item.entries.mapNotNull { it.recipeId }.distinct()
+    when (recipeIds.size) {
+        0 -> "manual"
+        1 -> "recipe:${recipeIds.single()}"
+        else -> "shared"
+    }
+}.map { (id, rows) ->
+    val title = when (id) {
+        "shared" -> "Shared ingredients"
+        "manual" -> "Manual items"
+        else -> rows.first().entries.first { it.recipeId != null }.sourceLabel
+    }
+    ShoppingSection(id, title, rows)
+}.sortedBy { when (it.id) { "shared" -> 0; "manual" -> 2; else -> 1 } }
 
 /** IDs are based on the original row, before selection or user edits. */
 fun shoppingEntries(recipe: Recipe, missingNames: List<String>? = null): List<ShoppingEntry> {
@@ -81,7 +101,12 @@ fun changeShoppingList(before: List<ShoppingItem>, change: ShoppingChange, now: 
     }.sortedWith(compareBy<ShoppingItem> { it.addedAt }.thenBy { it.key })
 }
 
-fun shoppingShareText(items: List<ShoppingItem>): String = items.filterNot { it.purchased }.takeIf { it.isNotEmpty() }
-    ?.joinToString("\n\n", prefix = "Shopping list\n\n") { item ->
-        item.name + "\n" + item.entries.joinToString("\n") { "  ${it.sourceLabel} — ${it.amountLabel}" }
-    }.orEmpty()
+fun shoppingShareText(items: List<ShoppingItem>): String {
+    val sections = shoppingSections(items.filterNot { it.purchased })
+    if (sections.isEmpty()) return ""
+    return sections.joinToString("\n\n", prefix = "Shopping list\n\n") { section ->
+        section.title + "\n" + section.items.joinToString("\n") { item ->
+            "${item.name} — ${item.amountSummary}\n" + item.entries.joinToString("\n") { "  ${it.sourceLabel} — ${it.amountLabel}" }
+        }
+    }
+}
