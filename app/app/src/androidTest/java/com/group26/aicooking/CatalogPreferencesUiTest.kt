@@ -92,7 +92,7 @@ class CatalogPreferencesUiTest {
         capture("time-flavor-results")
         val estimated = browse().recipes.first { it.support.estimatedTime != null }
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-${estimated.id}"))
-        compose.onNodeWithTag("recipe-card-${estimated.id}").openRecipeDetails()
+        compose.openRecipeDetails("recipe-card-${estimated.id}")
         compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-time"))
         compose.onNodeWithTag("detail-time").assertTextEquals(checkNotNull(estimated.support.estimatedTime))
         capture("estimated-detail")
@@ -162,7 +162,7 @@ class CatalogPreferencesUiTest {
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-count"))
         capture("shuffled-search-results")
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-${reordered.visibleRecipes.first().id}"))
-        compose.onNodeWithTag("recipe-card-${reordered.visibleRecipes.first().id}").openRecipeDetails()
+        compose.openRecipeDetails("recipe-card-${reordered.visibleRecipes.first().id}")
         compose.onNodeWithTag("start-cooking").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         waitForBrowse()
@@ -226,7 +226,7 @@ class CatalogPreferencesUiTest {
     @Test fun recipeInformationAndSourceLinksSurviveRecreation() {
         waitForBrowse()
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-themealdb-52764"))
-        compose.onNodeWithTag("recipe-card-themealdb-52764").openRecipeDetails()
+        compose.openRecipeDetails("recipe-card-themealdb-52764")
         compose.scrollToNode("recipe-detail-screen", hasTestTag("recipe-information"))
         capture("recipe-information")
         compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-time"))

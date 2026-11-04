@@ -1,5 +1,7 @@
 # Recipe image preview — 2026-11-03
 
+The interaction described below is historical. The [2026-11-04 update](recipe-interactions-2026-11-04.md) changes image taps to a zoomable image viewer and card text taps to the information preview.
+
 Browse, Ingredients and Saved open a preview when the user taps a recipe image. The rest of the card opens details. Mouse movement alone does not open a preview.
 
 ## Implementation

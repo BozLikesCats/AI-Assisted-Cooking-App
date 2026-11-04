@@ -84,6 +84,49 @@ class FavoritesTest {
         assertFalse(vm.state.value.isFavorite(recipe.id))
     }
 
+    @Test fun loadingSnapshotBlocksDuplicateTapsAndRemovalDoesNotLoadItAgain() = runTest {
+        val store = Store()
+        val vm = model(store)
+        val gate = CompletableDeferred<Unit>()
+        var loads = 0
+        val load: suspend () -> RecipeSourceInput = { loads++; gate.await(); input }
+        vm.toggle(recipe.id, load)
+        vm.toggle(recipe.id, load)
+        assertEquals(1, loads)
+        assertEquals(0, store.writes)
+        assertFalse(vm.state.value.canChange(recipe.id))
+        gate.complete(Unit)
+        assertEquals(input.recipe, store.getById(recipe.id)!!.recipe)
+        assertEquals(input.metadata(), store.getById(recipe.id)!!.source)
+        assertEquals(1, store.writes)
+        val saved = store.getById(recipe.id)
+        vm.toggle(recipe.id) { error("Removing must work without a catalogue lookup") }
+        assertFalse(vm.state.value.isFavorite(recipe.id))
+        vm.actOnMessage(vm.state.value.message!!.id)
+        assertEquals(saved, store.getById(recipe.id))
+    }
+
+    @Test fun failedSnapshotLoadCanRetryAndNeverSavesADifferentRecipe() = runTest {
+        val store = Store()
+        val vm = model(store)
+        var attempt = 0
+        vm.toggle(recipe.id) {
+            when (++attempt) {
+                1 -> throw IOException("Offline")
+                2 -> RecipeSourceInput.fromRecipe(recipe.copy(id = "wrong-recipe"))
+                else -> input
+            }
+        }
+        assertEquals("Could not save recipe", vm.state.value.message!!.text)
+        assertTrue(vm.state.value.canChange(recipe.id))
+        vm.actOnMessage(vm.state.value.message!!.id)
+        assertEquals(0, store.writes)
+        assertFalse(vm.state.value.isFavorite(recipe.id))
+        vm.actOnMessage(vm.state.value.message!!.id)
+        assertEquals(1, store.writes)
+        assertTrue(vm.state.value.isFavorite(recipe.id))
+    }
+
     @Test fun undoRestoresTimestampAndOrderButDoesNotOverwriteANewerSave() = runTest {
         val store = Store()
         store.save(recipe, input.metadata())

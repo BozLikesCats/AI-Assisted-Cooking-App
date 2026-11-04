@@ -353,6 +353,15 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
         return source.cachedRecipe(recipe.id) ?: source.getRecipe(recipe.id)
     }
 
+    suspend fun favoriteSource(recipe: Recipe): RecipeSourceInput {
+        // Keep the displayed/assessed snapshot; a failed assessment can retry loading for a manual save.
+        val complete = requireNotNull(recipe.takeIf { it.ingredients.isNotEmpty() && !it.rawInstructions.isNullOrBlank() }
+            ?: (if (pool?.key == searchKey().candidates) evaluationDetails[recipe.id] else null)
+            ?: source.cachedRecipe(recipe.id) ?: source.getRecipe(recipe.id))
+        require(complete.id == recipe.id)
+        return requireNotNull(snapshot(complete))
+    }
+
     fun loadDetail(recipeId: String, retry: Boolean = false, assessedDetail: AssessedRecipeDetail? = null) {
         detailJob?.cancel()
         val issues = assessedDetail?.issues ?: state.value.unverifiedReasons[recipeId].orEmpty()

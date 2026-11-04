@@ -66,7 +66,7 @@ class DifficultyUiTest {
             assertTrue(browse().recipes.all { it.difficulty().label == difficulty })
             val recipe = browse().recipes.first()
             compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-${recipe.id}"))
-            compose.onNodeWithTag("recipe-card-${recipe.id}").openRecipeDetails()
+            compose.openRecipeDetails("recipe-card-${recipe.id}")
             compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-difficulty"))
             compose.onNodeWithTag("detail-difficulty").assertIsDisplayed().assertTextEquals(difficulty)
             compose.onNodeWithText("Difficulty (estimated)").assertIsDisplayed()

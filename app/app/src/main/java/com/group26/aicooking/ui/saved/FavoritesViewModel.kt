@@ -43,7 +43,7 @@ class FavoritesViewModel(private val repository: FavoriteRepository) : ViewModel
 
     private sealed interface Action {
         val id: String
-        data class Save(val recipe: Recipe, val source: RecipeSourceMetadata?) : Action { override val id = recipe.id }
+        data class Save(override val id: String, val load: suspend () -> Pair<Recipe, RecipeSourceMetadata?>) : Action
         data class Remove(override val id: String) : Action
         data class Restore(val saved: SavedRecipe) : Action { override val id = saved.recipe.id }
     }
@@ -64,7 +64,15 @@ class FavoritesViewModel(private val repository: FavoriteRepository) : ViewModel
     }
 
     fun toggle(recipe: Recipe, source: RecipeSourceMetadata?) {
-        perform(if (state.value.isFavorite(recipe.id)) Action.Remove(recipe.id) else Action.Save(recipe, source))
+        perform(if (state.value.isFavorite(recipe.id)) Action.Remove(recipe.id) else Action.Save(recipe.id) { recipe to source })
+    }
+
+    /** Loading a complete snapshot shares the same busy state and retry path as the write. */
+    fun toggle(id: String, loadSource: suspend () -> RecipeSourceInput) {
+        perform(if (state.value.isFavorite(id)) Action.Remove(id) else Action.Save(id) {
+            val input = loadSource()
+            input.recipe to input.metadata()
+        })
     }
 
     fun remove(id: String) = perform(Action.Remove(id))
@@ -76,7 +84,10 @@ class FavoritesViewModel(private val repository: FavoriteRepository) : ViewModel
             try {
                 when (action) {
                     is Action.Save -> {
-                        repository.save(action.recipe, action.source)
+                        val (recipe, source) = action.load()
+                        require(recipe.id == action.id)
+                        currentCoroutineContext().ensureActive()
+                        repository.save(recipe, source)
                         message("Saved recipe")
                     }
                     is Action.Remove -> {

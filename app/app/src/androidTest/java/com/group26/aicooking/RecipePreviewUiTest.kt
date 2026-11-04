@@ -1,6 +1,9 @@
 package com.group26.aicooking
 
 import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -26,10 +29,10 @@ import java.io.IOException
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class RecipePreviewUiTest {
-    private val first = favoriteUiRecipe().copy(title = "Tomato soup", support = RecipeSupport(
+    private var first = favoriteUiRecipe().copy(title = "Tomato soup", support = RecipeSupport(
         estimatedTime = "10–30 min", estimatedDifficulty = RecipeDifficulty.EASY,
         flavors = mapOf("Salty" to RecipeFactSource("https://example.com/soup", "2026-11-03", estimated = true))))
-    private val second = first.copy(id = "themealdb-90002", title = "Pepper salad", cuisine = "Greek",
+    private var second = first.copy(id = "themealdb-90002", title = "Pepper salad", cuisine = "Greek",
         ingredients = listOf(Ingredient("Pepper", "1")), support = first.support.copy(estimatedDifficulty = RecipeDifficulty.BEGINNER))
     private val source = object : RecipeDataSource {
         var calls = 0
@@ -53,6 +56,8 @@ class RecipePreviewUiTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
         private lateinit var previous: AppDependencies
         override fun before() {
+            first = first.copy(imageUrl = imageFixture("wide", 400, 200))
+            second = second.copy(imageUrl = imageFixture("tall", 200, 400))
             previous = AppDependencyProvider.current()
             AppDependencyProvider.installForTests(AppDependencies.fixed(source, favorites = favorites))
         }
@@ -68,11 +73,11 @@ class RecipePreviewUiTest {
     }
     private fun preview(id: String) = compose.onNodeWithTag("recipe-preview-$id")
     private fun openPreview(id: String, list: String = "recipes-screen") {
-        compose.scrollToNode(list, hasTestTag("recipe-preview-image-$id"))
-        compose.onNodeWithTag("recipe-preview-image-$id")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-            .performTouchInput { click() }
+        compose.scrollToNode(list, hasTestTag("recipe-card-$id"))
+        compose.onNodeWithTag("recipe-card-title-$id", useUnmergedTree = true)
+            .performScrollTo().performTouchInput { click() }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-preview-$id").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
     }
     private fun closePreview() {
         compose.onNodeWithTag("recipe-preview-close").assertIsDisplayed().performTouchInput { click() }
@@ -84,10 +89,10 @@ class RecipePreviewUiTest {
         compose.onNodeWithTag("detail-main-ingredients").assertTextEquals(value)
     }
 
-    @Test fun imageTapOpensInformationAndSupportsCloseBackAndViewRecipe() {
+    @Test fun cardTextOpensInformationAndRequiresConfirmationToViewRecipe() {
         ready()
-        compose.scrollToNode("recipes-screen", hasTestTag("recipe-preview-image-${first.id}"))
-        compose.onNodeWithTag("recipe-preview-image-${first.id}").performMouseInput { moveTo(center) }
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-image-button-${first.id}"))
+        compose.onNodeWithTag("recipe-image-button-${first.id}").performMouseInput { moveTo(center) }
         preview(first.id).assertDoesNotExist()
         compose.onRoot().performMouseInput { exit() }
         openPreview(first.id)
@@ -114,7 +119,9 @@ class RecipePreviewUiTest {
         preview(first.id).assertDoesNotExist()
         compose.onNodeWithTag("detail-cuisine").assertTextEquals("Greek")
         compose.onNodeWithTag("detail-difficulty").assertTextEquals("Beginner")
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        assertTrue(InstrumentationRegistry.getInstrumentation().uiAutomation
+            .performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-preview-${second.id}").fetchSemanticsNodes().isEmpty() }
         preview(second.id).assertDoesNotExist()
         openPreview(first.id)
         assertIngredients("Tomato")
@@ -158,6 +165,9 @@ class RecipePreviewUiTest {
         compose.waitUntil(10_000) { !ingredients.state.value.loading && ingredients.state.value.results != null }
         val calls = source.calls
         compose.runOnIdle { source.failed = true }
+        openImage(first.id, "ingredients-screen")
+        assertEquals(calls, source.calls)
+        closeImage()
         openPreview(first.id, "ingredients-screen")
         assertIngredients("Tomato")
         assertEquals(calls, source.calls)
@@ -166,6 +176,9 @@ class RecipePreviewUiTest {
         val saved = first.copy(title = "Saved original soup", ingredients = listOf(Ingredient("Original tomato", "2")))
         runBlocking { favorites.save(saved, null) }
         compose.onNodeWithTag("nav-saved").performClick()
+        openImage(first.id, "saved-screen")
+        assertEquals(calls, source.calls)
+        closeImage()
         openPreview(first.id, "saved-screen")
         assertIngredients("Original tomato")
         assertEquals(calls, source.calls)
@@ -177,7 +190,7 @@ class RecipePreviewUiTest {
         assertEquals(calls, source.calls)
     }
 
-    @Test fun recreationClearsPreviewAndTappingCardTextStillOpensDetails() {
+    @Test fun recreationClearsDialogsAndCardTextStillRequiresConfirmation() {
         ready()
         runBlocking { favorites.save(first, null); favorites.save(second, null) }
         compose.onNodeWithTag("nav-saved").performClick()
@@ -188,9 +201,136 @@ class RecipePreviewUiTest {
         preview(first.id).assertDoesNotExist()
         preview(second.id).assertDoesNotExist()
         assertEquals(0, source.calls)
-        compose.onNodeWithText(second.title, useUnmergedTree = true).performTouchInput { click() }
+        openImage(second.id, "saved-screen")
+        compose.onNodeWithTag("recipe-image-zoom-in").performClick()
+        compose.activityRule.scenario.recreate()
+        ready()
+        compose.onNodeWithTag("recipe-image-viewer-${second.id}").assertDoesNotExist()
+        openPreview(second.id, "saved-screen")
+        assertIngredients("Pepper")
+        compose.onNodeWithTag("recipe-preview-open").performTouchInput { click() }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-detail-screen").fetchSemanticsNodes().isNotEmpty() }
         preview(second.id).assertDoesNotExist()
+    }
+
+    private fun openImage(id: String, list: String = "recipes-screen") {
+        compose.scrollToNode(list, hasTestTag("recipe-image-button-$id"))
+        compose.onNodeWithTag("recipe-image-button-$id")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .performTouchInput { click() }
+        compose.onNodeWithTag("recipe-image-viewer-$id").assertIsDisplayed()
+        preview(id).assertDoesNotExist()
+        compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
+    }
+
+    private fun closeImage() { compose.onNodeWithTag("recipe-image-close").performTouchInput { click() } }
+    private fun zoomPercent(): Int = compose.onNodeWithTag("recipe-image-viewport").fetchSemanticsNode()
+        .config[SemanticsProperties.StateDescription].removeSuffix("%").toInt()
+
+    @Test fun imageFitsScreenAndSupportsPinchPanZoomControlsAndReset() {
+        ready()
+        openImage(first.id)
+        assertEquals(0, source.calls)
+        assertNull(ViewModelProvider(compose.activity)[RecipeViewModel::class.java].detail.value.recipeId)
+        assertFittedImage(first.id, 2f)
+        capture("image-fit")
+        compose.onNodeWithTag("recipe-image-zoom-out").assertIsNotEnabled().assertContentDescriptionEquals("Zoom out")
+        compose.onNodeWithTag("recipe-image-zoom-in").assertContentDescriptionEquals("Zoom in").performTouchInput { click() }
+        assertEquals(150, zoomPercent())
+        compose.onNodeWithTag("recipe-image-zoom-out").performTouchInput { click() }
+        assertEquals(100, zoomPercent())
+        val viewport = compose.onNodeWithTag("recipe-image-viewport")
+        viewport.performTouchInput {
+            pinch(center - Offset(width * .1f, 0f), center - Offset(width * .3f, 0f),
+                center + Offset(width * .1f, 0f), center + Offset(width * .3f, 0f))
+        }
+        val zoomed = zoomPercent()
+        assertTrue("Pinching out zooms in", zoomed > 200)
+        val before = viewport.captureToImage().toPixelMap()
+        val beforeCenter = before[before.width / 2, before.height / 2]
+        viewport.performTouchInput { swipe(center, center + Offset(width * .3f, 0f)) }
+        val after = viewport.captureToImage().toPixelMap()
+        assertNotEquals("Dragging moves the zoomed image", beforeCenter, after[after.width / 2, after.height / 2])
+        capture("image-zoomed")
+        viewport.performTouchInput {
+            pinch(center - Offset(width * .3f, 0f), center - Offset(width * .1f, 0f),
+                center + Offset(width * .3f, 0f), center + Offset(width * .1f, 0f))
+        }
+        assertTrue("Pinching in zooms out", zoomPercent() < zoomed)
+        compose.onNodeWithTag("recipe-image-fit").performTouchInput { click() }
+        assertFittedImage(first.id, 2f)
+        repeat(5) { compose.onNodeWithTag("recipe-image-zoom-in").performClick() }
+        assertEquals(500, zoomPercent())
+        compose.onNodeWithTag("recipe-image-zoom-in").assertIsNotEnabled()
+        compose.onNodeWithTag("recipe-image-fit").performClick()
+        viewport.performTouchInput { doubleClick(center) }
+        assertEquals(200, zoomPercent())
+        viewport.performTouchInput { doubleClick(center) }
+        assertEquals(100, zoomPercent())
+        closeImage()
+        compose.onNodeWithTag("recipe-image-viewer-${first.id}").assertDoesNotExist()
+        openImage(second.id)
+        assertFittedImage(second.id, .5f)
+        capture("image-tall")
+        assertTrue(InstrumentationRegistry.getInstrumentation().uiAutomation
+            .performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-image-viewer-${second.id}").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("recipe-image-viewer-${second.id}").assertDoesNotExist()
+        openImage(first.id)
+        assertEquals(100, zoomPercent())
+        closeImage()
+        assertEquals(0, source.calls)
+    }
+
+    @Test fun missingImageStillHasWorkingCloseAndDoesNotNavigate() {
+        second = second.copy(imageUrl = null)
+        runBlocking { favorites.save(second, null) }
+        ready()
+        compose.onNodeWithTag("nav-saved").performClick()
+        openImage(second.id, "saved-screen")
+        compose.onNodeWithTag("recipe-image-close").assertIsDisplayed()
+        closeImage()
+        compose.onNodeWithTag("recipe-card-${second.id}").assertIsDisplayed()
+        assertEquals(0, source.calls)
+    }
+
+    private fun assertFittedImage(id: String, aspect: Float) {
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("recipe-image-$id") and
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Image loaded"), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(100, zoomPercent())
+        val pixels = compose.onNodeWithTag("recipe-image-viewport").captureToImage().toPixelMap()
+        val width = minOf(pixels.width.toFloat(), pixels.height * aspect)
+        val height = width / aspect
+        // All four coloured corners of the non-square fixture must remain visible, without cropping.
+        listOf(Triple(.05f, .05f, Color.RED), Triple(.95f, .05f, Color.GREEN),
+            Triple(.05f, .95f, Color.BLUE), Triple(.95f, .95f, Color.YELLOW)).forEach { (x, y, color) ->
+            val actual = pixels[((pixels.width - width) / 2 + width * x).toInt(),
+                ((pixels.height - height) / 2 + height * y).toInt()]
+            assertEquals(androidx.compose.ui.graphics.Color(color), actual)
+        }
+    }
+
+    private fun imageFixture(name: String, width: Int, height: Int): String {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(width * height) { i ->
+            val x = i % width; val y = i / width
+            when {
+                x < width / 10 && y < height / 10 -> Color.RED
+                x >= width * 9 / 10 && y < height / 10 -> Color.GREEN
+                x < width / 10 && y >= height * 9 / 10 -> Color.BLUE
+                x >= width * 9 / 10 && y >= height * 9 / 10 -> Color.YELLOW
+                else -> Color.rgb(80 + x * 150 / width, 60 + y * 150 / height, 100)
+            }
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.cacheDir, "preview-$name.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        return file.toURI().toString()
     }
 
     private fun capture(page: String) {

@@ -13,6 +13,12 @@ This report records the actual Week 06 UI work prepared with Codex assistance at
 
 ## Initial Development Plan
 
+### Recipe card interaction update — 2026-11-04
+
+Recipe images open a fitted, zoomable image viewer. Tapping the remaining card area opens the shared information preview; View recipe confirms navigation to the full recipe. Browse, Ingredients and Saved share the interaction, including original saved snapshots. Implementation and verification are recorded in [the card interaction report](recipe-interactions-2026-11-04.md).
+
+Browse cards and the startup recommendation now expose the shared favorite heart directly. Saves load complete snapshots, state stays synchronized with Saved/details, and the recommendation dialog supports visible Undo/Retry feedback. The same report records the additional 30 JVM tests, phone UI regression and large-text/tablet checks.
+
 ### Recipe image preview update — 2026-11-03
 
 Browse, Ingredients and Saved open a shared information preview when the user taps a recipe image. Native close/Back controls, touch scrolling and a View recipe action support phone use. Card text still opens details, and saved previews retain their original snapshots. Phone, tablet, large-text, error/retry and regression checks are recorded in [the image preview report](recipe-preview-2026-11-03.md).

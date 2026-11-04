@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -31,6 +32,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -167,14 +169,18 @@ fun RecipeArtwork(recipe: Recipe, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier) {
+fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop,
+    onImageSize: (Size) -> Unit = {}) {
     if (recipe.id.startsWith("demo-")) RecipeArtwork(recipe, modifier)
     else {
         var imageState by remember(recipe.imageUrl) { mutableStateOf("Loading image") }
         AsyncImage(model = recipe.imageUrl, contentDescription = recipe.title,
         modifier = modifier.clip(RoundedCornerShape(20.dp)).testTag("recipe-image-${recipe.id}")
-            .semantics { stateDescription = imageState }, contentScale = ContentScale.Crop,
-        onSuccess = { imageState = "Image loaded" }, onError = { imageState = "Image unavailable" },
+            .semantics { stateDescription = imageState }, contentScale = contentScale,
+        onSuccess = {
+            imageState = "Image loaded"
+            onImageSize(Size(it.result.image.width.toFloat(), it.result.image.height.toFloat()))
+        }, onError = { imageState = "Image unavailable" },
         placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
         error = painterResource(R.drawable.ic_cooking), fallback = painterResource(R.drawable.ic_cooking))
     }
@@ -182,14 +188,16 @@ fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier) {
 
 @Composable
 fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    ElevatedCard(onClick, modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}"),
+    val preview = recipePreviewAction(recipe, onClick)
+    ElevatedCard(preview, modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
+        .semantics { onClick(label = "Preview ${recipe.title}", action = null) },
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PreviewRecipeImage(recipe, onClick, Modifier.fillMaxWidth().height(156.dp))
+            ExpandableRecipeImage(recipe, Modifier.fillMaxWidth().height(156.dp))
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${recipe.category.uppercase()}  ·  ${recipe.timeLabel()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(recipe.title, style = MaterialTheme.typography.titleLarge)
+                Text(recipe.title, Modifier.testTag("recipe-card-title-${recipe.id}"), style = MaterialTheme.typography.titleLarge)
                 Text(recipe.cuisine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

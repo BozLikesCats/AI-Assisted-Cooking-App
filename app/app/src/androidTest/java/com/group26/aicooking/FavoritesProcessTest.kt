@@ -53,7 +53,7 @@ class FavoritesProcessTest {
         val vm = ViewModelProvider(compose.activity)[FavoritesViewModel::class.java]
         if (phase == "save") {
             compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-$id"))
-            compose.onNodeWithTag("recipe-card-$id").openRecipeDetails()
+            compose.openRecipeDetails("recipe-card-$id")
             compose.onNodeWithTag("favorite-$id").performClick()
             compose.waitUntil(5_000) { vm.state.value.isFavorite(id) }
             val saved = runBlocking { repository.getById(id)!! }
@@ -68,7 +68,7 @@ class FavoritesProcessTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-card-$id").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("recipe-card-$id").assertIsDisplayed()
             capture("saved")
-            compose.onNodeWithTag("recipe-card-$id").openRecipeDetails()
+            compose.openRecipeDetails("recipe-card-$id")
             compose.onNodeWithTag("favorite-$id").assertIsOn()
             compose.onNodeWithTag("start-cooking").assertIsDisplayed()
             assertEquals(favoriteUiRecipe().rawInstructions, vm.detail.value.source!!.rawText)

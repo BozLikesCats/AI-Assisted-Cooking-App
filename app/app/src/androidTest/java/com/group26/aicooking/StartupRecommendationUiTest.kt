@@ -11,9 +11,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
+import com.group26.aicooking.data.demo.InMemoryFavoriteRepository
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.repository.UserPreferencesRepository
+import com.group26.aicooking.domain.repository.FavoriteRepository
 import com.group26.aicooking.ui.recipe.RecipeViewModel
 import java.io.File
 import java.io.IOException
@@ -21,6 +23,7 @@ import java.time.LocalTime
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -40,11 +43,19 @@ internal fun startupTestRecipes() = listOf(
 internal class StartupTestSource : RecipeDataSource {
     val recipes = startupTestRecipes()
     val calls = AtomicInteger()
+    var previewsOnly = false
+    var failDetails = false
+    var detailCalls = 0
     override suspend fun getRecipes(query: String, category: String): List<Recipe> {
         calls.incrementAndGet()
         return recipes.filter { it.title.contains(query, true) && (category == "All" || it.category == category) }
+            .map { if (previewsOnly) it.copy(ingredients = emptyList(), rawInstructions = null) else it }
     }
-    override suspend fun getRecipe(id: String) = recipes.find { it.id == id }
+    override suspend fun getRecipe(id: String): Recipe? {
+        detailCalls++
+        if (failDetails) throw IOException("Offline")
+        return recipes.find { it.id == id }
+    }
     override suspend fun getCategories() = recipes.map { it.category }
     override suspend fun listAreas() = listOf("British", "Italian")
     override suspend fun findByArea(area: String) = recipes.filter { it.cuisine == area }.map {
@@ -66,9 +77,11 @@ class StartupRecommendationUiTest {
         AppDependencyProvider.installForTests(previous)
     }
 
-    private fun launch(preferences: UserPreferencesRepository = InMemoryUserPreferencesRepository()) {
+    private fun launch(preferences: UserPreferencesRepository = InMemoryUserPreferencesRepository(),
+        favorites: FavoriteRepository = InMemoryFavoriteRepository()) {
         AppDependencyProvider.installForTests(AppDependencies.fixed(source, preferences,
-            startupRecommendationEnabled = true, localTimeProvider = { clockReads.incrementAndGet(); clock.get() }))
+            favorites = favorites, startupRecommendationEnabled = true,
+            localTimeProvider = { clockReads.incrementAndGet(); clock.get() }))
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
     private fun suggested(id: String) {
@@ -98,6 +111,67 @@ class StartupRecommendationUiTest {
         File(instrumentation.targetContext.getExternalFilesDir(null), "startup-$layout-$label.png")
             .outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
+    }
+
+    private val suggestionHeart = hasTestTag("favorite-startup-breakfast") and
+        hasAnyAncestor(hasTestTag("startup-recommendation"))
+
+    @Test fun recommendationHeartSavesRemovesAndUndoesWithoutLeavingTheSuggestion() {
+        val favorites = InMemoryFavoriteRepository()
+        launch(favorites = favorites)
+        suggested("startup-breakfast")
+        compose.onNode(suggestionHeart).assertIsDisplayed().assertIsOff()
+            .assertContentDescriptionEquals("Save Breakfast pancake suggestion").performClick()
+        compose.waitUntil(5_000) { runBlocking { favorites.getById("startup-breakfast") } != null }
+        compose.onNode(suggestionHeart).assertIsOn()
+        val original = runBlocking { favorites.getById("startup-breakfast")!! }
+        assertEquals(source.recipes.first().rawInstructions, original.source!!.rawText)
+        assertEquals(2, original.recipe.steps.size)
+        compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
+        capture("favorite-saved")
+        scenario!!.recreate()
+        suggested("startup-breakfast")
+        compose.onNode(suggestionHeart).assertIsOn().performClick()
+        compose.onNodeWithText("Removed from saved recipes").assertIsDisplayed()
+        compose.onNode(suggestionHeart).assertIsOff()
+        compose.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        compose.waitUntil(5_000) { runBlocking { favorites.getById("startup-breakfast") } != null }
+        assertEquals(original, runBlocking { favorites.getById("startup-breakfast") })
+        compose.onNodeWithTag("startup-recommendation-close").performClick()
+        closed()
+        compose.scrollToNode("recipes-screen", hasTestTag("favorite-startup-breakfast"))
+        compose.onNodeWithTag("favorite-startup-breakfast").assertIsOn()
+        capture("browse-favorite")
+        compose.onNodeWithTag("nav-saved").performClick()
+        compose.onNodeWithTag("favorite-startup-breakfast").assertIsOn().performClick()
+        compose.onNodeWithTag("nav-recipes").performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag("favorite-startup-breakfast"))
+        compose.onNodeWithTag("favorite-startup-breakfast").assertIsOff()
+    }
+
+    @Test fun recommendationWithOnlySummaryCanRetryLoadingBeforeSavingCompleteRecipe() {
+        source.previewsOnly = true
+        source.failDetails = true
+        val favorites = InMemoryFavoriteRepository()
+        launch(favorites = favorites)
+        suggested("startup-breakfast")
+        compose.onNode(suggestionHeart).performClick()
+        compose.onNodeWithText("Could not save recipe").assertIsDisplayed()
+        compose.onNode(suggestionHeart).assertIsOff().assertIsEnabled()
+        assertNull(runBlocking { favorites.getById("startup-breakfast") })
+        capture("favorite-retry")
+        compose.runOnIdle { source.failDetails = false }
+        compose.onNodeWithText("Retry").assertIsDisplayed().performClick()
+        compose.waitUntil(5_000) { runBlocking { favorites.getById("startup-breakfast") } != null }
+        compose.onNode(suggestionHeart).assertIsOn()
+        assertEquals(2, source.detailCalls)
+        val saved = runBlocking { favorites.getById("startup-breakfast")!! }
+        assertEquals(source.recipes.first().ingredients, saved.recipe.ingredients)
+        assertEquals(source.recipes.first().rawInstructions, saved.source!!.rawText)
+        compose.onNodeWithTag("startup-recommendation-open").performClick()
+        closed()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("favorite-startup-breakfast").assertIsOn()
     }
 
     @Test fun morningIgnoresConflictingPreferencesAndOpensTheExistingRecipeFlow() {

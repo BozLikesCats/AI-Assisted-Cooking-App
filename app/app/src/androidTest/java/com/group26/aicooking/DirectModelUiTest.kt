@@ -123,7 +123,7 @@ class DirectModelUiTest {
     }
     private fun openCooking(timer: Boolean = false) {
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
-        compose.onNodeWithTag("recipe-card-demo-tomato-soup").openRecipeDetails()
+        compose.openRecipeDetails("recipe-card-demo-tomato-soup")
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick()
         compose.onNodeWithTag("confirm-review").performClick()

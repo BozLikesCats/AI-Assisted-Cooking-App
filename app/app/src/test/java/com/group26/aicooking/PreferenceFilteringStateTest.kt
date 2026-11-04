@@ -22,6 +22,7 @@ class PreferenceFilteringStateTest {
         var catalog = (1..size).map(::recipe)
         var baseFull = false
         var failure: String? = null
+        var missing: String? = null
         var slow: String? = null
         val calls = mutableListOf<String>()
         override suspend fun getRecipes(query: String, category: String): List<Recipe> {
@@ -40,10 +41,31 @@ class PreferenceFilteringStateTest {
             val result = catalog.find { it.id == id }
             if (id == slow) withContext(NonCancellable) { delay(1_000) } else delay(1)
             if (id == failure) throw IOException("Detail failure")
-            return result
+            return result.takeUnless { id == missing }
         }
     }
     private val selected = UserPreferences(cuisines = setOf("Italian"), diets = setOf("Vegetarian"))
+
+    @Test fun quickFavoriteKeepsCompleteSnapshotsAndRetriesMissingAssessedDetails() = runTest(dispatcher) {
+        val source = Source(2).apply { missing = "themealdb-1" }
+        val vm = RecipeViewModel(source, selected)
+        advanceUntilIdle()
+        val before = vm.state.value
+        assertEquals(ContentStatus.READY, before.status)
+        val calls = source.calls.toList()
+        source.catalog = source.catalog.map { it.copy(rawInstructions = "New instructions for ${it.id}.") }
+        val assessed = vm.favoriteSource(before.recipes.single())
+        assertEquals(recipe(2).rawInstructions, assessed.rawText)
+        assertEquals(calls, source.calls)
+        source.missing = null
+        val recovered = vm.favoriteSource(before.unverified.single())
+        assertEquals(source.catalog.first().rawInstructions, recovered.rawText)
+        assertEquals(calls + "themealdb-1", source.calls)
+        // Startup recommendations can already carry their own complete displayed version.
+        assertEquals(source.catalog.last().rawInstructions, vm.favoriteSource(source.catalog.last()).rawText)
+        assertEquals(before, vm.state.value)
+        assertNull(vm.detail.value.source)
+    }
 
     @Test fun shuffleOnlyReordersCurrentResultsAndKeepsSearchAndCategory() = runTest(dispatcher) {
         val source = Source(5).apply { baseFull = true }

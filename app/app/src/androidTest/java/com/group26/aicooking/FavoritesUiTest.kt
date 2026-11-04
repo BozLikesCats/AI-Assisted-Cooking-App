@@ -12,6 +12,8 @@ import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.*
 import com.group26.aicooking.ui.cooking.CookingViewModel
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
+import com.group26.aicooking.ui.recipe.RecipeEvent
+import com.group26.aicooking.ui.recipe.RecipeViewModel
 import com.group26.aicooking.ui.review.RecipeReviewViewModel
 import com.group26.aicooking.ui.saved.FavoritesViewModel
 import com.group26.aicooking.ui.whatcanicook.IngredientsViewModel
@@ -33,9 +35,13 @@ internal class FavoriteUiSource : RecipeDataSource {
     var recipes = listOf(favoriteUiRecipe(), favoriteUiRecipe("themealdb-90002").copy(title = "Second soup"))
     var failDetails = false
     var detailCalls = 0
+    var previewsOnly = false
+    var detailGate: CompletableDeferred<Unit>? = null
     override suspend fun getRecipes(query: String, category: String) = recipes.filter { it.title.contains(query, true) }
+        .map { if (previewsOnly) it.copy(ingredients = emptyList(), rawInstructions = null) else it }
     override suspend fun getRecipe(id: String): Recipe? {
         detailCalls++
+        detailGate?.await()
         if (failDetails) throw IOException("Offline test source")
         return recipes.find { it.id == id }
     }
@@ -82,11 +88,55 @@ class FavoritesUiTest {
     private fun openBrowse() {
         ready()
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-$id"))
-        compose.onNodeWithTag("recipe-card-$id").openRecipeDetails()
+        compose.openRecipeDetails("recipe-card-$id")
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("favorite-$id").fetchSemanticsNodes().isNotEmpty() }
     }
     private fun saved() { compose.onNodeWithTag("nav-saved").performClick(); compose.waitForIdle() }
     private fun waitFavorite(value: Boolean) = compose.waitUntil(5_000) { vm.state.value.isFavorite(id) == value }
+
+    @Test fun browseHeartLoadsCompleteRecipeAndSyncsSavedAndDetailWithoutOpeningPreview() {
+        ready()
+        val recipes = ViewModelProvider(compose.activity)[RecipeViewModel::class.java]
+        compose.runOnIdle {
+            source.previewsOnly = true
+            source.detailGate = CompletableDeferred()
+            recipes.onEvent(RecipeEvent.Search("Tomato"))
+        }
+        compose.waitUntil(5_000) { recipes.state.value.recipes.singleOrNull()?.rawInstructions == null &&
+            recipes.state.value.recipes.size == 1 }
+        compose.scrollToNode("recipes-screen", hasTestTag("favorite-$id"))
+        compose.onNodeWithTag("favorite-$id").assertIsOff().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("favorite-$id").assertIsNotEnabled().assertIsOff()
+        compose.onNodeWithTag("recipe-preview-$id").assertDoesNotExist()
+        compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
+        compose.onNodeWithTag("recipe-image-viewer-$id").assertDoesNotExist()
+        compose.runOnIdle { source.detailGate!!.complete(Unit) }
+        waitFavorite(true)
+        compose.onNodeWithTag("favorite-$id").assertIsOn()
+        assertEquals(1, source.detailCalls)
+        val original = runBlocking { store.getById(id)!! }
+        assertEquals(favoriteUiRecipe().ingredients, original.recipe.ingredients)
+        assertEquals(favoriteUiRecipe().rawInstructions, original.source!!.rawText)
+        assertEquals(2, original.recipe.steps.size)
+        compose.activityRule.scenario.recreate()
+        compose.scrollToNode("recipes-screen", hasTestTag("favorite-$id"))
+        compose.onNodeWithTag("favorite-$id").assertIsOn()
+        saved()
+        compose.onNodeWithTag("favorite-$id").assertIsOn().performClick()
+        waitFavorite(false)
+        compose.onNodeWithTag("nav-recipes").performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag("favorite-$id"))
+        compose.onNodeWithTag("favorite-$id").assertIsOff()
+        compose.onNodeWithText("Undo").performClick()
+        waitFavorite(true)
+        assertEquals(original, runBlocking { store.getById(id) })
+        compose.openRecipeDetails("recipe-card-$id")
+        compose.onNodeWithTag("favorite-$id").assertIsOn().performClick()
+        waitFavorite(false)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.scrollToNode("recipes-screen", hasTestTag("favorite-$id"))
+        compose.onNodeWithTag("favorite-$id").assertIsOff()
+    }
 
     @Test fun addRemoveUndoAndPreferencesKeepTheSameCollectionAfterRecreation() {
         openBrowse()
@@ -131,7 +181,7 @@ class FavoritesUiTest {
         source.failDetails = true
         val lookups = source.detailCalls
         saved()
-        compose.onNodeWithTag("recipe-card-$id").openRecipeDetails()
+        compose.openRecipeDetails("recipe-card-$id")
         compose.onNodeWithTag("favorite-$id").assertIsOn().performClick(); waitFavorite(false)
         assertTrue(compose.onNodeWithText("Removed from saved recipes").fetchSemanticsNode().boundsInRoot.bottom <=
             compose.onNodeWithTag("start-cooking").fetchSemanticsNode().boundsInRoot.top)
@@ -197,7 +247,7 @@ class FavoritesUiTest {
         val ingredients = ViewModelProvider(compose.activity)[IngredientsViewModel::class.java]
         compose.waitUntil(10_000) { !ingredients.state.value.loading && ingredients.state.value.results != null }
         compose.scrollToNode("ingredients-screen", hasText("Tomato soup"))
-        compose.onNodeWithTag("recipe-card-$id").openRecipeDetails()
+        compose.openRecipeDetails("recipe-card-$id")
         compose.onNodeWithTag("favorite-$id").assertIsOn()
         assertEquals(first, runBlocking { store.getById(id) })
         assertEquals(1, vm.state.value.recipes.size)

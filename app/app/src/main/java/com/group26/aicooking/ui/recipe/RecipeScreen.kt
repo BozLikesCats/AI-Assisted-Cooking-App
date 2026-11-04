@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -60,6 +61,7 @@ internal fun PreferenceIssue.description(): String = "$condition — " + when (k
 fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     currentPreviewId: String? = null, onResume: (String) -> Unit = {}, onIngredients: () -> Unit,
     onPreferences: () -> Unit = {}, loadPreview: suspend (Recipe) -> Recipe? = { it },
+    favoriteControls: @Composable (Recipe) -> Unit = {},
     onRecipe: (Recipe) -> Unit) {
     val searchFiltered = state.query.isNotBlank() || state.category != "All"
     val filtered = searchFiltered || state.hasPreferenceFilters
@@ -139,14 +141,16 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     if (!state.evaluationActive && state.hasCuisineSelection && state.totalCandidateCount > state.recipes.size)
                         item { Notice("Showing 60 of ${state.totalCandidateCount} cuisine candidates, selected by title. Narrow your search to see other recipes.") }
                     items(state.visibleRecipes, key = { it.id }) { recipe ->
-                        CollectionRecipeCard(recipe, selectedFlavors = state.savedPreferences.flavors) { onRecipe(recipe) }
+                        CollectionRecipeCard(recipe, selectedFlavors = state.savedPreferences.flavors,
+                            trailingAction = { favoriteControls(recipe) }) { onRecipe(recipe) }
                     }
                     if (state.evaluationActive && !(state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())) {
                         if (state.unverified.isNotEmpty()) item {
                             Text("Missing information (${state.unverified.size})", Modifier.testTag("unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                         }
                         items(state.unverified, key = { it.id }) { recipe ->
-                            CollectionRecipeCard(recipe, state.unverifiedReasons[recipe.id].orEmpty(), state.savedPreferences.flavors) { onRecipe(recipe) }
+                            CollectionRecipeCard(recipe, state.unverifiedReasons[recipe.id].orEmpty(), state.savedPreferences.flavors,
+                                trailingAction = { favoriteControls(recipe) }) { onRecipe(recipe) }
                         }
                         if (state.batchLoading) item { LoadingState("Checking the next batch…") }
                         else if (state.batchError != null) item {
@@ -253,13 +257,15 @@ private fun IngredientsShortcut(onClick: () -> Unit) {
 fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(),
     trailingAction: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val fontScale = LocalDensity.current.fontScale
-    Card(onClick, Modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}"),
+    val preview = recipePreviewAction(recipe, onClick)
+    Card(preview, Modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
+        .semantics { onClick(label = "Preview ${recipe.title}", action = null) },
         shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         BoxWithConstraints(Modifier.padding(12.dp)) {
             if (maxWidth < 300.dp || fontScale > 1.2f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PreviewRecipeImage(recipe, onClick, Modifier.fillMaxWidth().height(120.dp))
+                    ExpandableRecipeImage(recipe, Modifier.fillMaxWidth().height(120.dp))
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe, issues, selectedFlavors) }
                         trailingAction?.invoke()
@@ -267,11 +273,9 @@ fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyLi
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    PreviewRecipeImage(recipe, onClick, Modifier.size(100.dp))
+                    ExpandableRecipeImage(recipe, Modifier.size(100.dp))
                     Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe, issues, selectedFlavors) }
-                    if (trailingAction != null) trailingAction()
-                    else Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary)
+                    trailingAction?.invoke()
                 }
             }
         }
@@ -282,7 +286,8 @@ fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyLi
 private fun CollectionRecipeInfo(recipe: Recipe, issues: List<PreferenceIssue>, selectedFlavors: Set<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (recipe.category.isNotBlank()) Text(recipe.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text(recipe.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
+        Text(recipe.title, Modifier.testTag("recipe-card-title-${recipe.id}"),
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
         val metadata = listOfNotNull(recipe.cuisine.takeIf { it.isNotBlank() }, recipe.timeLabel()).joinToString(" · ")
         if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

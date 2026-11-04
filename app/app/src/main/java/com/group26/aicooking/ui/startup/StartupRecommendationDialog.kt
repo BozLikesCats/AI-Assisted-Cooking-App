@@ -23,7 +23,8 @@ import com.group26.aicooking.ui.components.PrimaryAction
 import com.group26.aicooking.ui.components.RecipeImage
 
 @Composable
-fun StartupRecommendationDialog(recipe: Recipe, kind: StartupRecommendationKind, onDismiss: () -> Unit, onOpen: () -> Unit) {
+fun StartupRecommendationDialog(recipe: Recipe, kind: StartupRecommendationKind, onDismiss: () -> Unit, onOpen: () -> Unit,
+    favoriteControls: @Composable () -> Unit, snackbar: SnackbarHostState) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.safeDrawingPadding().padding(16.dp)) {
             val imageHeight = if (maxHeight < 400.dp) 80.dp else 160.dp
@@ -34,6 +35,7 @@ fun StartupRecommendationDialog(recipe: Recipe, kind: StartupRecommendationKind,
                         Text(kind.title,
                             Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        favoriteControls()
                         IconButton(onDismiss, Modifier.size(48.dp).testTag("startup-recommendation-close")) {
                             Icon(Icons.Default.Close, "Close recipe suggestion")
                         }
@@ -50,6 +52,7 @@ fun StartupRecommendationDialog(recipe: Recipe, kind: StartupRecommendationKind,
                             color = MaterialTheme.colorScheme.primary)
                     }
                     PrimaryAction("View recipe", onOpen, Modifier.testTag("startup-recommendation-open"))
+                    SnackbarHost(snackbar)
                 }
             }
         }

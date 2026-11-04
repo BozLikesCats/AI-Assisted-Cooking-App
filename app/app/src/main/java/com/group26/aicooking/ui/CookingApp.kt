@@ -38,6 +38,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.R
+import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.voice.VoiceControls
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
@@ -164,6 +165,11 @@ fun CookingApp(dependencies: AppDependencies) {
     })
     val favoriteState by favorites.state.collectAsStateWithLifecycle()
     val savedDetail by favorites.detail.collectAsStateWithLifecycle()
+    val favoriteControls: @Composable (Recipe) -> Unit = { recipe ->
+        FavoriteButton(recipe.id, recipe.title, favoriteState) {
+            favorites.toggle(recipe.id) { recipes.favoriteSource(recipe) }
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(favoriteState.message?.id) {
         favoriteState.message?.let { message ->
@@ -217,7 +223,8 @@ fun CookingApp(dependencies: AppDependencies) {
     fun openReview(target: PrototypeRecipe) {
         if (review.open(target)) navigate("review/${target.sourceKey}") else requestedDraft = target
     }
-    CompositionLocalProvider(LocalFavoriteSnackbarHost provides snackbar) {
+    val showStartup = lifecycleState == Lifecycle.State.RESUMED && startupState.status == StartupRecommendationStatus.READY
+    CompositionLocalProvider(LocalFavoriteSnackbarHost provides snackbar.takeUnless { showStartup }) {
         NavHost(nav, startDestination = "recipes", modifier = Modifier.fillMaxSize()) {
             composable("recipes") {
                 LifecycleResumeEffect(Unit) {
@@ -230,6 +237,7 @@ fun CookingApp(dependencies: AppDependencies) {
                     onIngredients = { navigate("whatcanicook") },
                     onPreferences = { navigate("preferences") },
                     loadPreview = recipes::previewRecipe,
+                    favoriteControls = favoriteControls,
                     onRecipe = { recipe -> navigate("recipe/${recipe.id}") })
                 }
             }
@@ -334,11 +342,11 @@ fun CookingApp(dependencies: AppDependencies) {
             }
         }
     }
-    if (lifecycleState == Lifecycle.State.RESUMED && startupState.status == StartupRecommendationStatus.READY) {
+    if (showStartup) {
         startupState.recipe?.let { recipe ->
             StartupRecommendationDialog(recipe, startupState.kind, { startup.dismiss() }, {
                 startup.dismiss()?.let { navigate("recipe/${it.id}") }
-            })
+            }, favoriteControls = { favoriteControls(recipe) }, snackbar = snackbar)
         }
     }
     requestedDraft?.let { target -> ConfirmationDialog("Discard the previous recipe draft?",

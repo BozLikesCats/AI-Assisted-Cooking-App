@@ -1,6 +1,5 @@
 package com.group26.aicooking.ui.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,9 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,15 +25,12 @@ import kotlinx.coroutines.ensureActive
 private class RecipePreviewRequest(val recipe: Recipe, val openRecipe: () -> Unit)
 private val LocalRecipePreview = staticCompositionLocalOf<((RecipePreviewRequest) -> Unit)?> { null }
 
-/** The image opens a preview; the rest of its card keeps the existing detail action. */
+/** Cards preview their information before the user chooses to open the full recipe. */
 @Composable
-fun PreviewRecipeImage(recipe: Recipe, onOpenRecipe: () -> Unit, modifier: Modifier = Modifier) {
+fun recipePreviewAction(recipe: Recipe, onOpenRecipe: () -> Unit): () -> Unit {
     val preview = LocalRecipePreview.current
-    Box(modifier.clip(RoundedCornerShape(20.dp))
-        .clickable(role = Role.Button, onClickLabel = "Preview ${recipe.title}") {
-            if (preview != null) preview(RecipePreviewRequest(recipe, onOpenRecipe)) else onOpenRecipe()
-        }.testTag("recipe-preview-image-${recipe.id}")) {
-        RecipeImage(recipe, Modifier.matchParentSize())
+    return {
+        if (preview != null) preview(RecipePreviewRequest(recipe, onOpenRecipe)) else onOpenRecipe()
     }
 }
 
