@@ -3,6 +3,10 @@ package com.group26.aicooking.ui.preparation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.*
+import com.group26.aicooking.domain.model.ShoppingEntry
+import com.group26.aicooking.domain.model.ShoppingItem
+import com.group26.aicooking.domain.model.shoppingEntries
+import com.group26.aicooking.domain.model.shoppingItemFor
 import com.group26.aicooking.ui.prototype.ReviewedRecipePreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,18 +23,29 @@ data class PreparationChecklistItem(
 )
 data class PreparationTaskEditor(val id: String? = null, val group: ChecklistGroup = ChecklistGroup.PREPARATION,
     val text: String = "", val error: String? = null)
+
+data class PreparationShoppingSelection(val selectedIds: Set<String> = emptySet())
 data class PreparationChecklistState(
     val snapshot: ReviewedRecipePreview? = null, val items: List<PreparationChecklistItem> = emptyList(),
     val generation: ChecklistGeneration = ChecklistGeneration.NOT_STARTED, val message: String? = null,
     val attempts: Int = 0, val requestId: String? = null, val suggestedCount: Int = 0,
     val editor: PreparationTaskEditor? = null, val confirmStart: Boolean = false,
     val starting: Boolean = false, val started: Boolean = false,
+    val shoppingSelection: PreparationShoppingSelection? = null,
 ) {
     val previewId get() = snapshot?.previewId
     val ready get() = items.count { it.checked }
     val remaining get() = items.size - ready
     val canChange get() = snapshot != null && !starting && !started
     val canGenerate get() = canChange && generation !in setOf(ChecklistGeneration.GENERATING, ChecklistGeneration.READY) && attempts < 2
+    val shoppingCandidates: List<ShoppingEntry> get() {
+        val recipe = snapshot?.recipe ?: return emptyList()
+        val indices = items.filter { it.group == ChecklistGroup.INGREDIENTS && !it.checked }
+            .mapNotNull { it.id.removePrefix("ingredient:").toIntOrNull() }.toSet()
+        return shoppingEntries(recipe, ingredientIndices = indices)
+    }
+    val selectedShoppingEntries get() = shoppingCandidates.filter { it.id in shoppingSelection?.selectedIds.orEmpty() }
+    fun shoppingEntriesToAdd(items: List<ShoppingItem>) = selectedShoppingEntries.filter { shoppingItemFor(it, items) == null }
 }
 
 /** One reviewed submission owns this checklist and its request, independently of page recreation. */
@@ -110,6 +125,22 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
     fun toggle(id: String) {
         if (state.value.canChange) mutable.update { it.copy(items = it.items.map { item -> if (item.id == id) item.copy(checked = !item.checked) else item }) }
     }
+    fun openShoppingSelection() {
+        if (state.value.canChange && state.value.shoppingCandidates.isNotEmpty())
+            mutable.update { it.copy(shoppingSelection = PreparationShoppingSelection()) }
+    }
+    fun toggleShoppingSelection(id: String, items: List<ShoppingItem> = emptyList()) {
+        val entry = state.value.shoppingCandidates.firstOrNull { it.id == id } ?: return
+        if (!state.value.canChange || shoppingItemFor(entry, items) != null) return
+        mutable.update { state -> state.copy(shoppingSelection = state.shoppingSelection?.let {
+            it.copy(selectedIds = if (id in it.selectedIds) it.selectedIds - id else it.selectedIds + id)
+        }) }
+    }
+    fun onShoppingListChanged(items: List<ShoppingItem>) {
+        mutable.update { state -> state.copy(shoppingSelection = state.shoppingSelection?.copy(
+            selectedIds = state.shoppingEntriesToAdd(items).map { it.id }.toSet())) }
+    }
+    fun closeShoppingSelection() { mutable.update { it.copy(shoppingSelection = null) } }
     fun openEditor(id: String? = null) {
         if (!state.value.canChange) return
         val item = id?.let { key -> state.value.items.find { it.id == key } ?: return }
@@ -152,7 +183,7 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
         }
         val running = state.value.generation == ChecklistGeneration.GENERATING
         task.invalidate()
-        mutable.update { it.copy(starting = true, confirmStart = false, editor = null,
+        mutable.update { it.copy(starting = true, confirmStart = false, editor = null, shoppingSelection = null,
             generation = if (running) ChecklistGeneration.CANCELLED else it.generation,
             message = if (running) "Suggestions stopped before starting. $AI_USAGE_NOTICE" else it.message) }
         return true

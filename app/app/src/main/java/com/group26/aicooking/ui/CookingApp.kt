@@ -80,6 +80,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                 route.startsWith("cooking") -> "Cooking guide"
                 route.startsWith("review") -> "Recipe check"
                 route.startsWith("preparation") -> "Preparation checklist"
+                route.startsWith("shopping/") -> "Shopping list"
                 route.startsWith("recipe/") -> "Recipe details"
                 route == "preferences" -> "Preferences"
                 route == "settings" -> "Settings"
@@ -241,10 +242,18 @@ fun CookingApp(dependencies: AppDependencies) {
     }
     LaunchedEffect(shoppingState.message?.id) {
         shoppingState.message?.let { message ->
-            val result = snackbar.showSnackbar(message.text, message.action, withDismissAction = true,
+            val fromPreparation = nav.currentDestination?.route == "preparation/{previewId}"
+            val actionLabel = if (message.action == "View" && fromPreparation) "View shopping" else message.action
+            val result = snackbar.showSnackbar(message.text, actionLabel, withDismissAction = true,
                 duration = if (message.action == null) SnackbarDuration.Short else SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) when (message.action) {
-                "View" -> navigate("shopping")
+                "View" -> {
+                    val entry = nav.currentBackStackEntry
+                    val id = entry?.arguments?.getString("previewId")
+                    if (entry?.destination?.route == "preparation/{previewId}" && id != null)
+                        nav.navigate("preparation/$id/shopping") { launchSingleTop = true }
+                    else navigate("shopping")
+                }
                 "Retry" -> shopping.retryMessage(message.id)
             }
             shopping.dismissMessage(message.id)
@@ -372,12 +381,20 @@ fun CookingApp(dependencies: AppDependencies) {
                 AppPage("preparation/checklist", back, ::navigate) {
                     val id = backStack.arguments?.getString("previewId")
                     if (id != null && checklistState.previewId == id && reviewState.pending?.previewId == id && !checklistState.started)
-                        PreparationChecklistRoute(preparation, review, cooking, onAccepted = { accepted ->
+                        PreparationChecklistRoute(preparation, review, cooking, shopping, onAccepted = { accepted ->
                             nav.navigate("cooking/$accepted") {
                                 popUpTo("preparation/$accepted") { inclusive = true }
                                 launchSingleTop = true
                             }
                         }, onSettings = { navigate("settings") })
+                    else ExpiredPreviewScreen(::recoverToBrowse)
+                }
+            }
+            composable("preparation/{previewId}/shopping") { backStack ->
+                AppPage("shopping/from-preparation", back, ::navigate) {
+                    val id = backStack.arguments?.getString("previewId")
+                    if (id != null && checklistState.previewId == id && reviewState.pending?.previewId == id && !checklistState.started)
+                        ShoppingScreen(shoppingState, shopping) { navigate("recipes") }
                     else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }

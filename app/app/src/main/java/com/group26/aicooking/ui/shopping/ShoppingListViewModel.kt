@@ -40,6 +40,11 @@ class ShoppingListViewModel(private val repository: ShoppingListRepository) : Vi
         if (entries.isEmpty()) { notice("No ingredients to add"); return }
         change(ShoppingChange.Add(entries.toList()))
     }
+    /** The preparation picker excludes existing ingredients; retries keep the frozen selection. */
+    fun addMissing(entries: List<ShoppingEntry>) {
+        if (entries.isEmpty()) return
+        change(ShoppingChange.Add(entries.toList()))
+    }
     fun notice(text: String) { mutable.update { it.copy(message = ShoppingMessage(++messageId, text)) } }
     fun dismissMessage(id: Long) { if (state.value.message?.id == id) mutable.update { it.copy(message = null) } }
     fun retryMessage(id: Long) {
@@ -75,7 +80,8 @@ class ShoppingListViewModel(private val repository: ShoppingListRepository) : Vi
                     mutable.update { it.copy(editor = null) }
                 // Local edits are already visible in the list. Only external additions need a View shortcut.
                 mutable.update { it.copy(message = if (command is ShoppingChange.Add && editorId == null)
-                    ShoppingMessage(++messageId, if (added > 0) "Added $added items to shopping list" else "Already in shopping list", "View")
+                    ShoppingMessage(++messageId, if (added > 0) "Added $added items to shopping list"
+                        else if (command.markToBuy) "Selected ingredients are in To buy" else "Already in shopping list", "View")
                     else null) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {

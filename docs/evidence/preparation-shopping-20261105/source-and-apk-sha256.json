@@ -1,0 +1,12 @@
+{
+  "app/app/src/androidTest/java/com/group26/aicooking/PreparationShoppingUiTest.kt": "0136f45b110164d68d2ca599899bd08893586f303f7bd787d5a8e4ffae7a9cfe",
+  "app/app/src/androidTest/java/com/group26/aicooking/data/local/ShoppingStorageTest.kt": "6b2a46259305e4e211a0d8271a3459d26af967914c8ab6adf46af843a10e119b",
+  "app/app/src/main/java/com/group26/aicooking/domain/model/ShoppingList.kt": "f46b375c9058e036ee7770da23c259892e80e26d9d373792b56c24731eddcdfb",
+  "app/app/src/main/java/com/group26/aicooking/ui/CookingApp.kt": "19c3af87ad3ffbe6c7de5cd5095c6cc239467b9efbe1308cc08dcc849e84a8be",
+  "app/app/src/main/java/com/group26/aicooking/ui/preparation/PreparationChecklistScreen.kt": "260994f86ca88a9dbb067dd417423b50415f5d229416dfa3986af35a4d144793",
+  "app/app/src/main/java/com/group26/aicooking/ui/preparation/PreparationChecklistViewModel.kt": "d1f3aaa12cf19b0512fde7f9e553a97d675f6d3585d6581c8adf64ab6fe93191",
+  "app/app/src/main/java/com/group26/aicooking/ui/shopping/ShoppingListViewModel.kt": "70cdc7a63608f0a599d39db5a40e5549551130fa4ca2b085bad642920abcff90",
+  "app/app/src/test/java/com/group26/aicooking/PreparationShoppingTest.kt": "8935a765d3f4ac16950fcb9dde000b4229e194324b9825c87a587ad5151d6a20",
+  "app/app/build/outputs/apk/debug/app-debug.apk": "16aa7a1f64f03249dbee17eb9866c877de454d1f4bb6465eb35cc7a78baed5cc",
+  "app/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk": "d0878df79bd247a3bc0addb123f6394de1eeeee3ec63119e2a2a4c4f38181d6f"
+}

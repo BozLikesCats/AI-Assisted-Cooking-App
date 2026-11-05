@@ -1,10 +1,14 @@
 package com.group26.aicooking.ui.preparation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -12,24 +16,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.cooking.CookingViewModel
 import com.group26.aicooking.ui.review.*
+import com.group26.aicooking.domain.model.shoppingItemFor
+import com.group26.aicooking.ui.recipe.ContentStatus
+import com.group26.aicooking.ui.shopping.ShoppingListViewModel
+import com.group26.aicooking.ui.shopping.ShoppingUiState
 
 @Composable
 fun PreparationChecklistRoute(model: PreparationChecklistViewModel, review: RecipeReviewViewModel,
-    cooking: CookingViewModel, onAccepted: (String) -> Unit, onSettings: () -> Unit) {
+    cooking: CookingViewModel, shopping: ShoppingListViewModel, onAccepted: (String) -> Unit, onSettings: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
+    val shoppingState by shopping.state.collectAsStateWithLifecycle()
+    LaunchedEffect(shoppingState.items, state.previewId) { model.onShoppingListChanged(shoppingState.items) }
     fun handoff(replaceId: String? = null) {
         val id = state.previewId ?: return
         if (handoffReviewedRecipe(review, cooking, id, replaceId)) {
             model.handoffAccepted(); onAccepted(id)
         } else if (review.state.value.replacementForId != id) model.handoffCancelled()
     }
-    PreparationChecklistScreen(state, model, reviewState.notice, onSettings) { confirmed ->
+    fun addMissing() {
+        if (!model.state.value.canChange || !shopping.state.value.canChange) return
+        val entries = model.state.value.shoppingEntriesToAdd(shopping.state.value.items)
+        if (entries.isEmpty()) return
+        shopping.addMissing(entries)
+        model.closeShoppingSelection()
+    }
+    PreparationChecklistScreen(state, model, reviewState.notice, onSettings, shoppingState, shopping::load, ::addMissing) { confirmed ->
         if (model.beginStart(confirmed)) handoff()
     }
     if (reviewState.replacementForId == state.previewId && reviewState.replacementOfId != null && state.starting) {
@@ -44,7 +62,8 @@ fun PreparationChecklistRoute(model: PreparationChecklistViewModel, review: Reci
 
 @Composable
 private fun PreparationChecklistScreen(state: PreparationChecklistState, model: PreparationChecklistViewModel,
-    handoffNotice: String?, onSettings: () -> Unit, onStart: (Boolean) -> Unit) {
+    handoffNotice: String?, onSettings: () -> Unit, shoppingState: ShoppingUiState, onReloadShopping: () -> Unit,
+    onAddMissing: () -> Unit, onStart: (Boolean) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             ScreenList("preparation-screen") {
@@ -82,9 +101,35 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                     val items = state.items.filter { it.group == group }
                     if (items.isNotEmpty()) {
                         item(key = group.name) {
-                            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
-                                Text("${group.label} (${items.size})", Modifier.fillMaxWidth().padding(16.dp).semantics { heading() },
-                                    style = MaterialTheme.typography.titleLarge)
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
+                                    Text("${group.label} (${items.size})", Modifier.fillMaxWidth().padding(16.dp).semantics { heading() },
+                                        style = MaterialTheme.typography.titleLarge)
+                                }
+                                if (group == ChecklistGroup.INGREDIENTS) {
+                                    val enabled = state.canChange && shoppingState.canChange && state.shoppingCandidates.isNotEmpty()
+                                    val colors = MaterialTheme.colorScheme
+                                    Surface(onClick = model::openShoppingSelection, enabled = enabled,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).testTag("preparation-add-missing")
+                                            .semantics { role = Role.Button },
+                                        shape = MaterialTheme.shapes.large,
+                                        color = if (enabled) colors.primaryContainer.copy(alpha = 0.45f) else colors.surfaceVariant.copy(alpha = 0.4f),
+                                        contentColor = if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f),
+                                        border = BorderStroke(1.dp, if (enabled) colors.primary.copy(alpha = 0.28f) else colors.outlineVariant)) {
+                                        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.ShoppingCart, null, Modifier.size(28.dp))
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text("Add missing ingredients", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                Text("Select items to add to Shopping", style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (enabled) colors.onSurfaceVariant else LocalContentColor.current)
+                                            }
+                                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(24.dp))
+                                        }
+                                    }
+                                    if (shoppingState.status == ContentStatus.ERROR)
+                                        TextButton(onReloadShopping, Modifier.testTag("preparation-shopping-reload")) { Text("Retry loading shopping list") }
+                                }
                             }
                         }
                         items.forEach { item -> item(key = item.id) {
@@ -104,6 +149,36 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                 }
             }
         }
+    }
+    state.shoppingSelection?.let { selection ->
+        val selected = state.shoppingEntriesToAdd(shoppingState.items)
+        val canAdd = state.canChange && shoppingState.canChange && selected.isNotEmpty()
+        AlertDialog(onDismissRequest = model::closeShoppingSelection,
+            title = { Text("Add missing ingredients") },
+            text = { Column(Modifier.testTag("preparation-shopping-picker").verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Select only ingredients you need to buy. Adding them does not mark them ready for cooking.")
+                state.shoppingCandidates.forEach { entry ->
+                    val inShopping = shoppingItemFor(entry, shoppingState.items) != null
+                    val enabled = state.canChange && shoppingState.canChange && !inShopping
+                    val checked = !inShopping && entry.id in selection.selectedIds
+                    val textColor = if (enabled) LocalContentColor.current else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    Row(Modifier.fillMaxWidth().testTag("preparation-shopping-pick-${entry.id}")
+                        .toggleable(checked, enabled = enabled,
+                            role = Role.Checkbox, onValueChange = { model.toggleShoppingSelection(entry.id, shoppingState.items) })
+                        .heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked, null, enabled = enabled)
+                        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(entry.name, style = MaterialTheme.typography.bodyLarge, color = textColor)
+                            Text(entry.amountLabel, style = MaterialTheme.typography.bodyMedium, color = textColor)
+                        }
+                    }
+                }
+            } },
+            confirmButton = { TextButton(onAddMissing, Modifier.testTag("preparation-shopping-add-selected"), enabled = canAdd) {
+                Text("Add selected (${selected.size})")
+            } },
+            dismissButton = { TextButton(model::closeShoppingSelection) { Text("Cancel") } })
     }
     if (state.confirmStart) AlertDialog(onDismissRequest = model::dismissStart,
         title = { Text("Start cooking now?") }, text = {

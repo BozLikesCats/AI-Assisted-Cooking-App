@@ -93,4 +93,25 @@ class ShoppingStorageTest {
             }
         } finally { db.close() }
     }
+
+    @Test fun preparationSelectionReopensPurchasedWithoutDuplicatingAfterDatabaseReopen() = runBlocking {
+        val name = "preparation-shopping-${UUID.randomUUID()}"
+        var db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        try {
+            var repo = RoomShoppingListRepository(db)
+            val selected = shoppingEntries(recipe, ingredientIndices = setOf(1))
+            assertEquals(1, repo.change(ShoppingChange.Add(selected, markToBuy = true)))
+            repo.change(ShoppingChange.Edit(selected.single().id, "Oat milk", "100 ml"))
+            repo.change(ShoppingChange.Purchased("oat milk", true))
+            assertEquals(0, repo.change(ShoppingChange.Add(selected, markToBuy = true)))
+            val expected = repo.observe().first()
+            assertFalse(expected.single().purchased)
+            assertEquals("100 ml", expected.single().entries.single().amount)
+            db.close(); db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+            repo = RoomShoppingListRepository(db)
+            assertEquals(expected, repo.observe().first())
+            assertEquals(1, repo.change(ShoppingChange.Add(shoppingEntries(recipe))))
+            assertEquals(2, repo.observe().first().sumOf { it.entries.size })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
 }

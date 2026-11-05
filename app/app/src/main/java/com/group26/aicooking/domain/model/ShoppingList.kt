@@ -44,22 +44,26 @@ fun shoppingSections(items: List<ShoppingItem>): List<ShoppingSection> = items.g
 }.sortedBy { when (it.id) { "shared" -> 0; "manual" -> 2; else -> 1 } }
 
 /** IDs are based on the original row, before selection or user edits. */
-fun shoppingEntries(recipe: Recipe, missingNames: List<String>? = null): List<ShoppingEntry> {
+fun shoppingEntries(recipe: Recipe, missingNames: List<String>? = null, ingredientIndices: Set<Int>? = null): List<ShoppingEntry> {
     val selected = missingNames?.map(::normalizeIngredientName)?.toSet()
     val occurrences = mutableMapOf<String, Int>()
-    return recipe.ingredients.mapNotNull { ingredient ->
+    return recipe.ingredients.mapIndexedNotNull { index, ingredient ->
         val name = ingredient.name.trim().replace(Regex("\\s+"), " ")
         val key = normalizeIngredientName(name)
-        if (key.isEmpty()) return@mapNotNull null
+        if (key.isEmpty()) return@mapIndexedNotNull null
         val ordinal = occurrences.getOrDefault(key, 0)
         occurrences[key] = ordinal + 1
-        if (selected != null && key !in selected) return@mapNotNull null
+        if ((selected != null && key !in selected) || (ingredientIndices != null && index !in ingredientIndices)) return@mapIndexedNotNull null
         ShoppingEntry("recipe:${recipe.id.length}:${recipe.id}:$key:$ordinal", name, ingredient.amount.trim(), recipe.id, recipe.title)
     }
 }
 
+/** A saved requirement may have been renamed; its stable source ID takes precedence over its old name. */
+fun shoppingItemFor(entry: ShoppingEntry, items: List<ShoppingItem>): ShoppingItem? =
+    items.firstOrNull { group -> group.entries.any { it.id == entry.id } } ?: items.firstOrNull { it.key == entry.key }
+
 sealed interface ShoppingChange {
-    data class Add(val entries: List<ShoppingEntry>) : ShoppingChange
+    data class Add(val entries: List<ShoppingEntry>, val markToBuy: Boolean = false) : ShoppingChange
     data class Edit(val id: String, val name: String, val amount: String) : ShoppingChange
     data class Purchased(val key: String, val value: Boolean) : ShoppingChange
     data class DeleteEntry(val id: String) : ShoppingChange
@@ -84,7 +88,11 @@ fun changeShoppingList(before: List<ShoppingItem>, change: ShoppingChange, now: 
         groups[cleaned.key] = group?.copy(purchased = false) ?: ShoppingItem(cleaned.key, false, sequence++, emptyList())
     }
     when (change) {
-        is ShoppingChange.Add -> change.entries.forEach { if (it.id !in entries) put(it.copy(addedAt = sequence++)) }
+        is ShoppingChange.Add -> change.entries.forEach { entry ->
+            val existing = entries[entry.id]
+            if (existing == null) put(entry.copy(addedAt = sequence++))
+            else if (change.markToBuy) groups[existing.key]?.let { groups[existing.key] = it.copy(purchased = false) }
+        }
         is ShoppingChange.Edit -> {
             val old = checkNotNull(entries[change.id]) { "This item was deleted. Close the editor and try again." }
             val edited = old.copy(name = change.name.trim().replace(Regex("\\s+"), " "), amount = change.amount.trim())

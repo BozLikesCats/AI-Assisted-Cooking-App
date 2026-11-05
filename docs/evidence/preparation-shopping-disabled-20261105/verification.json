@@ -1,0 +1,104 @@
+{
+  "unit": {
+    "tests": 367,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 15
+  },
+  "uiPassed": 14,
+  "uiCases": [
+    {
+      "class": "com.group26.aicooking.PreparationShoppingUiTest",
+      "test": "longPickerScrollsAndKeepsAddAndCancelReachable",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationShoppingUiTest",
+      "test": "selectedOriginalRowReturnsToSameChecklistAndInFlightAiContinues",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationShoppingUiTest",
+      "test": "existingIngredientsAreDisabledWithoutExtraStatusText",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationShoppingUiTest",
+      "test": "shoppingChangesClearSelectionAndRemovedIngredientsCanBeSelectedAgain",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationShoppingUiTest",
+      "test": "failedAddOffersFrozenRetryAndKeepsCheckProgress",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationChecklistUiTest",
+      "test": "failedGenerationCanBeCompletedManuallyAndRestoredRouteWithoutSessionExpires",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationChecklistUiTest",
+      "test": "startupAndSavedEntryUseTheirOwnSnapshot",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationChecklistUiTest",
+      "test": "longTextAndFixedActionsRemainReachableAtCurrentDeviceConfiguration",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationChecklistUiTest",
+      "test": "editsSourcesAndExplicitStartUseFormalRouteWithoutChangingRecipe",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationChecklistUiTest",
+      "test": "rotationBackgroundAndReturningWithoutEditKeepOneRequestButEditCreatesNewChecklist",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationChecklistUiTest",
+      "test": "allReadyStartsDirectlyAndReplacingCookingWaitsForFinalConfirmation",
+      "code": 0,
+      "log": "ui-phone.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationShoppingUiTest",
+      "test": "longPickerScrollsAndKeepsAddAndCancelReachable",
+      "code": 0,
+      "log": "ui-disabled-font2.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationShoppingUiTest",
+      "test": "longPickerScrollsAndKeepsAddAndCancelReachable",
+      "code": 0,
+      "log": "ui-disabled-landscape.txt"
+    },
+    {
+      "class": "com.group26.aicooking.PreparationShoppingUiTest",
+      "test": "longPickerScrollsAndKeepsAddAndCancelReachable",
+      "code": 0,
+      "log": "ui-disabled-tablet.txt"
+    }
+  ],
+  "lint": {
+    "Warning": 54,
+    "Hint": 2
+  },
+  "unrelatedExistingFilesPreserved": 133,
+  "realServiceCalls": 0,
+  "physicalDeviceAcceptance": false,
+  "gitCommitOrPush": false,
+  "environment": "JDK 17.0.12; Android 16 API 36; emulator-5582 read-only, airplane mode; phone/font2/landscape/tablet"
+}

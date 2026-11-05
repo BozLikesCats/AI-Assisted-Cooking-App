@@ -1,0 +1,34 @@
+{
+  "baseline": "f5c0e959195cdfb6cdb87057fd6042cff6f0c8f8",
+  "unit": {
+    "tests": 366,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 15
+  },
+  "lint": {
+    "Warning": 54,
+    "Hint": 2
+  },
+  "uiLatest": {
+    "cases": 25,
+    "passed": 24,
+    "skipped": 1,
+    "failed": 0
+  },
+  "environment": {
+    "jdk": "17.0.12",
+    "android": "16 / API 36",
+    "emulator": "Pixel_Tablet / emulator-5582 / read-only / headless / airplane mode",
+    "layouts": {
+      "phone": "1080x1920 / 420 dpi / font 1",
+      "font2": "1080x1920 / 420 dpi / font 2",
+      "landscape": "1920x1080 / 420 dpi / font 1",
+      "tablet": "2560x1600 / 320 dpi / font 1"
+    }
+  },
+  "unrelatedFilesPreserved": 102,
+  "realServiceCalls": 0,
+  "physicalDeviceAcceptance": false,
+  "gitCommitOrPush": false
+}

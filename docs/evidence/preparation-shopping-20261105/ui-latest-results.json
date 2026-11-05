@@ -1,0 +1,177 @@
+[
+  {
+    "class": "com.group26.aicooking.PreparationShoppingUiTest",
+    "test": "longPickerScrollsAndKeepsAddAndCancelReachable",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone-final.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationShoppingUiTest",
+    "test": "selectedOriginalRowReturnsToSameChecklistAndInFlightAiContinues",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone-final.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationShoppingUiTest",
+    "test": "detailAllAndPreparationMissingDeduplicateAndPurchasedRenamedRequirementNeedsConfirmation",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone-final.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationShoppingUiTest",
+    "test": "failedAddOffersFrozenRetryAndKeepsCheckProgress",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone-final.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationChecklistUiTest",
+    "test": "failedGenerationCanBeCompletedManuallyAndRestoredRouteWithoutSessionExpires",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationChecklistUiTest",
+    "test": "startupAndSavedEntryUseTheirOwnSnapshot",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationChecklistUiTest",
+    "test": "longTextAndFixedActionsRemainReachableAtCurrentDeviceConfiguration",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationChecklistUiTest",
+    "test": "editsSourcesAndExplicitStartUseFormalRouteWithoutChangingRecipe",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationChecklistUiTest",
+    "test": "rotationBackgroundAndReturningWithoutEditKeepOneRequestButEditCreatesNewChecklist",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationChecklistUiTest",
+    "test": "allReadyStartsDirectlyAndReplacingCookingWaitsForFinalConfirmation",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.ShoppingListUiTest",
+    "test": "sectionCollapseSurvivesRotationAndNavigationWithoutChangingTheList",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.ShoppingListUiTest",
+    "test": "detailsGenerateOnceAndRestartKeepsPurchasedList",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.ShoppingListUiTest",
+    "test": "manualEditorRotationRenameClearAndShare",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.ShoppingListUiTest",
+    "test": "startupAndSavedDetailsUseTheDisplayedSnapshot",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.ShoppingListUiTest",
+    "test": "recipeSectionsShowSharedTotalsAndUpdateAfterEdits",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.ShoppingListUiTest",
+    "test": "missingOnlyThenDetailAddsTheRest",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.ShoppingListUiTest",
+    "test": "forceStoppedProcessRestoresShoppingList",
+    "layout": "phone",
+    "code": -4,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.ShoppingListUiTest",
+    "test": "longNamesAndAmountsWrapAndKeepEditingReachable",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.data.local.ShoppingStorageTest",
+    "test": "preparationSelectionReopensPurchasedWithoutDuplicatingAfterDatabaseReopen",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.data.local.ShoppingStorageTest",
+    "test": "bothUpgradePathsRetainOldDataAndAllowNewShoppingWrites",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.data.local.ShoppingStorageTest",
+    "test": "invalidBatchRollsBackAndForeignKeysCascade",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.data.local.ShoppingStorageTest",
+    "test": "concurrentAddsDeduplicateAndEditsPersistAcrossReopen",
+    "layout": "phone",
+    "code": 0,
+    "log": "ui-phone.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationShoppingUiTest",
+    "test": "longPickerScrollsAndKeepsAddAndCancelReachable",
+    "layout": "font2",
+    "code": 0,
+    "log": "ui-font2.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationShoppingUiTest",
+    "test": "longPickerScrollsAndKeepsAddAndCancelReachable",
+    "layout": "landscape",
+    "code": 0,
+    "log": "ui-landscape.txt"
+  },
+  {
+    "class": "com.group26.aicooking.PreparationShoppingUiTest",
+    "test": "longPickerScrollsAndKeepsAddAndCancelReachable",
+    "layout": "tablet",
+    "code": 0,
+    "log": "ui-tablet.txt"
+  }
+]
