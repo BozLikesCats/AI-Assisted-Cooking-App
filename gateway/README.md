@@ -1,8 +1,8 @@
 # Historical Alpha askCooking gateway
 
 The Android app now uses the [direct model client](../docs/alpha-direct-api.md).
-This gateway is retained for its service tests, deployment history and budget
-ledger tools. The retired Android gateway client and its instrumentation commands
+This gateway is retained for deployment history and budget ledger tools.
+Its retired automated tests were removed in the 2026-11-05 test-suite cleanup. The retired Android gateway client and its instrumentation commands
 have been removed; the instructions below describe the earlier service workflow.
 
 The gateway implements only `POST /v1/ai/askCooking` for the existing Android
@@ -13,18 +13,17 @@ This is a **single-attempt development gateway**, not a public deployment.
 It binds to loopback; a reviewed HTTPS deployment is still needed before the
 Android production client can connect. No Android validation is weakened.
 
-## Install and offline checks
+## Install the historical service
 
 Use Python 3.12 or newer. From this directory:
 
 ```powershell
 python -m venv build/venv
 .\build\venv\Scripts\python.exe -m pip install -r requirements.txt
-.\build\venv\Scripts\python.exe -m unittest -v test_gateway
 ```
 
-Tests use fake credentials and HTTPX MockTransport, including the test of the
-loopback HTTP runner. They do not read real credentials or call a model.
+No gateway regression suite is shipped with the current app. If this historical
+service is reactivated, restore and review its tests from Git history before deployment.
 
 ## Configuration and authorized live probe
 

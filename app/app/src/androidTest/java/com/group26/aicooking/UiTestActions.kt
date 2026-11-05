@@ -32,7 +32,7 @@ internal fun ComposeTestRule.startFromPreparationIfPresent() {
     }
 }
 
-/** Open the full recipe directly. Physical image/text taps are covered by RecipeNavigationUiTest. */
+/** Open the full recipe through the card's semantic click action. */
 internal fun ComposeTestRule.openRecipeDetails(cardTag: String) {
     onNodeWithTag(cardTag).performSemanticsAction(SemanticsActions.OnClick) { it() }
     waitUntil(10_000) {

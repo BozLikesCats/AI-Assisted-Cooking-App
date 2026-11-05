@@ -86,7 +86,7 @@ try:
         adb("shell", "wm", "size", pixels)
     layout_args = ["-e", "expectedLayout", args.expected_layout] if args.expected_layout else []
     result = adb("shell", "am", "instrument", "-r", "-w", "-e", "runId", args.run_id, "-e", "class", args.test_class, *layout_args,
-                 "com.group26.aicooking.test/androidx.test.runner.AndroidJUnitRunner")
+                 "com.group26.aicooking.test/com.group26.aicooking.IsolatedTestRunner")
     (output / "instrumentation.txt").write_text(result + "\n", encoding="utf-8")
     print(result, flush=True)
     codes = [int(value) for value in re.findall(r"INSTRUMENTATION_STATUS_CODE: (-?\d+)", result)]

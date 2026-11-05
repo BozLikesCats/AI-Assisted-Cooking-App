@@ -1,238 +1,145 @@
 # Biweekly Progress Report
 
-## Team Information
+## Team and Reporting Basis
 
-- **Group Number:** 26
-- **Project Name:** AI-assisted Cooking App
+- **Group:** 26
+- **Application:** AI-Assisted Cooking
+- **Report updated:** 2026-11-06
+- **Source reviewed:** `1c8edfe` plus current local changes.
 
-## Planning Basis
+This report uses dated periods because the old week-based plans conflicted. The recorded target dates are Alpha 2026-10-26, Beta 2026-11-16 and Final 2027-01-10, supplied by the user on 2026-10-20. Actual submission receipts, cutoff times and the mapping to course week numbers still need team confirmation. No submission or teaching-team approval is inferred from a Git commit.
 
-The P06 schedule superseded the 2026-10-13 schedule. Hu Zhuoxu's expanded W6 plan was authorized for implementation on 2026-10-20. P06 Beta is plan week 13. On 2026-10-20 the user confirmed calendar deadlines, including years: Alpha 2026-10-26, Beta 2026-11-16, Final 2027-01-10. Exact cutoff times were not provided; the assistant has not read the Moodle notice. The user reported no additional naming, size or submission-owner requirements and confirmed R1/R2 reviews remain pending. The older plan and completed-work entries below remain historical and do not prove this revision complete.
+Completed work below distinguishes repository changes from validation and individual contribution assessment. The next periods are plans, not completed results. Scope is maintained in [Project Outline](project-outline.md), technical details in [Technical Decisions](technical-decisions.md), and agreed roles in [Team Members](team-members.md).
 
-This report records the actual Week 06 UI work prepared with Codex assistance at Hu Zhuoxu's request. Other members' service tasks and future-week outcomes are not marked complete.
+## 1. Reporting Period: 2026-10-13 to 2026-10-26
 
-## Initial Development Plan
+### Repository Progress
 
-### Recipe card interaction update — 2026-11-04
+- Established the Kotlin/Compose project, navigation, shared screens, state/event contracts and fixed recipe demonstrations.
+- Added recipe-source mapping, review/editing and confirmed handoff to an independent cooking snapshot.
+- Added application-owned timer logic and ingredient/cuisine/diet search operations.
+- Developed the earlier AI gateway/configuration workflow and UI integration.
+- Exercised prototype navigation, confirmation, rotation and layout. Historical checks apply to those versions, not to the complete current application.
 
-Recipe images open a fitted, zoomable image viewer. Tapping the remaining card area opens the shared information preview; View recipe confirms navigation to the full recipe. Browse, Ingredients and Saved share the interaction, including original saved snapshots. Implementation and verification are recorded in [the card interaction report](recipe-interactions-2026-11-04.md).
+Representative commits include `2eac048` (Week 6 UI plan), `ff7dcc6` (main-screen/UI and online recipe integration), `c066cdb` (timer), `0bb8fab` (ingredient search), `c7cad00` (area/exclusion search), `b501d56` (AI network) and `202301f` (AI configuration).
 
-Browse cards and the startup recommendation now expose the shared favorite heart directly. Saves load complete snapshots, state stays synchronized with Saved/details, and the recommendation dialog supports visible Undo/Retry feedback. The same report records the additional 30 JVM tests, phone UI regression and large-text/tablet checks.
+The initial record described a minimal UI scaffold and twelve state tests. Later commits expanded the app; it is no longer accurate to describe all real APIs, storage, voice and timers as unimplemented.
 
-### Recipe image preview update — 2026-11-03
+### Challenges and Responses
 
-Browse, Ingredients and Saved open a shared information preview when the user taps a recipe image. Native close/Back controls, touch scrolling and a View recipe action support phone use. Card text still opens details, and saved previews retain their original snapshots. Phone, tablet, large-text, error/retry and regression checks are recorded in [the image preview report](recipe-preview-2026-11-03.md).
+| Challenge | Recorded response |
+| --- | --- |
+| No Android project at the beginning of the UI task | Added the minimum runnable project and isolated fixtures. |
+| Recipe source provides free-text instructions rather than an accepted cooking state | Added mapping, source preservation, step review and explicit handoff. |
+| Questions and repeated commands must not accidentally move cooking progress | Kept state transitions and timer confirmation under application control. |
+| Early build/tooling and UI evidence problems | Corrected the initial lint issues and adapted screenshot export to the Android test lifecycle. |
 
-### Recipe difficulty update — 2026-11-03
+### Contribution Evidence to Confirm
 
-All 793 catalogue recipes now have estimated Beginner/Easy/Medium/Hard difficulty. Preferences support selecting difficulty levels; Browse and Ingredients apply them after saving. Recipe information shows distinct light green, green, yellow and red badges. Room migration 1→2 preserves existing preferences and favorites while adding difficulty selections. Rules, coverage and actual test results are recorded in [the difficulty integration report](recipe-difficulty-2026-11-03.md).
+| Member in the team record | Repository traces for review | Confirmation needed |
+| --- | --- | --- |
+| Zhang Bo | Git author `BozLikeCats`: `c066cdb`, `0bb8fab`, `c7cad00`, `bb38de9` (step conversion). | Confirm authorship/collaboration and the account spelling against the recorded username `BozLikesCats`. |
+| Cao Xiang | Git author `xc927-code`: `b501d56`, `202301f` and related AI/gateway integration commits. | Confirm work personally implemented, reviewed and understood, including AI assistance. |
+| Hu Zhuoxu | Git author `24372224`: `2eac048`, `ff7dcc6` and related UI/navigation changes. Earlier documentation records Codex-assisted Week 06 work. | Confirm actual contribution, review, collaboration and learning. |
 
-### Favorites integration update — 2026-11-03
+These are repository author traces, not verified effort totals or exclusive ownership. No PR, human sign-off or Alpha acceptance result is recorded here without supporting evidence.
 
-The existing Room favorites foundation from commit `467cfcc` is now connected to recipe details, Saved, and the cooking completion screen. Favorites retain original recipe snapshots, support removal/undo, and remain visible when preferences change. Source metadata is backward-compatible JSON in the existing version-1 database. Implementation and verification, including limitations and separate process-restart evidence, are recorded in [the favorites integration report](favorites-integration-2026-11-03.md). This work was implemented with Codex at the user's request; human review and individual contribution assessment are not implied.
+## 2. Reporting Period: 2026-10-27 to 2026-11-09
 
-Historical 2026-10-13 outline (current scope is in P06):
+**Status:** In progress. Implementation and test results below cover the work reviewed on 2026-11-05; documentation consolidation continued on 2026-11-06.
 
-1. **Week 6:** Engineering/UI skeleton, shared contracts and separate API/AI/voice feasibility tasks. The current implementation covers the UI task and its minimum scaffolding.
-2. **Week 7:** Connect real recipes and structured AI preparation, then add the recipe review/edit workflow.
+### Repository Progress
 
-------------------------------------
+| Area | Current result | Representative evidence |
+| --- | --- | --- |
+| Direct AI and voice | Direct model questions, configuration/error handling and native voice interaction are connected. The gateway is no longer the production path. | `94ce617` (AI API), `8b45ffe` (API connection), `e855dcb` (voice interaction). |
+| Persistent data | Preferences and favorites use Room; saved preferences control recipe queries. | `467cfcc` (Room favorites/preferences), `3ea5bca` and `ac7ea9a` (preference interaction). |
+| Catalogue and matching | Production uses the dated 793-recipe snapshot, combined preference evaluation and ingredient matching with available/missing information. | Current catalogue, enrichment, matching and preferences code; late-October integration commits. |
+| Difficulty and favorites | Estimated difficulty filters/badges and favorites are connected to the main flows. Favorites retain original snapshots and support undo. | Current production code; `de80ea2` (menu work), `355481f` (saving-function update). |
+| Recipe interactions and startup suggestion | Recipe-image viewing, information previews, quick favorites and local-time startup suggestions are integrated. | `5205324` (recommendation), `ed44b9f` and current shared recipe components. |
+| Shopping | Persistent recipe/manual items, edits, purchased state and duplicate handling are available. | `cec6012`, `191d17c` and current Shopping/Room code. |
+| Preparation | Reviewed ingredients and editable preparation/equipment tasks precede cooking; optional AI suggestions and Shopping handoff are connected. | `f5c0e95` (Check List), `1c8edfe` (Shopping connection). |
+| Brand and maintenance | Local changes adopt the chef icon, AI-Assisted Cooking name and pale yellow theme; difficulty colours remain distinct. Documentation and tests were reduced, and the four project documents were consolidated. | Current working-tree changes; not recorded as a new commit or submission. |
 
-# 🔵 Week 6–7 Progress
+The 2026-11-04 card interaction replaced the earlier 2026-11-03 image-tap preview behaviour: images now open a zoomable viewer, while card information opens a preview with View recipe. The early v1 persistence notes are also historical; the database is now v3.
 
-## Overall Progress
+### Member Contribution Review
 
-**Tasks Completed:**
-- Created the native Compose project, six screens in five feature packages, navigation, shared components and replaceable fixed recipe data.
-- Implemented UI-only search/filtering, ingredient chips, session-only preferences and confirmed cooking/timer-preview interactions.
-- Built the debug APK, ran lint and 12 state tests, and validated phone/tablet navigation, confirmation, rotation and input flows. The separate Week 06 UI Design evidence document is no longer stored in this repository.
+| Member in the team record | Current-period repository traces | Still to be recorded by the member |
+| --- | --- | --- |
+| Zhang Bo | Author `BozLikeCats`: `467cfcc` (Room favorites/preferences), `0539283` (English/Chinese string resources). | Confirm account attribution, implemented/reviewed scope, collaboration and learning. |
+| Cao Xiang | Author `xc927-code`: direct API/voice commits above, `5205324`, `cec6012`, `f5c0e95`, `1c8edfe`. | Confirm personal contribution versus assisted/generated work and any shared implementation. |
+| Hu Zhuoxu | Author `24372224`: preference/UI changes including `3ea5bca`, `ac7ea9a`, `355481f`, `ed44b9f`. | Confirm review, integration, device work and learning; reconcile with `CONTRIBUTION.md`. |
 
-## Individual Contributions
+Commit subjects are evidence locators, not a complete description of a person's work. The current documentation revision retains existing roles and does not assign contribution percentages.
 
-### Student 1
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+### Verification Recorded on 2026-11-05
 
-### Student 2
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+The following results belong to the cleanup validation of `1c8edfe` plus local changes. This documentation revision did not run another full test suite.
 
-### Student 3
-- **Name:** Hu Zhuoxu
-- **GitHub Username:** 24372224
-- **Work Completed:** Week 06 UI prototype and documentation, implemented with Codex assistance at the user's request. Includes minimum build/model/fixture support needed to run the screens. Human review and understanding are still to be recorded by the member.
-- **Related Commits / Pull Requests:** Current working-tree changes; no commit or PR created in this task.
+| Check | Recorded result | Limit |
+| --- | --- | --- |
+| JVM suite | 116 tests passed; zero failures/errors/skips. | Local data and synthetic model transport do not establish live-provider availability. |
+| Build | Debug application APK and Android-test APK assembled successfully. | Building a test APK is not device execution. |
+| Android Lint | Zero errors; warnings remain. | Not a claim of warning-free code or complete accessibility/security validation. |
+| Device cases | 61 distinct cases passed, one failed, one skipped across the original run and targeted reruns. | The original run stalled and was interrupted; this is an aggregate result, not one clean full-suite run. |
+| Failing case | `PrototypeUiTest#preferencesIngredientsAndErrorRecovery` timed out waiting for Browse after returning from Ingredients. | Root cause and a passing rerun are still required. |
+| Skipped case | `PrototypeUiTest#onlineRecipesSearchCategoryDetailsAndCooking`. | Opt-in real recipe/image service check; skipped is not passed. |
+| Corrected test | Visual-feedback restoration test now restores the lazy observation item before looking up its dialog; targeted rerun passed. | This was a test-navigation correction, not a new production feature. |
+| Dependency inspection | Room runtime/KTX resolve to 2.8.5, while compiler/plugin are declared at 2.7.2. | Read-only Gradle inspection; alignment was not fixed in this documentation task. |
 
-## Challenges
+The retained automated suite has **15 of the former 76 test files (19.7%)**: 11 JVM and four device files, with 179 test methods in the current sources. The original count included two retired gateway test files; required helpers are excluded. The remaining opt-in device method is still present. Reduced coverage is a deliberate maintenance tradeoff, not proof that all removed tests were meaningless.
 
-- The repository initially contained no Android project, so a minimal runnable scaffold was required for the UI task.
-- Initial lint failures (an API-27-only style on minSdk 26 and Windows property escaping) were fixed. Emulator screenshot export was adapted because Gradle connected tests remove the app after testing.
-- Real APIs, Room, AI enrichment, voice and actual timers remain unimplemented; prototype labels and handoff documentation make this explicit.
+Local results are under `app/app/build/test-results/testDebugUnitTest/`, `app/app/build/reports/lint-results-debug.html` and `app/app/build/reports/repository-cleanup-20261105/`. The latter contains the original instrumentation log, targeted rerun logs and cleanup manifest. These are ignored build outputs, not permanently committed evidence.
 
-## Plan for Weeks 8–9
+From the Android project root `app/`, reproduce the standard checks with JDK 17:
 
-1. In week 8, integrate recipe selection, contextual voice guidance, user-confirmed step control, and recipe-based timers into the core Alpha cooking workflow.
-2. Conduct initial tests of the connected workflow, including the requirement that timers start after the user confirms the starting condition and that step progression remains subject to user confirmation.
-3. In week 9, connect preferences/favorites persistence, combined filtering and metadata provenance as specified by the approved plan.
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+$runId = "offline-" + [guid]::NewGuid().ToString("N")
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.runId=$runId"
+```
 
-------------------------------------
+Use `--offline` only when Gradle dependencies are cached. Device tests require an emulator/device; substitute-based UI checks must not be presented as real microphone, TTS or supplier acceptance.
 
-# 🔵 Week 8–9 Progress
+### Feedback Follow-up and Learning
 
-## Overall Progress
+The outline feedback dated 2026-10-13 was generated from a meeting recording and warns that details may be imperfect. The team should verify its interpretation; the original feedback file is unchanged.
 
-**Tasks Completed:**
--
--
+| Feedback theme | Current response | Remaining evidence/work |
+| --- | --- | --- |
+| Prioritize interactive voice cooking | Current-step questions, local voice commands, confirmation and speech output are connected. | Demonstrate the flow on a real device, including recognition/playback failure and manual fallback. |
+| Explain existing resources and new work | The outline distinguishes related products, candidate repositories, adopted dependencies and original integration. | Members verify reuse/attribution and can explain their changes. |
+| Show a running app and next steps | App builds and connected workflow code exists; Beta priorities are listed below. | Record the actual presentation/submission outcome and a reproducible demonstration. |
+| Consider practical use while cooking | Reachable voice/step controls and a phone-on-stand scenario guide the UI. | Validate with actual audio, a realistic viewing distance and large text. |
+| Treat camera/video automation as later work | Capture and fixed visual samples are distinguished from automatic recognition. | Agree any future scope before claiming the recognition feature. |
 
-## Individual Contributions
+Implementation lessons available for member reflection include: Activity recreation differs from process death; a valid model JSON response is not permission to change application state; recipe IDs alone do not validate nutritional facts; and declared dependency versions can differ from resolved versions. Each member still needs to record what they personally learned and can demonstrate.
 
-### Student 1
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+## 3. Proposed Work: 2026-11-06 to Beta on 2026-11-16
 
-### Student 2
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+| Priority | Task | Completion evidence |
+| --- | --- | --- |
+| 1 | Diagnose the remaining navigation failure and rerun the affected flow. | Passing result tied to the tested source; retain the failure history. |
+| 2 | Review Room declarations and runtime/compiler alignment. | Agreed dependency choice plus relevant build and migration checks if code changes. |
+| 3 | Validate real-device voice and the optional model paths. | Record device/service/configuration boundaries, failure handling and actual outcomes. |
+| 4 | Rehearse the main flow from preferences/ingredients to cooking and Shopping. | Runnable demonstration with source/estimate distinctions and manual fallback. |
+| 5 | Confirm contributions, notices, outstanding scope and submission details. | Member-reviewed records and an actual Beta submission/demonstration receipt. |
 
-### Student 3
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+Task leads should be confirmed under the existing data, AI/voice and UI responsibilities. Beta is the recorded 2026-11-16 target; the earlier week-12/week-13 contradiction is not carried forward.
 
-## Challenges
+## 4. Planned Follow-up: After Beta to Final on 2027-01-10
 
--
+No completed results are recorded for future periods.
 
-## Plan for Weeks 10–11
+- Review the actual Beta feedback and record agreed actions.
+- Decide the final scope of AI ingredient extraction, AI recipe rewriting, persistent/background timer reminders and visual recognition. These remain unimplemented or incomplete; do not silently mark them finished or dropped.
+- Complete agreed reliability, accessibility and interaction improvements, then validate the affected paths.
+- Prepare final source, application, documentation, attribution and demonstration; each member records and explains their actual work.
+- Confirm official deadline/cutoff details and the submission owner before delivery.
 
-1. In week 10, implement ingredient extraction, candidate retrieval, preference-aware ranking and the connected recommendation UI.
-2. In week 11, connect persisted timer scheduling, lock-screen notifications and direct speech reminders, including permission and notification-return flows.
-3. Reach the feature-complete target for week 12 Beta validation; official submission dates remain subject to course notices.
+## 5. Current Overall Status
 
-------------------------------------
+The app has a connected recipe, preparation, shopping and cooking workflow with local persistence and optional model/voice assistance. Acceptance is incomplete: one retained device regression is unresolved, one live-service case was skipped, device/audio coverage is limited, and background/process-recovery promises from earlier plans are not implemented.
 
-# 🔵 Week 10–11 Progress
-
-## Overall Progress
-
-**Tasks Completed:**
--
--
-
-## Individual Contributions
-
-### Student 1
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-### Student 2
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-### Student 3
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-## Challenges
-
--
-
-## Plan for Weeks 12–13
-
-1. Complete Beta lifecycle/error/integration validation in week 12, following the feature-complete week 11 target.
-2. Use week 13 for feedback, multi-turn stability and regression fixes. Official deadlines remain subject to the course notice.
-3. Validate recipe recommendations, contextual guidance, confirmed step control, timers and spoken reminders.
-
-------------------------------------
-
-# 🔵 Week 12–13 Progress
-
-## Overall Progress
-
-**Tasks Completed:**
--
--
-
-## Individual Contributions
-
-### Student 1
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-### Student 2
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-### Student 3
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-## Challenges
-
--
-
-## Plan for Weeks 14–15
-
-1. In week 14, refine the UI, improve usability, and address remaining interaction issues.
-2. In week 15, complete final testing of the application and address the remaining issues identified by that testing.
-3. Complete project documentation and demonstration preparation, and prepare the application, source code, and submission materials for the confirmed final deadline.
-
-------------------------------------
-
-# 🔵 Week 14–15 Progress
-
-## Overall Progress
-
-**Tasks Completed:**
--
--
-
-## Individual Contributions
-
-### Student 1
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-### Student 2
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-### Student 3
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-## Challenges
-
--
-
-## Final Project Status
-
--
+The four project documents were updated on 2026-11-06 to reflect this state. Teacher feedback was not edited. Actual milestone acceptance, member sign-off and final individual contribution assessment remain to be recorded.

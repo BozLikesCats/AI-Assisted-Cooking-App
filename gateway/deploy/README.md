@@ -9,9 +9,9 @@ responses were unchanged after deployment. The deployed source was
 archive hashes remain historical evidence, rather than a claim that later
 documentation edits were installed on the server.
 
-See the [deployment and maintenance record](../../docs/online-deployment-2026-10-24.md)
-and [sanitized verification](../evidence/online-deployment-20261024/verification.json)
-for executed checks and their limits. Existing Android UI changes are retained.
+See [sanitized deployment verification](../evidence/online-deployment-20261024/verification.json)
+for the historical checks and their limits. Maintenance and rollback commands are below.
+The current Android app uses the [direct model client](../../docs/alpha-direct-api.md).
 
 ## Initial release: online, with live calls closed
 
@@ -100,8 +100,9 @@ rollback copy; after it, compare both the old health endpoint and the new one.
 
 ## Zero-model deployment checks
 
-- Run `python -m unittest -v test_gateway test_rounds` with fake credentials and
-  MockTransport before installation. Build success alone is not server success.
+- The retired gateway tests were removed in the 2026-11-05 cleanup. Before a new
+  service deployment, restore and review them from Git history. Historical results
+  and Android tests do not validate a changed server release.
 - Start the closed service; GET localhost `/health`, then the public HTTPS
   `/health`. Check the certificate, status and `closed-no-model` mode.
 - Send an unauthenticated request to the cooking route and require 401. Do not

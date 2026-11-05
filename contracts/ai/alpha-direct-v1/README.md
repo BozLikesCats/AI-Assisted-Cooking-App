@@ -16,7 +16,7 @@ AiReply; App request ID, prompt version and context come from the captured origi
 DirectModelAiClientTest checks HTTP mapping, input validation and the four immutable timer states
 using the frozen Alpha input with the new prompt version. Unsupported operations fail locally;
 there is no production gateway or fixed-answer fallback.
-See docs/alpha-direct-api.md for manual configuration and credential handling.
+See the [direct API guide](../../../docs/alpha-direct-api.md) for manual configuration and credential handling.
 
 ## Failure and retry behavior (same contract version)
 
@@ -34,19 +34,13 @@ Retries keep the original input/timer snapshot, receive a new requestId and refe
 Editing a new draft disables the old retry; configuration/page/session/step changes invalidate old work.
 Natural timer ticks do not invalidate a request. AI replies never advance steps or operate timers.
 
-## Offline evidence, 2026-10-29
+## Retained verification
 
-| Layer | Coverage | Result |
-| --- | --- | --- |
-| DirectModelAiClientTest | Request limits, validation, strict parsing, HTTP/timeout/cancel, usage warning and 503 replay prevention | 19 passed |
-| DirectCookingIntegrationTest | Real ViewModel + AiTask + direct client, immutable retry snapshot, draft/config/page/step invalidation | 6 passed |
-| DirectModelUiTest | Real CookingApp + shared Settings + direct client with terminal in-memory HTTP responses | 8 ultimately passed |
-| Existing Settings UI case | Save/validate/clear without network, masked synthetic key | 1 passed |
+`DirectModelAiClientTest` verifies request limits, validation, strict parsing,
+HTTP/timeout/cancel, usage warnings and 503 replay prevention. `DirectCookingIntegrationTest`
+checks the real ViewModel, AiTask and direct client with synthetic HTTP responses,
+including retry snapshots and invalidation on draft/config/page/step changes.
+`PrototypeUiTest` covers Settings save/validate/clear without a real supplier request.
 
-The device run used ComponentActivity and the default IsolatedTestRunner on Medium_Phone (Android 16/API 36).
-Recipes, voice and camera were explicit local substitutes; the HTTP interceptor never proceeds to the network.
-Six selected UI cases passed initially; three timer cases passed after correcting the test button locator and
-rerunning only those cases. Full unit suite: 190 passed / 12 online cases skipped; Lint: 0 errors / 10 warnings.
-Local receipt and synthetic screenshots: `app/app/build/stage2-integration-20261029/` (Git-ignored).
-No real model calls, key issuance, real audio validation, new production dependency or public interface change.
-See the dated guide section for commands, failure history, evidence boundaries and Stage 5 handoff.
+Commands and the full retained suite are in the [Android app guide](../../../app/APP_README.md).
+These offline checks do not establish real model, microphone or TTS availability.

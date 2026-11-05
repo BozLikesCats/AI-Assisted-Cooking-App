@@ -25,7 +25,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     testOptions { animationsDisabled = true }
-    sourceSets.getByName("androidTest").assets.srcDir("src/test/resources")
 }
 
 room {

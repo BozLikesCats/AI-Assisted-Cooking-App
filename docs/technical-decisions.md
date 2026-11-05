@@ -1,390 +1,188 @@
 # Technical Decisions
 
-## Team Information
+## Project and Current Baseline
 
-- **Group Number:** 26
-- **Project Name:** AI-assisted Cooking App
+- **Group:** 26
+- **Application:** AI-Assisted Cooking
+- **Last reviewed:** 2026-11-06
+- **Source baseline:** `1c8edfe` plus the current local branding, test-cleanup and documentation changes.
 
-## Initial UI implementation (2026-10-13)
+This document records current choices, their reasons and their limits. Earlier plans are summarized under Decision History rather than presented as current implementation. Product scope is in [Project Outline](project-outline.md); dated results and remaining work are in [Weekly Progress](weekly-progress.md).
 
-On 2026-10-13, the user authorized implementation of Hu Zhuoxu's Week 06 UI tasks. A runnable native Android UI prototype now exists under the repository's `app/` directory. It uses original fixed recipe fixtures, preset responses and in-memory choices. Real recipe/LLM services, Room, speech and actual timers are not yet integrated.
+## 1. Architecture and Dependency Boundaries
 
-The entries below retain the implementation decisions made at the stated dates. Current application behaviour and verification commands are in the [Android app guide](../app/APP_README.md).
+**Decision:** Keep a single-activity Kotlin/Compose application with Navigation Compose, screen ViewModels, immutable UI state, explicit events and lifecycle-aware StateFlow collection.
 
-## 1. Application Architecture
+**Reason:** Recipe discovery, storage, AI and device operations have different failure/lifecycle behaviour. Explicit boundaries allow each to be tested without making a screen depend on a live provider.
 
-**Selected UI architecture:** Single-activity Compose UI, Navigation Compose, screen-specific ViewModels, immutable UiState and explicit UiEvent types, exposed through StateFlow and collected with lifecycle awareness.
+The production composition root is [AppDependencies](../app/app/src/main/java/com/group26/aicooking/AppDependencies.kt). It selects:
 
-**Reason:** Screens can be demonstrated independently of remote services, while data and AI integrations can replace clear boundaries. A single activity owns the prototype ViewModels, retaining choices during navigation and rotation.
+- `CatalogRecipeDataSource` for the packaged recipe catalogue.
+- `DirectModelAiClient` with shared in-memory `ModelApiSettings`.
+- Room repositories for preferences, favorites and Shopping.
+- Native Android voice and camera controllers.
 
-- `ui/home`, `ui/recipe`, `ui/cooking`, `ui/preferences`, `ui/whatcanicook` contain screens and relevant state/event handling.
-- `domain/model` contains minimal Recipe, Ingredient and Step contracts; `domain/repository/RecipeDataSource` is replaceable.
-- `data/demo/DemoRecipeDataSource` supplies four original fixtures. Screens never perform HTTP calls.
-- `ai`, `voice` and `util` retain documented integration boundaries; runtime implementations are pending.
-- CookingViewModel models UI confirmations only. It does not replace the future production cooking state machine or schedule real alarms.
-- The implementation references F01–F09 for UI/input/control behavior. F10 persistence remains planned.
+Fixed dependencies use demo recipes, synthetic AI responses, memory stores and device substitutes. `IsolatedTestRunner` installs these before an Activity starts. The developer gallery is a separate demonstration context; success there is not evidence that a real model, microphone or camera analysis works.
 
-## 2. Programming Language and Development Environment
+ViewModels coordinate screen state and asynchronous work. Cooking state and timer rules remain application-owned; neither a Compose screen nor an AI answer is an independent authority for advancing a recipe.
 
-### Programming Language
+## 2. Recipe Catalogue, Metadata and Matching
 
-**Selection:** Kotlin, as specified in the project PDF.
+**Decision:** Search a dated local catalogue rather than depend on a live recipe lookup for each normal search.
 
-**Reason:** Kotlin is the team's planned primary language for the Android application and is also used by the candidate recipe foundation. It will be used to implement the proposed recipe, speech, AI, storage, and cooking-control features.
+**Reason:** Local search is predictable and available without a network. The tradeoff is that new or changed upstream recipes require an explicit snapshot update.
 
-### Development Tools
+The production resource is `app/app/src/main/resources/themealdb/catalog.json`: 793 TheMealDB records captured on 2026-10-30. Original instructions, ingredient rows and source/image URLs are preserved. Image binaries are not bundled. Recheck catalogue reevaluates the saved snapshot; it does not refresh TheMealDB.
 
-**Tools Used / Planned:**
+The source supports 64 cuisine choices. Time, flavour and difficulty enrichment is distinct from publisher-verified facts. The verified fact table covers 20 recipes, including 17 total times, eight complete per-serving nutrition records and five explicit flavour records. Content fingerprints prevent facts being attached to a changed recipe merely because its ID matches.
 
-| Tool | Planned Purpose | Status |
-|---|---|---|
-| Android Studio | Develop and build the Android application. | Installed locally; the Week 06 project builds using the versions below. |
-| Git / GitHub | Version control, collaboration, progress tracking, and contribution records. | Used to inspect and maintain the working tree. No commit or push was performed by this implementation task. |
+Filtering follows the stored choices:
 
-The package/application ID is `com.group26.aicooking`; minSdk is 26, compileSdk/targetSdk are 36. The Android project root is `app/`, with application module `app/app/`.
+- Selected cuisines and difficulty levels each match any selected value.
+- A recipe must satisfy at least one selected flavour and all selected dietary requirements.
+- Missing nutrition and ambiguous ingredients remain unverified. Halal-friendly is a limited ingredient rule, not a certification.
+- Ingredients matching compares names and reviewed aliases, not available quantities; results retain available/missing ingredient information.
+- Full catalogue evaluation proceeds in batches of 20 without the legacy first-60 limit.
 
-Pinned build choices: JDK 17, Gradle 8.13, AGP 8.11.1, Kotlin/Compose compiler plugin 2.1.20, Compose BOM 2025.04.01, Activity Compose 1.10.1, Lifecycle 2.9.0, Navigation Compose 2.9.0 and Coroutines 1.10.2. Exact dependencies are recorded in the version catalog. Newer-version lint advisories are retained; they are not build failures.
+For an intentional catalogue update, run from `app/` with a new output directory:
 
-The generated Gradle Wrapper uses the official distribution URL. Its URL-validation probe failed on this machine, so generation used the installed Gradle distribution with URL validation disabled; actual project builds succeeded. Build/cache directories and machine-specific SDK paths are ignored. No machine-specific JDK path is committed.
-
-Follow-up diagnosis on 2026-10-13: Android Studio had opened `Group_26/` as an ordinary Java module with no linked Gradle project, leaving Run unavailable. The correct project root is `Group_26/app/`; its ignored local IDE configuration now links Gradle and selects the installed JDK 17. The debug APK rebuilt successfully and a direct launch on the API 36 phone emulator returned `Status: ok`. The repository and app READMEs now explain the two directory levels and the import/sync steps.
-
-References: [AGP compatibility](https://developer.android.com/build/releases/agp-8-11-0-release-notes), [Compose setup](https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler).
-
-## 3. Data Storage Decisions
-
-### Storage Technology
-
-**Technology Used / Planned:** Room for local persistence.
-
-**Reason for Selection:** The project PDF explicitly assigns Room to user preferences, saved recipes, and application data. Local persistence supports retaining these user choices between application sessions and reusing them in recipe discovery.
-
-### Data Stored
-
-| Data | Planned Use | Detail Still to Be Decided |
-|---|---|---|
-| User preferences | Cooking-time, flavor, dietary, and cuisine preferences used in filtering and recommendations. | Fields, permitted values, defaults, and update rules. |
-| Saved recipes / favorites | Recipes selected for later access through the favorites interface. | Stored recipe fields and refresh behavior. |
-| Relevant application data | Data needed to support the agreed recipe and cooking workflow. | Exact retention scope, including whether and how cooking-session state is persisted. |
-
-The database schema and data-update behavior have not been finalized. Remote recipe information and locally saved information will be distinguished. User accounts, cloud synchronization, and complete offline AI operation are not part of the current outline.
-
-## 4. External APIs and Services
-
-| API / Service | Purpose | Link |
-|---|---|---|
-| TheMealDB API | Planned source of recipe information, ingredients, categories, cuisines, cooking instructions, and images. | [Service website](https://www.themealdb.com/) |
-| Android Speech Recognition API | Convert spoken ingredient descriptions, questions, and progress reports to text. | [SpeechAndText reference repository](https://github.com/ndenicolais/SpeechAndText), supplied in the project PDF. |
-| Android Text-to-Speech API | Read AI responses, cooking instructions, and timer reminders aloud. | [SpeechAndText reference repository](https://github.com/ndenicolais/SpeechAndText), supplied in the project PDF. |
-| LLM API | Interpret questions and ingredient input, support recommendations, and explain cooking steps using recipe context. | Provider to be confirmed; [openai-kotlin](https://github.com/aallam/openai-kotlin) is the candidate client reference. |
-
-### Justification
-
-TheMealDB is the proposed recipe-data source for browsing, matching, recommendations, and the selected cooking instructions. The team must verify whether its data supports all proposed preference attributes and structured timer information before relying on those fields.
-
-Speech recognition will let users provide input while cooking. TTS will deliver instructions and reminders audibly, supporting the project's aim of reducing repeated screen interaction. Text and button alternatives are part of the planned workflow.
-
-The LLM API will support natural-language understanding and explanations tied to the selected recipe and current step. The app will remain responsible for cooking progress and actual countdowns. The LLM provider, model, access arrangement, service limits, and credential handling are still to be selected.
-
-API failures, unavailable speech services, and missing data will need understandable feedback and appropriate fallback behavior. Those behaviors and the actual integration results will be documented during development.
-
-## 5. Libraries and Open Source Components
-
-The PDF and presentation identify the following technologies and candidates. The candidate repositories and future service libraries still require evaluation. Implemented UI dependencies are pinned and their source/license notes are recorded in app/THIRD_PARTY.md.
-
-| Library / Resource | Purpose | Link | License |
-|---|---|---|---|
-| Food-Recipes-App | Candidate foundation for recipe data access, browsing, search, categories, and favorites. | [Repository](https://github.com/samehesmael277/Food-Recipes-App) | To be verified before reuse. |
-| SpeechAndText | Reference for connecting Android speech input and output. | [Repository](https://github.com/ndenicolais/SpeechAndText) | To be verified before reuse. |
-| openai-kotlin | Candidate LLM API client. | [Repository](https://github.com/aallam/openai-kotlin) | To be verified for the selected version. |
-| Jetpack Compose | Implemented Week 06 UI. | [AndroidX](https://developer.android.com/jetpack/compose) | Apache-2.0; see dependency notes. |
-| Retrofit | Communicate with TheMealDB and other appropriate web APIs. | Not provided in the supplied outline. | To be verified for the selected version. |
-| Room | Store preferences, favorites, and relevant application data locally. | Not provided in the supplied outline. | To be verified for the selected dependencies. |
-| Coroutines / Flow | Implemented asynchronous sample loading and UI state. | [Kotlin Coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Apache-2.0; see dependency notes. |
-
-### Modifications Made
-
-Week 06 adds original Compose screens, shared components, vector-like Canvas illustrations, fixtures, state/event logic and tests. No source code or assets were copied from the three candidate repositories. Their evaluation remains pending.
-
-AndroidX, Kotlin, Coroutines, Navigation and standard test libraries are declared in the Gradle version catalog. Dependency source/license references are collected in `app/THIRD_PARTY.md`. Retrofit and Room will be added with their actual integration tasks.
-
-The planned additions to any suitable reused foundation are combined preference recommendations, ingredient matching, conversational ingredient input, contextual voice assistance, user-confirmed step control, recipe-based timers, and improvements to the connected UI workflow. Actual reused code, modifications, attribution, and validation results will be recorded when implemented.
-
-## 6. AI Tools Usage
-
-### Tool Used
-
-Codex has been used to organize the supplied materials, populate documentation and implement the explicitly authorized Week 06 UI prototype. The app's planned LLM API is a separate runtime feature; its provider and model remain unconfirmed.
-
-### Purpose
-
-Assistance covers requirements extraction, planning, Android scaffolding, Compose components, state/event logic, tests, debugging and documentation. This is AI-assisted work prepared at Hu Zhuoxu's request, not evidence that every member has individually authored or reviewed the code.
-
-### How It Was Used
-
-The supplied materials were read and compared with the repository templates. Drafted content was checked against the project requirements, with unconfirmed choices and planned work identified explicitly. Markdown changes are reviewed through file readback and Git diff checks.
-
-The generated implementation was compiled and linted, state behavior was unit-tested, and connected-device UI checks ran on existing phone/tablet emulators. Initial lint configuration problems and screenshot-export issues were corrected. Detailed outcomes and remaining limits are recorded in the Week 06 UI document. No real API, speech, persistent storage or background-timer capability is represented as tested. The teaching requirements remain that the team understands, tests, and validates generated or reused code and can explain the submitted implementation.
-
-## 7. Important Technical Decisions
-
-### Decision 1: Preserve Recipe and Step Context in Voice Guidance
-
-**Status:** Planned behavior specified in the PDF and presentation.
-
-**Problem:** A cooking assistant must answer questions about the dish and step the user is actually following, while allowing explanations and follow-up questions without losing progress.
-
-**Chosen Solution:** Connect speech-to-text, intent processing, selected-recipe and current-step context, the LLM API, and TTS. Keep progress under application control. Support repeat, explain, previous-step, and confirmed next-step actions, with button alternatives.
-
-**Reason:** This supports the project's proposed contribution of contextual cooking dialogue and a connected flow from recipe selection to practical cooking assistance.
-
-### Decision 2: Start Timers Only After User Confirmation
-
-**Status:** Planned behavior explicitly specified in the project PDF.
-
-**Problem:** Reading an instruction does not mean the user has completed its prerequisite action. Starting a countdown too early or advancing after a reminder could lose track of actual cooking progress.
-
-**Chosen Solution:** Start a recipe-based timer only after the user confirms the relevant starting condition. Let the app run the countdown, then speak the reminder and next instruction when it finishes. Keep step progression subject to user confirmation. Questions and repeated instructions must not change the current step.
-
-**Reason:** The timing and step state should follow the user's actual progress. The presentation's five-minute simmering example illustrates this rule; its duration is specific to that example recipe.
-
-### Decisions Still Pending
-
-- Production data/AI repository implementations and the shared cooking state machine; the UI architecture and build versions are already selected.
-- Evaluation of candidate repositories and permission to reuse their code or assets.
-- LLM provider, model, access design, and credential protection.
-- Implementation of AI recipe enrichment with provenance, estimated/unknown values, user review and cooking snapshots. This strategy has been selected, but is not yet connected.
-- Database schema, retained application data, and update rules.
-- English-first, button-triggered speech implementation, engine availability and failure handling.
-- Implementing one active timer with background/lock-screen speech, persisted session state, permissions and real-device verification; forced-stop/reboot recovery is outside this iteration.
-
-## 8. Security and Privacy Considerations
-
-The following requirements come from the teaching materials and will guide implementation:
-
-| Area | Planned Approach | Status |
-|---|---|---|
-| User data | Store only information needed for the agreed features and define access, retention, and update behavior. | Preferences and saved recipes are planned; detailed rules remain to be designed. |
-| Authentication | Introduce account handling only if it becomes part of an agreed requirement. If passwords are introduced, they must not be stored as plain text. | Registration and login are not specified in the current outline. |
-| Permissions | Request permissions appropriate to the selected features, explain their purpose, and handle denial with relevant alternative controls. | Exact permissions and runtime behavior remain to be defined. |
-| API credentials | Protect private credentials and exclude secrets from the repository, shared documentation, and submission materials. | The API access and credential-handling design is pending. |
-| External data transfer | Consider what recipe, preference, and conversation data must be sent to services, use secure transmission, and avoid exposing unnecessary personal information. | Service selection and data-handling details remain to be evaluated. |
-| Validation | Check error handling, permission behavior, persistence, and service interactions as they are implemented. | Build/lint, unit and emulator UI checks are recorded; these are not a security audit or validation of unimplemented services. |
-
-## 9. Future Improvements
-
-No implemented feature has yet been recorded as omitted because of time limits, while the implementation remains at the Week 06 UI stage.
-
-The presentation identifies missing-ingredient details as an optional enhancement to meal suggestions. Its scope can be considered after the core recommendation and cooking-assistance workflow is established.
-
-Further improvements should be recorded from actual testing and feedback, with a clear reason for deferral. The core features already promised in the outline remain planned scope and should not be relabeled as optional improvements without an explicit project change.
-
-## Source References
-
-- `Project_Overview.pdf`, pages 1–3: candidate foundation, planned contributions, cooking-control rules, APIs, tools, and planning stage.
-- `Outline.pptx`, slides 6–11: candidate components, data and voice workflows, timer example, and UI prototypes.
-- Teacher's four-aspect requirements, particularly external-service handling, data storage, privacy, and AI-assisted development.
-- The development status confirmed on 2026-10-13 and the documentation work performed in this chat.
-
-Product scope and source references are recorded in [Project Outline](project-outline.md).
-
-## 10. AI Action, Timer Event and Cooking Context Design
-
-**Decision date:** 2026-10-15
-
-**Status:** Design confirmed by the user; implementation and service-specific validation remain pending.
-**Origin:** These three implementation ideas were proposed by the user and refined into explicit component boundaries and validation rules so that other team members can implement them consistently.
-
-### Decision 3: AI Returns Structured Messages and Proposed Actions
-
-**Problem:** The cooking assistant must sometimes suggest an application operation, such as starting a step timer, while ordinary questions, explanations and repeated instructions must not accidentally change the cooking state. Free-form AI text is not a safe or reliable command interface.
-
-**Chosen Solution:** Ask the AI to return a structured response containing a user-facing `message` and an optional `proposedAction`. The AI may propose an operation, but it does not directly invoke application functions. The response passes through parsing, schema validation, current-session validation, the cooking use case and any required user confirmation before the application performs an operation.
-
-Example response shape:
-
-```json
-{
-  "schemaVersion": 1,
-  "message": "The soup appears ready to simmer. Would you like to start the timer?",
-  "proposedAction": {
-    "type": "START_TIMER",
-    "stepId": "step-3",
-    "timerId": "soup-step-3",
-    "requiresConfirmation": true
-  }
-}
+```powershell
+.\tools\fetch_recipe_catalog.ps1 -OutputDirectory '.\app\build\reports\catalog-enrichment-YYYYMMDD'
+node .\tools\package_recipe_catalog.cjs .\app\build\reports\catalog-enrichment-YYYYMMDD
+.\gradlew.bat :app:testDebugUnitTest --tests "*CatalogRecipeDataSourceTest"
 ```
 
-The planned processing boundary is:
+Review the changed snapshot, source facts and generated report before adopting it. Update catalogue expectations and dates deliberately if the catalogue changes. The current attribute export is under `app/app/build/reports/catalog-enrichment-20261030/attributes.json`; generated reports are not duplicated in docs.
 
-```text
-User input
-  -> CookingAssistant builds the request
-  -> AiRepository calls the remote AI data source
-  -> AiResponseParser parses the structured response
-  -> action and session validation
-  -> HandleCookingActionUseCase applies confirmation and state rules
-  -> the relevant application component performs the operation
+## 3. Persistence and Recovery
+
+**Decision:** Use Room v3 for user-owned persistent data, while keeping the active cooking session and temporary credentials in memory.
+
+**Reason:** Preferences, favorite snapshots and Shopping should survive normal relaunches. Restoring an active cooking process requires stronger rules than restoring a screen and is not silently approximated.
+
+| Data | Retention and update behaviour |
+| --- | --- |
+| Preferences | Load before recipe queries. Failed reads offer retry without substituting defaults. Save publishes applied choices only after a successful write; failed writes retain the draft. |
+| Favorites | Persist complete original snapshots and source metadata. Removal/undo preserves saved identity and timestamp; remote recipe changes do not silently replace the stored recipe. |
+| Shopping | Persist groups and source entries, amounts, edits and purchased state. Transactional writes and identity-based duplicate handling protect the list during retries. |
+| Reviewed/preparation/cooking state | Activity-owned memory; relevant state can survive Activity recreation. Process loss requires honest recovery/reselection rather than assuming the cooking session survived. |
+| Model configuration | Process memory only; a new process requires a new configuration. No persistent API-key store is implemented. |
+
+[AppDatabase](../app/app/src/main/java/com/group26/aicooking/data/local/AppDatabase.kt) exports its schemas. Migration 1→2 adds difficulty selections; 2→3 adds Shopping groups/entries and their relation. Existing preferences and favorite snapshots must be retained during upgrades. Database reopen/migration tests are distinct from a real Android process-death test.
+
+No account system or cloud synchronization is implemented. Android backup is disabled in the manifest.
+
+## 4. Recipe Review, Preparation and Shopping
+
+**Decision:** Freeze a reviewed submission before preparation and cooking, preserving the original recipe separately.
+
+**Reason:** User edits, later AI responses or changed search results must not silently alter an already accepted cooking snapshot.
+
+The main flow is Recipe details → Recipe check → Preparation checklist → Cooking. Preparation initially lists the reviewed ingredient rows and amounts. Entering it does not cancel the old cooking timer or replace its accepted session.
+
+The optional `prepareChecklist` operation uses prompt version `prep-checklist-v1`. Input contains the recipe title, identified ingredient rows, reviewed steps and submission/version identity. Removed steps, unrelated chat history and Shopping contents are not included.
+
+Output contains only `tasks`, with up to 30 suggestions. Each task has a group, an allowed action, text, ingredient references and exact quotes from supplied steps. Allowed actions are WASH, PEEL, CUT, GRATE, MEASURE and READY_TOOL. Tool tasks belong to EQUIPMENT; other actions belong to PREPARATION and reference ingredients. The prompt excludes cooking/heating and waiting instructions; structural validation does not prove every suggestion is semantically correct, so the checklist remains editable.
+
+Requests are tied to the reviewed snapshot and configuration revision. A snapshot gets one automatic attempt and at most one explicit reissue; local configuration rejection does not consume a send. Late results must not overwrite the user's checks and edits. Starting cooking cancels pending preparation work; incomplete checks require confirmation.
+
+Selected missing ingredients can be added to Shopping. Existing/checked ingredients cannot be selected through that flow. Source-row identities preserve same-name rows and original quantities; repeated additions do not reset user edits or duplicate the same recipe requirement.
+
+## 5. Direct AI Connection and Credentials
+
+**Decision:** The Android app calls the official Beijing Model Studio Chat Completions endpoint directly using a temporary key. The historical Python gateway is not on the production request path.
+
+**Reason:** This removes the self-hosted gateway from the current app setup. It also makes temporary credential entry, expiry and provider availability visible responsibilities of the client.
+
+Settings contains the official HTTPS base URL, model, temporary `st-` key and `expires_at` in Unix seconds. The code defaults to `qwen3.8-flash`; account access and model availability are not established by that default. The client accepts the standard Beijing endpoint or the supported official workspace hostname pattern.
+
+Validation requires a nonempty printable ASCII temporary key and expiry in the next 30 minutes. Saving validates format, not connectivity. Credentials remain in memory, are masked in display/log representations, and are not renewed automatically. Permanent keys stay outside the app and repository.
+
+The `askCooking` prompt version is `alpha-direct-ask-v1`. A request captures the recipe/source, current step, session/context identity, timer snapshot and the latest six messages. The model returns a concise English answer in a strict JSON object containing `message` and `proposedAction:null`.
+
+**Superseded design:** The 2026-10-15 proposal allowed AI suggestions such as START_TIMER/NEXT_STEP. The current direct client rejects non-null actions. Local command parsing and explicit UI/voice confirmation govern progress instead.
+
+Transport and state boundaries include:
+
+- A maximum 30-second deadline and 256 KiB request/response bounds; oversized data is rejected rather than silently truncated.
+- No automatic retries, redirects or HTTP replay; one-shot POST bodies also prevent the 503/Retry-After replay case.
+- At most one eligible manual question retry with its original input/timer snapshot.
+- Configuration, page, session and step changes invalidate stale results. Natural timer ticks do not change the captured request identity.
+- Strict parsing of finish status, content and reported usage. Missing usage stays unknown; provider errors and credentials are not shown verbatim.
+- A warning that usage may have occurred after dispatch even if a request fails or is cancelled.
+
+The direct client implements cooking questions and preparation suggestions. `extractIngredients` and `prepareRecipe` still fail locally as unavailable; they do not return synthetic production answers. See the [direct contract](../contracts/ai/alpha-direct-v1/README.md) and client implementation for the precise wire format.
+
+## 6. Voice, Confirmation and Timers
+
+**Decision:** Keep local voice intents and application-controlled confirmation separate from model-generated answers.
+
+Native Android speech recognition and TTS are connected through voice controllers. A valid final utterance is consumed once. Local intents include Next step, Previous step, I'm done and Repeat this step; Explain this step and questions use the configured AI path. Step-changing intents require confirmation. Recording, playback and pending callbacks are invalidated when their session or lifecycle context is no longer valid.
+
+Accepted voice-question answers can be spoken once. Typed questions and Explain step answers remain available for manual playback. Buttons and text remain the fallback when permission, recognition, playback or provider calls fail. Device-substitute tests do not establish real ASR/TTS quality.
+
+**Timer implementation:** `TimerManager` uses a coroutine scope and `SystemClock.elapsedRealtime` to track one active countdown. Confirmation supplies the reviewed duration/start condition. Duplicate confirmation cannot create multiple timers. Completion updates local timer/chat state without advancing the step.
+
+The current timer does not schedule AlarmManager alarms, a foreground service or persistent notifications. It does not implement the earlier proposal for persisted TIMER_EXPIRED events, guaranteed lock-screen speech, automatic expiry-to-model requests, reboot recovery or process-death restoration. Speech support elsewhere in the app must not be presented as proof of background timer announcements.
+
+## 7. UI, Brand and Device Boundaries
+
+The Compose theme uses pale yellow fills with dark text: primary container `#FFF0B8`, background `#FFFBEB` and main foreground `#342E1F`. The app name is AI-Assisted Cooking and the selected chef-hat artwork is used for launcher/app identity. Difficulty badges retain their separate light-green, green, yellow and red colours and text labels.
+
+Browse, Ingredients, Saved and Shopping are the main tabs. Shared review/details components retain access to original source information. Error states offer explicit recovery rather than replacing failed services with misleading successful results.
+
+Responsive layouts account for screen size, font scale and keyboard visibility. Accessibility remains a validation activity, not a completed certification. Camera capture is implemented; the isolated VisualPreview samples are fixed demonstrations, not real image/video interpretation.
+
+## 8. Build and Dependency Decisions
+
+| Component | Current declaration / observation |
+| --- | --- |
+| Android / JVM | minSdk 26; compile/targetSdk 36; JDK 17; Gradle 8.13; AGP 8.11.1 |
+| Kotlin / UI | Kotlin 2.1.20; Compose BOM 2025.04.01; Activity 1.10.1; Lifecycle/Navigation 2.9.0 |
+| Data / network | Coroutines 1.10.2; Retrofit 3.0.0; kotlinx.serialization 1.8.1; Coil 3.2.0 |
+| Device integration | CameraX 1.5.3 and native Android speech/TTS |
+| Room processing | Compiler and Gradle plugin declared at 2.7.2; KSP 2.1.20-1.0.32 |
+| Room runtime | Runtime/KTX resolve to 2.8.5 on debugRuntimeClasspath, checked on 2026-11-05 |
+
+The version catalogue declares both `room = 2.7.2` and `roomKtx = 2.8.5`, and the application references both KTX aliases. Gradle conflict resolution selects runtime/KTX 2.8.5. The old statement that 2.8.5 was entirely removed is therefore no longer accurate. The earlier schema-processor compatibility failure remains historical; dependency alignment needs a separate code review before any upgrade or removal. This documentation revision does not change dependencies.
+
+To reproduce the read-only dependency check, run from `app/`:
+
+```powershell
+.\gradlew.bat --offline :app:dependencyInsight --dependency androidx.room --configuration debugRuntimeClasspath
 ```
 
-`AiRepository` is responsible for communicating with the AI data source and converting service failures. `AiResponseParser` is responsible for parsing the structured response. `CookingAssistant` coordinates the request and response flow. Domain use cases and the cooking state machine remain responsible for deciding whether an action is valid and executing it.
+Versions and declarations live in [the version catalogue](../app/gradle/libs.versions.toml) and [module configuration](../app/app/build.gradle.kts). Existing attribution is in [THIRD_PARTY.md](../app/THIRD_PARTY.md); dependency/data/asset notices should be reconciled with the actual final distribution.
 
-Action types must come from an application-defined allowlist, such as `NONE`, `START_TIMER`, `NEXT_STEP`, `PREVIOUS_STEP`, `REPEAT_STEP` and `EXPLAIN_STEP`. Unknown actions, malformed data, stale responses, mismatched recipe/session/step identifiers and actions that conflict with the current state must be rejected without changing cooking progress.
+## 9. AI-Assisted Development and Review
 
-Normal recipe timers use the duration and start condition from the user-reviewed cooking snapshot. An AI response should normally reference a `stepId` or `timerId` instead of inventing a new duration. Any AI-proposed change to a duration or condition requires a separate visible review and confirmation flow. Requests and actions will carry stable identifiers or state versions as needed, and execution must be idempotent so repeated responses or taps cannot start duplicate timers or advance multiple steps.
+Codex has supported requirements analysis, documentation, scaffolding, UI/state work, integration, debugging, tests and asset selection. The recent assistance is broader than the initial Week 06 prototype and must not be described as only that first task.
 
-When the selected AI service is known, its supported structured-output or tool-calling mechanism should be evaluated. Regardless of service capability, application-side parsing, allowlisting, validation and confirmation remain mandatory.
+AI assistance does not establish each member's authorship, understanding or review. Members must verify their contribution records, explain relevant code and demonstrate failure handling. Repository traces and recorded checks support that review; they do not replace it. The candidate application repositories remain references rather than integrated source code according to the existing attribution record.
 
-### Decision 4: Timer Expiry Is a Local Event That Can Be Shared with the AI
+## 10. Validation and Known Limitations
 
-**Problem:** When a timer finishes, the assistant should know which recipe, step and timer have completed so that it can give a relevant response. However, a safety-relevant timer notification must not depend on network availability, AI latency, service limits or a valid AI response.
+The retained suite has 15 of the former 76 automated test files: 11 JVM and four device files. Shared runners/actions/fixtures are excluded from the count. It prioritizes model boundaries, recipe/preference logic, preparation, favorites/Shopping, timers, main UI flows and Room integrity. Reducing the suite reduces regression coverage.
 
-**Chosen Solution:** The application handles timer completion locally first. The timer scheduler or receiver identifies the persisted `timerId`, records one idempotent `TIMER_EXPIRED` event, updates the cooking-session timer state, displays the notification and uses the saved reminder text for TTS. It may then send the event to the AI to produce an optional contextual explanation or follow-up message.
+The latest recorded cleanup validation on 2026-11-05 reports:
 
-Example internal event:
+- 116 JVM tests passed, with no failures or skips.
+- Debug application and test APKs built; Lint completed with no errors, with warnings still present.
+- Across the original device run and targeted reruns: 61 distinct device cases passed, one failed and one opt-in case was skipped.
+- `PrototypeUiTest#preferencesIngredientsAndErrorRecovery` still times out waiting for Browse after returning from Ingredients.
+- `onlineRecipesSearchCategoryDetailsAndCooking` is the remaining opt-in device case and was not executed against the real service.
+- An earlier visual-feedback test locator was corrected; its targeted rerun passed. A stalled run was interrupted, so these are aggregate final outcomes, not a claim that one full run passed.
 
-```json
-{
-  "eventType": "TIMER_EXPIRED",
-  "sessionId": "session-12",
-  "recipeId": "recipe-53",
-  "stepId": "step-3",
-  "timerId": "soup-step-3",
-  "durationSeconds": 1200,
-  "currentInstruction": "Simmer the soup for 20 minutes."
-}
-```
+Commands, evidence locations and the proposed follow-up are in [Weekly Progress](weekly-progress.md) and the [app guide](../app/APP_README.md). No new test suite was run for this documentation-only revision. Real microphone/TTS, provider availability and reliable background delivery remain separate acceptance questions.
 
-This event is application context rather than a visible user message. The basic notification and spoken reminder use persisted content and do not wait for an online AI request. If the AI is unavailable or its response arrives after the user has changed or ended the session, the local reminder still succeeds and the stale AI response is ignored.
+## 11. Decision History
 
-Timer expiry and the resulting AI message do not advance the cooking step. The user must still confirm the next state-changing action. A timer-expiry AI request must not be allowed to restart the completed timer or directly perform another state-changing operation. Duplicate broadcasts, page-level expiry checks and retried events for the same `timerId` must produce only one completion transition and one normal reminder.
-
-### Decision 5: Every Cooking Request Includes Explicit Session Context
-
-**Problem:** Sending only the latest speech transcription or text question does not tell the AI which recipe the user selected, which step is active, whether a timer is running or what application actions are currently valid. This can cause irrelevant answers or unsafe action proposals.
-
-**Chosen Solution:** `PromptBuilder` constructs every cooking-assistant request from separate, explicit layers:
-
-1. Stable system instructions defining the assistant's identity, responsibilities and safety/state rules.
-2. The current cooking-session snapshot, including stable recipe/session identifiers.
-3. The selected recipe, ingredients and ordered steps needed for the current conversation.
-4. The current step, its confirmed duration and start condition, and the real application timer state.
-5. The actions currently allowed by the application state.
-6. A bounded recent conversation history or a validated summary when older context is needed.
-7. The user's latest typed input or speech transcription.
-
-Example dynamic context shape:
-
-```json
-{
-  "sessionId": "session-12",
-  "recipe": {
-    "id": "recipe-53",
-    "title": "Tomato Soup",
-    "ingredients": ["tomato", "onion", "garlic"]
-  },
-  "currentStep": {
-    "id": "step-3",
-    "index": 3,
-    "instruction": "Bring the soup to a simmer.",
-    "startCondition": "The soup is visibly simmering.",
-    "timerDurationSeconds": 1200
-  },
-  "timer": {
-    "status": "WAITING_FOR_CONFIRMATION"
-  },
-  "allowedActions": [
-    "NONE",
-    "START_TIMER",
-    "REPEAT_STEP",
-    "EXPLAIN_STEP"
-  ]
-}
-```
-
-The application state is the source of truth for the current step, timer and allowed actions. The AI receives the user-reviewed recipe snapshot used by the active cooking session; later recipe refreshes must not silently change an active session. Starting a different recipe or restarting cooking creates or selects the appropriate session identity so that late responses from an old session cannot affect the new one.
-
-Context should contain enough information for a correct answer without sending unlimited conversation history on every request. Recipe text, remote data and user input are treated as data rather than trusted instructions and cannot override the stable system rules. Speech transcription enters the same text-processing path and retains the existing confirmation rules for ambiguous or state-changing statements.
-
-Together, these decisions establish the following boundary: the AI can interpret context, produce a message and propose an action, while the application owns validation, user confirmation, cooking state, actual timing, reliable reminders and final execution.
-
-## 11. Initial Retrofit and Room Configuration
-
-**Current-state correction (2026-10-20):** the present checkout has Retrofit definitions and declared Room dependencies, but no `data/local/AppDatabase`, `FavoriteEntity`, `FavoriteDao` or exported schema files were found. The historical statements below are not evidence that those structures exist now. This UI task does not recreate the data owner's storage module.
-
-**Implementation date:** 2026-10-16
-
-The Android project now declares Retrofit 3.0.0 with the official Kotlin serialization converter, kotlinx.serialization JSON 1.8.1, AndroidX Room 2.7.2 and KSP 2.1.20-1.0.32. Kotlin, Compose and Coroutines/Flow retain their previously pinned versions. These dependencies are registered in the Gradle version catalog rather than repeated across build files.
-
-Room 2.7.2 was selected to remain compatible with the project's Kotlin 2.1.20 toolchain. During validation, Room 2.8.5 reached KSP processing but failed while exporting the database schema because its compiler was built against a newer Kotlin/serialization binary contract. The incompatible version was removed rather than upgrading the whole Kotlin and Compose toolchain as part of this limited data-layer task. Room 2.7.2 is a stable AndroidX release that supports Kotlin 2.0 or later and KSP2.
-
-The following reusable minimum structures now exist:
-
-- `data/remote/themealdb/TheMealDbApi` defines the TheMealDB `lookup.php?i=...` detail request.
-- TheMealDB DTOs represent its core recipe fields and all twenty ingredient/measurement slots. A mapper trims values, filters blank ingredient slots and produces domain `Ingredient` objects without exposing remote DTOs to the UI.
-- `data/local/AppDatabase`, `FavoriteEntity` and `FavoriteDao` define the first Room schema for persistent favorites. DAO reads use Flow and writes use suspend functions.
-- Room schema version 1 is exported under the application module's `schemas` directory for later migration verification.
-- The manifest declares Internet access for future HTTPS API calls.
-
-These are data-layer foundations only. The UI still uses `DemoRecipeDataSource`; no live TheMealDB request is made by the application, no favorite screen is connected to Room, and no production repository or dependency-injection wiring has been added. A later integration task must add error mapping, repository boundaries, real endpoint verification and UI state handling before those features are reported as complete.
-
-Validation completed on 2026-10-16 using JDK 17 and Gradle 8.13:
-
-- Debug application APK assembled successfully.
-- Debug Android-test APK assembled successfully, including Room/KSP generated code.
-- Thirteen JVM tests passed: the existing twelve prototype state tests plus one ingredient/measurement mapping test.
-- Android Lint completed with zero errors and nineteen dependency-version advisories. No source-code warning was reported.
-
-An initial combined rerun encountered a Windows file lock in the previous Lint cache. Stopping the Gradle daemons and running the build/test tasks and Lint separately completed successfully. This environment issue did not require a source or configuration workaround.
-
-## 12. TheMealDB Endpoint Coverage and Exploratory Tests
-
-**Implementation date:** 2026-10-18
-
-The Retrofit interface now covers the free V1 operations needed for F01 and early F03 feasibility work: search by name, list by first letter, lookup by ID, one random meal, detailed categories, category/area/ingredient name lists, and filtering by one main ingredient, category or area. DTOs deliberately distinguish full meal results from the compact `filter.php` result so a filtered card is not mistaken for a complete recipe. Full results retain instructions, source/video links, tags, image metadata and all twenty ingredient/measure pairs. Category and ingredient directory records retain their descriptions and image URLs when supplied.
-
-Meal and ingredient image URL helpers implement the size forms documented by TheMealDB. The API factory accepts an optional OkHttp client so tests and later application wiring can add logging or other client behavior without duplicating Retrofit configuration.
-
-Two different kinds of tests are retained:
-
-- Stable unit tests decode representative fixed JSON, verify missing-search results, ingredient/measure cleanup and image URL construction. They run in the normal test suite without a network.
-- `TheMealDbLiveApiTest` is opt-in through `THEMEALDB_LIVE_TESTS=true`. It calls every implemented endpoint, prints the raw JSON before Retrofit conversion, verifies decoded results and downloads representative meal and ingredient images. It is skipped in normal builds so an external outage does not make the project's deterministic tests fail.
-
-The real-service run on 2026-10-18 completed all twelve exploratory tests. It confirmed that lookup/search results contain free-text instructions, images and ingredient/measure slots; filter results are compact and must be followed by ID lookup for complete cooking data; directories expose categories, areas and ingredients. It also confirmed the known limitation recorded in the requirements: the API does not provide reliable structured cooking steps, standard total time, dietary suitability or timer start conditions. Those values must not be invented by the mapper; the selected AI enrichment and user-review flow remains necessary.
-
-The current UI still uses `DemoRecipeDataSource`. This endpoint work validates and exposes the remote data only; repository error handling, domain mapping and UI integration remain separate tasks.
-
-## 13. P06 Review, Visual Samples and Recovery
-
-**Implementation in progress: 2026-10-20.** The approved W6 plan governed the UI prototype. This historical entry does not establish completion or acceptance of the current application.
-
-Review, Cooking and VisualPreview use Activity-owned ViewModels in the normal flow. Review owns an editable draft and one pending submission; Cooking alone retains an accepted independent snapshot. Navigation carries its preview ID, not recipe content. Step source mappings follow stable step IDs; original evidence is separate from the current value's origin. A gallery navigation entry owns separate instances of the same ViewModel classes, so sample changes cannot replace the main draft, snapshot or observation.
-
-VisualPreview has no CookingViewModel reference. Feedback is attached to the observation identity frozen when editing opens, and cannot advance a step or start a timer. Its fixed scenarios demonstrate recovery without introducing a simulated network or camera subsystem. Existing Compose, StateFlow and Navigation dependencies suffice; no production persistence or device capabilities are claimed.
-
-Actual process-loss verification exposed a navigation loop: the normal tab save/restore behavior restored an expired Cooking stack when the user chose to browse again. Both expired Review and Cooking routes now call `recoverToBrowse()`, which discards the expired path and creates Browse without restoring that stack. The emulator check proves process disappearance, a new PID, honest expiry, and a newly reviewed demo; it remains separate from Activity recreation checks. Normal tab restoration is unchanged.
-
-Page-level layout checks use the real or shared target page frame. Cooking measures after application/system/IME insets, before its 20dp padding and 760dp column limit. Evidence records actual root dimensions and the rendered layout, with independent font and height fallback cases. Component-gallery checks are labelled separately. The current verification helpers archive source snapshots (including untracked additions), hashes, per-run screenshots and actual execution counts; old failed evidence is retained.
-
-
-## Preference persistence integration (2026-10-30)
-
-The Preferences page now receives an explicit `UserPreferencesRepository`. Production creates the existing Room repository with application context; fixed dependencies and isolated scenarios receive separate memory repositories. The database remains version 1 and existing favourites are unaffected.
-
-The Activity-owned preferences ViewModel reads once. The app defers recipe ViewModel creation until that read succeeds, seeding Browse and Ingredients with the restored choices. Failed reads offer explicit retry without resetting data or querying with defaults. The page is the sole production preferences writer; this phase does not add cross-process live synchronization.
-
-Edits and Clear selections change only a draft. Save disables edits, performs one asynchronous upsert and publishes the new applied preferences only after success. Failed saves preserve the draft and prior applied value. Saving merges the four page fields into the loaded object, retaining other existing fields and avoiding derived query rules. Unsaved drafts survive navigation and recreation, while a new process restores only committed data.
-
-This change does not implement favourites UI, new recommendation rules/data, AI extraction or recommendation, cooking-session recovery, or persistent API credentials. Verification is recorded separately in the stage-one preference persistence record.
-
-
-## Preference data coverage expansion (2026-10-30)
-
-The existing source-bound fact table now covers 20 recipes (the original five plus 15 additions): 17 publisher total times, eight complete per-serving nutrition records and five explicit flavour records. Source review records correspondences and withheld fields; similar names or cooking methods alone do not establish matching nutritional amounts. Timing retains the publisher's stated starting conditions, including cooked chicken or cooked leftovers where required.
-
-The fingerprint algorithm and adapter paths are unchanged. New facts are only attached after full-detail identity/content verification. Supplement version 2026-10-30.1 invalidates older supplemental facts without rewriting Room data or changing snapshot decoding. Filter thresholds, ordering, query limits and saved-preference propagation are unchanged.
-
-Exact reviewed ingredient names extend the existing classifier. Pasta names retain possible egg content; ambiguous carriers/mixtures remain unverified. Halal-friendly remains a limited ingredient rule, not a certification. The source list includes Indian while its filter currently returns no candidates; no alternate area mapping is introduced.
-
-The 20-record JSON fixture is shared with instrumented test assets, not the production APK. The separate RECIPE_COVERAGE_LIVE_TESTS gate controls a serial 28-request acceptance run with a hard cap of 32 and cached-detail reuse. The existing combined suite retains its own 12-request limit. Coverage evidence, explicit gaps and actual verification results are recorded in the stage-two preference coverage record.
+| Period | Decision / historical assumption | Current disposition |
+| --- | --- | --- |
+| 2026-10-13 | Compose prototype with fixed recipes and in-memory choices. | Retained for isolated demos; replaced by production catalogue, Room and native/AI dependencies in normal use. |
+| 2026-10-15 | AI-proposed operations, persisted expiry events and a larger orchestration design. | Non-null model actions are rejected. Persistent background timer/event work remains unimplemented. |
+| 2026-10-16 to 2026-10-20 | Retrofit/Room setup and an early checkout where database classes were absent. | Database classes and schemas now exist; the old “missing database” observation does not describe this checkout. |
+| 2026-10-23 to 2026-10-24 | Historical Python gateway and deployment workflow. | Preserved under gateway for history/maintenance; production Android AI uses direct requests. |
+| 2026-10-28 to 2026-10-31 | Direct AI, voice interaction, persistence, catalogue enrichment and preference integration. | Current production capabilities with the limits documented above. |
+| 2026-11-03 to 2026-11-05 | Difficulty, favorites, recipe interactions, startup recommendation, Shopping and preparation. | Current connected flows; storage has progressed to schema v3. |
+| 2026-11-05 to 2026-11-06 | Branding, test/document cleanup and documentation consolidation. | Local changes; old stage reports, screenshots and duplicate test data are not current evidence. Essential explanations are consolidated here. |

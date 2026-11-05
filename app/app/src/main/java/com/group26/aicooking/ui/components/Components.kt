@@ -1,5 +1,6 @@
 package com.group26.aicooking.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -94,7 +95,10 @@ fun Notice(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     minHeight: androidx.compose.ui.unit.Dp = 48.dp) {
+    val colors = MaterialTheme.colorScheme
     Button(onClick, modifier.fillMaxWidth().heightIn(min = minHeight), enabled = enabled, shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
+        border = BorderStroke(1.dp, if (enabled) colors.outline else colors.outlineVariant),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) { Text(label) }
 }
 

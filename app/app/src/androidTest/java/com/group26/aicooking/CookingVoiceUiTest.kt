@@ -154,7 +154,7 @@ class CookingVoiceUiTest {
         }
         compose.setContent { CookingTheme { CookingApp(dependencies) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
-        // Settings-page integration is covered by DirectModelUiTest; voice cases use an in-memory synthetic key.
+        // Voice cases use an in-memory synthetic key.
         assertEquals(0, calls.size)
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.openRecipeDetails("recipe-card-demo-tomato-soup")
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }

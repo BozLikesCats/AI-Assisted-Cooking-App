@@ -1,4 +1,4 @@
-# AI-assisted Cooking — Android app
+# AI-Assisted Cooking — Android app
 
 Open **`Group_26/app`** in Android Studio. This is the Gradle project root; its `app/` child is the application module.
 
@@ -8,69 +8,66 @@ Open **`Group_26/app`** in Android Studio. This is the Gradle project root; its 
 2. Let Android Studio create ignored `local.properties` with your SDK path.
 3. Sync Gradle and run the **app** configuration on an emulator or device.
 
-From this directory, with `JAVA_HOME` pointing to JDK 17, run offline checks in a PowerShell session:
+From this directory, with `JAVA_HOME` pointing to JDK 17:
 
 ```powershell
-$env:THEMEALDB_LIVE_TESTS = "false"
-$env:CUISINE_LIVE_TESTS = "false"
-$env:PANTRY_LIVE_TESTS = "false"
-$env:PREFERENCE_DATA_LIVE_TESTS = "false"
-$env:RECIPE_COVERAGE_LIVE_TESTS = "false"
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
-On macOS/Linux use `sh ./gradlew`. Dependencies are pinned in `gradle/libs.versions.toml`. The APK is at `app/build/outputs/apk/debug/app-debug.apk`; reports are under `app/build/reports/`. Build outputs, IDE settings and machine-specific paths are ignored. See [dependency and licence notes](THIRD_PARTY.md).
+On macOS/Linux use `sh ./gradlew`. Add `--offline` when Gradle dependencies are already cached. Dependencies are pinned in `gradle/libs.versions.toml`. The APK is at `app/build/outputs/apk/debug/app-debug.apk`; reports are under `app/build/reports/`. Build outputs, IDE settings and machine-specific paths are ignored. See [dependency and licence notes](THIRD_PARTY.md).
 
-## Android Studio Run button is disabled
-
-Open `Group_26/app`, not the repository root or `Group_26/app/app`. Choose JDK 17 under **Settings → Build, Execution, Deployment → Build Tools → Gradle**, then **File → Sync Project with Gradle Files**. Select the generated **app** configuration and a device. If the configuration is missing after a successful sync, create an **Android App** run configuration using the imported application module. An empty Module selector means the Gradle project has not been imported successfully.
+If Android Studio's Run button is disabled, open `Group_26/app`, choose JDK 17 under **Settings → Build, Execution, Deployment → Build Tools → Gradle**, then **File → Sync Project with Gradle Files**. Select the **app** configuration and a device.
 
 ## Current behaviour
 
-- Production Browse searches the bundled, dated TheMealDB catalogue (793 recipes captured on 2026-10-30) by name and category. Country/area aliases are normalized into 64 saved cuisine options, including the existing Mediterranean option for explicitly named recipes. This is a catalogue snapshot, not an automatic live feed or network-error fallback.
-- Ingredients queries independently from Browse. Add food, then choose Find to combine ingredient candidates with saved preferences and show matching and missing ingredient names.
-- Production catalogue checks automatically traverse every candidate in batches of 20; the former first-60 limit applies only to legacy remote/test sources. Recheck catalogue reruns the saved conditions against this snapshot. Updating the underlying catalogue requires the explicit collection/packaging commands below.
-- Time uses verified total minutes when present, otherwise a clearly labelled estimated range. Flavour is a real filter: a recipe must match at least one selected taste. A completed assessment with none of the selected tastes is excluded; missing flavour evidence on legacy records needs confirmation. Ingredients still orders matching results by missing and available ingredient counts. All selected dietary rules must pass; missing nutrition and ambiguous ingredients remain unverified.
-- Preferences are loaded from Room before recipe queries start. A failed read shows a retry screen and never silently applies default filters. Saving writes to Room first; only a successful write updates Browse and Ingredients. Loading an empty database uses defaults without creating a row.
-- Leaving Preferences with unsaved changes (toolbar or system Back) offers Save & leave, Leave without saving, or Keep editing. Saving exits only after the write succeeds; a failed save keeps the dialog and draft for retry. Leaving without saving restores the last saved choices. Unchanged or reverted choices leave immediately. Drafts and the exit dialog survive Activity recreation, but not process death. Clear selections only changes the four-field draft until Save succeeds. Saving disables edits and duplicate submissions. Existing advanced preference fields are retained in storage but remain unapplied to searches.
-- Opening a recipe preserves its source instructions. Review and confirm the steps before entering Cooking. Missing original text cannot start a cooking session.
-- Cooking supports manual step controls, timers, English voice commands and explicit AI questions. Use the fixed **Use voice** button, say **Next step**, wait for the confirmation prompt, then say **Yes** to advance. Other commands include **Previous step**, **I'm done**, **Repeat this step**, and **Explain this step**. Local step controls work without a model key; explanations and questions use the existing AI setup. See [voice commands and stage-one verification](../docs/voice-step-interaction-stage1-2026-10-31.md). AI never advances a step automatically. Current AI setup and limitations are in [App-to-model direct API](../docs/alpha-direct-api.md); the production app does not use the Python gateway.
-- Saved remains a labelled empty screen. The favourites repository is not connected to that screen; preference persistence is connected to the Preferences page.
+- Browse and Ingredients use the bundled TheMealDB catalogue: 793 recipes captured on 2026-10-30. Searches work locally; images and optional AI features use their configured services. Recheck catalogue reevaluates the saved snapshot. [Collection and update instructions](../docs/recipe-catalog-2026-10-30.md) describe how to replace it.
+- Saved preferences filter time, cuisine, flavour, diet and estimated difficulty. Missing nutrition or ambiguous ingredients are not treated as compliant. Estimated time and difficulty remain labelled. The light yellow theme leaves the four difficulty badge colours distinct.
+- Ingredients combines entered food with saved preferences, reports available and missing ingredients, and supports reshuffling results. Matching is by ingredient name, not quantity.
+- Preferences load from Room before searches start. Failed reads and writes offer retry; failed saves retain the draft. Leaving with unsaved changes offers save, discard or continued editing.
+- Recipe images open a fitted, zoomable viewer. The remaining card area opens an information preview; View recipe opens details. Original recipe text and provenance remain accessible through Recipe source.
+- Favorites are connected to recipe details, Browse cards, startup recommendations, Saved and cooking completion. They store original recipe snapshots, support removal/undo, and remain visible when preferences change.
+- The main flow is **Recipe details → Recipe check → Preparation checklist → Cooking**. Review keeps the original source and lets the user edit the working steps. Missing source instructions cannot start cooking.
+- Preparation lists the reviewed ingredients immediately. Optional AI suggests preparation tasks and equipment; users can edit, add, delete and check tasks. Starting with unfinished items requires confirmation. Entering preparation does not replace an existing cooking session or cancel its timer.
+- Preparation can add selected missing ingredients to Shopping. Shopping also supports recipe ingredients and manual entries, editing, purchased state and deletion. Room retains the list; repeated recipe entries are deduplicated while original amounts and source identities are preserved.
+- Cooking provides manual step controls, timers and English voice commands. Use voice accepts Next step, Previous step, I'm done, Repeat this step and Explain this step. Step changes require confirmation. AI answers do not advance steps or operate timers.
+- Settings configures the direct model connection. Local cooking controls work without a model key. See [AI configuration and request boundaries](../docs/alpha-direct-api.md).
 - Settings → Developer tools → Prototype states provides isolated demonstrations using fixed dependencies.
 
-Catalogue searches do not require a network or model key. Images and optional AI features still use their configured services. Existing ingredients are matched by name, not quantity; missing ingredient counts do not verify amounts or dietary certification. The legacy TheMealDbRecipeDataSource remains available for explicit live integration tests and still propagates network failures.
+Room database v3 persists preferences, favorites and Shopping, including migrations from v1/v2. Cooking sessions, preparation drafts and temporary API credentials are held in memory; Activity recreation is not proof of process-death recovery.
 
-`VerifiedRecipeData` supplies reviewed facts for 20 TheMealDB recipes: 17 have publisher total time, eight have complete per-serving nutrition and five have explicit flavour evidence. The original five records are retained. Some matching methods have quantity, portion or ingredient-variant differences, so their nutrition is deliberately unavailable. Time follows the published recipe's starting conditions: the chicken hot-pot uses cooked chicken, and Bubble & Squeak uses cooked leftovers. Each fact has a source and review date, and is applied only when the fetched recipe's content fingerprint matches. Changed content or an outdated data version makes the facts unavailable. This is limited coverage, not estimated nutrition for the whole catalogue. The app's filters still use protein ≥20g and calories ≤400 kcal per documented serving. Lists and details show the portion, matched flavours, data coverage and source links; original instructions are unchanged. The complete matrix and field-specific gaps are in the [stage-two coverage record](../docs/preferences-coverage-stage2-2026-10-30.md).
+The reviewed recipe facts cover 20 recipes, including 17 verified total times and eight complete per-serving nutrition records. Facts apply only when source content fingerprints match. [Source review and exclusions](../docs/preferences-coverage-stage2-2026-10-30.md) explain quantities, portions and unavailable fields.
 
-## Offline device checks
+## Retained regression suite
 
-Production catalogue collection, field semantics and update commands are documented in [the full catalogue record](../docs/recipe-catalog-2026-10-30.md). `CatalogRecipeDataSourceTest` exports an attribute/decision row for every recipe to `app/build/reports/catalog-enrichment-20261030/attributes.json`. `CatalogPreferencesUiTest` checks the production catalogue with isolated preferences and fixed AI/device dependencies.
+The 2026-11-05 cleanup keeps **15 of 76 automated test files (19.7%)**: 11 JVM files and four device files. The original total included two retired gateway test files. Required runners, fixtures and shared actions are not counted as test files. Selection prioritizes current workflows, request boundaries and stored-data integrity; fewer tests also means less regression coverage.
 
-Recipe details and Recipe check keep source information under the top-right three-dot menu → Recipe source. The dialog retains original recipe links, snapshot/version information and source tags; Recipe check also includes the original text. Source cards and disclosures no longer occupy the main page, and closing the dialog keeps the current recipe and scroll position.
+| Test file | Main coverage |
+| --- | --- |
+| DirectModelAiClientTest | Configuration, strict responses, transport errors and no automatic replay |
+| DirectCookingIntegrationTest | Cooking state through the real client, cancellation and stale answers |
+| PreparationDirectIntegrationTest | Checklist requests, validation, limits and one explicit reissue |
+| PreparationChecklistTest | Frozen review input, edits, late replies and cooking handoff |
+| CookingTimerTest | Confirmation, elapsed time, replacement and timer lifecycle |
+| CatalogRecipeDataSourceTest | Full production snapshot and preference evaluation |
+| IngredientsRecommendationStateTest | Ingredient queries, preference changes, cancellation and retries |
+| PreferencesPersistenceTest | Load/save failures, committed values and duplicate writes |
+| FavoritesTest | Snapshot preservation, concurrent actions and error recovery |
+| ShoppingListTest | Grouping, amounts, edits, deduplication and write failures |
+| RecipeInstructionsTest | Original instructions and step parsing |
+| PrototypeUiTest | Navigation, recipe review, preferences and cooking workflows |
+| CookingVoiceUiTest | Voice confirmation, stale callbacks, permission and playback failures |
+| RoomLocalStorageTest | Real database preferences/favorites, reopen and corruption handling |
+| ShoppingStorageTest | v1/v2 migrations, transactions and persistent Shopping data |
 
-`IsolatedTestRunner` installs fixed recipe, AI and device dependencies before an Activity starts. With an idle test emulator running:
+The JVM suite uses local data and synthetic HTTP responses. Removed exploratory live-service tests and retired gateway tests are no longer part of the suite.
+
+With an idle test emulator running:
 
 ```powershell
 $runId = "offline-" + [guid]::NewGuid().ToString("N")
 .\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.runId=$runId"
 ```
 
-Use `-Pandroid.testInstrumentationRunnerArguments.class=package.Test#method` to select a test. Optional screenshot checks use `tools/verify_ui.py`; write output under `app/build/reports/ui`, and supply `--adb`, `--device` and `--output`. The helper restores display and keyboard settings. `tools/check_process_restore.py` separately checks loss of session state after process death; Activity recreation is a different check.
+`IsolatedTestRunner` installs fixed dependencies before Activity startup. Use `-Pandroid.testInstrumentationRunnerArguments.class=package.Test#method` to select a test. Device substitutes do not establish real microphone, TTS, camera or supplier availability.
 
-## Optional real-service verification
-
-Normal tests do not call real services. `CuisineLiveTest` is the combined cuisine, pantry and supplementary-data check: enable only `PREFERENCE_DATA_LIVE_TESTS=true` and select `--tests "*CuisineLiveTest"`. It shares one limit of 12 serial read-only JSON requests across all checks, stops on failure, and does not call AI or download images. The old `CUISINE_LIVE_TESTS` flag also enables this same check. `PantryLiveTest` remains separately opt-in through `PANTRY_LIVE_TESTS`; do not enable it alongside the combined check. A skipped or failed live check is not evidence of online success.
-
-`TheMealDbLiveApiTest` is a separate exploratory suite, enabled only by `THEMEALDB_LIVE_TESTS=true`; it includes image requests and is not part of the bounded preference checks. Never enable it inadvertently during offline validation. Restore the flags to `false` after any intentional live run.
-
-`RecipeCoverageLiveTest` is a separate opt-in for the 20-record expansion. Set only `RECIPE_COVERAGE_LIVE_TESTS=true`, select `--tests "*RecipeCoverageLiveTest"`, and use a unique `RECIPE_COVERAGE_RUN_ID`. It makes 28 serial JSON GET requests with a hard ceiling of 32: one area list, four area filters, 20 details and three ingredient filters (butter, olive oil, salmon). Further checks reuse details; no images, model calls, automatic retries or fixture updates occur. Restore its flag to `false` afterward. `--offline` controls Gradle dependency resolution; it does not disable an explicitly enabled HTTP test. A currently listed area can have no candidates: Indian returned empty during source review; no replacement area is inferred.
-
-Normal offline checks keep all five live flags false. `RecipeCoverageIntegrationTest` verifies source-bound facts, cache reuse, time/nutrition judgments and ingredient ordering. `IngredientCoverageTest` checks reviewed aliases without approving ambiguous mixtures. `RecipeCoverageUiTest` uses a terminal HTTP interceptor and the same test JSON asset as JVM tests; the production APK does not contain this catalog.
-
-## Preference persistence checks
-
-`PreferencesPersistenceTest` covers delayed and failed storage operations, explicit retry, duplicate submission, cancellation and saved-only restoration. `PreferencesPersistenceUiTest` checks startup query gating, restored initial query conditions, recreation during save, failure propagation and prototype isolation with injected repositories. Room tests use separate databases and also check malformed JSON and preservation of favourite snapshots.
-
-Production dependencies use the existing Room database v1. Fixed dependencies and isolated prototype pages use independent memory stores. No database migration, extra dependency, model call, or persistence of cooking sessions/API credentials is included.
-
-`tools/check_preference_restore.py` verifies a real background process kill and relaunch, all four saved preference groups, discarded unsaved edits, and restored conditions on Browse and Ingredients. It refuses any AVD other than the dedicated `Group26PreferencesStage1`, requires airplane mode with Wi-Fi off, checks the installed APK hash, and never clears app data. Supply `--adb`, `--device`, `--output`, and a unique `--run-id`. Reports belong under `app/build/reports/preferences-persistence`. Activity recreation and injected memory stores alone are not proof of production persistence.
+Optional screenshot checks use `tools/verify_ui.py`; supply `--adb`, `--device`, `--output` and a unique `--run-id`. Outputs belong under `app/build/reports/ui`. The helper restores display and keyboard settings. `tools/check_process_restore.py` checks loss of in-memory cooking state after process death; `tools/check_preference_restore.py` checks saved preferences on its dedicated emulator. These manual diagnostic tools are separate from the 15-file automated suite.

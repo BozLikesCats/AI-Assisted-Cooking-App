@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">AI 辅助烹饪</string>
+    <string name="app_name">AI-Assisted Cooking</string>
 
-    <string name="nav_app_title">AI 烹饪助手</string>
+    <string name="nav_app_title">@string/app_name</string>
     <string name="nav_browse">浏览</string>
     <string name="nav_ingredients">食材</string>
     <string name="nav_saved">收藏</string>

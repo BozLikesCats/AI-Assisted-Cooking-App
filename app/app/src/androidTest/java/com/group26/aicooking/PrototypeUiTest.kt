@@ -1314,6 +1314,8 @@ class PrototypeUiTest {
         compose.onNodeWithTag("correction-note").performScrollTo().performTextInput("The pan is empty.")
         compose.hideKeyboard()
         compose.activityRule.scenario.recreate()
+        // The dialog belongs to the lazy observation item; restore that item before querying it.
+        visualScroll(hasTestTag("visual-status"))
         compose.onNodeWithTag("correction-note").performScrollTo().assertTextContains("The pan is empty.")
         compose.onNodeWithTag("correction-submit").performClick()
         visualScroll(hasTestTag("visual-feedback"))

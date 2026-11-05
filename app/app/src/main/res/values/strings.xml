@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">AI-assisted Cooking</string>
+    <string name="app_name">AI-Assisted Cooking</string>
 
-    <string name="nav_app_title">AI Cooking</string>
+    <string name="nav_app_title">@string/app_name</string>
     <string name="nav_browse">Browse</string>
     <string name="nav_ingredients">Ingredients</string>
     <string name="nav_saved">Saved</string>

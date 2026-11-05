@@ -228,26 +228,22 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
 
 @Composable
 private fun IngredientsShortcut(onClick: () -> Unit) {
-    val fontScale = LocalDensity.current.fontScale
     Card(onClick, Modifier.fillMaxWidth().testTag("home-ingredients"), shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary)) {
-        BoxWithConstraints(Modifier.padding(20.dp)) {
-            val showArtwork = maxWidth >= 310.dp && fontScale <= 1.2f
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Cook with what\nyou have.", style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
-                        fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.5).sp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Choose ingredients", Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.labelLarge)
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
-                    }
-                }
-                if (showArtwork) {
-                    Image(painterResource(R.drawable.ic_cooking), null, Modifier.size(76.dp).clip(RoundedCornerShape(24.dp)))
-                }
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Cook with what\nyou have.", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium.copy(
+                    fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
+                    fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.5).sp))
+                Image(painterResource(R.drawable.ic_cooking), null,
+                    Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).testTag("home-app-icon"))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Choose ingredients", Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
             }
         }
     }

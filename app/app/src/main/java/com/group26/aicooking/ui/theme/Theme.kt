@@ -14,12 +14,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Palette = lightColorScheme(
-    primary = Color(0xFF245A42), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE1EDDE), onPrimaryContainer = Color(0xFF183E2C),
-    secondary = Color(0xFF9B3F25), secondaryContainer = Color(0xFFF1E6D4),
-    background = Color(0xFFFAF8F2), surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFEDF0E7), onSurface = Color(0xFF202B25), onBackground = Color(0xFF202B25),
-    onSurfaceVariant = Color(0xFF526057), outlineVariant = Color(0xFFDDE3D8), error = Color(0xFFB3261E),
+    // Keep text accents readable; pale yellow fills use primaryContainer.
+    primary = Color(0xFF756021), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFF0B8), onPrimaryContainer = Color(0xFF443511),
+    inversePrimary = Color(0xFFE8CF7A),
+    secondary = Color(0xFF6B6546), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEEE7CA), onSecondaryContainer = Color(0xFF3E3926),
+    tertiary = Color(0xFF815A31), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFF9E5C9), onTertiaryContainer = Color(0xFF4B3218),
+    background = Color(0xFFFFFBEB), onBackground = Color(0xFF342E1F),
+    surface = Color(0xFFFFFEF8), onSurface = Color(0xFF342E1F),
+    surfaceVariant = Color(0xFFF5ECCE), onSurfaceVariant = Color(0xFF665D42),
+    surfaceTint = Color(0xFF756021),
+    inverseSurface = Color(0xFF383222), inverseOnSurface = Color(0xFFFFF6D9),
+    surfaceBright = Color(0xFFFFFEF8), surfaceDim = Color(0xFFE4DCC1),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFDF3),
+    surfaceContainer = Color(0xFFFFF8E0), surfaceContainerHigh = Color(0xFFFFF3CF),
+    surfaceContainerHighest = Color(0xFFF3E7BE),
+    outline = Color(0xFF82764F), outlineVariant = Color(0xFFE1D5AE),
+    error = Color(0xFFB3261E),
 )
 
 @Composable
