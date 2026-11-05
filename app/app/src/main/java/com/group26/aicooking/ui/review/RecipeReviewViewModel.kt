@@ -83,7 +83,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     fun add() = edit(state.value.steps + StepDraft("user-step-${UUID.randomUUID()}", null, "", "", ""))
 
     /** A second click or failed-handoff retry returns the same independent submission. */
-    fun beginSubmission(): ReviewedRecipePreview? {
+    fun beginSubmission(sourceInput: RecipeSourceInput? = null): ReviewedRecipePreview? {
         val current = state.value
         current.pending?.let { return it }
         if (current.acceptedId != null) return null
@@ -110,10 +110,13 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
                 else "No preset explanation is available for this edited instruction. Repeat reads your current instruction.",
                 seconds, if (seconds == null) null else draft.condition.trim())
         }
+        val original = sourceInput?.takeIf { it.key == source.sourceKey }
         val pending = ReviewedRecipePreview(UUID.randomUUID().toString(),
             source.recipe.copy(ingredients = source.recipe.ingredients.map { it.copy() }, steps = steps),
             source.source, source.version, source.rawText,
-            current.steps.associate { it.stepId to ReviewedStepSource(it.original, it.instructionOrigin, it.reminderOrigin, it.conditionOrigin) })
+            current.steps.associate { it.stepId to ReviewedStepSource(it.original, it.instructionOrigin, it.reminderOrigin, it.conditionOrigin) },
+            originalRecipe = original?.recipe?.let { it.copy(ingredients = it.ingredients.map { row -> row.copy() }, steps = it.steps.map { row -> row.copy() }) },
+            originalSource = original?.metadata())
         mutableState.value = current.copy(pending = pending, notice = null, errors = emptyMap())
         return pending
     }
@@ -123,8 +126,8 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
             replacementForId = pendingId, replacementOfId = activeId)
     }
 
-    fun cancelReplacement() {
-        mutableState.value = state.value.copy(pending = null, replacementForId = null, replacementOfId = null,
+    fun cancelReplacement(keepPending: Boolean = false) {
+        mutableState.value = state.value.copy(pending = state.value.pending.takeIf { keepPending }, replacementForId = null, replacementOfId = null,
             notice = "Replacement cancelled. Your draft and the current cooking demo are kept.")
     }
 

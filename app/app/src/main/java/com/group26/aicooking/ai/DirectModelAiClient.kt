@@ -51,6 +51,7 @@ class DirectModelAiClient(
 ) : AiGatewayClient {
     override val label = "Direct model API"
     override val cookingPromptVersion = DIRECT_COOKING_PROMPT_VERSION
+    override fun checkChecklistConfiguration() { settings.requireUsable() }
 
     override suspend fun extractIngredients(request: AiRequest): AiReply = throw AiFailure("OPERATION_NOT_AVAILABLE",
         "AI ingredient extraction is outside this Alpha direct-API build. Add ingredients manually.")
@@ -60,6 +61,16 @@ class DirectModelAiClient(
     override suspend fun askCooking(request: AiRequest): AiReply {
         val config = settings.requireUsable()
         val body = directCookingBody(request, config.model)
+        return complete(request, config, body, ::directCookingReply)
+    }
+
+    override suspend fun prepareChecklist(request: AiRequest): AiReply {
+        val config = settings.requireUsable()
+        return complete(request, config, directChecklistBody(request, config.model), ::directChecklistReply)
+    }
+
+    private suspend fun complete(request: AiRequest, config: ModelApiConfiguration, body: JsonObject,
+        decode: (String, AiRequest) -> AiReply): AiReply {
         val deadline = request.timeoutMs.coerceAtMost(30_000)
         if (deadline <= 0) throw AiFailure("INVALID_INPUT", "The request deadline must be positive.")
         // 在 Retrofit 缓冲非 2xx 响应之前限制响应体；测试传输也必须经过同一限制。
@@ -102,7 +113,7 @@ class DirectModelAiClient(
                 }
                 if (settings.state.value.revision != config.revision)
                     throw AiFailure("CONFIGURATION_CHANGED", "AI settings changed. Submit again with the new configuration.")
-                directCookingReply(text, request)
+                decode(text, request)
             }
         } catch (_: TimeoutCancellationException) {
             throw unconfirmedUsage(AiFailure("TIMEOUT", "The model request timed out.", true))
@@ -176,7 +187,14 @@ internal fun directCookingBody(request: AiRequest, model: String): JsonObject {
     catch (_: Exception) { throw AiFailure("INVALID_INPUT", "The recipe, current step or timer snapshot is invalid. Review the recipe and submit again.") }
 }
 
-internal fun directCookingReply(text: String, request: AiRequest): AiReply {
+internal fun directCookingReply(text: String, request: AiRequest): AiReply = directModelReply(text, request).also {
+    if (it.content.keys != setOf("message", "proposedAction") || it.content["proposedAction"] != JsonNull)
+        throw AiFailure("INVALID_RESPONSE", "The model reply was incomplete or invalid. No action was taken.")
+    val stepId = request.context.stepId ?: throw AiFailure("INVALID_RESPONSE", "The model reply was incomplete or invalid. No action was taken.")
+    AiResponseParser.answer(it, stepId)
+}
+
+internal fun directModelReply(text: String, request: AiRequest): AiReply {
     try {
         val root = AiResponseParser.json.parseToJsonElement(text).jsonObject
         val model = root.getValue("model").jsonPrimitive.also { require(it.isString && it.content.isNotBlank()) }.content
@@ -188,7 +206,6 @@ internal fun directCookingReply(text: String, request: AiRequest): AiReply {
         require(message["tool_calls"] == null || message["tool_calls"] == JsonNull || message["tool_calls"] == JsonArray(emptyList()))
         val contentText = message.getValue("content").jsonPrimitive.also { require(it.isString) }.content
         val content = AiResponseParser.json.parseToJsonElement(contentText).jsonObject
-        require(content.keys == setOf("message", "proposedAction") && content["proposedAction"] == JsonNull)
         val usage = root["usage"]?.takeUnless { it == JsonNull }?.jsonObject?.let { raw ->
             fun tokens(name: String): Long? = raw[name]?.takeUnless { it == JsonNull }?.jsonPrimitive?.let {
                 require(!it.isString); it.long.also { count -> require(count >= 0) }
@@ -198,7 +215,6 @@ internal fun directCookingReply(text: String, request: AiRequest): AiReply {
         return AiReply(1, request.requestId, request.operation, request.promptVersion, request.context,
             model, "stop", content, usage).also {
             AiResponseParser.validateEnvelope(it, request)
-            AiResponseParser.answer(it, checkNotNull(request.context.stepId))
         }
     } catch (error: AiFailure) { throw error }
     catch (_: Exception) { throw AiFailure("INVALID_RESPONSE", "The model reply was incomplete or invalid. No action was taken.") }

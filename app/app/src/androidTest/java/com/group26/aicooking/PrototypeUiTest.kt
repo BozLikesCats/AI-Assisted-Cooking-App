@@ -104,6 +104,7 @@ class PrototypeUiTest {
 
     private fun confirmReview() {
         compose.onNodeWithTag("confirm-review").assertIsDisplayed().performClick()
+        compose.startFromPreparationIfPresent()
     }
 
     private fun editReviewStep(id: String) {
@@ -1351,11 +1352,11 @@ class PrototypeUiTest {
         openSoupReview()
         editReviewStep("soup-1")
         scrollTo("review-screen", hasTestTag("instruction-soup-1"))
-        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("Main accepted instruction."); compose.hideKeyboard(); confirmReview()
+        compose.onNodeWithTag("instruction-soup-1").performClick().performTextReplacement("Main accepted instruction."); compose.hideKeyboard(); confirmReview()
         compose.onNodeWithContentDescription("Back").performClick()
         editReviewStep("soup-1")
         scrollTo("review-screen", hasTestTag("instruction-soup-1"))
-        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("Main unsubmitted edit."); compose.hideKeyboard()
+        compose.onNodeWithTag("instruction-soup-1").performClick().performTextReplacement("Main unsubmitted edit."); compose.hideKeyboard()
         repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
         openScenario("review-handoff-failure")
         confirmReview()
@@ -1436,6 +1437,7 @@ class PrototypeUiTest {
         compose.onNodeWithText("Cancel", useUnmergedTree = true).assertIsDisplayed()
         capture("m3-replacement-confirmation")
         compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         editReviewStep("soup-1")
         scrollTo("review-screen", hasTestTag("instruction-soup-1"))
         compose.onNodeWithTag("instruction-soup-1").performTextReplacement("New instruction after cancelling.")
@@ -1468,8 +1470,17 @@ class PrototypeUiTest {
         openSoupReview()
         editReviewStep("soup-1")
         scrollTo("review-screen", hasTestTag("instruction-soup-1"))
+        compose.onNodeWithTag("instruction-soup-1").performClick()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5_000)
         compose.onNodeWithTag("instruction-soup-1").performTextReplacement("Reviewed instruction for restart.")
-        compose.hideKeyboard(); confirmReview(); openAndCaptureCamera()
+        val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]
+        compose.runOnIdle { assertEquals("Reviewed instruction for restart.", review.state.value.steps.first().instruction) }
+        compose.hideKeyboard()
+        compose.runOnIdle { assertEquals("Reviewed instruction for restart.", review.state.value.steps.first().instruction) }
+        confirmReview()
+        val cooking = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
+        compose.runOnIdle { assertEquals("Reviewed instruction for restart.", cooking.state.value.recipe!!.steps.first().instruction) }
+        openAndCaptureCamera()
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keyevent KEYCODE_HOME").use {
             android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
         }

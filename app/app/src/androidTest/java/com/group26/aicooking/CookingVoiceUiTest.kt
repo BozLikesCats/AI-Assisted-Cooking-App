@@ -67,6 +67,10 @@ class CookingVoiceUiTest {
     private val transport = OkHttpClient.Builder().dns(object : Dns {
         override fun lookup(hostname: String): List<java.net.InetAddress> = throw IOException("Offline voice test forbids DNS")
     }).addInterceptor { chain ->
+        val wire = okio.Buffer().also { checkNotNull(chain.request().body).writeTo(it) }.readUtf8()
+        val messages = AiResponseParser.json.parseToJsonElement(wire).jsonObject.getValue("messages").jsonArray
+        val input = AiResponseParser.json.parseToJsonElement(messages[1].jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+        if ("draftRevision" in input && "question" !in input) return@addInterceptor emptyChecklistResponse(chain)
         val script = scripts.poll() ?: run { unexpected.incrementAndGet(); throw IOException("Unscripted synthetic HTTP request") }
         calls += chain.call()
         if (script.gate != null && !script.gate.await(30, TimeUnit.SECONDS)) throw IOException("Synthetic response gate timeout")
@@ -154,12 +158,17 @@ class CookingVoiceUiTest {
         assertEquals(0, calls.size)
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.openRecipeDetails("recipe-card-demo-tomato-soup")
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("start-cooking").performClick(); compose.onNodeWithTag("confirm-review").performClick()
+        compose.onNodeWithTag("start-cooking").performClick(); compose.confirmReviewAndStart()
         compose.waitUntil(5000) { spoken.size == 1 }
     }
     private fun draft(text: String) {
         compose.scrollToNode("cooking-screen", hasTestTag("cooking-question"))
-        compose.onNodeWithTag("cooking-question").performTextReplacement(text); compose.hideKeyboard()
+        compose.onNodeWithTag("cooking-question").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("cooking-question").performTextReplacement(text)
+        compose.runOnIdle { assertEquals("Draft input must reach the ViewModel", text, vm.state.value.question) }
+        compose.hideKeyboard()
+        compose.runOnIdle { assertEquals("Dismissing the IME must keep the draft", text, vm.state.value.question) }
     }
     private fun ask(): (String) -> Unit {
         compose.onNodeWithTag("voice-listen").performClick()
@@ -213,7 +222,7 @@ class CookingVoiceUiTest {
         assertEquals(1, spoken.size); next(); compose.waitUntil(5000) { spoken.size == 2 }
         compose.onNodeWithContentDescription("Previous step").performClick()
         compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick(); compose.waitUntil(5000) { spoken.size == 3 }
-        compose.onNodeWithContentDescription("Back").performClick(); compose.onNodeWithTag("confirm-review").performClick()
+        compose.onNodeWithContentDescription("Back").performClick(); compose.confirmReviewAndStart()
         compose.waitForIdle(); assertEquals(3, spoken.size)
         compose.activityRule.scenario.recreate()
         compose.runOnUiThread { compose.activity.setContent { CookingTheme { CookingApp(dependencies) } } }
@@ -473,7 +482,8 @@ class CookingVoiceUiTest {
             val node = compose.onNodeWithTag(tag).assertIsDisplayed()
             val full = node.getUnclippedBoundsInRoot()
             val visible = node.fetchSemanticsNode().boundsInRoot
-            assertTrue("$tag must retain its touch target and readable label", (full.bottom - full.top).value >=
+            // DpRect subtraction can turn an exact 48 dp / 126 px target into 47.999985 dp at 420 dpi.
+            assertTrue("$tag must retain its touch target and readable label: full=$full visible=$visible density=${compose.activity.resources.displayMetrics.density}", (full.bottom - full.top).value + 0.01f >=
                 if (tag == "complete-step") 56f else 48f)
             assertEquals("$tag must remain fully visible above the IME", (full.bottom - full.top).value *
                 compose.activity.resources.displayMetrics.density, visible.height, 1f)

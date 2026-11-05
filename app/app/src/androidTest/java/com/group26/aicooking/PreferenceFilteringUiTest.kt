@@ -72,7 +72,7 @@ class PreferenceFilteringUiTest {
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-$id"))
         compose.openRecipeDetails("recipe-card-$id")
         compose.onNodeWithTag("start-cooking").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
     }
@@ -109,7 +109,7 @@ class PreferenceFilteringUiTest {
         compose.onNodeWithTag("detail-estimate-note").assertDoesNotExist()
         compose.onAllNodesWithTag("detail-data-source-link").assertCountEquals(1)
         compose.onNodeWithTag("recipe-source-close").performClick()
-        compose.onNodeWithTag("start-cooking").performClick(); compose.onNodeWithTag("confirm-review").performClick()
+        compose.onNodeWithTag("start-cooking").performClick(); compose.confirmReviewAndStart()
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter")); compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
         compose.runOnIdle { assertEquals(3, source.lookups.size) }
     }
@@ -153,7 +153,7 @@ class PreferenceFilteringUiTest {
         compose.scrollToNode("recipe-detail-screen", hasText("Missing information:", substring = true))
         compose.onNodeWithText("Missing information:", substring = true).assertTextContains("total time is unknown", substring = true)
         compose.onNodeWithTag("start-cooking").performClick()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
         compose.runOnIdle { assertEquals(20, source.lookups.size) }

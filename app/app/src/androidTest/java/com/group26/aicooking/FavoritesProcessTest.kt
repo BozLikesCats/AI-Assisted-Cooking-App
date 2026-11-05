@@ -76,7 +76,7 @@ class FavoritesProcessTest {
             assertEquals(calls, source.detailCalls)
             capture("detail")
             compose.onNodeWithTag("start-cooking").performClick()
-            compose.onNodeWithTag("confirm-review").performClick()
+            compose.confirmReviewAndStart()
             compose.onNodeWithTag("complete-step").assertIsDisplayed()
             println("FAVORITES_PROCESS_REOPENED oldPid=$oldPid newPid=${Process.myPid()} detailCalls=${source.detailCalls - calls}")
         }

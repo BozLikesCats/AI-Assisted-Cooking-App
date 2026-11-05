@@ -58,6 +58,10 @@ object AiResponseParser {
         }
     }
 
+    fun checklist(reply: AiReply, input: JsonObject): PreparationChecklistDraft = checked {
+        decode<PreparationChecklistDraft>(reply.content).validated(input)
+    }
+
     // Serialization may coerce quoted numbers or unquoted strings. The wire contract does not.
     private fun strictTypes(value: JsonElement, field: String = "") {
         when (value) {

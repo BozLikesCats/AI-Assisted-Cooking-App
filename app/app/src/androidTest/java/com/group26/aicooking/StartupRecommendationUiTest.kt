@@ -192,7 +192,7 @@ class StartupRecommendationUiTest {
             SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
             .fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         compose.onNodeWithTag("complete-step").assertIsDisplayed()
         shell("input keyevent 4")
         closed()

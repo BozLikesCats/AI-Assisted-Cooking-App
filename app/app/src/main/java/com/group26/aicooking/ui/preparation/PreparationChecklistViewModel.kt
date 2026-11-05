@@ -1,0 +1,163 @@
+package com.group26.aicooking.ui.preparation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.group26.aicooking.ai.*
+import com.group26.aicooking.ui.prototype.ReviewedRecipePreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+enum class ChecklistGroup(val label: String) { INGREDIENTS("Ingredients"), PREPARATION("Preparation tasks"), EQUIPMENT("Equipment") }
+enum class ChecklistGeneration { NOT_STARTED, UNAVAILABLE, GENERATING, READY, FAILED, CANCELLED }
+data class PreparationChecklistItem(
+    val id: String, val group: ChecklistGroup, val text: String, val amount: String? = null,
+    val checked: Boolean = false, val originalSuggestion: String? = null,
+    val sources: List<PreparationSourceReference> = emptyList(), val edited: Boolean = false,
+)
+data class PreparationTaskEditor(val id: String? = null, val group: ChecklistGroup = ChecklistGroup.PREPARATION,
+    val text: String = "", val error: String? = null)
+data class PreparationChecklistState(
+    val snapshot: ReviewedRecipePreview? = null, val items: List<PreparationChecklistItem> = emptyList(),
+    val generation: ChecklistGeneration = ChecklistGeneration.NOT_STARTED, val message: String? = null,
+    val attempts: Int = 0, val requestId: String? = null, val suggestedCount: Int = 0,
+    val editor: PreparationTaskEditor? = null, val confirmStart: Boolean = false,
+    val starting: Boolean = false, val started: Boolean = false,
+) {
+    val previewId get() = snapshot?.previewId
+    val ready get() = items.count { it.checked }
+    val remaining get() = items.size - ready
+    val canChange get() = snapshot != null && !starting && !started
+    val canGenerate get() = canChange && generation !in setOf(ChecklistGeneration.GENERATING, ChecklistGeneration.READY) && attempts < 2
+}
+
+/** One reviewed submission owns this checklist and its request, independently of page recreation. */
+class PreparationChecklistViewModel(private val client: AiGatewayClient, private var configurationRevision: Long = 0) : ViewModel() {
+    private val mutable = MutableStateFlow(PreparationChecklistState())
+    val state = mutable.asStateFlow()
+    private val task = AiTask(viewModelScope, client)
+    val attempts = task.attempts
+    private var input: AiRequest? = null
+
+    init {
+        viewModelScope.launch {
+            task.state.collect { status ->
+                if (status.requestId != null && status.requestId == state.value.requestId && state.value.canChange) {
+                    if (status.running) mutable.update { it.copy(generation = ChecklistGeneration.GENERATING) }
+                    else if (status.error != null) mutable.update { it.copy(generation = ChecklistGeneration.FAILED, message = status.error) }
+                }
+            }
+        }
+    }
+
+    fun open(snapshot: ReviewedRecipePreview, sourceKey: String, draftRevision: Long) {
+        if (state.value.previewId == snapshot.previewId) return
+        clear()
+        val copy = snapshot.copy(recipe = snapshot.recipe.copy(ingredients = snapshot.recipe.ingredients.map { it.copy() },
+            steps = snapshot.recipe.steps.map { it.copy() }), stepSources = snapshot.stepSources.toMap(),
+            originalRecipe = snapshot.originalRecipe?.let { it.copy(ingredients = it.ingredients.map { row -> row.copy() }, steps = it.steps.map { row -> row.copy() }) })
+        input = AiRequest(operation = "prepareChecklist", promptVersion = PREPARATION_CHECKLIST_PROMPT_VERSION,
+            context = AiContext(sourceKey = sourceKey, sourceVersion = copy.sourceVersion, draftRevision = draftRevision, previewId = copy.previewId),
+            input = preparationChecklistInput(copy.recipe))
+        mutable.value = PreparationChecklistState(snapshot = copy, items = copy.recipe.ingredients.mapIndexedNotNull { index, ingredient ->
+            ingredient.takeIf { it.name.isNotBlank() }?.let {
+                PreparationChecklistItem("ingredient:$index", ChecklistGroup.INGREDIENTS, it.name, it.amount)
+            }
+        })
+        generate()
+    }
+
+    fun clearIfDifferent(pendingId: String?) { if (state.value.previewId != null && state.value.previewId != pendingId) clear() }
+    fun clear() { task.invalidate(); input = null; mutable.value = PreparationChecklistState() }
+
+    fun generate() {
+        if (!state.value.canGenerate) return
+        val frozen = input ?: return
+        try { client.checkChecklistConfiguration() }
+        catch (failure: AiFailure) {
+            mutable.update { it.copy(generation = ChecklistGeneration.UNAVAILABLE, message = failure.message) }
+            return
+        }
+        val request = if (state.value.attempts == 0) frozen else frozen.copy(requestId = UUID.randomUUID().toString(), retryOfRequestId = frozen.requestId)
+        mutable.update { it.copy(attempts = it.attempts + 1, requestId = request.requestId,
+            generation = ChecklistGeneration.GENERATING, message = null) }
+        task.start(request, current = {
+            state.value.previewId == request.context.previewId && state.value.requestId == request.requestId && state.value.canChange
+        }, retryValid = { false }) { reply ->
+            val draft = AiResponseParser.checklist(reply, frozen.input)
+            val added = draft.tasks.mapIndexed { index, suggestion ->
+                PreparationChecklistItem("ai:${request.requestId}:$index",
+                    if (suggestion.group == PreparationTaskGroup.EQUIPMENT) ChecklistGroup.EQUIPMENT else ChecklistGroup.PREPARATION,
+                    suggestion.text, originalSuggestion = suggestion.text, sources = suggestion.sources.toList())
+            }
+            mutable.update { it.copy(items = it.items + added, generation = ChecklistGeneration.READY,
+                suggestedCount = added.size, message = null) }
+        }
+    }
+
+    fun onAiConfigurationChanged(revision: Long) {
+        if (configurationRevision == revision) return
+        configurationRevision = revision
+        if (state.value.snapshot == null || state.value.generation == ChecklistGeneration.READY) return
+        val running = state.value.generation == ChecklistGeneration.GENERATING
+        task.invalidate()
+        mutable.update { it.copy(generation = if (running) ChecklistGeneration.CANCELLED else it.generation,
+            message = if (running) "AI settings changed. Suggestions stopped. $AI_USAGE_NOTICE" else it.message) }
+    }
+
+    fun toggle(id: String) {
+        if (state.value.canChange) mutable.update { it.copy(items = it.items.map { item -> if (item.id == id) item.copy(checked = !item.checked) else item }) }
+    }
+    fun openEditor(id: String? = null) {
+        if (!state.value.canChange) return
+        val item = id?.let { key -> state.value.items.find { it.id == key } ?: return }
+        if (item?.group == ChecklistGroup.INGREDIENTS) return
+        mutable.update { it.copy(editor = PreparationTaskEditor(item?.id, item?.group ?: ChecklistGroup.PREPARATION, item?.text.orEmpty())) }
+    }
+    fun editText(text: String) { mutable.update { it.copy(editor = it.editor?.copy(text = text, error = null)) } }
+    fun editGroup(group: ChecklistGroup) {
+        if (group != ChecklistGroup.INGREDIENTS && state.value.editor?.id == null)
+            mutable.update { it.copy(editor = it.editor?.copy(group = group)) }
+    }
+    fun closeEditor() { mutable.update { it.copy(editor = null) } }
+    fun saveEditor() {
+        if (!state.value.canChange) return
+        val editor = state.value.editor ?: return
+        val text = editor.text.trim()
+        if (text.isEmpty() || text.length > 200) {
+            mutable.update { it.copy(editor = editor.copy(error = "Enter 1–200 characters.")) }; return
+        }
+        if (editor.id == null) mutable.update { it.copy(editor = null, items = it.items +
+            PreparationChecklistItem("manual:${UUID.randomUUID()}", editor.group, text)) }
+        else {
+            if (state.value.items.none { it.id == editor.id }) {
+                mutable.update { it.copy(editor = editor.copy(error = "This task no longer exists.")) }; return
+            }
+            mutable.update { it.copy(editor = null, items = it.items.map { item ->
+                if (item.id == editor.id && item.text != text) item.copy(text = text, checked = false, edited = true) else item
+            }) }
+        }
+    }
+    fun delete(id: String) {
+        if (state.value.canChange) mutable.update { it.copy(items = it.items.filterNot { item -> item.id == id && item.group != ChecklistGroup.INGREDIENTS }) }
+    }
+
+    /** Returns true once it is safe to attempt the existing cooking handoff. */
+    fun beginStart(confirmed: Boolean = false): Boolean {
+        if (!state.value.canChange) return false
+        if (!confirmed && (state.value.remaining > 0 || state.value.generation != ChecklistGeneration.READY)) {
+            mutable.update { it.copy(confirmStart = true) }; return false
+        }
+        val running = state.value.generation == ChecklistGeneration.GENERATING
+        task.invalidate()
+        mutable.update { it.copy(starting = true, confirmStart = false, editor = null,
+            generation = if (running) ChecklistGeneration.CANCELLED else it.generation,
+            message = if (running) "Suggestions stopped before starting. $AI_USAGE_NOTICE" else it.message) }
+        return true
+    }
+    fun dismissStart() { mutable.update { it.copy(confirmStart = false) } }
+    fun handoffCancelled() { mutable.update { it.copy(starting = false) } }
+    fun handoffAccepted() { task.invalidate(); mutable.update { it.copy(starting = false, started = true) } }
+}

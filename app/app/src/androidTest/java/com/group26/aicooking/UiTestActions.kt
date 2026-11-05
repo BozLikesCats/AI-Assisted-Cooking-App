@@ -13,6 +13,25 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 
+/** Exercise the actual preparation route; explicit continuation keeps older cooking tests focused. */
+internal fun ComposeTestRule.confirmReviewAndStart() {
+    onNodeWithTag("confirm-review").performClick()
+    waitUntil(10_000) {
+        onAllNodes(hasTestTag("preparation-start")).fetchSemanticsNodes().isNotEmpty() ||
+            onAllNodes(hasTestTag("cooking-screen")).fetchSemanticsNodes().isNotEmpty()
+    }
+    startFromPreparationIfPresent()
+}
+
+/** Optional because prototype and invalid-review scenarios intentionally stay on their existing route. */
+internal fun ComposeTestRule.startFromPreparationIfPresent() {
+    if (onAllNodes(hasTestTag("preparation-start")).fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithTag("preparation-start").performClick()
+        if (onAllNodes(hasTestTag("preparation-start-anyway")).fetchSemanticsNodes().isNotEmpty())
+            onNodeWithTag("preparation-start-anyway").performClick()
+    }
+}
+
 /** Open the full recipe directly. Physical image/text taps are covered by RecipeNavigationUiTest. */
 internal fun ComposeTestRule.openRecipeDetails(cardTag: String) {
     onNodeWithTag(cardTag).performSemanticsAction(SemanticsActions.OnClick) { it() }

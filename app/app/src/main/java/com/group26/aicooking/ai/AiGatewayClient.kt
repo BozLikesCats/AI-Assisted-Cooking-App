@@ -28,7 +28,9 @@ fun httpFailure(code: Int) = when (code) {
 }
 
 /** Deterministic sample implementation: no network, configuration, recording or camera access. */
-class FixedAiGatewayClient : AiGatewayClient {
+class FixedAiGatewayClient(
+    private val checklist: suspend (AiRequest) -> PreparationChecklistDraft = { PreparationChecklistDraft(emptyList()) },
+) : AiGatewayClient {
     override val label = "Fixed AI sample"
     private fun reply(request: AiRequest, content: JsonObject) = AiReply(1, request.requestId, request.operation,
         request.promptVersion, request.context, "fixed-offline-fixture", "stop", content)
@@ -48,4 +50,6 @@ class FixedAiGatewayClient : AiGatewayClient {
     }
     override suspend fun askCooking(request: AiRequest) = reply(request,
         AiResponseParser.json.encodeToJsonElement(CookingAnswer("Fixed sample: check the current instruction. Use the step buttons to confirm actions.")).jsonObject)
+    override suspend fun prepareChecklist(request: AiRequest) = reply(request,
+        AiResponseParser.json.encodeToJsonElement(checklist(request)).jsonObject)
 }

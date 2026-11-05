@@ -41,7 +41,7 @@ class AlphaRecipeFlowUiTest {
         compose.scrollToNode("review-screen", hasTestTag("condition-$firstStep"))
         compose.onNodeWithTag("condition-$firstStep").performTextReplacement("User-defined short timer test, not source cooking advice.")
         compose.hideKeyboard()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         val vm = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
         val preview = vm.state.value.preview!!
         assertTrue(preview.recipe.id.startsWith("themealdb-"))

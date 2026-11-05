@@ -67,9 +67,12 @@ class AiFailure(val code: String, override val message: String, val retryable: B
 interface AiGatewayClient {
     val label: String
     val cookingPromptVersion: String get() = "alpha-ask-v1"
+    fun checkChecklistConfiguration() = Unit
     suspend fun extractIngredients(request: AiRequest): AiReply
     suspend fun prepareRecipe(request: AiRequest): AiReply
     suspend fun askCooking(request: AiRequest): AiReply
+    suspend fun prepareChecklist(request: AiRequest): AiReply = throw AiFailure("OPERATION_NOT_AVAILABLE",
+        "Preparation suggestions are unavailable. You can add tasks manually.")
 }
 
 /** Line IDs belong only to this exact source version. Offsets use Kotlin/UTF-16 [start,end). */

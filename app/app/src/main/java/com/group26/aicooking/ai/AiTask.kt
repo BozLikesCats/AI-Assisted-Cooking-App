@@ -75,6 +75,7 @@ class AiTask(private val scope: CoroutineScope, private val client: AiGatewayCli
                         "extractIngredients" -> client.extractIngredients(attempt)
                         "prepareRecipe" -> client.prepareRecipe(attempt)
                         "askCooking" -> client.askCooking(attempt)
+                        "prepareChecklist" -> client.prepareChecklist(attempt)
                         else -> throw AiFailure("OPERATION", "Unsupported W6 operation.")
                     }
                     if (identity != generation || !current()) { record("DISCARDED_LATE", reply); return@launch }

@@ -62,7 +62,7 @@ class CookingTimerUiTest {
         compose.scrollToNode("review-screen", hasTestTag(condition))
         compose.onNodeWithTag(condition).performTextReplacement("User-defined short timer test, not source cooking duration.")
         hideKeyboard()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         compose.scrollToNode("cooking-screen", hasText("Confirm timer condition")); compose.onNodeWithText("Confirm timer condition").performClick()
         assertNull(vm().state.value.timer)
         compose.onNodeWithText("Start timer", useUnmergedTree = true).performClick()
@@ -114,7 +114,7 @@ class CookingTimerUiTest {
         assertEquals(id, vm().state.value.timer!!.timerId)
         compose.scrollToNode("cooking-screen", hasTestTag("timer-status")); capture("timer-after-return")
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         assertEquals(id, vm().state.value.timer!!.timerId)
         assertEquals(session, vm().state.value.sessionId)
     }

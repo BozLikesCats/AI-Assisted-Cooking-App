@@ -193,7 +193,7 @@ class FavoritesUiTest {
         compose.scrollToNode("review-screen", hasTestTag("instruction-$first"))
         compose.onNodeWithTag("instruction-$first").performTextReplacement("My edited instruction.")
         compose.hideKeyboard()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         val cooking = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
         assertEquals("My edited instruction.", cooking.state.value.recipe!!.steps.first().instruction)
         assertEquals(original.recipe, cooking.state.value.preview!!.originalRecipe)

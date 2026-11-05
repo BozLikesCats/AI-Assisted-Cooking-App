@@ -85,7 +85,7 @@ class IngredientsRecommendationUiTest {
     }
     private fun startCooking() {
         compose.onNodeWithTag("start-cooking").performClick()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 2")
     }

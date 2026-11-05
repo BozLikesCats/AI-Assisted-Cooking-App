@@ -44,8 +44,9 @@ class AppDependencies(
             favorites: FavoriteRepository = InMemoryFavoriteRepository(),
             startupRecommendationEnabled: Boolean = false,
             localTimeProvider: () -> LocalTime = { LocalTime.now() },
-            shopping: ShoppingListRepository = InMemoryShoppingListRepository()) =
-            AppDependencies(FixedAiGatewayClient(), ModelApiSettings(), false,
+            shopping: ShoppingListRepository = InMemoryShoppingListRepository(),
+            checklist: suspend (AiRequest) -> PreparationChecklistDraft = { PreparationChecklistDraft(emptyList()) }) =
+            AppDependencies(FixedAiGatewayClient(checklist), ModelApiSettings(), false,
                 { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes, { preferences }, { favorites },
                 startupRecommendationEnabled, localTimeProvider, { shopping })
     }

@@ -12,6 +12,8 @@ import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.domain.model.TimerStatus
 import com.group26.aicooking.ui.CookingApp
 import com.group26.aicooking.ui.cooking.CookingViewModel
+import com.group26.aicooking.ui.preparation.ChecklistGeneration
+import com.group26.aicooking.ui.preparation.PreparationChecklistViewModel
 import com.group26.aicooking.ui.theme.CookingTheme
 import com.group26.aicooking.voice.FixedVoiceController
 import kotlinx.serialization.json.*
@@ -45,16 +47,25 @@ class DirectModelUiTest {
     private val calls = CopyOnWriteArrayList<Call>()
     private val inputs = CopyOnWriteArrayList<JsonObject>()
     private val unexpected = AtomicInteger()
+    private val checklistCalls = AtomicInteger()
+    private var checklistGate: CountDownLatch? = null
     private val transport = OkHttpClient.Builder().dns(object : Dns {
         override fun lookup(hostname: String): List<java.net.InetAddress> = throw IOException("Offline test forbids DNS")
     })
         .addInterceptor { chain ->
+            val wire = Buffer().also { checkNotNull(chain.request().body).writeTo(it) }.readUtf8()
+            val messages = AiResponseParser.json.parseToJsonElement(wire).jsonObject.getValue("messages").jsonArray
+            val input = AiResponseParser.json.parseToJsonElement(messages[1].jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+            // Preparation has its own tests; exercise its real request with an empty offline result here.
+            if ("draftRevision" in input && "question" !in input) {
+                checklistCalls.incrementAndGet()
+                checklistGate?.let { check(it.await(30, TimeUnit.SECONDS)) }
+                return@addInterceptor emptyChecklistResponse(chain)
+            }
             val script = scripts.poll() ?: run {
                 unexpected.incrementAndGet(); throw IOException("Unscripted offline request")
             }
-            val wire = Buffer().also { checkNotNull(chain.request().body).writeTo(it) }.readUtf8()
-            val messages = AiResponseParser.json.parseToJsonElement(wire).jsonObject.getValue("messages").jsonArray
-            inputs += AiResponseParser.json.parseToJsonElement(messages[1].jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+            inputs += input
             calls += chain.call()
             if (script.gate != null && !script.gate.await(30, TimeUnit.SECONDS)) throw IOException("Offline gate timed out")
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(script.code)
@@ -100,8 +111,8 @@ class DirectModelUiTest {
         scripts.add(Script(code, body, gate))
         return gate
     }
-    private fun configureThroughSettings() {
-        compose.onNodeWithTag("nav-settings").performClick()
+    private fun configureThroughSettings(entryTag: String = "nav-settings") {
+        compose.onNodeWithTag(entryTag).performClick()
         compose.scrollToNode("settings-screen", hasTestTag("ai-temporary-key"))
         compose.onNodeWithTag("ai-temporary-key").performTextReplacement("st-synthetic-ui-only")
         compose.onNodeWithTag("ai-key-expiry").performScrollTo().performTextReplacement((now.get() + 1200).toString())
@@ -121,12 +132,34 @@ class DirectModelUiTest {
         assertEquals(0, calls.size)
         compose.onNodeWithContentDescription("Back").performClick()
     }
+    @Test fun checklistSettingsReturnRequiresManualGenerationAndConfigurationChangeCancelsIt() {
+        compose.openRecipeDetails("recipe-card-demo-tomato-soup")
+        compose.onNodeWithTag("start-cooking").performClick()
+        compose.onNodeWithTag("confirm-review").performClick()
+        val prep = ViewModelProvider(compose.activity)[PreparationChecklistViewModel::class.java]
+        compose.waitUntil { prep.state.value.generation == ChecklistGeneration.UNAVAILABLE }
+        assertEquals(0, prep.state.value.attempts)
+        compose.scrollToNode("preparation-screen", hasTestTag("preparation-settings"))
+        configureThroughSettings("preparation-settings")
+        assertEquals(0, checklistCalls.get())
+        val gate = CountDownLatch(1).also(gates::add); checklistGate = gate
+        compose.scrollToNode("preparation-screen", hasTestTag("preparation-generate"))
+        compose.onNodeWithTag("preparation-generate").performClick()
+        compose.waitUntil(5000) { checklistCalls.get() == 1 }
+        compose.runOnIdle { settings.clear() }
+        compose.waitUntil(5000) { prep.state.value.generation == ChecklistGeneration.CANCELLED }
+        gate.countDown()
+        compose.waitUntil(5000) { prep.attempts.value.lastOrNull()?.outcome != "STARTED" }
+        assertEquals(1, prep.state.value.attempts)
+        assertTrue(prep.state.value.items.all { it.originalSuggestion == null })
+        assertEquals(1, checklistCalls.get())
+    }
     private fun openCooking(timer: Boolean = false) {
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
         compose.openRecipeDetails("recipe-card-demo-tomato-soup")
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick()
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("cooking-screen").fetchSemanticsNodes().isNotEmpty() }
         if (timer) {
             nextStep()
@@ -285,7 +318,7 @@ class DirectModelUiTest {
         gate.countDown(); settled()
         assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
         assertFalse(vm.state.value.messages.any { it.text == "Synthetic old page answer" })
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.confirmReviewAndStart()
         compose.waitUntil(5000) { compose.onAllNodesWithTag("cooking-screen").fetchSemanticsNodes().isNotEmpty() }
         gate = checkNotNull(enqueue(answer = "Synthetic old step answer", delayed = true))
         send(); compose.waitUntil(5000) { calls.size == 2 }

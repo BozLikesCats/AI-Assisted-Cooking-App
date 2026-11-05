@@ -49,6 +49,7 @@ import com.group26.aicooking.ui.preferences.*
 import com.group26.aicooking.ui.prototype.*
 import com.group26.aicooking.ui.recipe.*
 import com.group26.aicooking.ui.review.*
+import com.group26.aicooking.ui.preparation.*
 import com.group26.aicooking.ui.saved.*
 import com.group26.aicooking.ui.settings.SettingsScreen
 import com.group26.aicooking.ui.whatcanicook.*
@@ -78,6 +79,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                 root -> "AI Cooking"
                 route.startsWith("cooking") -> "Cooking guide"
                 route.startsWith("review") -> "Recipe check"
+                route.startsWith("preparation") -> "Preparation checklist"
                 route.startsWith("recipe/") -> "Recipe details"
                 route == "preferences" -> "Preferences"
                 route == "settings" -> "Settings"
@@ -164,6 +166,10 @@ fun CookingApp(dependencies: AppDependencies) {
     })
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(dependencies.ai) } })
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
+    val preparation: PreparationChecklistViewModel = viewModel(factory = viewModelFactory {
+        initializer { PreparationChecklistViewModel(dependencies.ai, dependencies.modelSettings.state.value.revision) }
+    })
+    val checklistState by preparation.state.collectAsStateWithLifecycle()
     val favorites: FavoritesViewModel = viewModel(factory = viewModelFactory {
         initializer { FavoritesViewModel(dependencies.createFavoriteRepository(context)) }
     })
@@ -197,6 +203,7 @@ fun CookingApp(dependencies: AppDependencies) {
         ingredients.onAiConfigurationChanged()
         cooking.onAiConfigurationChanged()
         review.onAiConfigurationChanged()
+        preparation.onAiConfigurationChanged(modelConfiguration.revision)
     }
     val recipeState by recipes.state.collectAsStateWithLifecycle()
     val recipeDetail by recipes.detail.collectAsStateWithLifecycle()
@@ -207,6 +214,7 @@ fun CookingApp(dependencies: AppDependencies) {
     val ingredientState by ingredients.state.collectAsStateWithLifecycle()
     val cookingState by cooking.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
+    LaunchedEffect(reviewState.pending?.previewId) { preparation.clearIfDifferent(reviewState.pending?.previewId) }
     val ingredientAi by ingredients.aiState.collectAsStateWithLifecycle()
     val preparationAi by review.aiState.collectAsStateWithLifecycle()
     var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
@@ -352,8 +360,25 @@ fun CookingApp(dependencies: AppDependencies) {
                     }
                 }) {
                 if (reviewState.source?.sourceKey == backStack.arguments?.getString("recipeId")) {
-                    ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") }, sourceInput = reviewState.source?.sourceKey?.let(::reviewInput))
+                    ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") }, sourceInput = reviewState.source?.sourceKey?.let(::reviewInput),
+                        onPreparationRequested = { snapshot ->
+                            preparation.open(snapshot, checkNotNull(review.state.value.source).sourceKey, review.state.value.editRevision)
+                            navigate("preparation/${snapshot.previewId}")
+                        })
                 } else ExpiredPreviewScreen(::recoverToBrowse)
+                }
+            }
+            composable("preparation/{previewId}") { backStack ->
+                AppPage("preparation/checklist", back, ::navigate) {
+                    val id = backStack.arguments?.getString("previewId")
+                    if (id != null && checklistState.previewId == id && reviewState.pending?.previewId == id && !checklistState.started)
+                        PreparationChecklistRoute(preparation, review, cooking, onAccepted = { accepted ->
+                            nav.navigate("cooking/$accepted") {
+                                popUpTo("preparation/$accepted") { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }, onSettings = { navigate("settings") })
+                    else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }
             composable("cooking/{previewId}") { backStack ->

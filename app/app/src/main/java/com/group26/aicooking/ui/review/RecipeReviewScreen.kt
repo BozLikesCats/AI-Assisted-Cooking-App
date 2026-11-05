@@ -42,6 +42,7 @@ fun RecipeReviewScreen(
     onConfirmReplacement: (String, String) -> Unit,
     onCancelReplacement: () -> Unit,
     preparationControls: @Composable () -> Unit = {},
+    startLabel: String = "Confirm & start",
 ) {
     val listState = rememberLazyListState()
     val sourceId = state.source?.let { "${it.sourceKey}|${it.version}|${it.preparationId}" }
@@ -111,7 +112,7 @@ fun RecipeReviewScreen(
                         else "Session only · Timers start separately.",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.errors.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                    PrimaryAction(if (state.acceptedId == null) "Confirm & start" else "Continue cooking",
+                    PrimaryAction(if (state.acceptedId == null) startLabel else "Continue cooking",
                         { focusManager.clearFocus(); onStart() }, Modifier.testTag("confirm-review"), minHeight = 56.dp)
                 }
             }
@@ -204,7 +205,8 @@ private fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, exp
 /** Main and isolated hosts share the exact same submit/replace behavior. */
 @Composable
 fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccepted: (String) -> Unit,
-    failFirstHandoff: Boolean = false, sourceInput: RecipeSourceInput? = null) {
+    failFirstHandoff: Boolean = false, sourceInput: RecipeSourceInput? = null,
+    onPreparationRequested: ((ReviewedRecipePreview) -> Unit)? = null) {
     val state by review.state.collectAsStateWithLifecycle()
     var shouldFail by rememberSaveable { mutableStateOf(failFirstHandoff) }
     val aiState by review.aiState.collectAsStateWithLifecycle()
@@ -217,24 +219,19 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
             review.handoffFailed(id, "Simulated handoff failure. Your draft and submission ID are kept; try again.")
             return
         }
-        val original = sourceInput?.takeIf { it.key == review.state.value.source?.sourceKey }
-        val snapshot = pending.copy(originalRecipe = original?.recipe, originalSource = original?.metadata())
-        when (cooking.acceptPreview(snapshot, replaceId)) {
-            PreviewAcceptance.ACCEPTED, PreviewAcceptance.ALREADY_ACCEPTED -> if (review.accepted(id)) onAccepted(id)
-            PreviewAcceptance.REPLACE_REQUIRED -> cooking.state.value.previewId?.let { review.requestReplacement(id, it) }
-            PreviewAcceptance.EXPIRED -> review.handoffFailed(id, "This submission has expired. Edit your draft and start again.")
-            PreviewAcceptance.INVALID -> review.handoffFailed(id, "The sample could not be accepted. Check the steps and reminder conditions.")
-        }
+        if (handoffReviewedRecipe(review, cooking, pending.previewId, replaceId)) onAccepted(id)
     }
     RecipeReviewScreen(state, review::instruction, review::reminder, review::condition, review::remove, review::add, {
         val accepted = review.state.value.acceptedId
         if (accepted != null) {
             if (cooking.state.value.previewId == accepted) onAccepted(accepted)
             else review.showNotice("The accepted demo has expired. Edit your draft and start a new one.")
-        } else review.beginSubmission()?.let { submit(it.previewId) }
+        } else review.beginSubmission(sourceInput)?.let { pending ->
+            if (onPreparationRequested != null) onPreparationRequested(pending) else submit(pending.previewId)
+        }
     }, { id, activeId ->
         if (review.state.value.replacementForId == id && review.state.value.replacementOfId == activeId) submit(id, activeId)
-    }, review::cancelReplacement, preparationControls = {
+    }, { review.cancelReplacement() }, preparationControls = {
         if (sourceInput != null) {
             SecondaryAction("Organize steps with AI", { review.prepare(sourceInput) }, enabled = !aiState.running)
             AiRequestPanel(aiState, review::cancelAi, review::retryAi)
@@ -242,8 +239,20 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
                 SecondaryAction("Use organized draft", { if (!review.open(candidate)) requestedDraft = candidate })
             }
         }
-    })
+    }, startLabel = if (onPreparationRequested == null) "Confirm & start" else "Continue to preparation")
     requestedDraft?.let { target -> ConfirmationDialog("Replace the editable draft?",
         "The organized candidate replaces your draft. Your accepted cooking snapshot is kept.", "Replace draft",
         { review.open(target, discardConfirmed = true); requestedDraft = null }, { requestedDraft = null }) }
+}
+
+/** Both the original prototype and preparation page use the same guarded cooking handoff. */
+fun handoffReviewedRecipe(review: RecipeReviewViewModel, cooking: CookingViewModel, id: String, replaceId: String? = null): Boolean {
+    val snapshot = review.state.value.pending?.takeIf { it.previewId == id } ?: return false
+    when (cooking.acceptPreview(snapshot, replaceId)) {
+        PreviewAcceptance.ACCEPTED, PreviewAcceptance.ALREADY_ACCEPTED -> return review.accepted(id)
+        PreviewAcceptance.REPLACE_REQUIRED -> cooking.state.value.previewId?.let { review.requestReplacement(id, it) }
+        PreviewAcceptance.EXPIRED -> review.handoffFailed(id, "This submission has expired. Edit your draft and start again.")
+        PreviewAcceptance.INVALID -> review.handoffFailed(id, "The recipe could not be accepted. Check the steps and reminder conditions.")
+    }
+    return false
 }
