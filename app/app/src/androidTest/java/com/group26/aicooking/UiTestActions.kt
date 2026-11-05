@@ -6,7 +6,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,14 +13,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 
-/** Follow the card's preview and explicit confirmation before opening the full recipe.
- * Physical image/text taps are covered by RecipePreviewUiTest. */
+/** Open the full recipe directly. Physical image/text taps are covered by RecipeNavigationUiTest. */
 internal fun ComposeTestRule.openRecipeDetails(cardTag: String) {
     onNodeWithTag(cardTag).performSemanticsAction(SemanticsActions.OnClick) { it() }
     waitUntil(10_000) {
-        onAllNodes(hasTestTag("recipe-preview-open") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        onAllNodes(hasTestTag("recipe-detail-screen")).fetchSemanticsNodes().isNotEmpty()
     }
-    onNodeWithTag("recipe-preview-open").performClick()
 }
 
 internal fun ComposeTestRule.scrollToNode(screen: String, matcher: SemanticsMatcher) {

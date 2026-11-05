@@ -171,8 +171,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                 onStart = { openReview(it.id) })
         } }
         composable("recipes") { AppPage("recipes", back, ::navigate) {
-            RecipeScreen(recipeState, recipes::onEvent, onIngredients = { navigate("whatcanicook") },
-                loadPreview = recipes::previewRecipe) { navigate("recipe/${it.id}") }
+            RecipeScreen(recipeState, recipes::onEvent, onIngredients = { navigate("whatcanicook") }) { navigate("recipe/${it.id}") }
         } }
         composable("whatcanicook") { AppPage("whatcanicook", back, ::navigate) {
             val candidate = DemoRecipeDataSource.recipes.first()
@@ -185,8 +184,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                     "explanation-unknown-certain" -> "Definitely meets every dietary preference."
                     else -> "The tomato ingredient matched this sample recipe."
                 }, if (scenarioId in setOf("explanation-fact-conflict", "explanation-unknown-certain")) "Invalid claim marked by fixture review; not automated semantic verification." else null))
-            WhatCanICookScreen(ingredientState, ingredients::onEvent, explanations, onPreferences = { navigate("preferences") },
-                loadPreview = { ingredients.assessedDetail(it.id)?.recipe }) { navigate("recipe/${it.id}") }
+            WhatCanICookScreen(ingredientState, ingredients::onEvent, explanations, onPreferences = { navigate("preferences") }) { navigate("recipe/${it.id}") }
         } }
         composable("preferences") {
             PreferencesPage(preferenceState, preferences::onEvent, back, ::navigate, "Sample only: preferences stay in memory.")

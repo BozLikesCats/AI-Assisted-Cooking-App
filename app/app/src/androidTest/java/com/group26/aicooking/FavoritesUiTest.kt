@@ -94,7 +94,7 @@ class FavoritesUiTest {
     private fun saved() { compose.onNodeWithTag("nav-saved").performClick(); compose.waitForIdle() }
     private fun waitFavorite(value: Boolean) = compose.waitUntil(5_000) { vm.state.value.isFavorite(id) == value }
 
-    @Test fun browseHeartLoadsCompleteRecipeAndSyncsSavedAndDetailWithoutOpeningPreview() {
+    @Test fun browseHeartLoadsCompleteRecipeAndSyncsSavedAndDetailWithoutOpeningRecipe() {
         ready()
         val recipes = ViewModelProvider(compose.activity)[RecipeViewModel::class.java]
         compose.runOnIdle {
@@ -107,7 +107,6 @@ class FavoritesUiTest {
         compose.scrollToNode("recipes-screen", hasTestTag("favorite-$id"))
         compose.onNodeWithTag("favorite-$id").assertIsOff().assertIsDisplayed().performClick()
         compose.onNodeWithTag("favorite-$id").assertIsNotEnabled().assertIsOff()
-        compose.onNodeWithTag("recipe-preview-$id").assertDoesNotExist()
         compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
         compose.onNodeWithTag("recipe-image-viewer-$id").assertDoesNotExist()
         compose.runOnIdle { source.detailGate!!.complete(Unit) }

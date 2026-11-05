@@ -28,7 +28,7 @@ import java.io.IOException
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
-class RecipePreviewUiTest {
+class RecipeNavigationUiTest {
     private var first = favoriteUiRecipe().copy(title = "Tomato soup", support = RecipeSupport(
         estimatedTime = "10–30 min", estimatedDifficulty = RecipeDifficulty.EASY,
         flavors = mapOf("Salty" to RecipeFactSource("https://example.com/soup", "2026-11-03", estimated = true))))
@@ -44,7 +44,7 @@ class RecipePreviewUiTest {
             calls++
             // Deliberately ignore cancellation to exercise stale-response protection.
             if (id == first.id) gate?.let { withContext(NonCancellable) { it.await() } }
-            if (failed) throw IOException("Preview lookup failed")
+            if (failed) throw IOException("Recipe lookup failed")
             return listOf(first, second).find { it.id == id }
         }
         override suspend fun findByIngredient(ingredient: String) = listOf(first, second).map {
@@ -71,91 +71,78 @@ class RecipePreviewUiTest {
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("nav-saved").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
-    private fun preview(id: String) = compose.onNodeWithTag("recipe-preview-$id")
-    private fun openPreview(id: String, list: String = "recipes-screen") {
+    private fun openRecipe(id: String, list: String = "recipes-screen") {
         compose.scrollToNode(list, hasTestTag("recipe-card-$id"))
         compose.onNodeWithTag("recipe-card-title-$id", useUnmergedTree = true)
             .performScrollTo().performTouchInput { click() }
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-preview-$id").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-detail-screen").fetchSemanticsNodes().isNotEmpty() }
+    }
+    private fun backToList(list: String = "recipes-screen") {
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(list).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
     }
-    private fun closePreview() {
-        compose.onNodeWithTag("recipe-preview-close").assertIsDisplayed().performTouchInput { click() }
-        preview(first.id).assertDoesNotExist()
-        preview(second.id).assertDoesNotExist()
-    }
     private fun assertIngredients(value: String) {
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("detail-main-ingredients").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("detail-main-ingredients").assertTextEquals(value)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
+        assertDetailText("detail-main-ingredients", value)
+    }
+    private fun assertDetailText(tag: String, value: String) {
+        compose.scrollToNode("recipe-detail-screen", hasTestTag(tag))
+        compose.onNodeWithTag(tag).assertTextEquals(value)
     }
 
-    @Test fun cardTextOpensInformationAndRequiresConfirmationToViewRecipe() {
+    @Test fun cardTextOpensDetailsDirectlyAndBackReturnsToBrowse() {
         ready()
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-image-button-${first.id}"))
         compose.onNodeWithTag("recipe-image-button-${first.id}").performMouseInput { moveTo(center) }
-        preview(first.id).assertDoesNotExist()
-        compose.onRoot().performMouseInput { exit() }
-        openPreview(first.id)
-        assertIngredients("Tomato")
-        compose.onNodeWithTag("detail-time").assertTextEquals("10–30 min")
-        compose.onNodeWithTag("detail-cuisine").assertTextEquals("Italian")
-        compose.onNodeWithTag("detail-difficulty").assertTextEquals("Easy")
-        compose.onNodeWithTag("detail-flavor-Salty").assertExists()
         compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
-        assertNull(ViewModelProvider(compose.activity)[RecipeViewModel::class.java].detail.value.recipeId)
+        compose.onRoot().performMouseInput { exit() }
+        openRecipe(first.id)
+        assertIngredients("Tomato")
+        assertDetailText("detail-time", "10–30 min")
+        assertDetailText("detail-cuisine", "Italian")
+        assertDetailText("detail-difficulty", "Easy")
+        compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-flavor-Salty"))
+        compose.onNodeWithTag("detail-flavor-Salty").assertExists()
+        assertEquals(first.id, ViewModelProvider(compose.activity)[RecipeViewModel::class.java].detail.value.recipeId)
+        assertEquals(1, source.calls)
         capture("first")
-        val scroll = compose.onNodeWithTag("recipe-preview-content").fetchSemanticsNode()
-            .config[SemanticsProperties.VerticalScrollAxisRange]
-        if (scroll.maxValue() > 0) {
-            compose.onNodeWithTag("recipe-preview-content").performTouchInput { swipeUp() }
-            compose.waitForIdle()
-            assertTrue("Touch swipes scroll the preview", scroll.value() > 0)
-            compose.onNodeWithTag("detail-main-ingredients").performScrollTo().assertIsDisplayed()
-            capture("scrolled")
-        }
-        closePreview()
-        openPreview(second.id)
+        backToList()
+        openRecipe(second.id)
         assertIngredients("Pepper")
-        preview(first.id).assertDoesNotExist()
-        compose.onNodeWithTag("detail-cuisine").assertTextEquals("Greek")
-        compose.onNodeWithTag("detail-difficulty").assertTextEquals("Beginner")
+        assertDetailText("detail-cuisine", "Greek")
+        assertDetailText("detail-difficulty", "Beginner")
         assertTrue(InstrumentationRegistry.getInstrumentation().uiAutomation
             .performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-preview-${second.id}").fetchSemanticsNodes().isEmpty() }
-        preview(second.id).assertDoesNotExist()
-        openPreview(first.id)
-        assertIngredients("Tomato")
-        compose.onNodeWithTag("recipe-preview-open").assertIsDisplayed().performTouchInput { click() }
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-detail-screen").fetchSemanticsNodes().isNotEmpty() }
-        preview(first.id).assertDoesNotExist()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
     }
 
-    @Test fun closedSlowPreviewCannotReplaceNewRecipeAndFailuresCanRetry() {
+    @Test fun slowDetailCannotReplaceNewRecipeAndFailuresCanRetry() {
         ready()
         val gate = CompletableDeferred<Unit>()
         compose.runOnIdle { source.gate = gate }
-        openPreview(first.id)
+        openRecipe(first.id)
         compose.onNodeWithText("Loading recipe…").assertExists()
-        compose.onNodeWithTag("recipe-preview-open").assertIsNotEnabled()
-        closePreview()
-        openPreview(second.id)
+        compose.onNodeWithTag("start-cooking").assertDoesNotExist()
+        backToList()
+        openRecipe(second.id)
         assertIngredients("Pepper")
         compose.runOnIdle { gate.complete(Unit); source.gate = null }
         compose.waitForIdle()
         assertIngredients("Pepper")
-        preview(first.id).assertDoesNotExist()
-        closePreview()
+        backToList()
         compose.runOnIdle { source.failed = true }
-        openPreview(second.id)
-        compose.onNodeWithText("Preview unavailable").assertExists()
+        openRecipe(first.id)
+        compose.onNodeWithText("Recipe could not be loaded").assertExists()
         compose.onNodeWithTag("detail-main-ingredients").assertDoesNotExist()
         compose.runOnIdle { source.failed = false }
         compose.onNodeWithText("Try again").performTouchInput { click() }
-        assertIngredients("Pepper")
-        closePreview()
+        assertIngredients("Tomato")
+        backToList()
     }
 
-    @Test fun ingredientsAndSavedPreviewUseTheirOwnSnapshotsWithoutDetailRequests() {
+    @Test fun ingredientsAndSavedOpenDetailsFromTheirOwnSnapshotsWithoutExtraRequests() {
         ready()
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.toggleIngredientSuggestion("tomato")
@@ -168,49 +155,46 @@ class RecipePreviewUiTest {
         openImage(first.id, "ingredients-screen")
         assertEquals(calls, source.calls)
         closeImage()
-        openPreview(first.id, "ingredients-screen")
+        openRecipe(first.id, "ingredients-screen")
         assertIngredients("Tomato")
         assertEquals(calls, source.calls)
         capture("ingredients")
-        closePreview()
+        backToList("ingredients-screen")
         val saved = first.copy(title = "Saved original soup", ingredients = listOf(Ingredient("Original tomato", "2")))
         runBlocking { favorites.save(saved, null) }
         compose.onNodeWithTag("nav-saved").performClick()
         openImage(first.id, "saved-screen")
         assertEquals(calls, source.calls)
         closeImage()
-        openPreview(first.id, "saved-screen")
+        openRecipe(first.id, "saved-screen")
         assertIngredients("Original tomato")
         assertEquals(calls, source.calls)
         capture("saved")
-        closePreview()
+        backToList("saved-screen")
         compose.onNodeWithTag("favorite-${first.id}").performTouchInput { click() }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("No saved recipes yet").fetchSemanticsNodes().isNotEmpty() }
-        preview(first.id).assertDoesNotExist()
+        compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
         assertEquals(calls, source.calls)
     }
 
-    @Test fun recreationClearsDialogsAndCardTextStillRequiresConfirmation() {
+    @Test fun recreationKeepsDetailsAndImageViewerRemainsIndependent() {
         ready()
         runBlocking { favorites.save(first, null); favorites.save(second, null) }
         compose.onNodeWithTag("nav-saved").performClick()
-        openPreview(second.id, "saved-screen")
+        openRecipe(second.id, "saved-screen")
         assertIngredients("Pepper")
         compose.activityRule.scenario.recreate()
-        ready()
-        preview(first.id).assertDoesNotExist()
-        preview(second.id).assertDoesNotExist()
+        assertIngredients("Pepper")
         assertEquals(0, source.calls)
+        backToList("saved-screen")
         openImage(second.id, "saved-screen")
         compose.onNodeWithTag("recipe-image-zoom-in").performClick()
         compose.activityRule.scenario.recreate()
         ready()
         compose.onNodeWithTag("recipe-image-viewer-${second.id}").assertDoesNotExist()
-        openPreview(second.id, "saved-screen")
+        openRecipe(second.id, "saved-screen")
         assertIngredients("Pepper")
-        compose.onNodeWithTag("recipe-preview-open").performTouchInput { click() }
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("recipe-detail-screen").fetchSemanticsNodes().isNotEmpty() }
-        preview(second.id).assertDoesNotExist()
+        assertEquals(0, source.calls)
     }
 
     private fun openImage(id: String, list: String = "recipes-screen") {
@@ -219,7 +203,6 @@ class RecipePreviewUiTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .performTouchInput { click() }
         compose.onNodeWithTag("recipe-image-viewer-$id").assertIsDisplayed()
-        preview(id).assertDoesNotExist()
         compose.onNodeWithTag("recipe-detail-screen").assertDoesNotExist()
     }
 

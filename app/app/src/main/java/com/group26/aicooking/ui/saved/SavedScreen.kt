@@ -43,23 +43,21 @@ fun FavoriteButton(id: String, title: String, state: FavoritesUiState, onClick: 
 @Composable
 fun SavedScreen(state: FavoritesUiState, onBrowse: () -> Unit, onOpen: (String) -> Unit,
     onRemove: (String) -> Unit, onRetry: () -> Unit) {
-    RecipePreviewHost {
-        ScreenList("saved-screen") {
-            item { Text("Saved recipes", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
-            when (state.status) {
-                ContentStatus.LOADING -> item { LoadingState("Loading saved recipes…") }
-                ContentStatus.ERROR -> item { ErrorState("Saved recipes could not be loaded",
-                    "Your saved recipes have not been deleted.", onRetry = onRetry) }
-                ContentStatus.READY -> if (state.recipes.isEmpty()) {
-                    item { EmptyState("No saved recipes yet", "Save a recipe to find it here.") }
-                    item { PrimaryAction("Browse recipes", onBrowse) }
-                }
+    ScreenList("saved-screen") {
+        item { Text("Saved recipes", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
+        when (state.status) {
+            ContentStatus.LOADING -> item { LoadingState("Loading saved recipes…") }
+            ContentStatus.ERROR -> item { ErrorState("Saved recipes could not be loaded",
+                "Your saved recipes have not been deleted.", onRetry = onRetry) }
+            ContentStatus.READY -> if (state.recipes.isEmpty()) {
+                item { EmptyState("No saved recipes yet", "Save a recipe to find it here.") }
+                item { PrimaryAction("Browse recipes", onBrowse) }
             }
-            items(state.recipes, key = { it.recipe.id }) { saved ->
-                CollectionRecipeCard(saved.recipe, trailingAction = {
-                    FavoriteButton(saved.recipe.id, saved.recipe.title, state) { onRemove(saved.recipe.id) }
-                }) { onOpen(saved.recipe.id) }
-            }
+        }
+        items(state.recipes, key = { it.recipe.id }) { saved ->
+            CollectionRecipeCard(saved.recipe, trailingAction = {
+                FavoriteButton(saved.recipe.id, saved.recipe.title, state) { onRemove(saved.recipe.id) }
+            }) { onOpen(saved.recipe.id) }
         }
     }
 }

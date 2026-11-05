@@ -41,11 +41,11 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
     onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
     voiceControls: (@Composable () -> Unit)? = null, onPreferences: () -> Unit = {},
     shoppingEnabled: Boolean = false, onAddMissing: ((String) -> Unit)? = null,
-    loadPreview: suspend (Recipe) -> Recipe? = { it }, onRecipe: (Recipe) -> Unit) {
+    onRecipe: (Recipe) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     var showAssistant by rememberSaveable { mutableStateOf(false) }
-    RecipePreviewHost(loadPreview, state.savedPreferences.flavors) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("ingredients-screen").semantics {
             stateDescription = if (state.loading) "Checking recipes" else "Ready for ingredients"
         },

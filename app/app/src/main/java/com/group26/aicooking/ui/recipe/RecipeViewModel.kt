@@ -345,14 +345,6 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
         }
     }
 
-    /** Preview uses the assessed snapshot without changing detail, review or cooking state. */
-    suspend fun previewRecipe(recipe: Recipe): Recipe? {
-        if (pool?.key == searchKey().candidates && evaluationDetails.containsKey(recipe.id))
-            return evaluationDetails[recipe.id]
-        if (recipe.ingredients.isNotEmpty() && !recipe.rawInstructions.isNullOrBlank()) return recipe
-        return source.cachedRecipe(recipe.id) ?: source.getRecipe(recipe.id)
-    }
-
     suspend fun favoriteSource(recipe: Recipe): RecipeSourceInput {
         // Keep the displayed/assessed snapshot; a failed assessment can retry loading for a manual save.
         val complete = requireNotNull(recipe.takeIf { it.ingredients.isNotEmpty() && !it.rawInstructions.isNullOrBlank() }

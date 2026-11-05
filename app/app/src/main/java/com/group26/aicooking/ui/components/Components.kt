@@ -188,9 +188,8 @@ fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier, contentScale: Con
 
 @Composable
 fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val preview = recipePreviewAction(recipe, onClick)
-    ElevatedCard(preview, modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
-        .semantics { onClick(label = "Preview ${recipe.title}", action = null) },
+    ElevatedCard(onClick, modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
+        .semantics { onClick(label = "Open ${recipe.title}", action = null) },
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

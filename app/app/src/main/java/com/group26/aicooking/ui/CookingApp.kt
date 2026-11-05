@@ -255,7 +255,6 @@ fun CookingApp(dependencies: AppDependencies) {
                     currentPreviewId = cookingState.previewId, onResume = { navigate("cooking/$it") },
                     onIngredients = { navigate("whatcanicook") },
                     onPreferences = { navigate("preferences") },
-                    loadPreview = recipes::previewRecipe,
                     favoriteControls = favoriteControls,
                     onRecipe = { recipe -> navigate("recipe/${recipe.id}") })
                 }
@@ -274,8 +273,7 @@ fun CookingApp(dependencies: AppDependencies) {
                         val entries = ingredients.shoppingEntriesFor(id)
                         if (entries == null) shopping.notice("Results changed. Find recipes again before adding ingredients.")
                         else shopping.add(entries)
-                    },
-                    loadPreview = { ingredients.assessedDetail(it.id)?.recipe }) { recipe -> navigate("recipe/${recipe.id}?origin=ingredients") }
+                    }) { recipe -> navigate("recipe/${recipe.id}?origin=ingredients") }
                 }
             }
             composable("saved") { AppPage("saved", back, ::navigate) {

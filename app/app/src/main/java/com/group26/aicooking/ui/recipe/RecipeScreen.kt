@@ -60,12 +60,12 @@ internal fun PreferenceIssue.description(): String = "$condition — " + when (k
 @Composable
 fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     currentPreviewId: String? = null, onResume: (String) -> Unit = {}, onIngredients: () -> Unit,
-    onPreferences: () -> Unit = {}, loadPreview: suspend (Recipe) -> Recipe? = { it },
+    onPreferences: () -> Unit = {},
     favoriteControls: @Composable (Recipe) -> Unit = {},
     onRecipe: (Recipe) -> Unit) {
     val searchFiltered = state.query.isNotBlank() || state.category != "All"
     val filtered = searchFiltered || state.hasPreferenceFilters
-    RecipePreviewHost(loadPreview, state.savedPreferences.flavors) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("recipes-screen").semantics {
             stateDescription = when (state.status) {
                 ContentStatus.LOADING -> "Loading recipes"
@@ -257,9 +257,8 @@ private fun IngredientsShortcut(onClick: () -> Unit) {
 fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(),
     trailingAction: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val fontScale = LocalDensity.current.fontScale
-    val preview = recipePreviewAction(recipe, onClick)
-    Card(preview, Modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
-        .semantics { onClick(label = "Preview ${recipe.title}", action = null) },
+    Card(onClick, Modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
+        .semantics { onClick(label = "Open ${recipe.title}", action = null) },
         shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         BoxWithConstraints(Modifier.padding(12.dp)) {
