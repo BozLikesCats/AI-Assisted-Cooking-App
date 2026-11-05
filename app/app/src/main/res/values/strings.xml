@@ -1,3 +1,55 @@
 <resources>
     <string name="app_name">AI-assisted Cooking</string>
+
+    <string name="nav_app_title">AI Cooking</string>
+    <string name="nav_browse">Browse</string>
+    <string name="nav_ingredients">Ingredients</string>
+    <string name="nav_saved">Saved</string>
+    <string name="nav_shopping">Shopping</string>
+    <string name="nav_cooking_guide">Cooking guide</string>
+    <string name="nav_recipe_check">Recipe check</string>
+    <string name="nav_recipe_details">Recipe details</string>
+    <string name="nav_preferences">Preferences</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_prototype_states">Prototype states</string>
+
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_done">Done</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_save">Save</string>
+    <string name="action_saving">Saving…</string>
+    <string name="action_view_recipe">View recipe</string>
+    <string name="action_browse_recipes">Browse recipes</string>
+    <string name="action_edit_preferences">Edit preferences</string>
+
+    <string name="settings_model_api_title">Direct model API</string>
+    <string name="settings_key_expired">Key expired</string>
+    <string name="settings_ready">Ready to try</string>
+    <string name="settings_not_set_up">Not set up</string>
+    <string name="settings_more_options">More options</string>
+    <string name="settings_developer_tools">Developer tools</string>
+    <string name="settings_base_url_label">Beijing API Base URL</string>
+    <string name="settings_model_label">Model</string>
+    <string name="settings_temporary_key_label">Temporary API key (st-)</string>
+    <string name="settings_key_expiry_label">Key expiry (Unix seconds)</string>
+    <string name="settings_key_expiry_help">Paste expires_at returned when your computer generates the key.</string>
+    <string name="settings_temporary_key_help">Generate a temporary key on your trusted computer. It lasts up to 30 minutes. Settings stay in this app session only.</string>
+    <string name="settings_save">Save settings</string>
+    <string name="settings_saved_message">Settings saved. No connection test was made.</string>
+    <string name="settings_invalid_message">Check the official Beijing Base URL, model, temporary key and future expiry (up to 30 minutes).</string>
+    <string name="settings_clear">Clear settings</string>
+    <string name="settings_cleared_message">Settings cleared.</string>
+    <string name="settings_data_notice">Your questions, recipe and recent messages go directly to Alibaba Cloud. Alpha supports current-step questions; ingredient entry and recipe review remain available manually.</string>
+    <string name="settings_service_unavailable">AI service is unavailable in this preview.</string>
+    <string name="settings_back">Back to settings</string>
+    <string name="settings_detail_source_url_label">Detail request source URL</string>
+    <string name="settings_source_version_label">Source version supplied with snapshot</string>
+    <string name="settings_meal_detail_json_label">TheMealDB detail response JSON</string>
+    <string name="settings_register_detail">Register detail in Browse</string>
+    <string name="settings_detail_registered">Detail registered in Browse.</string>
+    <string name="settings_invalid_detail">Check the JSON, HTTPS source URL and source version.</string>
 </resources>

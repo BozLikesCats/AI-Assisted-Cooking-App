@@ -1,0 +1,55 @@
+<resources>
+    <string name="app_name">AI 辅助烹饪</string>
+
+    <string name="nav_app_title">AI 烹饪助手</string>
+    <string name="nav_browse">浏览</string>
+    <string name="nav_ingredients">食材</string>
+    <string name="nav_saved">收藏</string>
+    <string name="nav_shopping">购物清单</string>
+    <string name="nav_cooking_guide">烹饪指导</string>
+    <string name="nav_recipe_check">核对食谱</string>
+    <string name="nav_recipe_details">食谱详情</string>
+    <string name="nav_preferences">偏好设置</string>
+    <string name="nav_settings">设置</string>
+    <string name="nav_prototype_states">原型状态</string>
+
+    <string name="action_back">返回</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_close">关闭</string>
+    <string name="action_done">完成</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_remove">移除</string>
+    <string name="action_retry">重试</string>
+    <string name="action_save">保存</string>
+    <string name="action_saving">正在保存…</string>
+    <string name="action_view_recipe">查看食谱</string>
+    <string name="action_browse_recipes">浏览食谱</string>
+    <string name="action_edit_preferences">编辑偏好</string>
+
+    <string name="settings_model_api_title">直连模型 API</string>
+    <string name="settings_key_expired">密钥已过期</string>
+    <string name="settings_ready">可以使用</string>
+    <string name="settings_not_set_up">尚未设置</string>
+    <string name="settings_more_options">更多选项</string>
+    <string name="settings_developer_tools">开发者工具</string>
+    <string name="settings_base_url_label">北京区域 API 基础地址</string>
+    <string name="settings_model_label">模型</string>
+    <string name="settings_temporary_key_label">临时 API 密钥（st-）</string>
+    <string name="settings_key_expiry_label">密钥过期时间（Unix 秒）</string>
+    <string name="settings_key_expiry_help">粘贴在电脑上生成密钥时返回的 expires_at 值。</string>
+    <string name="settings_temporary_key_help">请在可信任的电脑上生成临时密钥。密钥最长有效 30 分钟。设置只在本次应用会话中保留。</string>
+    <string name="settings_save">保存设置</string>
+    <string name="settings_saved_message">设置已保存，尚未测试连接。</string>
+    <string name="settings_invalid_message">请检查北京区域的官方 API 基础地址、模型、临时密钥，以及未来 30 分钟内的过期时间。</string>
+    <string name="settings_clear">清除设置</string>
+    <string name="settings_cleared_message">设置已清除。</string>
+    <string name="settings_data_notice">您的问题、食谱和最近的消息会直接发送到阿里云。Alpha 版本支持询问当前步骤；食材输入和食谱核对仍可手动完成。</string>
+    <string name="settings_service_unavailable">此预览中无法使用 AI 服务。</string>
+    <string name="settings_back">返回设置</string>
+    <string name="settings_detail_source_url_label">详情请求来源网址</string>
+    <string name="settings_source_version_label">快照附带的来源版本</string>
+    <string name="settings_meal_detail_json_label">TheMealDB 详情响应 JSON</string>
+    <string name="settings_register_detail">将详情添加到浏览页</string>
+    <string name="settings_detail_registered">详情已添加到浏览页。</string>
+    <string name="settings_invalid_detail">请检查 JSON、HTTPS 来源网址和来源版本。</string>
+</resources>
