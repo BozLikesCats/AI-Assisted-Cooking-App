@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.content.Intent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -64,12 +66,13 @@ class ShoppingListUiTest {
         compose.scrollToNode("recipe-detail-screen", hasTestTag("detail-add-shopping"))
         compose.onNodeWithTag("detail-add-shopping").assertIsEnabled().performClick()
     }
-    private fun capture() {
+    private fun capture(suffix: String = "") {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.uiAutomation.waitForIdle(300, 5_000)
         val label = InstrumentationRegistry.getArguments().getString("layoutLabel") ?: "phone"
         instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
-            File(context.getExternalFilesDir(null), "shopping-$label.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(context.getExternalFilesDir(null), "shopping-$label$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 
@@ -164,14 +167,14 @@ class ShoppingListUiTest {
         launch()
         compose.onNodeWithTag("nav-shopping").performClick()
         scroll("shopping-section-false-shared")
-        compose.onNodeWithTag("shopping-section-false-shared").assertTextEquals("Shared ingredients")
+        compose.onNodeWithTag("shopping-section-false-shared").assertTextContains("Shared ingredients")
         scroll("shopping-total-tomato"); compose.onNodeWithTag("shopping-total-tomato").assertTextEquals("Needed: 5")
         capture()
         scroll("shopping-section-false-recipe:${recipe.id}")
-        compose.onNodeWithTag("shopping-section-false-recipe:${recipe.id}").assertTextEquals(recipe.title)
+        compose.onNodeWithTag("shopping-section-false-recipe:${recipe.id}").assertTextContains(recipe.title)
         scroll("shopping-check-onion"); compose.onNodeWithTag("shopping-check-onion").assertIsDisplayed()
         scroll("shopping-section-false-recipe:${salad.id}")
-        compose.onNodeWithTag("shopping-section-false-recipe:${salad.id}").assertTextEquals(salad.title)
+        compose.onNodeWithTag("shopping-section-false-recipe:${salad.id}").assertTextContains(salad.title)
         scroll("shopping-check-lettuce"); compose.onNodeWithTag("shopping-check-lettuce").assertIsDisplayed()
         val tomatoId = shoppingEntries(salad).first().id
         scroll("shopping-expand-tomato"); compose.onNodeWithTag("shopping-expand-tomato").performClick()
@@ -191,8 +194,90 @@ class ShoppingListUiTest {
         runBlocking { repo.change(ShoppingChange.DeleteEntry(tomatoId)) }
         compose.waitUntil { rows().single { it.key == "tomato" }.entries.size == 1 }
         scroll("shopping-section-true-recipe:${recipe.id}")
-        compose.onNodeWithTag("shopping-section-true-recipe:${recipe.id}").assertTextEquals(recipe.title)
+        compose.onNodeWithTag("shopping-section-true-recipe:${recipe.id}").assertTextContains(recipe.title)
         scroll("shopping-total-tomato"); compose.onNodeWithTag("shopping-total-tomato").assertTextEquals("Needed: 2")
+    }
+
+    @Test fun sectionCollapseSurvivesRotationAndNavigationWithoutChangingTheList() {
+        val lasagne = Recipe("lasagne", "Vegetable lasagne", ingredients = listOf(
+            Ingredient("Tomatoes", "200 g"), Ingredient("Gouda cheese", "100 g"), Ingredient("Pasta sheets", "6")))
+        val spaghetti = Recipe("spaghetti", "Spaghetti Bolognese", ingredients = listOf(
+            Ingredient("Tomatoes", "300 g"), Ingredient("Onions", "2"), Ingredient("Beef", "300 g")))
+        runBlocking { repo.change(ShoppingChange.Add(shoppingEntries(lasagne) + shoppingEntries(spaghetti))) }
+        val original = rows()
+        val originalShare = shoppingShareText(original)
+        launch()
+        compose.onNodeWithTag("nav-shopping").performClick()
+        val sharedTag = "shopping-section-false-shared"
+        val lasagneTag = "shopping-section-false-recipe:lasagne"
+        scroll(sharedTag)
+        compose.onNodeWithTag(sharedTag).assertTextContains("1 ingredient")
+        scroll("shopping-total-tomatoes")
+        compose.onNodeWithTag("shopping-total-tomatoes").assertTextEquals("Needed: 500 g")
+        capture("-shared")
+        scroll(sharedTag); compose.onNodeWithTag(sharedTag).performClick()
+        scroll(lasagneTag)
+        compose.onNodeWithTag(lasagneTag).assertTextContains("2 ingredients").performClick()
+        scenario!!.recreate()
+        compose.onNodeWithTag("nav-recipes").performClick()
+        compose.onNodeWithTag("nav-shopping").performClick()
+        listOf(sharedTag, lasagneTag).forEach { tag ->
+            scroll(tag)
+            compose.onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        }
+        compose.onNodeWithTag("shopping-check-gouda cheese").assertDoesNotExist()
+        scroll("shopping-check-onions"); compose.onNodeWithTag("shopping-check-onions").assertIsDisplayed()
+        assertEquals(original, rows())
+        assertEquals(originalShare, shoppingShareText(rows()))
+        scroll(lasagneTag); compose.onNodeWithTag(lasagneTag).performClick()
+        scroll("shopping-check-gouda cheese"); compose.onNodeWithTag("shopping-check-gouda cheese").assertIsDisplayed()
+        scroll("shopping-check-beef")
+        scroll(lasagneTag)
+        val headerTop = compose.onNodeWithTag(lasagneTag).fetchSemanticsNode().boundsInRoot.top
+        val listTop = compose.onNodeWithTag("shopping-screen").fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithTag("shopping-screen").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, headerTop - listTop) }
+        capture("-sections")
+    }
+
+    @Test fun longNamesAndAmountsWrapAndKeepEditingReachable() {
+        val longTitle = "Spaghetti Bolognese with roasted vegetables and fresh herbs"
+        val longName = "Finely chopped roasted red and yellow peppers"
+        val amount = "2 large handfuls, plus a little extra to serve"
+        val longRecipe = Recipe("long-shopping", longTitle, ingredients = listOf(Ingredient(longName, amount)))
+        runBlocking { repo.change(ShoppingChange.Add(shoppingEntries(longRecipe))) }
+        launch()
+        compose.onNodeWithTag("nav-shopping").performClick()
+        val sectionTag = "shopping-section-false-recipe:${longRecipe.id}"
+        scroll(sectionTag)
+        fun assertWraps(node: SemanticsNodeInteraction) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertTrue(layouts.isNotEmpty())
+            layouts.forEach { layout ->
+                val text = layout.layoutInput.text.text
+                assertFalse("Text height must fit: $text", layout.didOverflowHeight)
+                assertFalse("All lines must be laid out: $text", layout.multiParagraph.didExceedMaxLines)
+                assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
+                // A cached paragraph can include unused width. Check the occupied line bounds instead.
+                repeat(layout.lineCount) { line ->
+                    assertFalse(layout.isLineEllipsized(line))
+                    assertTrue("Line must fit horizontally: $text",
+                        layout.getLineLeft(line) >= -1f && layout.getLineRight(line) <= layout.size.width + 1f)
+                }
+            }
+        }
+        assertWraps(compose.onNodeWithText(longTitle, useUnmergedTree = true))
+        val key = rows().single().key
+        scroll("shopping-total-$key")
+        assertWraps(compose.onNodeWithText(longName))
+        assertWraps(compose.onNodeWithTag("shopping-total-$key"))
+        capture("-long-content")
+        scroll("shopping-expand-$key"); compose.onNodeWithTag("shopping-expand-$key").performClick()
+        val editTag = "shopping-edit-${rows().single().entries.single().id}"
+        scroll(editTag); compose.onNodeWithTag(editTag).assertIsDisplayed().performClick()
+        compose.onNodeWithTag("shopping-amount").assertTextContains(amount)
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(amount, rows().single().amountSummary)
     }
 
     @Test fun forceStoppedProcessRestoresShoppingList() {
