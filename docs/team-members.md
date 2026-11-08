@@ -6,7 +6,7 @@
 | --- | --- |
 | Group Number | 26 |
 | Project Title | AI-Assisted Cooking |
-| Last Updated | 2026-11-06 |
+| Last Updated | 2026-11-08 |
 
 ## Members and Agreed Responsibilities
 
@@ -32,12 +32,12 @@ These boundaries describe how the existing roles should cooperate. They do not i
 
 ## Contribution Records and Items to Confirm
 
-Actual work, commit references, challenges and verification are recorded in [Weekly Progress](weekly-progress.md). [CONTRIBUTION.md](../CONTRIBUTION.md) remains the individual contribution record and needs member confirmation before submission.
+Actual work, commit references, challenges and verification are recorded in [Weekly Progress](weekly-progress.md). [Individual Contributions and Learning](../CONTRIBUTION.md) contains four selected contributions, four learning points and four review areas for each member, based on published commits, current code and the Alpha materials. The number and detail of examples are balanced without assigning equal hours or transferring work between members. Members still need to confirm their own learning and which review checks they actually completed.
 
 The team should confirm:
 
 - Whether the primary roles still reflect the current division of work, including preparation and Shopping.
-- Each member's actual contributions, reviews, collaborations and learning outcomes.
+- Each member's prepared contribution/learning summary, collaboration and AI-assisted work, and actual completion of the code-based review checklist.
 - Ownership of the remaining navigation regression, dependency review and device checks.
 - The release coordinator, submission owner and current course deadlines.
 
@@ -46,3 +46,5 @@ Existing contribution records identify substantial Codex-assisted work. Each mem
 ## Revision Record
 
 On 2026-11-06, the application name and document structure were updated, the duplicate heading was removed and collaboration boundaries were clarified. Identity fields and the three existing primary roles were preserved.
+
+On 2026-11-08, the contribution record was expanded into comparable sets of evidence-backed contributions, linked learning topics and code-review scopes. The team-provided maintenance AI summary was recorded as refactoring code, optimising structure, correcting syntax and removing redundant parts; the broader project AI-use record remains available. Names, student IDs, accounts and primary roles were preserved. This preparation is not a new individual-assessment score or member sign-off.

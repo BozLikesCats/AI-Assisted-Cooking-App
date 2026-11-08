@@ -151,17 +151,19 @@ The reproducible local outputs are `app/app/build/test-results/testDebugUnitTest
 
 The 8 November checks do not execute instrumented tests or contact a model provider. The navigation timeout recorded above remains unresolved. Real microphone/TTS, live-model behaviour, reliable background/lock-screen reminders and process-death recovery require their own checks.
 
-### Contribution Evidence and Course Learning
+### Contributions, Learning and Review Scope
 
-The agreed roles in [Team Members](team-members.md) are unchanged. The following locators supplement the earlier records; they do not establish exclusive ownership, time spent or a member's personal understanding.
+The agreed roles in [Team Members](team-members.md) are unchanged. [Individual Contributions and Learning](../CONTRIBUTION.md) now contains four selected contributions, four learning points and four code-based review areas per member. The summary uses published commits and current code, with learning topics connected to the Alpha report/presentation. Equal presentation length does not establish equal hours or exclusive ownership; review scopes are prepared checklists rather than completed-review sign-offs.
 
-| Member / recorded account | Repository evidence to discuss at interview | Review still needed |
+| Member / recorded account | Selected main contributions and evidence | Learning and review focus |
 | --- | --- | --- |
-| Zhang Bo / `BozLikesCats` (Git author `BozLikeCats`) | Recipe/data/timer work listed above; Room work `467cfcc`; English/Chinese resources including `75b4af9`, `849c252` and `436b6b3`. | Confirm actual implementation, collaboration and what the member learned. |
-| Cao Xiang / `xc927-code` | Direct API/voice work `94ce617`, `8b45ffe`, `e855dcb`; startup suggestion `5205324`; Shopping/preparation `cec6012`, `f5c0e95`, `1c8edfe`. | Distinguish personal implementation, integration, review and AI-assisted/generated work. |
-| Hu Zhuoxu / `24372224` | UI and navigation work `2eac048`, `ff7dcc6`; preference/saving/recipe interactions `3ea5bca`, `ac7ea9a`, `355481f`, `ed44b9f`; UI update `8c87543`. | Confirm actual review, integration, device checks and learning. |
+| Zhang Bo / `BozLikesCats` (Git author `BozLikeCats`) | Recipe API/mapping (`90a18d0`, `83426e2`); advanced search (`789d3f2`, `9411935`); Room storage (`467cfcc`); timer foundations (`c066cdb`). | Data conversion and uncertain matches; entities/DAOs/Flow; stored versus temporary state; countdown rules. Four corresponding code-review areas are listed in the contribution record. |
+| Cao Xiang / `xc927-code` | Direct AI (`94ce617`); asynchronous context/retry (`5fc6481`, `8b45ffe`); native voice (`e855dcb`); AI preparation tasks (`f5c0e95`). | Strict model output; cancellation/stale results; permissions and ASR/TTS cleanup; validated preparation input. Four corresponding code-review areas are listed in the contribution record. |
+| Hu Zhuoxu / `24372224` | Compose/navigation (`3649cd9`, `2eac048`); recipe/cooking presentation (`2f8cd74`); preference interactions (`3ea5bca`, `ac7ea9a`); favorites/images (`355481f`). | State-driven UI; source-versus-draft presentation; applied preferences and error feedback; navigation/layout debugging. Four corresponding code-review areas are listed in the contribution record. |
 
-The Alpha report connects lifecycle work to Lecture 03, Room/DAOs to Lecture 09, language resources to Lecture 08, and permissions/debugging to Lectures 13/14. Concrete lessons include separating source/domain/UI data, rejecting callbacks after navigation, distinguishing Activity recreation from process death, and keeping model answers separate from application actions. Each member still needs to confirm their own examples and personal learning; the table records repository evidence rather than signed individual reflections.
+The Alpha report connects lifecycle work to Lecture 03, Room/DAOs to Lecture 09, language resources to Lecture 08, and permissions/debugging to Lectures 13/14. Concrete lessons include separating source/domain/UI data, rejecting callbacks after navigation, distinguishing Activity recreation from process death, and keeping model answers separate from application actions. Individual learning summaries and review checklists are now written in the contribution record; each member still needs to confirm that they reflect their own learning and reviews actually performed.
+
+The team's stated AI-assisted maintenance activities are code refactoring, structure optimisation, syntax correction and removal of redundant parts. The broader existing AI-assisted development record remains in [Technical Decisions](technical-decisions.md#9-ai-assisted-development-and-review). Additional commits are retained in history rather than reassigned to make the selected summaries equal.
 
 ### Alpha Delivery Requirements
 

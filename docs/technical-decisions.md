@@ -180,6 +180,8 @@ Versions and declarations live in [the version catalogue](../app/gradle/libs.ver
 
 Codex has supported requirements analysis, documentation, scaffolding, UI/state work, integration, debugging, tests and asset selection. The recent assistance is broader than the initial Week 06 prototype and must not be described as only that first task.
 
+The team's maintenance summary, supplied for the 8 November contribution update, lists refactoring code, optimising structure, correcting syntax and removing redundant parts. These maintenance activities are recorded alongside the broader development assistance above. [Individual Contributions and Learning](../CONTRIBUTION.md) selects four commit-supported contribution areas and four code-review areas per member; equal summary length does not allocate equal effort or certify reviews were completed.
+
 AI assistance does not establish each member's authorship, understanding or review. Members must verify their contribution records, explain relevant code and demonstrate failure handling. Repository traces and recorded checks support that review; they do not replace it. The candidate application repositories remain references rather than integrated source code according to the existing attribution record.
 
 ## 10. Validation and Known Limitations
