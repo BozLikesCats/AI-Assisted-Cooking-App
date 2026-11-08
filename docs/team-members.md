@@ -39,7 +39,9 @@ The team should confirm:
 - Whether the primary roles still reflect the current division of work, including preparation and Shopping.
 - Each member's prepared contribution/learning summary, collaboration and AI-assisted work, and actual completion of the code-based review checklist.
 - Ownership of the remaining navigation regression, dependency review and device checks.
-- The release coordinator, submission owner and current course deadlines.
+- The release coordinator, submission owner and current Beta/Final deadlines.
+
+The project owner confirmed the Alpha deadline on 8 November as **2026-11-09 00:00 Beijing time (Asia/Shanghai, UTC+08:00)**, meaning midnight at the end of 8 November. The older Alpha planning date is superseded; the actual submission owner and upload receipt still need to be recorded.
 
 Existing contribution records identify substantial Codex-assisted work. Each member must understand and be able to explain the changes they claim; AI assistance, implementation, review and final contribution assessment should remain distinguishable.
 

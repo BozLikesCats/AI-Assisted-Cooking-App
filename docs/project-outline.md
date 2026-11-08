@@ -108,11 +108,11 @@ Development assistance from Codex includes implementation, debugging, testing an
 
 ## 8. Milestones and Remaining Work
 
-Older planning records listed Alpha 26 October, Beta 16 November and Final 10 January. They do not establish current course deadlines or submission receipts. Alpha materials were still being prepared on 8 November, so the older Alpha date must not be treated as proof of a completed submission. Confirm the actual cutoff times in the latest course notice.
+The project owner confirmed on 8 November that the Alpha deadline is **9 November 2026 at 00:00 Beijing time (Asia/Shanghai, UTC+08:00)**: midnight at the end of 8 November. This supersedes the old Alpha planning target of 26 October. The confirmation is recorded here without claiming an independent Moodle check or a completed upload. Older Beta 16 November and Final 10 January targets still require confirmation against current course notices.
 
 | Milestone | Schedule evidence | Current status / acceptance focus |
 | --- | --- | --- |
-| Alpha | Current preparation reviewed 2026-11-08; official cutoff unverified | Working application and repository records exist. Final two-page PDF and 38-slide deck were reviewed; the video, ZIP and upload receipt were not checked. |
+| Alpha | 2026-11-09 00:00 Beijing time (UTC+08:00), confirmed by the project owner on 2026-11-08 | Working application and repository records exist. Final two-page PDF and 38-slide deck were reviewed; the video, ZIP and upload receipt were not checked. |
 | Beta | Older target 2026-11-16; reconfirm against course notices | First extend conversation memory, then validate the connected flow and agreed improvements, retaining known limits and actual device results. |
 | Final | Older target 2027-01-10; reconfirm against course notices | Respond to review feedback, complete agreed scope, validate reliability/accessibility, and prepare code, documentation and demonstration. |
 

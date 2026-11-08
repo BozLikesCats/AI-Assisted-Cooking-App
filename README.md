@@ -7,7 +7,9 @@ The latest Alpha documentation review is dated **8 November 2026**, against appl
 
 Earlier W6 AI/device notes and the [draft contract](contracts/ai/w6-v0/README.md) describe historical work. Their separate local plan/execution files are no longer tracked; current production setup uses the [direct model contract](contracts/ai/alpha-direct-v1/README.md), not the historical gateway. Real-device and live-model acceptance remain separate from fixed tests.
 
-The Alpha-specific instructions require a Moodle ZIP containing an MP4 of at most five minutes, a 1-2 page progress PDF and updated PowerPoint slides. Source code belongs on the group GitHub repository, not in that ZIP. Keep weekly progress and technical decisions current. These Alpha-specific instructions supersede older generic package guidance; actual deadlines and upload receipts must be checked in the course system.
+The Alpha-specific instructions require a Moodle ZIP containing an MP4 of at most five minutes, a 1-2 page progress PDF and updated PowerPoint slides. Source code belongs on the group GitHub repository, not in that ZIP. Keep weekly progress and technical decisions current. These Alpha-specific instructions supersede older generic package guidance.
+
+**Alpha deadline: 9 November 2026 at 00:00, Beijing time (Asia/Shanghai, UTC+08:00)**, confirmed by the project owner on 8 November. This is midnight at the end of 8 November, not the end of 9 November. It replaces the old 26 October planning target. The actual upload receipt remains separate evidence of submission.
 
 ## Open and run the Android app
 
