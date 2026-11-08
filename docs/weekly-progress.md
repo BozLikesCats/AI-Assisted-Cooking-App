@@ -7,7 +7,7 @@
 - **Report updated:** 2026-11-08
 - **Current source reviewed:** `436b6b3` (`Add strings`, 7 November), with the documentation changes described below. No application feature was added by this documentation revision.
 
-Earlier entries are grouped into dated periods because the old week-based plans conflicted; the latest week has a separate update below. On 8 November, the project owner confirmed the Alpha deadline as **2026-11-09 00:00 Beijing time (Asia/Shanghai, UTC+08:00)**, meaning midnight at the end of 8 November. This replaces the old Alpha planning target of 2026-10-26. Beta 2026-11-16 and Final 2027-01-10 remain historical targets pending current course confirmation. The Alpha deadline is recorded from the owner's confirmation, not an independent Moodle inspection; no submission or teaching-team approval is inferred from a Git commit.
+Earlier entries are grouped into dated periods because the old week-based plans conflicted; the latest week has a separate update below. On 8 November, the project owner corrected and confirmed the Alpha deadline as **2026-11-08 23:59 Beijing time (Asia/Shanghai, UTC+08:00)**. This replaces the old Alpha planning target of 2026-10-26. Beta 2026-11-16 and Final 2027-01-10 remain historical targets pending current course confirmation. The Alpha deadline is recorded from the owner's confirmation, not an independent Moodle inspection; no submission or teaching-team approval is inferred from a Git commit.
 
 Completed work below distinguishes repository changes from validation and individual contribution assessment. The next periods are plans, not completed results. Scope is maintained in [Project Outline](project-outline.md), technical details in [Technical Decisions](technical-decisions.md), and agreed roles in [Team Members](team-members.md).
 
@@ -171,7 +171,7 @@ The supplied Alpha-specific submission instructions take precedence over the old
 
 | Requirement | Status at this review |
 | --- | --- |
-| Alpha submission deadline | 2026-11-09 00:00 Beijing time (UTC+08:00), confirmed by the project owner on 8 November. This is the end of 8 November; the old 26 October target is superseded. |
+| Alpha submission deadline | 2026-11-08 23:59 Beijing time (UTC+08:00), corrected and confirmed by the project owner on 8 November; the old 26 October target is superseded. |
 | Moodle ZIP with an MP4 of at most five minutes, a 1-2 page PDF and updated PowerPoint slides | A two-page PDF and 38-slide deck were inspected. The video, final ZIP and Moodle upload receipt were not inspected. Missing video causes rejection under the supplied instructions. |
 | Build on the previous presentation and explain completed work, contributions, implementation, challenges, learning and next steps | The deck retains the Outline section and adds the Alpha section. Old proposed automatic timers and the reused-components wording must be explained as historical proposal/reference material, not evidence of current implementation or copied code. |
 | Keep current code on group GitHub; exclude source code from the Moodle ZIP | Reviewed application baseline is `436b6b3`. This revision updates repository documentation and does not submit anything to Moodle. |

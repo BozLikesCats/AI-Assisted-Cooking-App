@@ -41,7 +41,7 @@ The team should confirm:
 - Ownership of the remaining navigation regression, dependency review and device checks.
 - The release coordinator, submission owner and current Beta/Final deadlines.
 
-The project owner confirmed the Alpha deadline on 8 November as **2026-11-09 00:00 Beijing time (Asia/Shanghai, UTC+08:00)**, meaning midnight at the end of 8 November. The older Alpha planning date is superseded; the actual submission owner and upload receipt still need to be recorded.
+The project owner corrected and confirmed the Alpha deadline on 8 November as **2026-11-08 23:59 Beijing time (Asia/Shanghai, UTC+08:00)**. The older Alpha planning date is superseded; the actual submission owner and upload receipt still need to be recorded.
 
 Existing contribution records identify substantial Codex-assisted work. Each member must understand and be able to explain the changes they claim; AI assistance, implementation, review and final contribution assessment should remain distinguishable.
 

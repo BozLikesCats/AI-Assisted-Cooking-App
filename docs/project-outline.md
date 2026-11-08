@@ -108,11 +108,11 @@ Development assistance from Codex includes implementation, debugging, testing an
 
 ## 8. Milestones and Remaining Work
 
-The project owner confirmed on 8 November that the Alpha deadline is **9 November 2026 at 00:00 Beijing time (Asia/Shanghai, UTC+08:00)**: midnight at the end of 8 November. This supersedes the old Alpha planning target of 26 October. The confirmation is recorded here without claiming an independent Moodle check or a completed upload. Older Beta 16 November and Final 10 January targets still require confirmation against current course notices.
+The project owner corrected and confirmed on 8 November that the Alpha deadline is **8 November 2026 at 23:59 Beijing time (Asia/Shanghai, UTC+08:00)**. This supersedes the old Alpha planning target of 26 October. The confirmation is recorded here without claiming an independent Moodle check or a completed upload. Older Beta 16 November and Final 10 January targets still require confirmation against current course notices.
 
 | Milestone | Schedule evidence | Current status / acceptance focus |
 | --- | --- | --- |
-| Alpha | 2026-11-09 00:00 Beijing time (UTC+08:00), confirmed by the project owner on 2026-11-08 | Working application and repository records exist. Final two-page PDF and 38-slide deck were reviewed; the video, ZIP and upload receipt were not checked. |
+| Alpha | 2026-11-08 23:59 Beijing time (UTC+08:00), corrected and confirmed by the project owner on 2026-11-08 | Working application and repository records exist. Final two-page PDF and 38-slide deck were reviewed; the video, ZIP and upload receipt were not checked. |
 | Beta | Older target 2026-11-16; reconfirm against course notices | First extend conversation memory, then validate the connected flow and agreed improvements, retaining known limits and actual device results. |
 | Final | Older target 2027-01-10; reconfirm against course notices | Respond to review feedback, complete agreed scope, validate reliability/accessibility, and prepare code, documentation and demonstration. |
 
