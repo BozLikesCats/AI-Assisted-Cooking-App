@@ -4,8 +4,8 @@
 
 - **Group:** 26
 - **Application:** AI-Assisted Cooking
-- **Last reviewed:** 2026-11-06
-- **Source baseline:** `1c8edfe` plus the current local branding, test-cleanup and documentation changes.
+- **Last reviewed:** 2026-11-08
+- **Source baseline:** `436b6b3`, with the documentation reconciliation in this revision. Application behaviour is distinguished from proposed extensions below.
 
 This document records current choices, their reasons and their limits. Earlier plans are summarized under Decision History rather than presented as current implementation. Product scope is in [Project Outline](project-outline.md); dated results and remaining work are in [Weekly Progress](weekly-progress.md).
 
@@ -26,6 +26,8 @@ Fixed dependencies use demo recipes, synthetic AI responses, memory stores and d
 
 ViewModels coordinate screen state and asynchronous work. Cooking state and timer rules remain application-owned; neither a Compose screen nor an AI answer is an independent authority for advancing a recipe.
 
+The three candidate repositories in the Alpha report are learning/design references: Food-Recipes-App informed browsing/search/details/saving, SpeechAndText informed native speech integration, and openai-kotlin informed asynchronous API-client organisation. Their source code and assets were not integrated according to the project's attribution record. The Model Studio client is independently implemented; openai-kotlin is not a Gradle dependency. TheMealDB supplies recipe content, not the application's codebase.
+
 ## 2. Recipe Catalogue, Metadata and Matching
 
 **Decision:** Search a dated local catalogue rather than depend on a live recipe lookup for each normal search.
@@ -35,6 +37,8 @@ ViewModels coordinate screen state and asynchronous work. Cooking state and time
 The production resource is `app/app/src/main/resources/themealdb/catalog.json`: 793 TheMealDB records captured on 2026-10-30. Original instructions, ingredient rows and source/image URLs are preserved. Image binaries are not bundled. Recheck catalogue reevaluates the saved snapshot; it does not refresh TheMealDB.
 
 The source supports 64 cuisine choices. Time, flavour and difficulty enrichment is distinct from publisher-verified facts. The verified fact table covers 20 recipes, including 17 total times, eight complete per-serving nutrition records and five explicit flavour records. Content fingerprints prevent facts being attached to a changed recipe merely because its ID matches.
+
+The domain query can combine areas, required/excluded ingredients and 11 rule-based special requirements, intersecting single-condition candidates where needed. The Alpha interface exposes only some query options. Ingredient results are ranked first by missing-name count; this does not establish available quantities or nutritional suitability.
 
 Filtering follows the stored choices:
 
@@ -53,6 +57,20 @@ node .\tools\package_recipe_catalog.cjs .\app\build\reports\catalog-enrichment-Y
 ```
 
 Review the changed snapshot, source facts and generated report before adopting it. Update catalogue expectations and dates deliberately if the catalogue changes. The current attribute export is under `app/app/build/reports/catalog-enrichment-20261030/attributes.json`; generated reports are not duplicated in docs.
+
+### Startup Recipe Selection
+
+**Decision:** Offer one randomly selected local recipe at launch using time and recipe categories/tags, independently of saved preferences and AI.
+
+**Reason:** This gives users a quick entry into a recipe without requiring model configuration or a live search. It is a simple discovery shortcut, not a personalised dietary recommendation.
+
+| Local time | Candidate rule |
+| --- | --- |
+| 06:00-09:59 | Category or tag is Breakfast. |
+| 00:00-05:59, 15:00-16:59, 21:00-23:59 | Category is Dessert, or tags include Dessert / the catalogue's historical spelling Desert. |
+| Other hours | Exclude breakfast recipes; desserts are not additionally excluded. |
+
+[StartupRecommendationViewModel](../app/app/src/main/java/com/group26/aicooking/ui/startup/StartupRecommendationViewModel.kt) captures the launch time, deduplicates by recipe ID, filters the candidates and selects one with `randomOrNull`. If no candidate is available or loading fails, the suggestion ends without inventing a fallback recipe. Loading happens once after preference loading succeeds, but does not use the preference values. Rotation retains the Activity-owned ViewModel; repeated resumes do not rerun selection. Users may open the recipe or dismiss the suggestion, and consumption before navigation prevents duplicate opening.
 
 ## 3. Persistence and Recovery
 
@@ -100,6 +118,8 @@ Validation requires a nonempty printable ASCII temporary key and expiry in the n
 
 The `askCooking` prompt version is `alpha-direct-ask-v1`. A request captures the recipe/source, current step, session/context identity, timer snapshot and the latest six messages. The model returns a concise English answer in a strict JSON object containing `message` and `proposedAction:null`.
 
+The current cooking UI keeps at most 20 messages and sends up to six prior messages per request. Confirming next/previous clears that message list in [CookingViewModel](../app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt). Recent-turn context therefore exists within a step, but session-long conversational continuity across steps is not implemented. The plan in section 11 addresses this explicit gap; the existing history field is not evidence of complete session memory.
+
 **Superseded design:** The 2026-10-15 proposal allowed AI suggestions such as START_TIMER/NEXT_STEP. The current direct client rejects non-null actions. Local command parsing and explicit UI/voice confirmation govern progress instead.
 
 Transport and state boundaries include:
@@ -132,6 +152,8 @@ The Compose theme uses pale yellow fills with dark text: primary container `#FFF
 Browse, Ingredients, Saved and Shopping are the main tabs. Shared review/details components retain access to original source information. Error states offer explicit recovery rather than replacing failed services with misleading successful results.
 
 Responsive layouts account for screen size, font scale and keyboard visibility. Accessibility remains a validation activity, not a completed certification. Camera capture is implemented; the isolated VisualPreview samples are fixed demonstrations, not real image/video interpretation.
+
+English and Chinese resource entries were expanded through `436b6b3` on 7 November. Many visible strings and the current English recognition/model-answer policy still need coordinated wiring. Resource additions alone do not establish a fully bilingual application. Voice input currently starts through the microphone controls; wake-word activation remains planned.
 
 ## 8. Build and Dependency Decisions
 
@@ -173,9 +195,49 @@ The latest recorded cleanup validation on 2026-11-05 reports:
 - `onlineRecipesSearchCategoryDetailsAndCooking` is the remaining opt-in device case and was not executed against the real service.
 - An earlier visual-feedback test locator was corrected; its targeted rerun passed. A stalled run was interrupted, so these are aggregate final outcomes, not a claim that one full run passed.
 
-Commands, evidence locations and the proposed follow-up are in [Weekly Progress](weekly-progress.md) and the [app guide](../app/APP_README.md). No new test suite was run for this documentation-only revision. Real microphone/TTS, provider availability and reliable background delivery remain separate acceptance questions.
+Commands, evidence locations and the proposed follow-up are in [Weekly Progress](weekly-progress.md) and the [app guide](../app/APP_README.md). Real microphone/TTS, provider availability and reliable background delivery remain separate acceptance questions.
 
-## 11. Decision History
+On 8 November, a fresh JDK 17 offline check of `436b6b3` passed `testDebugUnitTest`, `assembleDebug`, `assembleDebugAndroidTest` and `lintDebug`. Fresh XML reports contain 116 tests in 11 classes, with zero failures/errors/skips. Lint contains zero errors, 572 warnings and two hints. Instrumented tests were built but not run, so the historical navigation failure is not marked resolved. No live-model calls were made. See [the dated progress entry](weekly-progress.md#current-validation) for the command and output locations.
+
+The old `repository-cleanup-20261105` report folder is absent in this checkout. Before the rerun, the unit-test directory contained stale results for retired classes; those files must not be combined into a new validation claim. The earlier device counts above remain recorded historical outcomes, not a newly reproduced full-suite result.
+
+## 11. Agreed Development Plan
+
+The final Alpha report, updated presentation and team directions reviewed on 8 November establish the following plan. All entries in this section are proposed work, not newly completed code. The report's first priority is cooking-session conversation memory; slide order in a workstream overview does not change that priority.
+
+### First Priority Cooking Session Memory
+
+**Decision:** Extend the existing cooking-session state to retain relevant user questions, accepted answers and user-confirmed adjustments across step changes. Keep different recipe sessions separate.
+
+**Reason:** Clearing all messages on a step transition prevents follow-up questions from referring to earlier explanations. Keeping the current-step context and request invalidation rules separate from retained conversational history supports continuity without accepting an answer for an outdated step.
+
+The proposed implementation should use the existing session identity rather than introduce an unrelated account or cloud-memory service. It should retain bounded session history, choose relevant context for each request, and clear or isolate history when a session is replaced or restarted. The current six-message wire limit and request-size limits remain in force until an explicit contract change is reviewed. Persistence across process death is a separate recovery task, not a promised side effect of in-memory conversation memory. Model replies must continue to return no executable step/timer actions.
+
+Acceptance requires multi-turn scenarios that refer back to an earlier answer after next/previous, retain a confirmed user adjustment, reject a delayed reply after context changes, and switch between recipe sessions without leaking the earlier conversation. A new session must start with its own context; a successful single question is insufficient evidence of continuity.
+
+### Remaining Work and Acceptance
+
+| Workstream | Agreed direction | Evidence required before calling it complete |
+| --- | --- | --- |
+| AI connection and core reliability | Improve configuration/connection feedback, expired-credential/network errors and real-model/device use. Investigate the navigation timeout and review Room version alignment. | Actual failure/retry/device outcomes, a passing rerun of the affected navigation flow, and relevant dependency/build/storage checks. |
+| Preparation and Shopping | Combine reviewed ingredients with user-confirmed readiness; improve optional AI tasks and missing-item handoff. | Readiness is confirmed by the user, unfinished work stays visible, and repeated additions preserve Shopping edits. AI suggestions do not verify physical supplies. |
+| Natural-language ingredients and recipe drafts | Convert ingredient text into an editable list and organise original instructions into reviewed draft steps. These production operations currently return unavailable. | Real-model scenarios, editable results, preserved source instructions and explicit approval before applying a draft. |
+| Serving-size conversion | Scale identifiable ingredient quantities for the selected servings and connect results to Shopping. | Numeric/unit cases, unchanged vague amounts, and separate treatment of cooking time. |
+| Personal recipe variants | Save user-edited ingredients, quantities and steps as a reusable personal version. | Original source/provenance stays available and the saved version can be reopened without altering the original recipe. Current working-step drafts and favorite snapshots do not provide this feature. |
+| Weekly meal planning | Plan breakfast, lunch and dinner by date, then generate Shopping requirements for selected dates. | Date/meal edits and supported quantity aggregation are reproducible; incompatible or vague units are not silently summed. |
+| Ingredient substitutions | Offer supported alternatives with applicable situations, quantities and flavour effects. | Explain the basis and uncertainty, retain the original ingredient and require user confirmation. |
+| UI and bilingual interaction | Improve navigation, controls, text size and screen adaptation; align Chinese/English UI, recognition, TTS and AI answers. | Language-switching/layout and actual voice/model scenarios agree on recipe terms. String-resource coverage alone is insufficient. |
+| Timer reminders and recovery | Add alerts, sound/vibration for background and lock-screen use; restore appropriate step/checklist/timer state after reopening or process loss. | Device tests for foreground/background/lock screen/restart and explicit expired/cancelled/recovered states. No automatic recipe advancement is implied. |
+| Ingredient photos and visual cooking advice | Later connect captured images to visual AI, first for ingredient candidates and then current-step suggestions. | Varied food/lighting cases, correction of uncertain names, controlled image sharing and user approval. Existing camera capture and fixed examples are not recognition evidence. |
+| Wake-word interaction | Later allow a wake word to start voice input so users can ask cooking questions without touching the screen. | False-trigger, microphone-permission and operating-state checks, with manual controls and step confirmation retained. Current microphone input is not wake-word detection. |
+
+Existing data, AI/voice and UI responsibilities remain as recorded in [Team Members](team-members.md). Detailed task ownership and release dates require team agreement; this documentation update does not assign new personal contributions or assert teaching-team approval of every extension.
+
+## 12. Decision History
+
+### Historical local W6 implementation note
+
+**W6 AI/device note, 2026-10-21:** Earlier local notes described a configurable HTTPS client, ingredient extraction/review/Q&A integration and foreground voice/camera adapters associated with Cao Xiang's AI/device work. The separate execution-note files are no longer in this repository, so they are not linked as current evidence. The [W6 draft contract](../contracts/ai/w6-v0/README.md) is retained as history; current production operations and their limits are described in sections 4-6 and the [direct contract](../contracts/ai/alpha-direct-v1/README.md). Fixed demonstrations and earlier plans do not establish real-model/device acceptance or implementation of the currently unavailable ingredient/draft operations.
 
 | Period | Decision / historical assumption | Current disposition |
 | --- | --- | --- |
@@ -186,3 +248,4 @@ Commands, evidence locations and the proposed follow-up are in [Weekly Progress]
 | 2026-10-28 to 2026-10-31 | Direct AI, voice interaction, persistence, catalogue enrichment and preference integration. | Current production capabilities with the limits documented above. |
 | 2026-11-03 to 2026-11-05 | Difficulty, favorites, recipe interactions, startup recommendation, Shopping and preparation. | Current connected flows; storage has progressed to schema v3. |
 | 2026-11-05 to 2026-11-06 | Branding, test/document cleanup and documentation consolidation. | Local changes; old stage reports, screenshots and duplicate test data are not current evidence. Essential explanations are consolidated here. |
+| 2026-11-06 to 2026-11-08 | Language-resource additions, final Alpha material review and repository-document reconciliation. | Reviewed code is `436b6b3`; startup rules and current history reset are explicit. Session memory is the first planned extension, with the remaining Alpha plans and acceptance criteria retained in section 11. |

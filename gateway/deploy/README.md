@@ -9,9 +9,10 @@ responses were unchanged after deployment. The deployed source was
 archive hashes remain historical evidence, rather than a claim that later
 documentation edits were installed on the server.
 
-See [sanitized deployment verification](../evidence/online-deployment-20261024/verification.json)
-for the historical checks and their limits. Maintenance and rollback commands are below.
-The current Android app uses the [direct model client](../../docs/alpha-direct-api.md).
+The deployment statements here are historical records, not a fresh check of the
+server or current Android acceptance. Maintenance and rollback commands are below.
+The current Android app uses the [direct model contract](../../contracts/ai/alpha-direct-v1/README.md)
+and the [current AI configuration](../../docs/technical-decisions.md#5-direct-ai-connection-and-credentials).
 
 ## Initial release: online, with live calls closed
 

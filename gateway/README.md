@@ -1,6 +1,6 @@
 # Historical Alpha askCooking gateway
 
-The Android app now uses the [direct model client](../docs/alpha-direct-api.md).
+The Android app now uses the [direct model client contract](../contracts/ai/alpha-direct-v1/README.md).
 This gateway is retained for deployment history and budget ledger tools.
 Its retired automated tests were removed in the 2026-11-05 test-suite cleanup. The retired Android gateway client and its instrumentation commands
 have been removed; the instructions below describe the earlier service workflow.
@@ -9,9 +9,12 @@ The gateway implements only `POST /v1/ai/askCooking` for the existing Android
 `schemaVersion=1`, `promptVersion=alpha-ask-v1` contract. Cao Xiang owns the
 gateway and AI integration; Zhang Bo retains timer/business ownership.
 
-This is a **single-attempt development gateway**, not a public deployment.
-It binds to loopback; a reviewed HTTPS deployment is still needed before the
-Android production client can connect. No Android validation is weakened.
+This is a loopback development gateway with a persistent, explicitly authorized
+round budget. New live calls are disabled by default. See the tracked
+[historical deployment guide](deploy/README.md) and `control.py` for SQLite controls
+and the separate authorization gate. Old local runbooks/evidence are not current
+Android acceptance records and are not required to configure the direct client.
+The original single-attempt smoke runner remains spent and unchanged.
 
 ## Install the historical service
 
@@ -25,6 +28,13 @@ python -m venv build/venv
 No gateway regression suite is shipped with the current app. If this historical
 service is reactivated, restore and review its tests from Git history before deployment.
 
+Historical local verification command (not runnable in this checkout; restore and
+review the retired test modules first):
+
+```powershell
+.\build\venv\Scripts\python.exe -m unittest -v test_gateway test_rounds
+```
+
 ## Configuration and authorized live probe
 
 Keep `DASHSCOPE_API_KEY` in the process environment or the current Windows user's
@@ -35,7 +45,7 @@ The console's actual Beijing **Base URL** must be supplied. Workspace keys can
 use `https://<workspace>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`.
 The provider destination is restricted to Beijing Alibaba Model Studio hosts.
 
-After explicit authorization for one model request:
+Historical first-round command (already consumed; do not rerun or reset its marker):
 
 ```powershell
 .\build\venv\Scripts\python.exe smoke_once.py --base-url '<actual Beijing Base URL>'
@@ -48,7 +58,7 @@ access token in memory. The fixed input is a contract fixture, not a live recipe
 or an Android session. No provider error body, credential, or authorization header
 is written to the evidence files.
 
-The approved scope on 2026-10-23 is **one request**, `qwen3.8-flash`, Beijing,
+The historical first-round approved scope on 2026-10-23 was **one request**, `qwen3.8-flash`, Beijing,
 non-thinking, JSON object output, at most 1024 output tokens, **zero additional
 paid budget**, and stop on any failure. The user-provided console evidence shows
 1,000,000 remaining tokens, expiry 2026-11-25, and free-quota-only mode enabled.
@@ -61,11 +71,12 @@ all consume the attempt. Subsequent requests, including after a server restart,
 return 429. **Do not delete this marker or use a new path to obtain another call.**
 A later test round needs a separately approved allowance and deliberate update.
 
-For a later manually started local server, set `DASHSCOPE_BASE_URL` and a separate
-`GATEWAY_ACCESS_TOKEN` (at least 16 characters) in its environment, then run
-`python app.py`. The same consumed marker still blocks model calls. Do not enable
-reload or multiple workers, and do not expose this process directly on a public
-interface. There is no persistent session store or deployment service here.
+`python app.py` now exits with instructions instead of enabling a live server.
+Use `control.py` for new rounds. The live ledger is `gateway/.local/calls.sqlite3`,
+outside build cleanup and ignored by Git. Never remove it to recover allowance.
+The launcher creates an independent access code in memory, binds only to loopback,
+and disables access logs, proxy headers, reload and multiple workers. There is
+no public administration route or reset command.
 
 ## Contract and operational limits
 

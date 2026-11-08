@@ -1,13 +1,13 @@
-# Biweekly Progress Report
+# Weekly Progress Report
 
 ## Team and Reporting Basis
 
 - **Group:** 26
 - **Application:** AI-Assisted Cooking
-- **Report updated:** 2026-11-06
-- **Source reviewed:** `1c8edfe` plus current local changes.
+- **Report updated:** 2026-11-08
+- **Current source reviewed:** `436b6b3` (`Add strings`, 7 November), with the documentation changes described below. No application feature was added by this documentation revision.
 
-This report uses dated periods because the old week-based plans conflicted. The recorded target dates are Alpha 2026-10-26, Beta 2026-11-16 and Final 2027-01-10, supplied by the user on 2026-10-20. Actual submission receipts, cutoff times and the mapping to course week numbers still need team confirmation. No submission or teaching-team approval is inferred from a Git commit.
+Earlier entries are grouped into dated periods because the old week-based plans conflicted; the latest week has a separate update below. Older plans listed Alpha 2026-10-26, Beta 2026-11-16 and Final 2027-01-10. These are historical planning dates, not verified current deadlines. Alpha materials were still being prepared on 8 November. The team must use the latest course notice for actual cutoff times; no submission or teaching-team approval is inferred from a Git commit.
 
 Completed work below distinguishes repository changes from validation and individual contribution assessment. The next periods are plans, not completed results. Scope is maintained in [Project Outline](project-outline.md), technical details in [Technical Decisions](technical-decisions.md), and agreed roles in [Team Members](team-members.md).
 
@@ -46,7 +46,7 @@ These are repository author traces, not verified effort totals or exclusive owne
 
 ## 2. Reporting Period: 2026-10-27 to 2026-11-09
 
-**Status:** In progress. Implementation and test results below cover the work reviewed on 2026-11-05; documentation consolidation continued on 2026-11-06.
+**Historical review:** The implementation and test results in this subsection describe the 5 November review; documentation consolidation continued on 6 November. The latest source and delivery update appears in section 3.
 
 ### Repository Progress
 
@@ -90,7 +90,7 @@ The following results belong to the cleanup validation of `1c8edfe` plus local c
 
 The retained automated suite has **15 of the former 76 test files (19.7%)**: 11 JVM and four device files, with 179 test methods in the current sources. The original count included two retired gateway test files; required helpers are excluded. The remaining opt-in device method is still present. Reduced coverage is a deliberate maintenance tradeoff, not proof that all removed tests were meaningless.
 
-Local results are under `app/app/build/test-results/testDebugUnitTest/`, `app/app/build/reports/lint-results-debug.html` and `app/app/build/reports/repository-cleanup-20261105/`. The latter contains the original instrumentation log, targeted rerun logs and cleanup manifest. These are ignored build outputs, not permanently committed evidence.
+These are historical results recorded by the earlier documentation. The original `repository-cleanup-20261105` report directory is no longer present in this checkout. Before the 8 November rerun, the unit-test output directory also contained results for retired test classes, so summing that old directory did not reproduce the retained suite's 116-test record. Build outputs are ignored and can be replaced; use the dated fresh check in section 3 for the current JVM/build result. The unresolved device failure is retained until an actual device rerun resolves it.
 
 From the Android project root `app/`, reproduce the standard checks with JDK 17:
 
@@ -116,30 +116,90 @@ The outline feedback dated 2026-10-13 was generated from a meeting recording and
 
 Implementation lessons available for member reflection include: Activity recreation differs from process death; a valid model JSON response is not permission to change application state; recipe IDs alone do not validate nutritional facts; and declared dependency versions can differ from resolved versions. Each member still needs to record what they personally learned and can demonstrate.
 
-## 3. Proposed Work: 2026-11-06 to Beta on 2026-11-16
+## 3. Latest Weekly Update: 2026-11-02 to 2026-11-08
+
+### Completed Work and Source Review
+
+The current code review checked the production dependency wiring, startup selection, recipe matching, reviewed cooking state, preparation/Shopping connection, Room storage, direct AI requests and native speech controls. The final two-page Alpha progress report and 38-slide presentation were reviewed on 8 November. Their descriptions of future features are plans, not additional completed application features.
+
+| Area | Work present by this review | Evidence and limits |
+| --- | --- | --- |
+| Startup suggestion | One local recipe is offered on initial entry. The user can open or dismiss it. | [Selection implementation](../app/app/src/main/java/com/group26/aicooking/ui/startup/StartupRecommendationViewModel.kt): breakfast at 06:00-09:59; desserts at 00:00-05:59, 15:00-16:59 and 21:00-23:59; non-breakfast recipes otherwise. Category/tags determine candidates; one is selected randomly. Saved preferences and AI are not applied. |
+| Recipe discovery and saved data | Local catalogue search, preference filtering, missing-ingredient ranking, favorites and persistent Shopping are connected. | Production uses `CatalogRecipeDataSource` and Room repositories in [AppDependencies](../app/app/src/main/java/com/group26/aicooking/AppDependencies.kt). Ingredient matching checks names, not available quantities. |
+| Review and preparation | Original instructions remain available; editable steps form a reviewed snapshot, followed by editable preparation/equipment tasks and selected missing-item handoff to Shopping. | AI preparation suggestions use reviewed input; they do not inspect the user's actual supplies. Cooking with unfinished checks requires confirmation. |
+| Cooking questions, voice and timing | Native recognition/TTS, current-step questions, confirmed local commands and one in-memory timer are connected. | [CookingViewModel](../app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt) sends up to six prior messages, but clears the message list after a confirmed next/previous step. Full session-long conversation memory remains unfinished. Timer expiry leaves the current step unchanged. |
+| Language resources | English and Chinese resource strings were expanded after the earlier review. | `9a7cb62` on 5 November, `75b4af9` on 6 November, and `849c252` / `436b6b3` on 7 November modify the two language resource files. Adding resources does not establish complete UI, recognition, TTS or AI-answer language coverage. |
+| Alpha documentation | Updated progress, current decisions, planned scope, attribution and links to describe the production app rather than the old prototype. | Existing local historical notes were reconciled with current documents. Obsolete local-only links and retired-client instructions are not presented as current setup requirements. |
+
+### Current Validation
+
+On 8 November, the current application source at `436b6b3` was checked with JDK 17 using cached dependencies:
+
+```powershell
+.\gradlew.bat --offline --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+```
+
+| Check | Actual result | Boundary |
+| --- | --- | --- |
+| Retained JVM suite | 116 tests in 11 test classes; zero failures, errors or skips. | Fresh XML results were counted after this run. These tests use local data and synthetic transport, not a live provider. |
+| Debug application | `assembleDebug` passed. | Produces an APK; it does not prove real-device runtime acceptance. |
+| Instrumentation APK | `assembleDebugAndroidTest` passed. | Test APK built, but instrumented tests were not executed in this review. |
+| Android Lint | Zero errors; 572 warnings and two hints in the XML report. | Warnings remain and must not be described as a clean or fully localised application. |
+| Combined command | `BUILD SUCCESSFUL`; process exit code 0. | No application source changes were needed for these checks. |
+
+The reproducible local outputs are `app/app/build/test-results/testDebugUnitTest/TEST-*.xml`, `app/app/build/reports/lint-results-debug.xml` and `.html`, and `app/app/build/outputs/apk/debug/app-debug.apk`. They remain ignored build outputs; this table records the date and limits rather than committing generated reports or APKs.
+
+The 8 November checks do not execute instrumented tests or contact a model provider. The navigation timeout recorded above remains unresolved. Real microphone/TTS, live-model behaviour, reliable background/lock-screen reminders and process-death recovery require their own checks.
+
+### Contribution Evidence and Course Learning
+
+The agreed roles in [Team Members](team-members.md) are unchanged. The following locators supplement the earlier records; they do not establish exclusive ownership, time spent or a member's personal understanding.
+
+| Member / recorded account | Repository evidence to discuss at interview | Review still needed |
+| --- | --- | --- |
+| Zhang Bo / `BozLikesCats` (Git author `BozLikeCats`) | Recipe/data/timer work listed above; Room work `467cfcc`; English/Chinese resources including `75b4af9`, `849c252` and `436b6b3`. | Confirm actual implementation, collaboration and what the member learned. |
+| Cao Xiang / `xc927-code` | Direct API/voice work `94ce617`, `8b45ffe`, `e855dcb`; startup suggestion `5205324`; Shopping/preparation `cec6012`, `f5c0e95`, `1c8edfe`. | Distinguish personal implementation, integration, review and AI-assisted/generated work. |
+| Hu Zhuoxu / `24372224` | UI and navigation work `2eac048`, `ff7dcc6`; preference/saving/recipe interactions `3ea5bca`, `ac7ea9a`, `355481f`, `ed44b9f`; UI update `8c87543`. | Confirm actual review, integration, device checks and learning. |
+
+The Alpha report connects lifecycle work to Lecture 03, Room/DAOs to Lecture 09, language resources to Lecture 08, and permissions/debugging to Lectures 13/14. Concrete lessons include separating source/domain/UI data, rejecting callbacks after navigation, distinguishing Activity recreation from process death, and keeping model answers separate from application actions. Each member still needs to confirm their own examples and personal learning; the table records repository evidence rather than signed individual reflections.
+
+### Alpha Delivery Requirements
+
+The supplied Alpha-specific submission instructions take precedence over the older general project slides where package contents differ.
+
+| Requirement | Status at this review |
+| --- | --- |
+| Moodle ZIP with an MP4 of at most five minutes, a 1-2 page PDF and updated PowerPoint slides | A two-page PDF and 38-slide deck were inspected. The video, final ZIP and Moodle upload receipt were not inspected. Missing video causes rejection under the supplied instructions. |
+| Build on the previous presentation and explain completed work, contributions, implementation, challenges, learning and next steps | The deck retains the Outline section and adds the Alpha section. Old proposed automatic timers and the reused-components wording must be explained as historical proposal/reference material, not evidence of current implementation or copied code. |
+| Keep current code on group GitHub; exclude source code from the Moodle ZIP | Reviewed application baseline is `436b6b3`. This revision updates repository documentation and does not submit anything to Moodle. |
+| Maintain progress and technical decisions; avoid unnecessary large media where possible | These records are updated here. No new images, videos, APKs, credentials or historical evidence bundles are included in this documentation change. Existing alternative icon images remain a possible later size reduction. |
+| Explain decisions and contributions at interview | Reasons and implementation boundaries are in [Technical Decisions](technical-decisions.md). Personal contribution confirmation and the actual submission owner/receipt remain team responsibilities. |
+
+## 4. Agreed Next Work After Alpha
 
 | Priority | Task | Completion evidence |
 | --- | --- | --- |
-| 1 | Diagnose the remaining navigation failure and rerun the affected flow. | Passing result tied to the tested source; retain the failure history. |
-| 2 | Review Room declarations and runtime/compiler alignment. | Agreed dependency choice plus relevant build and migration checks if code changes. |
-| 3 | Validate real-device voice and the optional model paths. | Record device/service/configuration boundaries, failure handling and actual outcomes. |
-| 4 | Rehearse the main flow from preferences/ingredients to cooking and Shopping. | Runnable demonstration with source/estimate distinctions and manual fallback. |
-| 5 | Confirm contributions, notices, outstanding scope and submission details. | Member-reviewed records and an actual Beta submission/demonstration receipt. |
+| 1 | Implement cooking-session conversation memory, the first priority stated in the final Alpha report. | Relevant questions, accepted answers and user changes survive step transitions; multi-turn tests prove continuity and separation between recipe sessions. |
+| Next | Improve model configuration, connection feedback, expired-key/network handling; investigate the navigation timeout and Room dependency alignment. | Record real-model/device outcomes and passing affected regressions; retain earlier failures and test boundaries. |
+| Next | Improve preparation readiness and Shopping links; add reviewed natural-language ingredient input and AI recipe drafts. | Users can correct suggestions before applying them; uncertain readiness and unavailable model operations are not treated as verified success. |
+| Planned extensions | Serving-size conversion, personal recipe variants, weekly breakfast/lunch/dinner planning and supported substitution cards. | Preserve vague amounts and provenance, treat cooking time separately, connect measurable shopping requirements, and require user confirmation. |
+| Planned reliability/UI | Complete bilingual UI/recognition/TTS/AI responses; background and lock-screen reminders; recovery after process loss. | Record language consistency and device/background/restart tests rather than claiming them from resource files or a foreground countdown. |
+| Later | Ingredient-photo recognition, current-step visual cooking assistance and wake-word interaction. | Review uncertain recognition, require user approval, and validate false triggers, permissions and operating states before claiming hands-free use. |
 
-Task leads should be confirmed under the existing data, AI/voice and UI responsibilities. Beta is the recorded 2026-11-16 target; the earlier week-12/week-13 contradiction is not carried forward.
+The implementation sequence and acceptance criteria are detailed in [Technical Decisions](technical-decisions.md#11-agreed-development-plan). Existing data, AI/voice and UI roles guide coordination; this plan does not assign new exclusive ownership or promise every extension by an unverified deadline. Conversation memory is first even though the presentation's overview lists several workstreams in a different order.
 
-## 4. Planned Follow-up: After Beta to Final on 2027-01-10
+## 5. Follow-up After the Next Review
 
 No completed results are recorded for future periods.
 
 - Review the actual Beta feedback and record agreed actions.
-- Decide the final scope of AI ingredient extraction, AI recipe rewriting, persistent/background timer reminders and visual recognition. These remain unimplemented or incomplete; do not silently mark them finished or dropped.
+- Use review feedback to confirm the feasible release scope and sequencing of the agreed extensions. AI ingredient extraction, recipe drafts, background reminders and visual recognition remain unimplemented or incomplete; record any scope change explicitly.
 - Complete agreed reliability, accessibility and interaction improvements, then validate the affected paths.
 - Prepare final source, application, documentation, attribution and demonstration; each member records and explains their actual work.
 - Confirm official deadline/cutoff details and the submission owner before delivery.
 
-## 5. Current Overall Status
+## 6. Current Overall Status
 
 The app has a connected recipe, preparation, shopping and cooking workflow with local persistence and optional model/voice assistance. Acceptance is incomplete: one retained device regression is unresolved, one live-service case was skipped, device/audio coverage is limited, and background/process-recovery promises from earlier plans are not implemented.
 
-The four project documents were updated on 2026-11-06 to reflect this state. Teacher feedback was not edited. Actual milestone acceptance, member sign-off and final individual contribution assessment remain to be recorded.
+The 8 November revision aligns current progress, technical decisions, the project outline, current setup links and contribution evidence with the reviewed code and Alpha materials. Teacher feedback and the agreed member identities/roles are unchanged. Actual milestone acceptance, member sign-off and final individual contribution assessment remain to be recorded.

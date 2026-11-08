@@ -9,9 +9,9 @@
 | Category | Food & Drink |
 | Target users | Students and young adults learning to cook independently |
 | Platform | Android; minimum API 26, target/compile API 36 |
-| Last updated | 2026-11-06 |
+| Last updated | 2026-11-08 |
 
-This outline describes the current working tree, based on commit `1c8edfe` plus local changes. “Implemented” describes code that exists; verification limits and remaining failures are recorded in [Weekly Progress](weekly-progress.md).
+This outline describes application commit `436b6b3` and the Alpha material review on 8 November. “Implemented” describes connected code; actual verification and unresolved failures are recorded in [Weekly Progress](weekly-progress.md). The plan below preserves proposed features without presenting them as completed.
 
 ## 2. Project Idea and Objectives
 
@@ -47,11 +47,12 @@ The project's contribution is the connected implementation: local recipe matchin
 | Preferences | Save time, flavour, diet, cuisine and estimated difficulty selections. | Room persists committed choices. Filters distinguish missing evidence from a confirmed match; time and difficulty estimates are labelled. |
 | Ingredients | Enter or transcribe available ingredients, find recipes, inspect available/missing ingredients and shuffle results. | Matching and ranking are local. Names are compared, not available quantities. AI extraction of ingredients from free-form text remains unavailable. |
 | Favorites | Save original recipe snapshots from supported recipe entry points; browse Saved; remove and undo. | Room stores snapshots and source metadata. Changing preferences does not hide saved recipes. |
-| Startup suggestion | Offer a recipe using local time: breakfast, dessert or a general suggestion. | A local selection rule provides one Activity-session suggestion; this is not an AI recommendation or a guarantee of preference matching. |
+| Startup suggestion | Offer one recipe at launch, with open/dismiss choices. | Random local selection after category/tag filtering: breakfast at 06:00-09:59; desserts at 00:00-05:59, 15:00-16:59 and 21:00-23:59; non-breakfast recipes otherwise. No saved-preference or AI matching is applied. |
 | Recipe check | Review source instructions and edit the working steps before cooking. | The reviewed submission is frozen for handoff; the original recipe remains separate. AI rewriting of recipe steps remains unavailable. |
 | Preparation checklist | Check ingredients; add, edit and check preparation/equipment tasks. | An optional model request suggests tasks from the reviewed input. Users can prepare manually; unfinished checks require confirmation before starting. |
 | Shopping | Add recipe ingredients, selected missing preparation ingredients or manual items; edit amounts and mark purchased. | Room persists the list. Entries retain source identities and amounts, with duplicate handling and retry on failed writes. |
 | Cooking and voice | Read instructions, ask questions, repeat/explain a step, and confirm previous/next/finished actions. | Android speech recognition/TTS and the direct model client are connected. Local commands remain usable without a model key; real-device audio acceptance is still needed. |
+| Conversation context | Send the recipe, current step, timer state and up to six prior messages with a question. | The current UI clears messages on confirmed next/previous steps. Full cooking-session memory and cross-step follow-ups are the first planned extension, not a completed feature. |
 | Step timer | Start a reviewed duration after confirmation; display countdown and completion state. | Application-owned, in-memory timer. Persistent background alarms, guaranteed lock-screen spoken reminders and process-death recovery are not implemented. |
 | Camera/visual features | Camera capture and isolated visual demonstrations exist. | Automatic recognition of cooking actions from photos/video is not implemented and is outside the current accepted core flow. |
 
@@ -107,23 +108,28 @@ Development assistance from Codex includes implementation, debugging, testing an
 
 ## 8. Milestones and Remaining Work
 
-The dates below were recorded from the user's confirmation on 2026-10-20. Exact cutoff times, current course notices and submission receipts remain to be confirmed by the team.
+Older planning records listed Alpha 26 October, Beta 16 November and Final 10 January. They do not establish current course deadlines or submission receipts. Alpha materials were still being prepared on 8 November, so the older Alpha date must not be treated as proof of a completed submission. Confirm the actual cutoff times in the latest course notice.
 
-| Milestone | Recorded date | Current status / acceptance focus |
+| Milestone | Schedule evidence | Current status / acceptance focus |
 | --- | --- | --- |
-| Alpha | 2026-10-26 | Date has passed. Repository development exists, but the actual submission/demonstration outcome is not recorded here. |
-| Beta | 2026-11-16 | Target: demonstrate the connected recipe-to-cooking flow, document known limits, resolve the retained navigation regression and complete agreed device checks. |
-| Final | 2027-01-10 | Target: respond to Beta feedback, complete agreed scope, validate reliability/accessibility, and prepare code, documentation and demonstration. |
+| Alpha | Current preparation reviewed 2026-11-08; official cutoff unverified | Working application and repository records exist. Final two-page PDF and 38-slide deck were reviewed; the video, ZIP and upload receipt were not checked. |
+| Beta | Older target 2026-11-16; reconfirm against course notices | First extend conversation memory, then validate the connected flow and agreed improvements, retaining known limits and actual device results. |
+| Final | Older target 2027-01-10; reconfirm against course notices | Respond to review feedback, complete agreed scope, validate reliability/accessibility, and prepare code, documentation and demonstration. |
 
 The former week-12 Beta table is superseded. This plan uses calendar dates; course-week labels should only be added after the team confirms their mapping.
 
-| Proposed work period | Work and completion criteria |
+| Proposed work stage | Work and completion criteria |
 | --- | --- |
-| 2026-11-06 to Beta | Resolve the failing navigation test; review Room dependency alignment; exercise real microphone/TTS and model error handling; finish a reproducible demonstration and contribution records. |
-| After Beta review | Record feedback, agree priorities and decide whether previously proposed AI ingredient extraction, recipe rewriting or persistent background reminders remain in the final scope. Do not mark them completed or silently remove them from the plan. |
-| Before Final | Complete the agreed improvements, rerun required checks, review source/asset attribution and have each member explain their contribution and learning. |
+| First after Alpha | Retain relevant questions, answers and confirmed user changes across cooking steps, with separate recipe-session histories and multi-turn continuity tests. |
+| Core improvement | Improve model setup/error feedback, preparation readiness and Shopping links; diagnose the navigation regression, review Room alignment and validate actual microphone/TTS/model behaviour. |
+| Planned recipe extensions | Add reviewed natural-language ingredient input, AI recipe drafts, serving-size conversion, personal recipe variants, weekly meals and supported substitution cards. Preserve vague quantities, provenance and user approval. |
+| Planned UI/reliability | Complete Chinese/English interface, recognition, speech and AI responses; improve screen adaptation; add reliable background/lock-screen reminders and cooking-state recovery. |
+| Later visual/voice work | Connect ingredient photos and current-step images to visual AI, with review/correction; add wake-word input after false-trigger, permission and operating-state checks. |
+| Before each release | Record actual outcomes, review scope/attribution and have members explain their contributions and learning. A planned item becomes completed only after implementation and relevant validation. |
 
 Detailed responsibilities remain in [Team Members](team-members.md); individual progress and evidence belong in [Weekly Progress](weekly-progress.md).
+
+The acceptance criteria and implementation boundaries for all these workstreams are maintained in the [agreed technical plan](technical-decisions.md#11-agreed-development-plan). They combine the final Alpha report and updated slides; the report explicitly makes session memory the first development priority. No extension is silently dropped because it was abbreviated in a presentation overview.
 
 ## 9. Challenges and Current Responses
 
@@ -142,6 +148,7 @@ Detailed responsibilities remain in [Team Members](team-members.md); individual 
 | 2026-11-03 to 2026-11-05 | Difficulty, favorites, recipe interactions, startup suggestions, Shopping and preparation extended the connected workflow. |
 | 2026-11-05 | Local branding changes adopted AI-Assisted Cooking and the pale yellow chef-icon identity. Documentation/test cleanup reduced maintenance material; unresolved tests remain disclosed. |
 | 2026-11-06 documentation revision | Replaced stale “prototype only” descriptions with current scope and limits. Member confirmation and course submission status remain open; this revision does not assert teaching-team approval of scope changes. |
+| 2026-11-08 Alpha reconciliation | Reviewed `436b6b3` and final Alpha materials; documented startup selection and the cross-step memory gap, refreshed verification and retained all proposed extensions with explicit acceptance criteria. |
 
 Planning references supplied by the team are `Project_Overview.pdf`, `Outline.pptx`, the teacher's outline guidelines/exemplar, the outline evaluation rubric and the four-aspect assessment guidance. These course materials are maintained outside this repository. The recorded outline feedback prioritizes interactive voice cooking, explanation of reused/new work, practical demonstration and learning; camera/video recognition remains later work.
 

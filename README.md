@@ -3,11 +3,17 @@
 
 See the [project outline](docs/project-outline.md) and [review feedback](docs/feedback.md) for the team's scope and course requirements. Current setup and verification commands are in the [Android app guide](app/APP_README.md).
 
+The latest Alpha documentation review is dated **8 November 2026**, against application commit `436b6b3`. Read [Weekly Progress](docs/weekly-progress.md) for actual work and dated verification, [Technical Decisions](docs/technical-decisions.md) for implementation reasons and the agreed next plan, and [contribution evidence](CONTRIBUTION.md) for member-review boundaries.
+
+Earlier W6 AI/device notes and the [draft contract](contracts/ai/w6-v0/README.md) describe historical work. Their separate local plan/execution files are no longer tracked; current production setup uses the [direct model contract](contracts/ai/alpha-direct-v1/README.md), not the historical gateway. Real-device and live-model acceptance remain separate from fixed tests.
+
+The Alpha-specific instructions require a Moodle ZIP containing an MP4 of at most five minutes, a 1-2 page progress PDF and updated PowerPoint slides. Source code belongs on the group GitHub repository, not in that ZIP. Keep weekly progress and technical decisions current. These Alpha-specific instructions supersede older generic package guidance; actual deadlines and upload receipts must be checked in the course system.
+
 ## Open and run the Android app
 
 In Android Studio, choose **File → Open → `Group_26/app`**. This folder contains `settings.gradle.kts` and `gradlew.bat`; its `app` child is the Android application module. The repository root `Group_26` contains course documents and is not itself a Gradle project.
 
-Use **JDK 17** for Gradle, wait for sync to finish, select the **app** run configuration and an Android device, then press Run. If Run is disabled or no app configuration appears, see [Android Studio troubleshooting](app/APP_README.md#android-studio-run-button-is-disabled).
+Use **JDK 17** for Gradle, wait for sync to finish, select the **app** run configuration and an Android device, then press Run. If Run is disabled or no app configuration appears, see [Android Studio troubleshooting](app/APP_README.md#build-and-run).
 
 
 ## Project Overview
