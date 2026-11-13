@@ -184,9 +184,13 @@ Jetpack Compose, Material 3, AndroidX Navigation/ViewModel/StateFlow, Room, Coro
 |---|---|---|
 | Weeks 6–7 (2026-10-12 to 2026-10-25) | Establish the Android project and the recipe/cooking foundations. | Kotlin/Compose screens and navigation, recipe mapping/search, reviewed steps, app-controlled timer and early AI workflow. |
 | Weeks 8–9 (2026-10-26 to 2026-11-08) | Integrate the Alpha features. | Direct AI/voice, Room preferences/favorites/Shopping, local catalogue, preparation and Alpha submission. In-person feedback follows in Week 11. |
-| Weeks 10–11 (2026-11-09 to 2026-11-22) | Diagnose the navigation failure, review Room version alignment, check real-device voice and model paths, rehearse the connected flow and receive Alpha feedback. | Document test results and feedback; prepare for the planned Beta on 2026-11-16. |
-| Weeks 12–13 (2026-11-23 to 2026-12-06) | Review Beta feedback and agree which unfinished AI, timer and visual features remain in final scope. | Prioritize reliability and accessibility improvements. |
-| Weeks 14–15 (2026-12-07 to 2026-12-20) | Continue agreed improvements, validation, attribution review and final demonstration preparation. | Prepare tested code, documentation and contributions for the planned 2027-01-10 Final submission. |
+| Weeks 10–11 (2026-11-09 to 2026-11-22) | Update the GitHub/Alpha documentation, prepare the English demonstration and review known reliability issues. Attend the Group 26 feedback slot on 2026-11-17, 14:20-14:30. | Keep implementation, checks and plans distinct; record actual feedback after the meeting and confirm the next development sequence. |
+| Weeks 12–13 (2026-11-23 to 2026-12-06) | Use Week 11 feedback to refine cooking-session conversation memory, the first new feature priority, and continue navigation, model/voice and preparation reliability work. | Preserve cross-step context within one recipe session and separate recipe sessions, subject to agreed scope and recorded acceptance checks. |
+| Weeks 14–15 (2026-12-07 to 2026-12-20) | Continue the agreed feature scope, reliability/accessibility work, attribution review and demonstration preparation. | Prepare code, evidence, documentation and contributions against the current official submission instructions once confirmed. |
+
+Current priorities and feature boundaries are recorded in [Future Improvements](technical-decisions.md#9-future-improvements) and [Weekly Progress](weekly-progress.md). Conversation memory is planned; it is not supplied by the current recent-message context.
+
+**Historical planning dates:** Beta `2026-11-16` and Final `2027-01-10` appeared in earlier team plans. They have not been verified against the latest official notices and are retained here only as historical targets, not current official deadlines. Confirm the official Beta/Final dates before scheduling submission.
 
 
 ---

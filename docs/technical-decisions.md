@@ -69,6 +69,36 @@ Preferences, favorite snapshots and Shopping must survive normal app relaunches.
 - Reviewed/preparation/cooking state and temporary model credentials remain in memory. No account system or cloud synchronization is implemented; Android backup is disabled in the manifest.
 
 
+## Recipe Catalogue and Matching
+
+Normal Browse and Ingredients searches use the packaged 793-recipe snapshot dated 2026-10-30. Recipe names, ingredients, original instructions and source/image URLs are retained; remote image binaries are not bundled. Ingredient matching compares names, not available quantities. Missing nutrition and ambiguous dietary attributes remain unverified. Time, flavour and difficulty estimates are labelled separately from reviewed source facts.
+
+`VerifiedRecipeData` contains reviewed facts for 20 recipes, including 17 total times and eight complete per-serving nutrition records. These facts apply only when the stored fingerprint matches the current source recipe. A changed fingerprint invalidates the reviewed facts; estimates do not replace missing measured nutrition.
+
+To refresh the catalogue, run the following from `Group_26/app`, using a new empty output directory for each collection:
+
+```powershell
+.\tools\fetch_recipe_catalog.ps1 -OutputDirectory .\build\catalog-refresh
+node .\tools\package_recipe_catalog.cjs .\build\catalog-refresh
+```
+
+The first command downloads recipe metadata and cross-checks category IDs. The second updates the bundled catalogue and the cuisine options in `PreferenceOptions.kt`. Review both diffs, the retrieval date, record counts, provenance and fingerprint-dependent facts, then rerun the retained JVM suite and debug build before committing an update. These commands were inspected for this documentation review; no catalogue refresh was run.
+
+
+## Startup Recipe Selection
+
+The app captures the device's local time when the startup ViewModel is created and selects one recipe after preferences finish loading. Selection uses these rules:
+
+| Local time | Candidate recipes |
+|---|---|
+| 06:00-09:59 | Category or tag `Breakfast`. |
+| 00:00-05:59, 15:00-16:59, 21:00-23:59 | Category `Dessert`, or tag `Dessert`/the catalogue's historical spelling `Desert`. |
+| All other hours | Recipes that do not match the Breakfast rule. |
+
+Candidates are deduplicated by recipe ID and one is selected randomly. The user can open its details or dismiss it; neither action automatically starts cooking. The selection runs once for that startup ViewModel and is retained across Activity recreation. Saved preferences and AI do not influence this suggestion. An empty candidate set or loading failure ends it without showing a substitute.
+
+
+
 ---
 
 # 4. External APIs and Services
@@ -84,6 +114,18 @@ Preferences, favorite snapshots and Shopping must survive normal app relaunches.
 ## Justification
 
 TheMealDB supplies recipe data needed for discovery and review. The team packages a dated snapshot so ordinary searches work without a live lookup; remote images and catalogue updates still depend on the source. The direct Model Studio client removes the earlier self-hosted gateway from the current request path but requires temporary credential entry, expiry and error handling. Native speech/TTS supports cooking interaction while text and buttons remain available. Real-device audio and live-provider checks are planned.
+
+
+## Model Configuration and Request Boundaries
+
+Settings accepts an official Beijing HTTPS Base URL ending in `/compatible-mode/v1/`, a model name, a temporary `st-` key and its `expires_at` value in Unix seconds. The checked-in defaults are `https://dashscope.aliyuncs.com/compatible-mode/v1/` and `qwen3.8-flash`; these defaults do not establish current account access or model availability. The expiry must be in the future and within 30 minutes when saved. Generate the temporary key on a trusted computer, keep permanent credentials outside the app/repository, and enter a new temporary key after expiry. Configuration remains in process memory and must be re-entered after process restart. Saving validates the fields without making a connection test or model request.
+
+The production direct client implements cooking questions (`askCooking`) and optional preparation/equipment suggestions (`prepareChecklist`). AI ingredient extraction (`extractIngredients`) and step organisation (`prepareRecipe`) return `OPERATION_NOT_AVAILABLE`; manual ingredient entry and review remain available. Local search, storage and cooking controls do not require a model key.
+
+Requests have a maximum 30-second deadline and a 262144-byte response cap. Redirects and automatic replay are disabled. Eligible request failures permit at most one explicit reissue while the captured input/context remains valid; cancellation does not prove that upstream usage was zero. Answers are validated, late results are rejected and model output cannot operate steps or timers. Cooking questions include at most six recent messages; confirmed next/previous steps currently clear that history. Cross-step session memory remains planned in [Future Improvements](#9-future-improvements).
+
+See the [direct cooking wire contract](../contracts/ai/alpha-direct-v1/README.md), [direct client](../app/app/src/main/java/com/group26/aicooking/ai/DirectModelAiClient.kt) and [preparation contract](../app/app/src/main/java/com/group26/aicooking/ai/PreparationChecklistContract.kt) for the implemented formats and validation. The retained tests use local data and synthetic HTTP responses; live-provider and real-device audio acceptance remain separate checks.
+
 
 
 ---
@@ -123,6 +165,8 @@ Requirements analysis, Android/API understanding, implementation assistance, deb
 ## How It Was Used
 
 Codex assisted with scaffolding, UI and state code, integration, tests and explanations. We checked the app with builds, JVM tests, Lint and device tests. As of 2026-11-05, 116 JVM tests passed, the debug build succeeded, Lint had no errors but some warnings, and device runs recorded 61 passed cases, one failed and one skipped. Real-device voice and live model checks remain on the plan.
+
+A separate source audit on 2026-11-13 reran `:app:testDebugUnitTest` and `:app:assembleDebug` offline with JDK 17 and `--rerun-tasks`. All 116 JVM tests passed (zero failures, errors or skips), and the debug APK built successfully. This audit did not rerun Lint or device tests, make live-model calls, or resolve the recorded navigation timeout.
 
 
 ---
@@ -179,11 +223,17 @@ Application-controlled transitions prevent a generated sentence or late callback
 # 9. Future Improvements
 
 
-1. Validate real-device voice and model behaviour, resolve the remaining navigation UI-test failure and review Room dependency alignment.
+The following is the current development plan as of Week 10 (2026-11-13). The first new feature priority follows the Alpha report; the Week 11 discussion may refine its scope and sequence. These items are planned, not completed features.
 
-2. Decide and, if agreed, implement reliable background/lock-screen timer reminders and process-death recovery.
+1. **Cooking-session conversation memory:** Retain relevant questions and answers across step changes within one recipe session and keep different recipe sessions separate. The current six-message request context and history cleared on next/previous steps do not provide this feature. Agree retention/reset rules before implementation; persistent recovery is a separate decision.
 
-3. Decide the final scope of AI ingredient extraction, AI recipe rewriting and visual recognition; finish agreed accessibility, localization and attribution work before the planned Final submission.
+2. **Reliability and preparation:** Investigate the navigation UI-test timeout and Room dependency alignment, validate real-device voice/model behaviour and improve model configuration/error feedback. Review preparation readiness and its Shopping connection alongside the memory work.
+
+3. **Remaining feature scope:** Review serving-size conversion, personal recipe variants, weekly meals, substitutions and bilingual interaction. Background/lock-screen reminders, timer/process recovery, visual AI and wake-word interaction remain later proposals. AI ingredient extraction and recipe rewriting also remain subject to scope agreement; no completion is claimed.
+
+4. **Feedback and delivery:** Record the Week 11 feedback, agree owners and acceptance checks, and update [Weekly Progress](weekly-progress.md) and the [Development Timeline](project-outline.md#8-development-timeline). Confirm current official Beta/Final deadlines separately; the earlier dates in the timeline are historical planning targets.
+
+Complete agreed accessibility, localisation and attribution checks as part of the selected work. The open-source projects remain references according to the current attribution record; this plan does not imply that their code was integrated or that the teacher has accepted that approach.
 
 
 ---
@@ -266,7 +316,7 @@ We learned to distinguish build success, local logic tests, instrumented executi
 
 Effect on Technical Choices:
 
-We record dated checks and their limits, retain the unresolved navigation timeout, and plan separate device/model tests. This Week 10 documentation update does not claim a new test run or a fix for that failure.
+We record dated checks and their limits, retain the unresolved navigation timeout, and plan separate device/model tests. The separate 2026-11-13 audit reran the 116 JVM tests and debug build successfully. Lint, device/audio and live-provider checks were not rerun, and the navigation failure remains unresolved.
 
 
 ## Week 10 Documentation and Meeting Preparation

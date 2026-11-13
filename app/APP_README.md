@@ -20,7 +20,7 @@ If Android Studio's Run button is disabled, open `Group_26/app`, choose JDK 17 u
 
 ## Current behaviour
 
-- Browse and Ingredients use the bundled TheMealDB catalogue: 793 recipes captured on 2026-10-30. Searches work locally; images and optional AI features use their configured services. Recheck catalogue reevaluates the saved snapshot. [Collection and update instructions](../docs/technical-decisions.md#2-recipe-catalogue-metadata-and-matching) describe how to replace it.
+- Browse and Ingredients use the bundled TheMealDB catalogue: 793 recipes captured on 2026-10-30. Searches work locally; images and optional AI features use their configured services. Recheck catalogue reevaluates the saved snapshot. [Collection and update instructions](../docs/technical-decisions.md#recipe-catalogue-and-matching) describe how to replace it.
 - Initial entry can offer one local startup suggestion selected randomly using time and category/tags. Users can open or dismiss it. This selection does not apply saved preferences or AI; exact time rules are in [Technical Decisions](../docs/technical-decisions.md#startup-recipe-selection).
 - Saved preferences filter time, cuisine, flavour, diet and estimated difficulty. Missing nutrition or ambiguous ingredients are not treated as compliant. Estimated time and difficulty remain labelled. The light yellow theme leaves the four difficulty badge colours distinct.
 - Ingredients combines entered food with saved preferences, reports available and missing ingredients, and supports reshuffling results. Matching is by ingredient name, not quantity.
@@ -31,14 +31,14 @@ If Android Studio's Run button is disabled, open `Group_26/app`, choose JDK 17 u
 - Preparation lists the reviewed ingredients immediately. Optional AI suggests preparation tasks and equipment; users can edit, add, delete and check tasks. Starting with unfinished items requires confirmation. Entering preparation does not replace an existing cooking session or cancel its timer.
 - Preparation can add selected missing ingredients to Shopping. Shopping also supports recipe ingredients and manual entries, editing, purchased state and deletion. Room retains the list; repeated recipe entries are deduplicated while original amounts and source identities are preserved.
 - Cooking provides manual step controls, timers and English voice commands. Use voice accepts Next step, Previous step, I'm done, Repeat this step and Explain this step. Step changes require confirmation. AI answers do not advance steps or operate timers.
-- Settings configures the direct model connection. Local cooking controls work without a model key. See [AI configuration and request boundaries](../docs/technical-decisions.md#5-direct-ai-connection-and-credentials) and the [direct wire contract](../contracts/ai/alpha-direct-v1/README.md).
+- Settings configures the direct model connection. Local cooking controls work without a model key. See [AI configuration and request boundaries](../docs/technical-decisions.md#model-configuration-and-request-boundaries) and the [direct wire contract](../contracts/ai/alpha-direct-v1/README.md).
 - Settings → Developer tools → Prototype states provides isolated demonstrations using fixed dependencies.
 
 Room database v3 persists preferences, favorites and Shopping, including migrations from v1/v2. Cooking sessions, preparation drafts and temporary API credentials are held in memory; Activity recreation is not proof of process-death recovery.
 
-The reviewed recipe facts cover 20 recipes, including 17 verified total times and eight complete per-serving nutrition records. Facts apply only when source content fingerprints match. [Catalogue and matching boundaries](../docs/technical-decisions.md#2-recipe-catalogue-metadata-and-matching) explain unavailable fields and estimates.
+The reviewed recipe facts cover 20 recipes, including 17 verified total times and eight complete per-serving nutrition records. Facts apply only when source content fingerprints match. [Catalogue and matching boundaries](../docs/technical-decisions.md#recipe-catalogue-and-matching) explain unavailable fields and estimates.
 
-Current questions include up to six prior messages, but confirmed next/previous steps clear the visible message history. Full session-long memory is therefore still planned. Bilingual UI/audio/model alignment, wake-word activation, visual AI, background reminders and process-death recovery are also future work; see the [agreed plan](../docs/technical-decisions.md#11-agreed-development-plan). Expanded English/Chinese string resources do not by themselves complete those features.
+Current questions include up to six prior messages, but confirmed next/previous steps clear the visible message history. Full session-long memory is therefore still planned. Bilingual UI/audio/model alignment, wake-word activation, visual AI, background reminders and process-death recovery are also future work; see the [agreed plan](../docs/technical-decisions.md#9-future-improvements). Expanded English/Chinese string resources do not by themselves complete those features.
 
 ## Retained regression suite
 

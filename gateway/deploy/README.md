@@ -12,7 +12,7 @@ documentation edits were installed on the server.
 The deployment statements here are historical records, not a fresh check of the
 server or current Android acceptance. Maintenance and rollback commands are below.
 The current Android app uses the [direct model contract](../../contracts/ai/alpha-direct-v1/README.md)
-and the [current AI configuration](../../docs/technical-decisions.md#5-direct-ai-connection-and-credentials).
+and the [current AI configuration](../../docs/technical-decisions.md#model-configuration-and-request-boundaries).
 
 ## Initial release: online, with live calls closed
 

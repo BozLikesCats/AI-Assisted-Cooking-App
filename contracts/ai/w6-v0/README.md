@@ -1,6 +1,6 @@
 # W6 AI draft contract — schemaVersion 1
 
-Historical source: P06 pp.5,13,30,37 and Cao Xiang's Week 06 plan. This records the proposed client/gateway handoff as of 2026-10-21, when the gateway, budget and review were **not available/confirmed** and no paid request had been run. The current AI connection is described in the [direct API guide](../../../docs/alpha-direct-api.md).
+Historical source: P06 pp.5,13,30,37 and Cao Xiang's Week 06 plan. This records the proposed client/gateway handoff as of 2026-10-21, when the gateway, budget and review were **not available/confirmed** and no paid request had been run. The current AI connection is described in the [direct API guide](../../../docs/technical-decisions.md#model-configuration-and-request-boundaries).
 
 `POST {own-HTTPS-base}/v1/ai/{operation}`. Only `extractIngredients`, `prepareRecipe`, `askCooking` are live-client operations in W6. Bearer gateway access is optional per agreed deployment and exists in process memory only. Never distribute a provider key to the app. Redirects and automatic retries are disabled.
 

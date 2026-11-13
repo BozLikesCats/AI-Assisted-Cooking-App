@@ -16,7 +16,7 @@ AiReply; App request ID, prompt version and context come from the captured origi
 DirectModelAiClientTest checks HTTP mapping, input validation and the four immutable timer states
 using the frozen Alpha input with the new prompt version. Unsupported operations fail locally;
 there is no production gateway or fixed-answer fallback.
-See the [direct API guide](../../../docs/alpha-direct-api.md) for manual configuration and credential handling.
+See the [direct API guide](../../../docs/technical-decisions.md#model-configuration-and-request-boundaries) for manual configuration and credential handling.
 
 ## Failure and retry behavior (same contract version)
 

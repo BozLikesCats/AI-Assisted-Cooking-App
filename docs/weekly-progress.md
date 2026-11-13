@@ -107,7 +107,7 @@
 
 1. Diagnose the navigation failure, rerun the affected flow and review Room declaration/runtime alignment.
 2. Validate real-device voice and optional model paths, including permission and error handling; rehearse the connected recipe-to-cooking and Shopping demonstration.
-3. Receive the Week 11 in-person Alpha feedback, record the outcomes and prepare for the planned Beta on 2026-11-16.
+3. Receive the Week 11 in-person Alpha feedback, record the outcomes and confirm the current official Beta/Final deadlines. The earlier Beta target of 2026-11-16 is a historical team plan, not a verified official deadline.
 
 ------------------------------------
 
@@ -121,10 +121,12 @@
 - Improved the presentation of GitHub project documentation and Alpha submission content, checking the progress report and PPT against the implemented workflow, challenges, course knowledge and future plans. The repository document structure was restored in `6157b01` on 2026-11-11.
 - Added the required Learning Outcomes section to `technical-decisions.md` and corresponding reflections to the existing progress periods. The material now explains what was learned and how it informed the technical choices.
 - Organised the Week 11 meeting requirements and discussion outline: existing reference features, team additions, each member's work, known limitations and the remaining development plan. Group 26 is scheduled for Tuesday 2026-11-17, 14:20–14:30; all members must attend.
+- Audited the completed-feature statements against production code and commit references on 2026-11-13. A separate offline JDK 17 run passed all 116 JVM tests with zero failures/errors/skips and built the debug APK. Lint, device tests and live-model calls were not repeated; the known navigation failure remains unresolved.
+- Repaired broken document links, restored the referenced catalogue/startup/model-configuration explanations, marked unverified Beta/Final dates as historical and aligned the next-feature priority around cooking-session conversation memory. No application feature was changed.
 
 ## Learning Outcomes
 
-- **Repository documentation:** We learned to preserve the required structure while making actual progress, commit evidence and learning easy to find. Each member's commits support contribution discussions; a summary should not invent completed work or equal contribution percentages.
+- **Repository documentation:** We learned to preserve the required structure while making actual progress, commit evidence and learning easy to find. Heading changes require checking incoming links, and old planning dates must remain distinct from confirmed deadlines. Each member's commits support contribution discussions; a summary should not invent completed work or equal contribution percentages.
 - **Alpha material improvement:** Comparing the report/PPT with the code taught us to keep completed features, partial validation and future work separate. In particular, recent-step questions are not full session memory, and camera capture is not visual AI recognition.
 - **Meeting preparation:** A short feedback session needs a focused explanation of the working app, technical decisions and learning. Planning the English demonstration and sample data in advance leaves the slot available for progress and feedback.
 
@@ -141,8 +143,8 @@
 ### Student 2
 - **Name:** Cao Xiang
 - **GitHub Username:** xc927-code
-- **Work Completed:** Prepared this Week 10 update and the progress-linked learning reflections, using the Alpha report/PPT and meeting instructions to clarify work, limitations and preparation tasks.
-- **Related Commits / Pull Requests:** This documentation update; the published commit is identifiable in the repository history.
+- **Work Completed:** Prepared the Week 10 learning/progress update and consolidated the code-audit findings, document-link repairs and date/plan alignment, using the Alpha report/PPT and meeting instructions to clarify work, limitations and preparation tasks.
+- **Related Commits / Pull Requests:** `d486335`, `d695ebe`; the subsequent documentation-cleanup commit records the link/date/plan updates.
 - **Learning Outcomes:** Learning statements need to connect to implemented code and choices. Documentation must distinguish AI assistance, actual request/voice behaviour and future session-memory work.
 - **Week 11 Preparation:** Explain the current AI/voice and preparation paths, confirmation rules and service/device limitations.
 

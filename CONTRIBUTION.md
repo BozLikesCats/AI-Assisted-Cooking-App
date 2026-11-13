@@ -119,7 +119,7 @@ The team-provided maintenance summary is:
 - Correcting syntax.
 - Removing redundant parts.
 
-These four items describe maintenance assistance. The broader project-level AI-assisted development record remains in [Technical Decisions](docs/technical-decisions.md#9-ai-assisted-development-and-review); this summary does not replace it or imply that all code was independently hand-written. Each member remains responsible for understanding and explaining the code associated with their contribution.
+These four items describe maintenance assistance. The broader project-level AI-assisted development record remains in [Technical Decisions](docs/technical-decisions.md#6-ai-tools-usage); this summary does not replace it or imply that all code was independently hand-written. Each member remains responsible for understanding and explaining the code associated with their contribution.
 
 ## Summary and Confirmation
 
@@ -131,4 +131,4 @@ These four items describe maintenance assistance. The broader project-level AI-a
 
 The shared 8 November result of 116 passing JVM tests, successful APK builds and Lint with no errors belongs to the repository as a whole. It is not credited as a personal test run without supporting evidence. Instrumented/real-device/model validation and the recorded navigation failure remain bounded as described in [Weekly Progress](docs/weekly-progress.md).
 
-Session-long conversation memory, wake-word interaction, background timer delivery, visual AI and other items in the [agreed plan](docs/technical-decisions.md#11-agreed-development-plan) remain future work and are excluded from completed contributions. Member confirmation should check factual contribution statements, individual learning and actual review completion; it need not force equal hours or contribution percentages.
+Session-long conversation memory, wake-word interaction, background timer delivery, visual AI and other items in the [agreed plan](docs/technical-decisions.md#9-future-improvements) remain future work and are excluded from completed contributions. Member confirmation should check factual contribution statements, individual learning and actual review completion; it need not force equal hours or contribution percentages.
