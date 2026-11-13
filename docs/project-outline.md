@@ -145,6 +145,20 @@ Compose presents Browse, Ingredients, Saved, Shopping, Preferences, Settings, re
 These resources support recipe data, Android UI and storage, model assistance, images and native device interaction. The three GitHub repositories were studied as references; the project uses its own implementation.
 
 
+## Open Source Reference Capabilities
+
+The original planning documents, `Project_Overview.pdf` (pp. 1-3) and `Outline.pptx` (slide 6), identified one candidate recipe application and two component references. Their roles and the current implementation are:
+
+| Reference and type | Existing capabilities described by the reference | How Group 26 used it |
+|---|---|---|
+| [Food-Recipes-App](https://github.com/samehesmael277/Food-Recipes-App/blob/master/README.md) - recipe application and original candidate foundation | Recipe browsing, categories, cooking instructions and country information; YouTube links; favourites that can be viewed offline. The project uses Kotlin/MVVM, Retrofit, Room and TheMealDB. | A reference for recipe discovery, data access and favourites. Our Compose UI, data mapping, packaged catalogue and Room repositories are independently implemented. Combined preference/ingredient matching, startup suggestions and the review-to-cooking workflow are documented as our additions below. No source or assets were ported from this application. |
+| [SpeechAndText](https://github.com/ndenicolais/SpeechAndText/blob/master/README.md) - speech example application | Speech-to-text capture/display and saved text files; text-to-speech for typed/imported text, with voice pitch/rate controls. | A reference for Android speech input/output. Our controllers connect speech to recipe questions, spoken answers and confirmed local step commands. Its file-management screens and code were not incorporated. |
+| [openai-kotlin](https://github.com/aallam/openai-kotlin/blob/main/README.md) - API client library, not a recipe application | A Kotlin API client with coroutine and multiplatform support for model requests. | A reference for asynchronous client design. Our direct Alibaba Cloud Model Studio client uses Retrofit/OkHttp and is independent; openai-kotlin is not a project dependency. Recipe/step/timer context, response validation and request identities are implemented in our app. |
+
+Reference README descriptions were checked on 2026-11-13. Basic recipe browsing, favourites and generic speech input/output are existing capabilities that we implemented independently. Our feature additions are the project-specific combinations and workflows detailed in [Reference Baseline and Team Additions](technical-decisions.md#reference-baseline-and-team-additions), with links to the current code. They are not claims that those reference repositories were modified or that these capabilities are unique among all cooking apps.
+
+
+
 ---
 
 # 7. Technology Stack
@@ -232,3 +246,10 @@ The current production flow uses a direct model connection, native voice interac
 Reason:
 
 Local search works predictably without a network, and a direct model connection removes the self-hosted gateway from the current app setup. Persisted user-owned data survives normal relaunches. These changes require catalogue updates, temporary credential handling and separate process-recovery work.
+
+
+## Clarification of the Original Reference Plan
+
+Documentation updated: 2026-11-13.
+
+The original overview proposed evaluating Food-Recipes-App as a candidate foundation and reusing suitable components. The Alpha attribution record describes the actual outcome: an independent Kotlin/Compose application, with the three repositories used as references and no code or assets copied from them. The original proposal is therefore not evidence that the candidate application or client library was integrated. This clarification records how the implemented Alpha differs from the candidate-foundation proposal. The current features and their limits are compared in [Technical Decisions](technical-decisions.md#reference-baseline-and-team-additions).

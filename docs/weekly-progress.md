@@ -123,11 +123,12 @@
 - Organised the Week 11 meeting requirements and discussion outline: existing reference features, team additions, each member's work, known limitations and the remaining development plan. Group 26 is scheduled for Tuesday 2026-11-17, 14:20–14:30; all members must attend.
 - Audited the completed-feature statements against production code and commit references on 2026-11-13. A separate offline JDK 17 run passed all 116 JVM tests with zero failures/errors/skips and built the debug APK. Lint, device tests and live-model calls were not repeated; the known navigation failure remains unresolved.
 - Repaired broken document links, restored the referenced catalogue/startup/model-configuration explanations, marked unverified Beta/Final dates as historical and aligned the next-feature priority around cooking-session conversation memory. No application feature was changed.
+- Added the reference-to-implementation comparison from the original overview and outline: existing reference capabilities, independently implemented shared features, Group 26 additions, code entry points and remaining proposal gaps. This records existing Alpha work and changes in approach; no application feature was added.
 
 ## Learning Outcomes
 
 - **Repository documentation:** We learned to preserve the required structure while making actual progress, commit evidence and learning easy to find. Heading changes require checking incoming links, and old planning dates must remain distinct from confirmed deadlines. Each member's commits support contribution discussions; a summary should not invent completed work or equal contribution percentages.
-- **Alpha material improvement:** Comparing the report/PPT with the code taught us to keep completed features, partial validation and future work separate. In particular, recent-step questions are not full session memory, and camera capture is not visual AI recognition.
+- **Alpha material improvement:** Comparing the report/PPT with the code taught us to keep completed features, partial validation and future work separate. A candidate foundation in an outline does not establish actual code reuse; existing reference capabilities, independent implementation and team additions need separate evidence. Recent-step questions are not full session memory, and camera capture is not visual AI recognition.
 - **Meeting preparation:** A short feedback session needs a focused explanation of the working app, technical decisions and learning. Planning the English demonstration and sample data in advance leaves the slot available for progress and feedback.
 
 ## Individual Contributions
@@ -143,8 +144,8 @@
 ### Student 2
 - **Name:** Cao Xiang
 - **GitHub Username:** xc927-code
-- **Work Completed:** Prepared the Week 10 learning/progress update and consolidated the code-audit findings, document-link repairs and date/plan alignment, using the Alpha report/PPT and meeting instructions to clarify work, limitations and preparation tasks.
-- **Related Commits / Pull Requests:** `d486335`, `d695ebe`; the subsequent documentation-cleanup commit records the link/date/plan updates.
+- **Work Completed:** Prepared the Week 10 learning/progress update and consolidated code-audit findings, document-link repairs, date/plan alignment and reference-feature comparisons, using the original overview/outline, Alpha materials and meeting instructions to clarify work, limitations and preparation tasks.
+- **Related Commits / Pull Requests:** `d486335`, `d695ebe`, `ef0046b`; the subsequent reference-comparison commit records this clarification.
 - **Learning Outcomes:** Learning statements need to connect to implemented code and choices. Documentation must distinguish AI assistance, actual request/voice behaviour and future session-memory work.
 - **Week 11 Preparation:** Explain the current AI/voice and preparation paths, confirmation rules and service/device limitations.
 

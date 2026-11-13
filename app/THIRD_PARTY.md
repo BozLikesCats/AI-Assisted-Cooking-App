@@ -2,6 +2,8 @@
 
 The Week 06 UI code, fixture recipes, preset explanations and Compose Canvas illustrations were prepared with Codex assistance for Group 26. Later assistance also covered integration, debugging, tests, documentation and asset selection. Fixture timings are illustrative UI data, not verified cooking guidance. No code or images from Food-Recipes-App, SpeechAndText or openai-kotlin have been copied or integrated according to the project's attribution record; these were learning/design references. The direct Model Studio client is independent and openai-kotlin is not a project dependency.
 
+The original overview/outline candidates, their existing capabilities and our independent implementations/additions are compared in [Technical Decisions](../docs/technical-decisions.md#reference-baseline-and-team-additions). Basic recipe and speech capabilities are identified as shared foundations; the comparison does not claim that reference application code was modified.
+
 Versions are pinned in `gradle/libs.versions.toml`. On 2026-10-13, local Maven POM metadata for Material 3, Navigation Compose, Lifecycle ViewModel Compose, Activity Compose, Kotlin stdlib, Coroutines Android and AndroidX Test Runner declared Apache 2.0 licensing.
 
 | Dependency | Use | Source and license |
