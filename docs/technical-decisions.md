@@ -54,7 +54,7 @@ Android Studio and Gradle support development and builds; the emulator and test 
 
 Technology Used:
 
-Room v3 over SQLite for user-owned persistent data; a packaged TheMealDB recipe catalogue; process memory for active cooking state, drafts and temporary model configuration.
+Room over SQLite, with database schema version 3, for user-owned persistent data; a packaged TheMealDB recipe catalogue; process memory for active cooking state, drafts and temporary model configuration.
 
 Reason for Selection:
 

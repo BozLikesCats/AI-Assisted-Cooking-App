@@ -115,7 +115,7 @@ The app maps recipe-source data into models, parses free-text instructions into 
 
 Description:
 
-Room v3 stores preferences, favorite recipe snapshots and Shopping groups/entries. The recipe catalogue is a packaged snapshot. Cooking sessions, review/preparation drafts and temporary model credentials remain in memory; process-death recovery is not implemented.
+Room, with database schema version 3, stores preferences, favorite recipe snapshots and Shopping groups/entries. The recipe catalogue is a packaged snapshot. Cooking sessions, review/preparation drafts and temporary model credentials remain in memory; process-death recovery is not implemented.
 
 
 ---
