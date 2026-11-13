@@ -15,6 +15,12 @@
 - Established the Kotlin/Compose Android project, navigation, shared screens, state/event contracts and fixed recipe demonstrations during Weeks 6–7 (2026-10-12 to 2026-10-25).
 - Added recipe mapping, ingredient/cuisine/diet search, source-preserving step review, confirmed cooking handoff, an application-controlled timer and an early AI gateway/configuration workflow. Prototype navigation, confirmation, rotation and layout were exercised for those versions.
 
+## Learning Outcomes
+
+- **Project and UI foundation:** Building Compose screens and navigation taught us to separate displayed UI state, events and business transitions. ViewModels coordinate state; a screen should not independently advance cooking.
+- **Recipe data and search:** Mapping empty ingredient/measure fields and parsing varied instructions taught us to distinguish source data from application models and keep original text available for correction. Combining search conditions requires explicit candidate and exclusion rules.
+- **Cooking and network boundaries:** Timer/step confirmation and the early AI workflow taught us that a question or repeated callback must not directly change progress. Requests and device resources need lifecycle-aware cancellation and cleanup.
+
 ## Individual Contributions
 
 ### Student 1
@@ -22,18 +28,21 @@
 - **GitHub Username:** BozLikesCats
 - **Work Completed:** Implemented timer logic, multi-ingredient search, area and excluded-ingredient filters, and recipe step conversion.
 - **Related Commits / Pull Requests:** `c066cdb`, `0bb8fab`, `c7cad00`, `bb38de9`.
+- **Learning Outcomes:** Data mapping, multi-condition queries and timer state need clear rules. Ingredient names do not establish quantities, and timer expiry must remain separate from step advancement.
 
 ### Student 2
 - **Name:** Cao Xiang
 - **GitHub Username:** xc927-code
 - **Work Completed:** Integrated the early AI network/gateway and configuration workflow.
 - **Related Commits / Pull Requests:** `b501d56`, `202301f`.
+- **Learning Outcomes:** Network integration requires configuration validation, structured responses and handling of delayed or failed requests. External answers must remain separate from app-controlled actions.
 
 ### Student 3
 - **Name:** Hu Zhuoxu
 - **GitHub Username:** 24372224
 - **Work Completed:** Built the initial main screens, navigation and recipe UI integration.
 - **Related Commits / Pull Requests:** `2eac048`, `ff7dcc6`.
+- **Learning Outcomes:** Compose navigation and shared components need consistent state/event contracts. Original recipe information and editable working steps should be distinguishable in the interface.
 
 ## Challenges
 
@@ -58,6 +67,13 @@
 - Submitted the Alpha materials on 2026-11-08. The in-person demonstration and feedback are scheduled for Week 11.
 - As of 2026-11-05, 116 JVM tests passed, the debug app and test APK built, and Lint reported no errors but some warnings. Device runs recorded 61 passed cases, one failed case and one skipped case.
 
+## Learning Outcomes
+
+- **Persistence:** Room entities, DAOs, migrations and Flow taught us how committed preferences, favorite snapshots and Shopping records survive relaunches. Activity recreation and process-death recovery are different from persistent storage.
+- **AI and voice integration:** Current recipe/step identity, cancellation and confirmation are needed to reject outdated model or speech results. A valid answer should not directly operate a timer or change the step.
+- **Review and preparation:** Free-text instructions and AI preparation tasks remain suggestions until reviewed. Preserving the original source and an accepted snapshot prevents later edits or replies from silently changing an active cooking session.
+- **Resources and validation:** English/Chinese resources require complete interface and speech wiring. Passing JVM tests or building an APK does not prove real-device audio, live-model availability or reliable background reminders; failures and skipped cases remain recorded.
+
 ## Individual Contributions
 
 ### Student 1
@@ -65,18 +81,21 @@
 - **GitHub Username:** BozLikesCats
 - **Work Completed:** Implemented Room storage for favorites and preferences and added English/Chinese string resources.
 - **Related Commits / Pull Requests:** `467cfcc`, `0539283`, `9a7cb62`, `75b4af9`, `849c252`, `436b6b3`.
+- **Learning Outcomes:** Room separates persistent records from temporary state, while Flow keeps screens informed of stored changes. Locale resources support translation but do not alone complete bilingual behaviour.
 
 ### Student 2
 - **Name:** Cao Xiang
 - **GitHub Username:** xc927-code
 - **Work Completed:** Integrated direct AI and voice interaction, the startup recipe suggestion, Shopping and preparation.
 - **Related Commits / Pull Requests:** `94ce617`, `8b45ffe`, `e855dcb`, `5205324`, `cec6012`, `191d17c`, `f5c0e95`, `1c8edfe`.
+- **Learning Outcomes:** Direct AI and speech require bounded requests, explicit error states and rejection of stale callbacks. Preparation suggestions need reviewed inputs and editable outputs; they do not verify the user's physical supplies.
 
 ### Student 3
 - **Name:** Hu Zhuoxu
 - **GitHub Username:** 24372224
 - **Work Completed:** Developed the preference UI, saving interactions and recipe screen components and connected them to the app flow.
 - **Related Commits / Pull Requests:** `3ea5bca`, `ac7ea9a`, `355481f`, `ed44b9f`.
+- **Learning Outcomes:** Interfaces must distinguish applied preferences from unsaved drafts and expose save/retry feedback. Recipe previews, favorites and navigation need consistent source snapshots and observable state.
 
 ## Challenges
 
@@ -94,41 +113,65 @@
 
 # 🔵 Week 10–11 Progress
 
+**Current reporting point:** Week 10, updated on 2026-11-13. This entry records repository/Alpha-material improvement and preparation for Week 11. The feedback meeting has not yet taken place, and no additional application feature is claimed for this period.
+
 ## Overall Progress
 
 **Tasks Completed:**
--
--
+- Improved the presentation of GitHub project documentation and Alpha submission content, checking the progress report and PPT against the implemented workflow, challenges, course knowledge and future plans. The repository document structure was restored in `6157b01` on 2026-11-11.
+- Added the required Learning Outcomes section to `technical-decisions.md` and corresponding reflections to the existing progress periods. The material now explains what was learned and how it informed the technical choices.
+- Organised the Week 11 meeting requirements and discussion outline: existing reference features, team additions, each member's work, known limitations and the remaining development plan. Group 26 is scheduled for Tuesday 2026-11-17, 14:20–14:30; all members must attend.
+
+## Learning Outcomes
+
+- **Repository documentation:** We learned to preserve the required structure while making actual progress, commit evidence and learning easy to find. Each member's commits support contribution discussions; a summary should not invent completed work or equal contribution percentages.
+- **Alpha material improvement:** Comparing the report/PPT with the code taught us to keep completed features, partial validation and future work separate. In particular, recent-step questions are not full session memory, and camera capture is not visual AI recognition.
+- **Meeting preparation:** A short feedback session needs a focused explanation of the working app, technical decisions and learning. Planning the English demonstration and sample data in advance leaves the slot available for progress and feedback.
 
 ## Individual Contributions
 
 ### Student 1
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+- **Name:** Zhang Bo
+- **GitHub Username:** BozLikesCats
+- **Work Completed:** Updated the repository's project outline, technical decisions and progress documentation while restoring their original format.
+- **Related Commits / Pull Requests:** `6157b01`.
+- **Learning Outcomes:** Consistent templates make implementation, commit evidence and technical reasons easier to inspect when progress and learning sections are kept current.
+- **Week 11 Preparation:** Explain recipe data/search, persistence and timer choices under the existing API/data responsibilities.
 
 ### Student 2
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+- **Name:** Cao Xiang
+- **GitHub Username:** xc927-code
+- **Work Completed:** Prepared this Week 10 update and the progress-linked learning reflections, using the Alpha report/PPT and meeting instructions to clarify work, limitations and preparation tasks.
+- **Related Commits / Pull Requests:** This documentation update; the published commit is identifiable in the repository history.
+- **Learning Outcomes:** Learning statements need to connect to implemented code and choices. Documentation must distinguish AI assistance, actual request/voice behaviour and future session-memory work.
+- **Week 11 Preparation:** Explain the current AI/voice and preparation paths, confirmation rules and service/device limitations.
 
 ### Student 3
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+- **Name:** Hu Zhuoxu
+- **GitHub Username:** 24372224
+- **Work Completed:** Week 10 preparation is recorded at team level above; no separate new UI implementation is claimed here. The earlier UI/interaction contributions remain recorded in Weeks 6–9.
+- **Related Commits / Pull Requests:** No additional Week 10 UI commit is recorded at this reporting point; earlier references remain `2eac048`, `ff7dcc6`, `3ea5bca`, `ac7ea9a` and `355481f`.
+- **Learning Outcomes:** Explaining the UI requires distinguishing source instructions, editable drafts, applied preferences and visible error/retry states, together with the limits of existing UI tests.
+- **Week 11 Preparation:** Prepare the English interface walkthrough for navigation, review/cooking, preferences and favorites under the existing UI responsibilities.
 
 ## Challenges
 
--
+- Keep the GitHub records and Alpha explanations consistent while preserving the repository's original document format. The latest instructions require both an explicit technical Learning Outcomes section and learning linked to progress.
+- The navigation timeout, Room version alignment and real-device/model checks remain outstanding; this documentation/material update is not evidence that those issues have been resolved.
+- Repository updates are due Friday 2026-11-13 at 17:00 Beijing time. The meeting follows in Week 11, so feedback, attendance and a successful live demonstration must not be reported as completed Week 10 work.
+
+## Week 11 Meeting Preparation
+
+1. Attend the Group 26 slot on Tuesday 2026-11-17, 14:20–14:30, with all three members present.
+2. Before the session, install and run the latest app on an emulator or physical phone, set its language to English and preload any sample data needed. Completion of this device preparation has not been verified by this documentation update.
+3. Show the implemented recipe-to-cooking flow, explain the original reference basis and the team's additions, and have each member discuss the code and choices they worked on.
+4. Discuss Alpha work, subsequent progress, known limitations and plans for the remaining weeks. Record the actual feedback and agreed actions after the meeting.
 
 ## Plan for Weeks 12–13
 
-1.
-2.
-3.
+1. Record the Week 11 feedback and confirm the next implementation sequence. The Alpha report identifies cooking-session conversation memory as the first feature priority, including cross-step follow-ups and separate recipe sessions.
+2. Investigate the navigation regression, model configuration/error feedback and real-device voice/model behaviour; improve preparation readiness and its Shopping connection, then record the actual checks and learning.
+3. Review the remaining Alpha plans with the team: serving-size conversion, personal recipe variants, weekly meals, substitutions, bilingual interaction, timer recovery/reminders and later visual/wake-word features. These remain planned work, with scope and sequencing to be agreed after feedback.
 
 ------------------------------------
 

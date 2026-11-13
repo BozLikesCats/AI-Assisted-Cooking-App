@@ -184,3 +184,101 @@ Application-controlled transitions prevent a generated sentence or late callback
 2. Decide and, if agreed, implement reliable background/lock-screen timer reminders and process-death recovery.
 
 3. Decide the final scope of AI ingredient extraction, AI recipe rewriting and visual recognition; finish agreed accessibility, localization and attribution work before the planned Final submission.
+
+
+---
+
+# 10. Learning Outcomes
+
+
+The outcomes below relate to the implemented Alpha work and the Week 10 documentation review, updated on 2026-11-13. They connect the Alpha progress report and presentation to our technical choices. Full cooking-session memory, background reminders, process-death recovery, visual AI and wake-word interaction remain future work.
+
+
+## Recipe Data and Reviewed Instructions
+
+Work Applied:
+
+Mapped TheMealDB ingredient/measure fields into recipe models, combined search conditions, preserved original instructions and allowed users to review parsed steps.
+
+Learning Outcome:
+
+We learned to separate source data, application models and presentation. Empty fields and inconsistent numbering require explicit conversion rules, and a parsed step still needs user review. Ingredient-name matches do not establish available quantities; missing nutritional information and ambiguous dietary labels must remain unverified.
+
+Effect on Technical Choices:
+
+We use a dated local catalogue for predictable searches, retain source text and provenance, label estimates and freeze a reviewed snapshot before cooking. This makes automatic processing inspectable rather than allowing it to silently replace the original recipe.
+
+
+## Asynchronous Requests and Lifecycle
+
+Work Applied:
+
+Used ViewModels, coroutines and request/session checks for cooking questions and speech callbacks, applying the lifecycle and state concepts in Lecture 03.
+
+Learning Outcome:
+
+We learned that a technically valid response can become irrelevant after navigation or a step change. Cancellation, callback cleanup and identity checks are needed before updating the current screen. Structured JSON alone does not make a generated suggestion safe to execute.
+
+Effect on Technical Choices:
+
+We reject outdated results and keep step/timer transitions under application control and explicit confirmation. Recent-message context is not full session memory: the current message history is cleared on confirmed next/previous steps. Cross-step conversation retention therefore remains a separate development task.
+
+
+## Persistent Data and Temporary State
+
+Work Applied:
+
+Applied Room entities, DAOs, migrations and Flow from Lecture 09 to preferences, favorite snapshots and Shopping.
+
+Learning Outcome:
+
+We learned to choose storage according to how long data must survive. Saved user data should remain after relaunch, while an unfinished draft and an expiring credential have different requirements. Surviving Activity recreation does not prove that cooking state can recover after process death.
+
+Effect on Technical Choices:
+
+We persist committed user data in Room and keep the active cooking session, drafts and temporary model credentials in memory. Migrations preserve existing records. Background delivery and recovery require their own implementation and device checks rather than being inferred from the database or ViewModel.
+
+
+## Language Resources and Device Permissions
+
+Work Applied:
+
+Added English/Chinese string resources and requested microphone/camera access when needed, connecting Lectures 08 and 13 to the app.
+
+Learning Outcome:
+
+We learned that adding locale-specific resources is only part of localisation: screens, recognition, speech and model answers must also use consistent languages. Restricted device access can be denied or unavailable, so permission handling belongs in the normal interaction flow.
+
+Effect on Technical Choices:
+
+We use language resources and retain manual text/button alternatives when device access fails. The Week 11 demonstration must use English. Complete bilingual coverage and real-device speech quality remain to be verified.
+
+
+## Debugging and Validation Evidence
+
+Work Applied:
+
+Used JVM tests, debug builds, Lint and emulator checks to investigate recipe, storage and navigation behaviour, applying Lecture 14 debugging practices.
+
+Learning Outcome:
+
+We learned to distinguish build success, local logic tests, instrumented execution and real-service acceptance. Test doubles help reproduce failures but do not prove actual microphone/TTS or live-model behaviour. A failed or skipped test must remain visible in the progress record.
+
+Effect on Technical Choices:
+
+We record dated checks and their limits, retain the unresolved navigation timeout, and plan separate device/model tests. This Week 10 documentation update does not claim a new test run or a fix for that failure.
+
+
+## Week 10 Documentation and Meeting Preparation
+
+Work Applied:
+
+Improved GitHub documentation and the explanation of Alpha submission content, using the two-page progress report and updated presentation to prepare the Week 11 discussion.
+
+Learning Outcome:
+
+We learned to connect completed work with evidence, technical reasons and learning instead of listing features alone. Current results, known limitations and future plans need distinct wording. Individual contribution statements should be supported by each member's own commits and the code they can explain.
+
+Effect on Technical Choices:
+
+We preserve the repository's document template, add learning outcomes to the named course files and relate progress to reflection in [Weekly Progress](weekly-progress.md). The meeting will cover Alpha work and subsequent progress; preparing its agenda is recorded now, while attendance, live demonstration and feedback outcomes remain future events.
