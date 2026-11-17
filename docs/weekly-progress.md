@@ -172,6 +172,17 @@
 
 ## Plan for Weeks 12–13
 
+### Implementation update — 2026-11-17
+
+- Implemented the subsequently approved account scope: verified email registration, login, reset, logout/switch, mandatory authentication and offline access for an existing session. Android stores encrypted tokens; the new backend stores password/session hashes and rate-limited verification challenges.
+- Added Room v4 account records, per-account queues/cursors and a confirmed one-account import of legacy preferences, favorites and Shopping. Cloud sync uses server receipt order, durable deletion markers and idempotent retries. Account changes clear the cooking/draft/voice/timer ViewModel scope.
+- Pre-publication local verification: 119 JVM cases passed; debug app/test APKs and Lint passed (warnings remain). On a new isolated API 36 emulator, all 19 account/storage device cases and four selected existing settings/review/voice/timer cases passed. The backend's 13 tests passed using temporary SQLite and an in-memory mailbox. The production login screen was also opened and visually checked. These selected device checks do not resolve or reclassify the previously recorded navigation timeout.
+- For the requested `Log in` upload, all functionality is retained and three representative new test files are selected: `AccountStorageTest`, `AccountRuntimeTest` and `backend/test_service.py`, alongside updates to existing preference/migration tests. The local UI and ViewModel-scope test files are excluded; the published set therefore contains 118 JVM cases and 18 of the 19 account/storage device cases from the verification above.
+- Prepared a separate systemd service, a path-only Caddy insertion, SMTP environment template and deployment/rollback instructions. The sender and test recipient have been confirmed. Live deployment and real Gmail delivery remain pending authorized SSH access and server-side SMTP credentials. No real verification email was sent.
+- Learning: local persistence alone does not establish ownership. Binding repository instances and queued operations to a stable user ID prevents account-switch leakage; applying ACKs/cursors atomically prevents replay from losing pending edits. Simulated transport failures and real-device storage checks cover different boundaries from live infrastructure acceptance.
+
+The earlier plan below remains historical context; this account work was selected by the project owner after that reporting point.
+
 1. Record the Week 11 feedback and confirm the next implementation sequence. The Alpha report identifies cooking-session conversation memory as the first feature priority, including cross-step follow-ups and separate recipe sessions.
 2. Investigate the navigation regression, model configuration/error feedback and real-device voice/model behaviour; improve preparation readiness and its Shopping connection, then record the actual checks and learning.
 3. Review the remaining Alpha plans with the team: serving-size conversion, personal recipe variants, weekly meals, substitutions, bilingual interaction, timer recovery/reminders and later visual/wake-word features. These remain planned work, with scope and sequencing to be agreed after feedback.

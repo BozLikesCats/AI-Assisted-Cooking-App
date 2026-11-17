@@ -1,0 +1,8 @@
+# Merge INSIDE the existing bind.bestpresentapp.cn site block.
+# Preserve the site's other routes, including /group26-ai/ and /health.
+handle_path /group26-account/* {
+    request_body {
+        max_size 2MB
+    }
+    reverse_proxy 127.0.0.1:18027
+}

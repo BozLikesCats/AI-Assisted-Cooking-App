@@ -78,6 +78,7 @@ class PreferencesViewModel(private val repository: UserPreferencesRepository) : 
     private val mutableState = MutableStateFlow(PreferencesUiState())
     val state = mutableState.asStateFlow()
     private var loadJob: Job? = null
+    private var observeJob: Job? = null
 
     init { load() }
 
@@ -88,6 +89,20 @@ class PreferencesViewModel(private val repository: UserPreferencesRepository) : 
             try {
                 val saved = repository.get()
                 mutableState.value = PreferencesUiState(saved = saved, loadStatus = PreferencesLoadStatus.READY)
+                observeJob?.cancel()
+                observeJob = viewModelScope.launch {
+                    try {
+                        repository.observe().collect { remote ->
+                            mutableState.update { current ->
+                                if (remote == current.saved) current
+                                else if (current.hasChanges || current.isSaving) current.copy(saved = remote,
+                                    message = "Saved preferences changed. Your draft is kept; save to apply it.")
+                                else current.copy(saved = remote, draft = remote.toPreferenceValues())
+                            }
+                        }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { mutableState.update { it.copy(message = "Preference updates could not be read. Reopen the app to retry.") } }
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 mutableState.update { it.copy(loadStatus = PreferencesLoadStatus.ERROR,

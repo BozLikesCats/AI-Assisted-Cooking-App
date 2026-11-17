@@ -3,6 +3,7 @@ package com.group26.aicooking.domain.model
 import com.group26.aicooking.domain.usecase.normalizeIngredientName
 import java.util.UUID
 
+@kotlinx.serialization.Serializable
 data class ShoppingEntry(
     val id: String,
     val name: String,

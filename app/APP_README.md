@@ -20,6 +20,8 @@ If Android Studio's Run button is disabled, open `Group_26/app`, choose JDK 17 u
 
 ## Current behaviour
 
+- Production entry requires an email account. Registration verifies an email code; login, password reset, logout and switching accounts are available. A previously logged-in device can work offline until its session expires. The [account backend](../backend/README.md) must be deployed/configured before real registration and login work; local synthetic tests do not establish live availability.
+- Settings → Account & sync shows the current email, pending operations, last successful sync and retry controls. Preferences, original favorite snapshots and Shopping are isolated by account and synchronized. Offline writes stay queued under their original owner after logout; the last new operation received by the server wins per record. Old local data is imported only after explicit confirmation and an initial account sync, once for one account.
 - Browse and Ingredients use the bundled TheMealDB catalogue: 793 recipes captured on 2026-10-30. Searches work locally; images and optional AI features use their configured services. Recheck catalogue reevaluates the saved snapshot. [Collection and update instructions](../docs/technical-decisions.md#recipe-catalogue-and-matching) describe how to replace it.
 - Initial entry can offer one local startup suggestion selected randomly using time and category/tags. Users can open or dismiss it. This selection does not apply saved preferences or AI; exact time rules are in [Technical Decisions](../docs/technical-decisions.md#startup-recipe-selection).
 - Saved preferences filter time, cuisine, flavour, diet and estimated difficulty. Missing nutrition or ambiguous ingredients are not treated as compliant. Estimated time and difficulty remain labelled. The light yellow theme leaves the four difficulty badge colours distinct.
@@ -34,7 +36,7 @@ If Android Studio's Run button is disabled, open `Group_26/app`, choose JDK 17 u
 - Settings configures the direct model connection. Local cooking controls work without a model key. See [AI configuration and request boundaries](../docs/technical-decisions.md#model-configuration-and-request-boundaries) and the [direct wire contract](../contracts/ai/alpha-direct-v1/README.md).
 - Settings → Developer tools → Prototype states provides isolated demonstrations using fixed dependencies.
 
-Room database v3 persists preferences, favorites and Shopping, including migrations from v1/v2. Cooking sessions, preparation drafts and temporary API credentials are held in memory; Activity recreation is not proof of process-death recovery.
+Room database v4 adds account records, a durable outbox, sync cursors and a legacy-import claim, including migrations from v1/v2/v3. Original tables are retained for explicit import. Cooking sessions, preparation drafts and temporary API credentials are held in memory; they are cleared on account changes and are not synchronized. Activity recreation is not proof of process-death recovery. Login tokens are encrypted with Android Keystore, and Android backup remains disabled.
 
 The reviewed recipe facts cover 20 recipes, including 17 verified total times and eight complete per-serving nutrition records. Facts apply only when source content fingerprints match. [Catalogue and matching boundaries](../docs/technical-decisions.md#recipe-catalogue-and-matching) explain unavailable fields and estimates.
 
@@ -42,7 +44,7 @@ Current questions include up to six prior messages, but confirmed next/previous 
 
 ## Retained regression suite
 
-The 2026-11-05 cleanup keeps **15 of 76 automated test files (19.7%)**: 11 JVM files and four device files. The original total included two retired gateway test files. Required runners, fixtures and shared actions are not counted as test files. Selection prioritizes current workflows, request boundaries and stored-data integrity; fewer tests also means less regression coverage.
+The 2026-11-05 cleanup retained **15 of 76 automated test files (19.7%)**: 11 JVM files and four device files. The representative account tests selected for the 2026-11-17 upload add two device files and one backend test file; existing preference and migration tests are updated. Additional UI and ViewModel-lifecycle tests were verified locally but are not included in this selection. Required runners, fixtures and shared actions are not counted as test files.
 
 | Test file | Main coverage |
 | --- | --- |
@@ -61,6 +63,8 @@ The 2026-11-05 cleanup keeps **15 of 76 automated test files (19.7%)**: 11 JVM f
 | CookingVoiceUiTest | Voice confirmation, stale callbacks, permission and playback failures |
 | RoomLocalStorageTest | Real database preferences/favorites, reopen and corruption handling |
 | ShoppingStorageTest | v1/v2 migrations, transactions and persistent Shopping data |
+| AccountStorageTest | v1/v2/v3 migrations, isolation, import, durable outbox and encrypted sessions |
+| AccountRuntimeTest | Two-device synchronization, offline account switches, response-loss retries and malformed remote data |
 
 The JVM suite uses local data and synthetic HTTP responses. Removed exploratory live-service tests and retired gateway tests are no longer part of the suite.
 
@@ -73,4 +77,4 @@ $runId = "offline-" + [guid]::NewGuid().ToString("N")
 
 `IsolatedTestRunner` installs fixed dependencies before Activity startup. Use `-Pandroid.testInstrumentationRunnerArguments.class=package.Test#method` to select a test. Device substitutes do not establish real microphone, TTS, camera or supplier availability.
 
-Optional screenshot checks use `tools/verify_ui.py`; supply `--adb`, `--device`, `--output` and a unique `--run-id`. Outputs belong under `app/build/reports/ui`. The helper restores display and keyboard settings. `tools/check_process_restore.py` checks loss of in-memory cooking state after process death; `tools/check_preference_restore.py` checks saved preferences on its dedicated emulator. These manual diagnostic tools are separate from the 15-file automated suite.
+Optional screenshot checks use `tools/verify_ui.py`; supply `--adb`, `--device`, `--output` and a unique `--run-id`. Outputs belong under `app/build/reports/ui`. The helper restores display and keyboard settings. `tools/check_process_restore.py` and `tools/check_preference_restore.py` predate the production login gate; their old navigation assumptions need updating before using them for account acceptance. These manual diagnostic tools are separate from the automated suite.

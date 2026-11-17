@@ -9,6 +9,7 @@ data class RecipeQuery(
     val specialRequirements: Set<SpecialRequirement>? = null,
 )
 
+@kotlinx.serialization.Serializable
 enum class SpecialRequirement {
     VEGETARIAN,
     VEGAN,

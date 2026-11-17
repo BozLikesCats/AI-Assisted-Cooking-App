@@ -28,6 +28,7 @@ class AppDependencies(
     val startupRecommendationEnabled: Boolean = false,
     val localTimeProvider: () -> LocalTime = { LocalTime.now() },
     val createShoppingRepository: (Context) -> ShoppingListRepository = fixedShoppingFactory(),
+    val requiresAuthentication: Boolean = false,
 ) {
     companion object {
         fun production(): AppDependencies {
@@ -37,7 +38,7 @@ class AppDependencies(
                 { context -> LocalRepositories.create(context.applicationContext).preferences },
                 { context -> LocalRepositories.create(context.applicationContext).favorites },
                 startupRecommendationEnabled = true,
-                createShoppingRepository = { context -> LocalRepositories.create(context).shopping })
+                createShoppingRepository = { context -> LocalRepositories.create(context).shopping }, requiresAuthentication = true)
         }
         fun fixed(recipes: RecipeDataSource = DemoRecipeDataSource(),
             preferences: UserPreferencesRepository = InMemoryUserPreferencesRepository(),

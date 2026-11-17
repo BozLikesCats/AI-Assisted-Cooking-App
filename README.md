@@ -3,7 +3,7 @@
 
 See the [project outline](docs/project-outline.md) and [review feedback](docs/feedback.md) for the team's scope and course requirements. Current setup and verification commands are in the [Android app guide](app/APP_README.md).
 
-The latest repository documentation review is dated **13 November 2026**. The application source baseline remains `436b6b3`; the November 13 updates cover documentation and a separate code/test audit. Read [Weekly Progress](docs/weekly-progress.md) for actual work and dated verification, [Technical Decisions](docs/technical-decisions.md) for implementation reasons and the agreed next plan, and [contribution evidence](CONTRIBUTION.md) for member-review boundaries.
+The latest implementation update is dated **17 November 2026**: email accounts, owner-scoped offline storage and cloud synchronization have been added locally. Live account-service deployment and Gmail delivery acceptance still require server/SMTP configuration; see the [account service guide](backend/README.md). Read [Weekly Progress](docs/weekly-progress.md) for dated verification, [Technical Decisions](docs/technical-decisions.md) for implementation reasons, and [contribution evidence](CONTRIBUTION.md) for member-review boundaries.
 
 Earlier W6 AI/device notes and the [draft contract](contracts/ai/w6-v0/README.md) describe historical work. Their separate local plan/execution files are no longer tracked; current production setup uses the [direct model contract](contracts/ai/alpha-direct-v1/README.md), not the historical gateway. Real-device and live-model acceptance remain separate from fixed tests.
 

@@ -10,13 +10,16 @@ import com.group26.aicooking.data.local.dao.FavoriteDao
 import com.group26.aicooking.data.local.dao.UserPreferencesDao
 import com.group26.aicooking.data.local.entity.FavoriteEntity
 import com.group26.aicooking.data.local.entity.UserPreferencesEntity
+import com.group26.aicooking.account.*
 
 @Database(
-    entities = [FavoriteEntity::class, UserPreferencesEntity::class, ShoppingGroupEntity::class, ShoppingEntryEntity::class],
-    version = 3,
+    entities = [FavoriteEntity::class, UserPreferencesEntity::class, ShoppingGroupEntity::class, ShoppingEntryEntity::class,
+        AccountRecord::class, PendingOperation::class, AccountSync::class, LegacyImport::class],
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
+    abstract fun accountDao(): AccountDao
     abstract fun favoriteDao(): FavoriteDao
     abstract fun shoppingDao(): ShoppingDao
     abstract fun userPreferencesDao(): UserPreferencesDao
@@ -35,6 +38,16 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_shopping_entries_groupKey ON shopping_entries(groupKey)")
             }
         }
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS account_records (ownerId TEXT NOT NULL, kind TEXT NOT NULL, recordId TEXT NOT NULL, payload TEXT, version INTEGER NOT NULL, PRIMARY KEY(ownerId,kind,recordId))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS account_outbox (sequence INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, ownerId TEXT NOT NULL, operationId TEXT NOT NULL, kind TEXT NOT NULL, recordId TEXT NOT NULL, payload TEXT, insertOnly INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_account_outbox_ownerId_operationId ON account_outbox(ownerId,operationId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_account_outbox_ownerId_kind_recordId ON account_outbox(ownerId,kind,recordId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS account_sync (ownerId TEXT NOT NULL PRIMARY KEY, cursor INTEGER NOT NULL, lastSuccess INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS legacy_import (id INTEGER NOT NULL PRIMARY KEY, ownerId TEXT NOT NULL)")
+            }
+        }
         @Volatile private var instance: AppDatabase? = null
 
         fun getInstance(context: Context): AppDatabase = instance ?: synchronized(this) {
@@ -42,7 +55,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 DATABASE_NAME,
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }

@@ -85,6 +85,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                 route.startsWith("recipe/") -> "Recipe details"
                 route == "preferences" -> "Preferences"
                 route == "settings" -> "Settings"
+                route == "account" -> stringResource(com.group26.aicooking.R.string.account_title)
                 else -> "Prototype states"
             }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 expandedHeight = appBarHeight,
@@ -138,9 +139,9 @@ fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
 }
 
 @Composable
-fun CookingApp(dependencies: AppDependencies) {
+fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean) -> Unit)? = null) {
     val nav = rememberNavController()
-    // These main-flow instances are Activity-owned, outside all navigation entries.
+    // Main-flow instances share the supplied account scope, outside navigation entries.
     val context = LocalContext.current.applicationContext
     val startup: StartupRecommendationViewModel = viewModel(factory = viewModelFactory {
         initializer { StartupRecommendationViewModel(dependencies.recipes,
@@ -302,7 +303,13 @@ fun CookingApp(dependencies: AppDependencies) {
             composable("shopping") { AppPage("shopping", back, ::navigate) {
                 ShoppingScreen(shoppingState, shopping) { navigate("recipes") }
             } }
-            composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(dependencies = dependencies, onRegisterSource = recipes::registerSource) { navigate("prototype") } } }
+            composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(dependencies = dependencies,
+                onAccount = if (accountPage != null) ({ navigate("account") }) else null,
+                onRegisterSource = recipes::registerSource) { navigate("prototype") } } }
+            composable("account") { AppPage("account", back, ::navigate) {
+                accountPage?.invoke(preferenceState.hasChanges || reviewState.dirty ||
+                    checklistState.snapshot != null && !checklistState.started || cookingState.preview != null && !cookingState.completed)
+            } }
             composable("prototype") { AppPage("prototype", back, ::navigate) { PrototypeGalleryScreen { navigate("sample/$it") } } }
             composable("sample/{scenario}") { stack -> PrototypeScenarioHost(stack.arguments?.getString("scenario").orEmpty(), back) }
             composable("recipe/{recipeId}?origin={origin}") { backStack ->

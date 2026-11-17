@@ -16,8 +16,10 @@ runner = "1.6.2"
 camerax = "1.5.3"
 coil = "3.2.0"
 roomKtx = "2.8.5"
+work = "2.10.1"
 
 [libraries]
+work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }

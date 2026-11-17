@@ -7,7 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import android.graphics.Color
-import com.group26.aicooking.ui.CookingApp
+import com.group26.aicooking.account.AccountApp
 import com.group26.aicooking.ui.theme.CookingTheme
 
 class MainActivity : ComponentActivity() {
@@ -19,6 +19,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         val dependencies = AppDependencyProvider.current()
-        setContent { CookingTheme { CookingApp(dependencies) } }
+        setContent { CookingTheme { AccountApp(dependencies) } }
     }
 }

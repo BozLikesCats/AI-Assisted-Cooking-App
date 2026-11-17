@@ -1,5 +1,6 @@
 package com.group26.aicooking.domain.model
 
+@kotlinx.serialization.Serializable
 data class UserPreferences(
     val time: String = PreferenceOptions.ANY_TIME,
     val flavors: Set<String> = emptySet(),

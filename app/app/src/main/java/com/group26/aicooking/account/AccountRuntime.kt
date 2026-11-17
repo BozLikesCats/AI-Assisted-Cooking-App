@@ -1,0 +1,233 @@
+package com.group26.aicooking.account
+
+import android.content.Context
+import androidx.room.withTransaction
+import androidx.work.*
+import com.group26.aicooking.data.local.AppDatabase
+import com.group26.aicooking.data.local.RecipeSnapshotCodec
+import com.group26.aicooking.domain.model.ShoppingEntry
+import com.group26.aicooking.domain.model.UserPreferences
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.*
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+data class AccountState(val loading: Boolean = true, val session: AccountSession? = null, val epoch: Long = 0,
+    val busy: Boolean = false, val error: String? = null, val info: String? = null)
+enum class SyncPhase { IDLE, SYNCING, SYNCED, PENDING, OFFLINE, ERROR }
+data class SyncState(val phase: SyncPhase = SyncPhase.IDLE, val pending: Int = 0, val lastSuccess: Long = 0, val error: String? = null)
+
+class AccountRuntime internal constructor(context: Context,
+    private val api: AccountApi = AccountApi(),
+    val database: AppDatabase = AppDatabase.getInstance(context.applicationContext),
+    private val vault: SessionVault = SessionVault(context.applicationContext),
+    private val enqueueWork: (() -> Unit)? = null,
+) {
+    private val context = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    @Volatile private var contents = VaultContents()
+    private val vaultLock = Mutex()
+    private val dao = database.accountDao()
+    private val mutable = MutableStateFlow(AccountState())
+    val state = mutable.asStateFlow()
+    private val syncMutable = MutableStateFlow(SyncState())
+    val sync = syncMutable.asStateFlow()
+    private val syncLock = Mutex()
+    private var pendingObserver: Job? = null
+    private var foregroundSync: Job? = null
+
+    init {
+        scope.launch {
+            try {
+                contents = withContext(Dispatchers.IO) { vault.read() }
+                val restored = contents.session?.takeUnless { it.expired() }
+                if (restored == null && contents.session != null) persist { it.copy(session = null) }
+                mutable.value = AccountState(loading = false, session = restored)
+                observePending(restored)
+                schedule()
+            } catch (_: Exception) { mutable.value = AccountState(loading = false, error = "LOCAL_STORAGE") }
+        }
+    }
+    private suspend fun persist(transform: (VaultContents) -> VaultContents) = vaultLock.withLock {
+        val next = transform(contents)
+        withContext(Dispatchers.IO) { vault.write(next) }
+        contents = next
+    }
+    private fun observePending(session: AccountSession?) {
+        pendingObserver?.cancel()
+        syncMutable.value = SyncState()
+        if (session == null) return
+        pendingObserver = scope.launch {
+            val last = dao.sync(session.userId)?.lastSuccess ?: 0
+            if (state.value.session?.token != session.token) return@launch
+            syncMutable.update { it.copy(lastSuccess = last) }
+            dao.pendingCount(session.userId).collect { count ->
+                if (state.value.session?.token == session.token) syncMutable.update {
+                    it.copy(pending = count, phase = if (count > 0 && it.phase in setOf(SyncPhase.IDLE, SyncPhase.SYNCED)) SyncPhase.PENDING else it.phase)
+                }
+            }
+        }
+    }
+    private fun operation(block: suspend () -> Unit) {
+        if (state.value.busy || state.value.loading) return
+        mutable.update { it.copy(busy = true, error = null, info = null) }
+        scope.launch {
+            try { block() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { mutable.update { it.copy(error = (e as? AccountFailure)?.code ?: if (e is IOException) "NETWORK" else "LOCAL_STORAGE") } }
+            finally { mutable.update { it.copy(busy = false) } }
+        }
+    }
+    fun clearMessage() { mutable.update { it.copy(error = null, info = null) } }
+    fun requestCode(email: String, purpose: String, receive: (CodeReply) -> Unit) = operation {
+        val response = api.post("auth/code", buildJsonObject { put("email", email.trim()); put("purpose", purpose) })
+        receive(accountJson.decodeFromJsonElement(response))
+        mutable.update { it.copy(info = "CODE_SENT") }
+    }
+    fun authenticate(email: String, password: String, challenge: String? = null, code: String = "", reset: Boolean = false) = operation {
+        val path = if (reset) "password-reset" else if (challenge != null) "register" else "login"
+        val response = api.post("auth/$path", buildJsonObject {
+            put("email", email.trim()); put("password", password)
+            if (challenge != null) { put("challengeId", challenge); put("code", code) }
+        })
+        if (reset) mutable.update { it.copy(info = "PASSWORD_RESET") }
+        else {
+            val session = accountJson.decodeFromJsonElement<AccountSession>(response)
+            require(session.userId.isNotBlank() && session.token.isNotBlank() && !session.expired())
+            persist { it.copy(session = session) }
+            mutable.update { it.copy(session = session, epoch = it.epoch + 1) }
+            observePending(session)
+            requestSync()
+        }
+    }
+    fun signOut() = operation {
+        val previous = state.value.session ?: return@operation
+        foregroundSync?.cancel()
+        persist { it.copy(session = null, revocations = (it.revocations + previous.token).distinct()) }
+        mutable.update { it.copy(session = null, epoch = it.epoch + 1) }
+        observePending(null)
+        schedule()
+    }
+    private suspend fun expire(session: AccountSession) {
+        if (state.value.session?.token != session.token) return
+        persist { if (it.session?.token == session.token) it.copy(session = null) else it }
+        if (state.value.session?.token != session.token) return
+        mutable.update { it.copy(session = null, epoch = it.epoch + 1, error = "SESSION_INVALID") }
+        observePending(null)
+    }
+    fun repositories(ownerId: String) = AccountRepositories(database, ownerId) { schedule(); requestSync() }
+    fun requestSync() {
+        if (foregroundSync?.isActive == true || state.value.loading) return
+        foregroundSync = scope.launch { synchronize() }
+    }
+    fun schedule() {
+        if (enqueueWork != null) { enqueueWork.invoke(); return }
+        val request = OneTimeWorkRequestBuilder<AccountSyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
+        // Append so a write racing the end of an existing worker cannot lose its wakeup.
+        WorkManager.getInstance(context).enqueueUniqueWork("account-sync", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
+    private suspend fun applyRemote(owner: String, record: SyncRecord) {
+        require(record.version > 0 && record.recordId.isNotBlank())
+        require(record.kind in setOf("favorite", "preferences", "shopping_entry", "shopping_group"))
+        // Validate before committing a cursor: malformed remote data must not break local observers.
+        record.payload?.let { payload ->
+            when (record.kind) {
+                "favorite" -> {
+                    val data = accountJson.decodeFromJsonElement<FavoritePayload>(payload)
+                    val recipe = RecipeSnapshotCodec.decodeSaved(data.recipeSnapshotJson, data.savedAtEpochMillis).recipe
+                    require(recipe.id == record.recordId && recipe.title.isNotBlank())
+                }
+                "preferences" -> {
+                    require(record.recordId == "settings")
+                    accountJson.decodeFromJsonElement<UserPreferences>(payload)
+                }
+                "shopping_entry" -> {
+                    val entry = accountJson.decodeFromJsonElement<ShoppingEntry>(payload)
+                    require(entry.id == record.recordId && entry.key.isNotEmpty())
+                }
+                "shopping_group" -> accountJson.decodeFromJsonElement<GroupPayload>(payload)
+            }
+        }
+        val previous = dao.remote(owner, record.kind, record.recordId)
+        if (previous == null || record.version > previous.version)
+            dao.put(AccountRecord(owner, record.kind, record.recordId, record.payload?.toString(), record.version))
+    }
+    /** False means retryable transport failure; invalid records remain queued with a visible error. */
+    suspend fun synchronize(): Boolean = syncLock.withLock {
+        state.first { !it.loading }
+        val session = state.value.session
+        fun current() = session != null && state.value.session?.token == session.token
+        try {
+            for (token in contents.revocations.toList()) {
+                api.post("auth/logout", token = token)
+                withContext(Dispatchers.Main.immediate) { persist { it.copy(revocations = it.revocations - token) } }
+            }
+            if (session == null) return@withLock true
+            if (session.expired()) { withContext(Dispatchers.Main.immediate) { expire(session) }; return@withLock true }
+            syncMutable.update { it.copy(phase = SyncPhase.SYNCING, error = null) }
+            api.me(session.token)
+            while (current()) {
+                val pending = dao.pending(session.userId)
+                if (pending.isEmpty()) break
+                var bytes = 0
+                val batch = pending.takeWhile { row -> bytes += (row.payload?.toByteArray()?.size ?: 0) + 2048; bytes < 1_800_000 }
+                check(batch.isNotEmpty())
+                val operations = batch.map { SyncOperation(it.operationId, it.kind, it.recordId,
+                    it.payload?.let { text -> accountJson.parseToJsonElement(text).jsonObject }, it.insertOnly) }
+                val response = api.push(session.token, PushRequest(operations))
+                if (!current()) return@withLock true
+                require(response.acknowledged.size == operations.size && response.acknowledged.map { it.operationId }.toSet() == operations.map { it.operationId }.toSet())
+                database.withTransaction {
+                    response.acknowledged.forEach { ack ->
+                        val sent = operations.single { it.operationId == ack.operationId }
+                        require(ack.record.kind == sent.kind && ack.record.recordId == sent.recordId)
+                        applyRemote(session.userId, ack.record)
+                        dao.acknowledge(session.userId, ack.operationId)
+                    }
+                }
+            }
+            while (current()) {
+                val previous = dao.sync(session.userId) ?: AccountSync(session.userId)
+                val response = api.pull(session.token, previous.cursor)
+                if (!current()) return@withLock true
+                require(response.cursor >= previous.cursor && (!response.hasMore || response.cursor > previous.cursor))
+                require(response.changes.all { it.version > previous.cursor && it.version <= response.cursor })
+                database.withTransaction {
+                    response.changes.forEach { applyRemote(session.userId, it) }
+                    dao.setSync(previous.copy(cursor = response.cursor,
+                        lastSuccess = if (response.hasMore) previous.lastSuccess else System.currentTimeMillis()))
+                }
+                if (!response.hasMore) break
+            }
+            if (current()) syncMutable.update { it.copy(phase = if (it.pending > 0) SyncPhase.PENDING else SyncPhase.SYNCED,
+                lastSuccess = System.currentTimeMillis(), error = null) }
+            true
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if (current() && e is AccountFailure && e.status == 401) {
+                withContext(Dispatchers.Main.immediate) { expire(checkNotNull(session)) }
+                return@withLock true
+            }
+            val retry = e is IOException && (e !is AccountFailure || e.status == 429 || e.status >= 500)
+            if (current()) syncMutable.update { it.copy(phase = if (retry) SyncPhase.OFFLINE else SyncPhase.ERROR,
+                error = (e as? AccountFailure)?.code ?: "NETWORK") }
+            !retry
+        }
+    }
+    companion object {
+        @Volatile private var instance: AccountRuntime? = null
+        fun get(context: Context) = instance ?: synchronized(this) {
+            instance ?: AccountRuntime(context).also { instance = it }
+        }
+    }
+    internal fun close() { scope.cancel() }
+}
+
+class AccountSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result = if (AccountRuntime.get(applicationContext).synchronize()) Result.success() else Result.retry()
+}

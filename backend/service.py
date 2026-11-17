@@ -1,0 +1,385 @@
+"""Account and personal-data service. No model calls or shared gateway state."""
+from contextlib import contextmanager
+from dataclasses import dataclass
+from email.message import EmailMessage
+from pathlib import Path
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import smtplib
+import sqlite3
+import ssl
+import time
+import uuid
+
+from fastapi import FastAPI, Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from email_validator import validate_email, EmailNotValidError
+from pwdlib import PasswordHash
+
+PASSWORDS = PasswordHash.recommended()
+DUMMY_HASH = PASSWORDS.hash("A dummy password for timing parity")
+SESSION_SECONDS = 30 * 24 * 3600
+
+
+@dataclass(frozen=True)
+class Settings:
+    database: Path
+    code_secret: str
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+
+    @classmethod
+    def environment(cls):
+        secret = os.environ.get("ACCOUNT_CODE_SECRET", "")
+        if len(secret) < 32:
+            raise RuntimeError("Set ACCOUNT_CODE_SECRET to at least 32 random characters")
+        return cls(Path(os.environ.get("ACCOUNT_DB", ".local/accounts.sqlite3")), secret,
+                   os.environ.get("SMTP_HOST", "smtp.gmail.com"), int(os.environ.get("SMTP_PORT", "587")),
+                   os.environ.get("SMTP_USER", ""), os.environ.get("SMTP_PASSWORD", ""),
+                   os.environ.get("SMTP_FROM", ""))
+
+
+def send_mail(settings, recipient, code, purpose):
+    if not all((settings.smtp_user, settings.smtp_password, settings.smtp_from)):
+        raise RuntimeError("SMTP is not configured")
+    message = EmailMessage()
+    message["From"] = settings.smtp_from
+    message["To"] = recipient
+    message["Subject"] = "AI-Assisted Cooking verification code"
+    label = "create your account" if purpose == "register" else "reset your password"
+    message.set_content(f"Your code to {label} is {code}. It expires in 10 minutes.\n"
+                        "If you did not request this, ignore this email. Do not share the code.")
+    context = ssl.create_default_context()
+    if settings.smtp_port == 465:
+        connection = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15, context=context)
+    else:
+        connection = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15)
+    with connection as client:
+        if settings.smtp_port != 465:
+            client.starttls(context=context)
+        client.login(settings.smtp_user, settings.smtp_password)
+        client.send_message(message)
+
+
+class Store:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.transaction() as db:
+            db.executescript("""
+            CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS codes(id TEXT PRIMARY KEY, email TEXT NOT NULL, purpose TEXT NOT NULL,
+                hash TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY, start INTEGER NOT NULL, count INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS records(user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL, id TEXT NOT NULL,
+                payload TEXT, version INTEGER NOT NULL, PRIMARY KEY(user_id,kind,id));
+            CREATE TABLE IF NOT EXISTS changes(version INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
+                kind TEXT NOT NULL, id TEXT NOT NULL, payload TEXT);
+            CREATE INDEX IF NOT EXISTS changes_user ON changes(user_id,version);
+            CREATE TABLE IF NOT EXISTS operations(user_id TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+                version INTEGER NOT NULL, PRIMARY KEY(user_id,id));
+            PRAGMA user_version=1;
+            """)
+
+    @contextmanager
+    def transaction(self):
+        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def limit(self, bucket, maximum, window, now):
+        with self.transaction() as db:
+            row = db.execute("SELECT * FROM limits WHERE bucket=?", (bucket,)).fetchone()
+            start, count = (now, 0) if row is None or now >= row["start"] + window else (row["start"], row["count"])
+            if count >= maximum:
+                raise HTTPException(429, "RATE_LIMITED", headers={"Retry-After": str(start + window - now)})
+            db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?)", (bucket, start, count + 1))
+
+
+class Wire(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class EmailInput(Wire):
+    email: str = Field(max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def normalize(cls, value):
+        try:
+            return validate_email(value.strip(), check_deliverability=False).normalized.casefold()
+        except EmailNotValidError:
+            raise ValueError("INVALID_EMAIL")
+
+
+class CodeInput(EmailInput):
+    purpose: str = Field(pattern="^(register|reset_password)$")
+
+
+class LoginInput(EmailInput):
+    password: str = Field(min_length=1, max_length=128)
+
+
+class VerifiedInput(LoginInput):
+    password: str = Field(min_length=15, max_length=128)
+    challengeId: str = Field(min_length=1, max_length=64)
+    code: str = Field(pattern="^[0-9]{6}$")
+
+
+class Operation(Wire):
+    operationId: str = Field(min_length=1, max_length=100)
+    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group)$")
+    recordId: str = Field(min_length=1, max_length=1024)
+    payload: dict | None
+    insertOnly: bool = False
+
+    def validate_payload(self):
+        p = self.payload
+        if p is None:
+            return
+        encoded = json.dumps(p, ensure_ascii=False)
+        if len(encoded.encode()) > 524288:
+            raise HTTPException(413, "RECORD_TOO_LARGE")
+        def string(key, nullable=False):
+            return (p.get(key) is None and nullable) or isinstance(p.get(key), str)
+        def integer(key):
+            return type(p.get(key)) is int and 0 <= p[key] <= 9223372036854775807
+        valid = False
+        if self.kind == "favorite":
+            try:
+                snapshot = json.loads(p["recipeSnapshotJson"])
+                valid = (set(p) == {"recipeSnapshotJson", "savedAtEpochMillis"} and integer("savedAtEpochMillis")
+                         and snapshot["id"] == self.recordId and bool(snapshot["title"].strip())
+                         and (snapshot.get("rawInstructions") or snapshot.get("steps")))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                pass
+        elif self.kind == "preferences":
+            lists = {"flavors", "diets", "cuisines", "requiredIngredients", "excludedIngredients", "specialRequirements", "difficulties"}
+            requirements = {"VEGETARIAN", "VEGAN", "PESCATARIAN", "HALAL_FRIENDLY", "KOSHER_FRIENDLY", "JAIN_DIET",
+                            "DAIRY_FREE", "NO_ADDED_SUGAR", "HAS_PROTEIN_SOURCE", "NO_PROCESSED_MEAT", "ALCOHOL_FREE"}
+            valid = (self.recordId == "settings" and set(p) == lists | {"time", "defaultCategory", "defaultArea"}
+                     and string("time") and string("defaultCategory", True) and string("defaultArea", True)
+                     and all(isinstance(p[k], list) and len(p[k]) <= 200 and all(isinstance(v, str) and len(v) <= 200 for v in p[k]) for k in lists)
+                     and set(p["specialRequirements"]) <= requirements)
+        elif self.kind == "shopping_entry":
+            valid = (set(p) == {"id", "name", "amount", "recipeId", "recipeTitle", "originalName", "originalAmount", "addedAt"}
+                     and p.get("id") == self.recordId and all(string(k) for k in ("id", "name", "amount", "originalName", "originalAmount"))
+                     and bool(p["name"].strip()) and string("recipeId", True) and string("recipeTitle", True) and integer("addedAt"))
+        elif self.kind == "shopping_group":
+            valid = set(p) == {"purchased", "addedAt"} and type(p.get("purchased")) is bool and integer("addedAt")
+        if not valid:
+            raise HTTPException(422, "INVALID_RECORD")
+
+
+class PushInput(Wire):
+    operations: list[Operation] = Field(max_length=100)
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def create_app(settings=None, mailer=None, clock=time.time):
+    settings = settings or Settings.environment()
+    store = Store(settings.database)
+    mailer = mailer or (lambda recipient, code, purpose: send_mail(settings, recipient, code, purpose))
+    app = FastAPI(title="Group 26 accounts", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.store = store
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request, error):
+        # Pydantic's default error payload can echo submitted passwords.
+        return JSONResponse({"detail": "INVALID_INPUT"}, status_code=422)
+
+    @app.middleware("http")
+    async def bounds(request, call_next):
+        if request.method == "POST":
+            data = bytearray()
+            async for chunk in request.stream():
+                data.extend(chunk)
+                if len(data) > 2 * 1024 * 1024:
+                    return JSONResponse({"detail": "REQUEST_TOO_LARGE"}, 413)
+            request._body = bytes(data)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def code_hash(challenge, code):
+        return hmac.new(settings.code_secret.encode(), f"{challenge}:{code}".encode(), hashlib.sha256).hexdigest()
+
+    def identity(authorization: str = Header(default="")):
+        token = authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else ""
+        if not token or len(token) > 256:
+            raise HTTPException(401, "SESSION_INVALID")
+        with store.transaction() as db:
+            row = db.execute("SELECT users.id,users.email,sessions.expires FROM sessions JOIN users ON users.id=sessions.user_id WHERE hash=? AND expires>?",
+                             (digest(token), int(clock()))).fetchone()
+        if row is None:
+            raise HTTPException(401, "SESSION_INVALID")
+        return dict(row) | {"sessionHash": digest(token)}
+
+    def still_authenticated(db, user):
+        if not db.execute("SELECT 1 FROM sessions WHERE hash=? AND user_id=? AND expires>?",
+                          (user["sessionHash"], user["id"], int(clock()))).fetchone():
+            raise HTTPException(401, "SESSION_INVALID")
+
+    def session(db, user):
+        token = secrets.token_urlsafe(32)
+        expires = int(clock()) + SESSION_SECONDS
+        db.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(token), user["id"], expires))
+        return {"userId": user["id"], "email": user["email"], "token": token, "expiresAt": expires}
+
+    def consume_code(db, body, purpose):
+        row = db.execute("SELECT * FROM codes WHERE id=? AND email=? AND purpose=?", (body.challengeId, body.email, purpose)).fetchone()
+        if row is None or row["used"] or row["expires"] <= int(clock()) or row["attempts"] >= 5:
+            return False
+        db.execute("UPDATE codes SET attempts=attempts+1 WHERE id=?", (row["id"],))
+        if not hmac.compare_digest(row["hash"], code_hash(row["id"], body.code)):
+            return False
+        db.execute("UPDATE codes SET used=1 WHERE id=?", (row["id"],))
+        return True
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "service": "accounts", "mailConfigured": bool(settings.smtp_user and settings.smtp_password and settings.smtp_from)}
+
+    @app.post("/v1/auth/code")
+    def request_code(body: CodeInput, request: Request):
+        now = int(clock())
+        ip = request.client.host if request.client else "unknown"
+        store.limit("mail-ip:" + ip, 60, 3600, now)
+        store.limit("mail-email:" + body.email, 10, 3600, now)
+        store.limit("mail-cooldown:" + body.email, 1, 60, now)
+        challenge, code = str(uuid.uuid4()), f"{secrets.randbelow(1000000):06d}"
+        with store.transaction() as db:
+            exists = db.execute("SELECT id FROM users WHERE email=?", (body.email,)).fetchone() is not None
+            db.execute("UPDATE codes SET used=1 WHERE email=? AND purpose=?", (body.email, body.purpose))
+            eligible = exists if body.purpose == "reset_password" else not exists
+            if eligible:
+                db.execute("INSERT INTO codes(id,email,purpose,hash,expires) VALUES(?,?,?,?,?)",
+                           (challenge, body.email, body.purpose, code_hash(challenge, code), now + 600))
+        if eligible:
+            try:
+                mailer(body.email, code, body.purpose)
+            except Exception:
+                with store.transaction() as db:
+                    db.execute("UPDATE codes SET used=1 WHERE id=?", (challenge,))
+                raise HTTPException(503, "MAIL_UNAVAILABLE") from None
+        return {"challengeId": challenge, "retryAfterSeconds": 60}
+
+    @app.post("/v1/auth/register")
+    def register(body: VerifiedInput):
+        with store.transaction() as db:
+            valid = consume_code(db, body, "register")
+            exists = db.execute("SELECT id FROM users WHERE email=?", (body.email,)).fetchone()
+            if valid and not exists:
+                user = {"id": str(uuid.uuid4()), "email": body.email}
+                db.execute("INSERT INTO users VALUES(?,?,?)", (user["id"], body.email, PASSWORDS.hash(body.password)))
+                return session(db, user)
+        raise HTTPException(400, "CODE_INVALID_OR_ACCOUNT_EXISTS")
+
+    @app.post("/v1/auth/login")
+    def login(body: LoginInput, request: Request):
+        ip = request.client.host if request.client else "unknown"
+        bucket = "login:" + ip + ":" + body.email
+        store.limit(bucket, 10, 900, int(clock()))
+        store.limit("login-ip:" + ip, 100, 900, int(clock()))
+        with store.transaction() as db:
+            user = db.execute("SELECT * FROM users WHERE email=?", (body.email,)).fetchone()
+        valid = PASSWORDS.verify(body.password, user["password"] if user else DUMMY_HASH)
+        if user is None or not valid:
+            raise HTTPException(401, "INVALID_CREDENTIALS")
+        with store.transaction() as db:
+            # A concurrent password reset must invalidate this login too.
+            current = db.execute("SELECT password FROM users WHERE id=?", (user["id"],)).fetchone()
+            if current["password"] != user["password"]:
+                raise HTTPException(401, "INVALID_CREDENTIALS")
+            db.execute("DELETE FROM limits WHERE bucket=?", (bucket,))
+            return session(db, user)
+
+    @app.get("/v1/auth/me")
+    def me(user=Depends(identity)):
+        return {"userId": user["id"], "email": user["email"], "expiresAt": user["expires"]}
+
+    @app.post("/v1/auth/password-reset")
+    def reset(body: VerifiedInput):
+        with store.transaction() as db:
+            valid = consume_code(db, body, "reset_password")
+            if valid:
+                db.execute("UPDATE users SET password=? WHERE email=?", (PASSWORDS.hash(body.password), body.email))
+                db.execute("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email=?)", (body.email,))
+        if not valid:
+            raise HTTPException(400, "CODE_INVALID")
+        return {"ok": True}
+
+    @app.post("/v1/auth/logout")
+    def logout(authorization: str = Header(default="")):
+        with store.transaction() as db:
+            db.execute("DELETE FROM sessions WHERE hash=?", (digest(authorization.removeprefix("Bearer ")),))
+        return {"ok": True}
+
+    @app.post("/v1/sync/push")
+    def push(body: PushInput, user=Depends(identity)):
+        for op in body.operations:
+            op.validate_payload()
+        acknowledgements = []
+        with store.transaction() as db:
+            still_authenticated(db, user)
+            for op in body.operations:
+                fingerprint = digest(json.dumps(op.model_dump(), sort_keys=True, ensure_ascii=False))
+                old = db.execute("SELECT fingerprint,version FROM operations WHERE user_id=? AND id=?", (user["id"], op.operationId)).fetchone()
+                if old:
+                    if old["fingerprint"] != fingerprint:
+                        raise HTTPException(409, "OPERATION_ID_REUSED")
+                    version = old["version"]
+                else:
+                    existing = db.execute("SELECT version FROM records WHERE user_id=? AND kind=? AND id=?", (user["id"], op.kind, op.recordId)).fetchone()
+                    if op.insertOnly and existing:
+                        version = existing["version"]
+                    else:
+                        payload = None if op.payload is None else json.dumps(op.payload, ensure_ascii=False)
+                        version = db.execute("INSERT INTO changes(user_id,kind,id,payload) VALUES(?,?,?,?)", (user["id"], op.kind, op.recordId, payload)).lastrowid
+                        db.execute("INSERT OR REPLACE INTO records VALUES(?,?,?,?,?)", (user["id"], op.kind, op.recordId, payload, version))
+                    db.execute("INSERT INTO operations VALUES(?,?,?,?)", (user["id"], op.operationId, fingerprint, version))
+                record = db.execute("SELECT * FROM records WHERE user_id=? AND kind=? AND id=?", (user["id"], op.kind, op.recordId)).fetchone()
+                acknowledgements.append({"operationId": op.operationId, "record": {
+                    "kind": record["kind"], "recordId": record["id"], "version": record["version"],
+                    "payload": json.loads(record["payload"]) if record["payload"] else None}})
+        return {"acknowledged": acknowledgements}
+
+    @app.get("/v1/sync/pull")
+    def pull(cursor: int = 0, user=Depends(identity)):
+        if cursor < 0 or cursor > 9223372036854775807:
+            raise HTTPException(422, "INVALID_CURSOR")
+        with store.transaction() as db:
+            still_authenticated(db, user)
+            rows = db.execute("SELECT * FROM changes WHERE user_id=? AND version>? ORDER BY version LIMIT 101", (user["id"], cursor)).fetchall()
+        page, size = [], 0
+        for row in rows[:100]:
+            size += len((row["payload"] or "").encode()) + 4096
+            if page and size > 1_800_000:
+                break
+            page.append(row)
+        return {"changes": [{"kind": r["kind"], "recordId": r["id"], "payload": json.loads(r["payload"]) if r["payload"] else None,
+                              "version": r["version"]} for r in page],
+                "cursor": page[-1]["version"] if page else cursor, "hasMore": len(rows) > len(page)}
+
+    return app

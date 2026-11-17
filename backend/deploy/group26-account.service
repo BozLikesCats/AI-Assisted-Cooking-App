@@ -1,0 +1,26 @@
+[Unit]
+Description=Group 26 account and personal-data service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=group26-account
+Group=group26-account
+WorkingDirectory=/opt/group26-account/current
+EnvironmentFile=/etc/group26-account.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/group26-account/venv/bin/uvicorn service:create_app --factory --host 127.0.0.1 --port 18027 --workers 1 --no-access-log --proxy-headers --forwarded-allow-ips=127.0.0.1 --limit-concurrency 32
+Restart=on-failure
+RestartSec=5
+StateDirectory=group26-account
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/group26-account
+
+[Install]
+WantedBy=multi-user.target

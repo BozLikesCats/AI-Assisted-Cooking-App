@@ -1,0 +1,76 @@
+# Account service and Android synchronization
+
+Implemented locally on 2026-11-17. Live server installation, real Gmail delivery and real-device cloud acceptance are **pending** SSH access and server-side SMTP configuration. The Android production URL is `https://bind.bestpresentapp.cn/group26-account/`; it must serve this backend before registration/login can work. This service is independent of the historical AI gateway.
+
+## Run and verify
+
+Use Python 3.12+ (tested with 3.14). From `backend`:
+
+```powershell
+python -m venv build/venv
+.\build\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\build\venv\Scripts\python.exe -m unittest -v test_service
+```
+
+Tests use temporary SQLite files and an in-memory mailbox, never real email. Set the variables described in `.env.example` in the process environment; the application does not auto-load `.env` files. Start locally with:
+
+```text
+python -m uvicorn service:create_app --factory --host 127.0.0.1 --port 18027 --no-access-log
+```
+
+`GET /health` reports process health and whether SMTP fields are present. `mailConfigured: true` is not evidence that the credentials work or that a message arrived. Missing mail configuration returns `MAIL_UNAVAILABLE` when an eligible user requests a code; there is no production bypass code or password.
+
+## Authentication contract
+
+All application routes are under `/v1/`. JSON requests reject unknown outer fields. HTTPS is required outside loopback; secrets never belong in query strings. Errors use `{"detail":"ERROR_CODE"}` and never echo submitted passwords.
+
+| Method / route | Request and result |
+| --- | --- |
+| POST `auth/code` | `{email,purpose}` where purpose is `register` or `reset_password`; returns `{challengeId,retryAfterSeconds}`. The same generic response is used for ineligible email addresses. |
+| POST `auth/register` | `{email,password,challengeId,code}`; returns a session after successful verification. |
+| POST `auth/login` | `{email,password}`; returns `{userId,email,token,expiresAt}`. |
+| GET `auth/me` | Bearer token; returns `{userId,email,expiresAt}`. |
+| POST `auth/password-reset` | Same fields as registration; replaces the password and revokes every session, then requires login. |
+| POST `auth/logout` | Bearer token; idempotently revokes that session. |
+
+Emails are normalized and case-insensitive. New passwords accept 15–128 characters without composition rules. Passwords are Argon2id hashes; opaque tokens are stored only as SHA-256 hashes on the server and expire after 30 days. Six-digit codes expire after 10 minutes, permit at most five attempts and are stored as an HMAC using the server secret. Resending invalidates previous codes of the same purpose. Delivery is limited to one request/minute and 10/hour per email, 60/hour per IP. Login has a 10-attempt IP/email budget per 15 minutes (reset on success) and a separate 100-attempt IP budget per 15 minutes. A failed mail attempt invalidates its code and creates no account.
+
+The Android session is encrypted with an Android Keystore AES-GCM key. No password is retained. A previously authenticated, unexpired session permits offline use. Server revocation takes effect on the device's next successful connection; a device offline during password reset cannot learn of it immediately. Offline logout removes local access immediately and queues the token revocation for connectivity recovery. Account data and pending writes stay with their original owner.
+
+## Synchronization contract
+
+`POST sync/push` accepts `{operations:[{operationId,kind,recordId,payload,insertOnly}]}` and returns `{acknowledged:[{operationId,record:{kind,recordId,payload,version}}]}`. Owner identity comes exclusively from the bearer session. Batches contain at most 100 operations, a payload is at most 512 KiB, and request bodies are capped at 2 MiB. One SQLite transaction commits the whole batch.
+
+| kind | recordId / payload |
+| --- | --- |
+| `preferences` | `settings`; serialized Android `UserPreferences`, including defaults. The whole preference record conflicts as one unit. |
+| `favorite` | Recipe ID; `{recipeSnapshotJson,savedAtEpochMillis}` using the existing recipe snapshot codec. |
+| `shopping_entry` | Entry ID; serialized `ShoppingEntry` with its original amount, source recipe and timestamp. |
+| `shopping_group` | Normalized ingredient key; `{purchased,addedAt}`. |
+
+`payload: null` is a durable deletion marker. **The last new operation received by the server wins per record**, independent of device clocks. Retrying the same operation ID and content does not create a new write; reusing its ID for different content fails with 409. An ACK returns the currently stored record, so retrying an old update cannot resurrect a later deletion. Tombstones and operation receipts are retained; deleting them would break offline retries and needs a future retention protocol.
+
+`GET sync/pull?cursor=N` returns `{changes:[{kind,recordId,payload,version}],cursor,hasMore}`. Versions are server-generated, globally increasing but filtered by owner. Pull pages contain at most 100 records and approximately 1.8 MiB. Clients keep pulling until `hasMore` is false. ACK application/queue removal and pull application/cursor advancement each commit atomically. Pending local writes overlay remote records, including changes made while a request is in flight.
+
+Android uses Room v4 for owner-scoped records, a durable outbox, per-account cursors and a single legacy-import claim. Migrations from v1/v2/v3 preserve the original tables. On the user's explicit import action, old data is assigned to that one account only after an initial sync; existing cloud values and deletion markers win through `insertOnly`. Original tables remain an import backup and are not used for normal account reads. WorkManager retries transport/server failures under a network constraint, and the foreground refreshes every 30 seconds. Invalid records remain queued with a visible error instead of being discarded.
+
+Cooking sessions, review/preparation drafts, timers, conversation messages and temporary model credentials are not synchronized. Account-specific ViewModel stores survive Activity recreation but are cleared on logout/switch. The confirmation dialog warns about active drafts and queued changes. This release does not implement personal recipe versions or a weekly meal planner.
+
+## Gmail configuration
+
+Use `smtp.gmail.com`, port `587` with STARTTLS (port `465` also uses verified implicit TLS). `SMTP_USER` is the sending mailbox, `SMTP_FROM` its authorized sender address, and `SMTP_PASSWORD` its app password. A test recipient is separate from the sending mailbox.
+
+Google requires 2-Step Verification for app passwords, and work/school accounts may not expose that option. Confirm the sending account's capability first; never use the ordinary mailbox password or put an app password in the repository/chat. If the account disallows this, an administrator-authorized mail configuration is required before deployment. See [Google's app password instructions](https://support.google.com/mail/answer/185833). The service currently implements authenticated SMTP, not Google OAuth mailbox authorization.
+
+## Deploy on the existing Ubuntu host
+
+1. Connect with the authorized SSH identity. Inspect the live Caddy configuration, available port 18027, Python version, disk space and existing services. Save a rollback copy of the Caddy configuration. Preserve `/group26-ai/`, the host's root and existing `/health` behavior.
+2. Create a dedicated `group26-account` system user. Copy this directory to `/opt/group26-account/releases/<release>/`, install `requirements.txt` in `/opt/group26-account/venv`, and point `/opt/group26-account/current` to that release. Keep the database outside releases.
+3. Copy `.env.example` to `/etc/group26-account.env` with root ownership and mode `0600`. Set a generated, persistent `ACCOUNT_CODE_SECRET` and the SMTP credentials **on the server**. Use `ACCOUNT_DB=/var/lib/group26-account/accounts.sqlite3`. The systemd unit creates a private writable state directory.
+4. Install `deploy/group26-account.service` under `/etc/systemd/system/`, run `systemd-analyze verify`, then `systemctl daemon-reload` and `systemctl enable --now group26-account`. Check loopback `/health` and `journalctl -u group26-account`; do not log bearer headers, request bodies or codes.
+5. Merge `deploy/Caddy-existing-domain.snippet` into the existing domain block. Validate the complete configuration with `caddy validate --config /etc/caddy/Caddyfile` before reloading Caddy. Uvicorn binds only loopback and trusts forwarded client addresses only from loopback; do not expose port 18027 publicly.
+6. Check public `/group26-account/health`, unauthenticated sync rejection (401), and the prior root/health/AI routes. Send one registration code to the agreed test mailbox, enter the received code in the app, then verify login, reset, two-device convergence, offline changes, restart persistence, logout and account switching. Local synthetic tests do not replace these acceptance checks.
+
+Before updates, take a consistent backup using Python's `sqlite3.Connection.backup()` while retaining restrictive file permissions. Test restoration to a separate path. Roll back a failed first deployment by stopping this unit and reverting only the newly inserted Caddy route; retain the database for diagnosis. Subsequent rollbacks must account for database schema compatibility (currently server schema 1). Do not wipe the database or Android app data to resolve a deployment failure.
+
+This is a single-process service with SQLite transactions, suitable for the current project. Multi-instance hosting, automatic history compaction, Google sign-in, account deletion and broader operational monitoring require separate work.

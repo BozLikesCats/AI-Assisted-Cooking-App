@@ -54,7 +54,7 @@ Android Studio and Gradle support development and builds; the emulator and test 
 
 Technology Used:
 
-Room over SQLite, with database schema version 3, for user-owned persistent data; a packaged TheMealDB recipe catalogue; process memory for active cooking state, drafts and temporary model configuration.
+Room over SQLite, with database schema version 4, for account-owned persistent data and offline synchronization; a packaged TheMealDB recipe catalogue; process memory for active cooking state, drafts and temporary model configuration.
 
 Reason for Selection:
 
@@ -64,9 +64,15 @@ Preferences, favorite snapshots and Shopping must survive normal app relaunches.
 ## Data Stored
 
 - Room stores committed preferences, complete original favorite recipe snapshots with source metadata, and Shopping groups/entries with amounts, edits and purchased state.
-- Room migrations 1→2 and 2→3 add difficulty selections and Shopping tables while retaining existing data.
+- Room migrations 1→2 and 2→3 add difficulty selections and Shopping tables. Migration 3→4 adds owner-scoped records, an outbox, sync cursors and a one-account legacy-import claim, retaining the original tables for explicit import.
 - The packaged recipe catalogue contains 793 TheMealDB records captured on 2026-10-30; image binaries are not bundled.
-- Reviewed/preparation/cooking state and temporary model credentials remain in memory. No account system or cloud synchronization is implemented; Android backup is disabled in the manifest.
+- Email registration/login, password reset and per-account synchronization are implemented locally as of 2026-11-17; deployment and real mail acceptance remain pending. Reviewed/preparation/cooking state and temporary model credentials remain in memory and are cleared on account changes. Android backup is disabled.
+
+## Accounts and synchronization
+
+Production entry requires an account, while a restored, unexpired login permits offline work. The existing repository interfaces are reused with an immutable owner per instance. SQLite transactions combine queued writes with the owner's current view. The server resolves conflicts by receipt order per record, deduplicates retried operation IDs and retains deletion markers. WorkManager schedules network-constrained delivery, with foreground refreshes for other-device changes. Account-scoped ViewModel stores preserve rotation behaviour while clearing timers, drafts and voice resources on logout/switch.
+
+Legacy data has no inferred owner. The import dialog requires explicit confirmation after an initial sync, atomically claims the old data for one account, and preserves existing cloud records. A small separate FastAPI/SQLite service handles verified email/password accounts, revocable sessions and personal data; it does not share the retired AI gateway's state. [The backend guide](../backend/README.md) contains contracts, limits, SMTP configuration and deployment/rollback steps. Live deployment remains an acceptance requirement, not a result of local tests.
 
 
 ## Recipe Catalogue and Matching
@@ -232,7 +238,7 @@ Application-controlled transitions prevent a generated sentence or late callback
 # 8. Security and Privacy Considerations
 
 
-- User preferences, favorite snapshots and Shopping data are local Room records. No account system or cloud sync is implemented; Android backup is disabled in the manifest.
+- Preferences, favorite snapshots and Shopping have owner-scoped Room storage and an authenticated cloud-sync implementation. Tokens use Android Keystore encryption; the server stores Argon2id password hashes and hashed revocable sessions. Mail credentials stay server-side. Offline logout preserves the old owner's queue and schedules token revocation; Android backup remains disabled.
 - Microphone and camera access are requested when needed. Text/button alternatives remain when voice or camera permission is unavailable.
 - Cooking questions, recipe context and recent messages are sent directly to Alibaba Cloud when the optional model request is used.
 - Settings accept a temporary `st-` model key and expiry, keep it in process memory, mask it in display/log representations and do not renew it automatically. Permanent keys remain outside the app and repository.

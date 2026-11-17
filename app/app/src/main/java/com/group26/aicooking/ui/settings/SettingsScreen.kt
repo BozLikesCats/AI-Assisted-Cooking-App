@@ -36,6 +36,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((RecipeSourceInput) -> Unit)? = null,
+    onAccount: (() -> Unit)? = null,
     onPrototypeStates: () -> Unit) {
     val config = dependencies?.modelSettings?.state?.collectAsStateWithLifecycle()?.value
     val configured = config?.configured == true
@@ -62,6 +63,10 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
     }
 
     ScreenList("settings-screen") {
+        if (onAccount != null) item {
+            PrimaryAction(androidx.compose.ui.res.stringResource(com.group26.aicooking.R.string.account_title), onAccount,
+                Modifier.testTag("settings-account"))
+        }
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,

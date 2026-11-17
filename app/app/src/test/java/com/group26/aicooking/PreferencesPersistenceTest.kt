@@ -36,6 +36,28 @@ class PreferencesPersistenceTest {
     private fun model(store: Store) = PreferencesViewModel(store).also(models::add)
     @After fun cleanup() { models.forEach { it.viewModelScope.cancel() } }
 
+    @Test fun remoteUpdatesRefreshCleanEditorAndAppliedPreferences() = runTest {
+        val store = Store()
+        val vm = model(store)
+        val remote = UserPreferences(time = "Under 10 min", cuisines = setOf("Chinese"))
+        store.memory.save(remote)
+        assertEquals(remote, vm.state.value.saved)
+        assertEquals(remote.toPreferenceValues(), vm.state.value.draft)
+        assertFalse(vm.state.value.hasChanges)
+    }
+
+    @Test fun remoteUpdatesKeepUnsavedDraftUntilUserDiscardsOrSaves() = runTest {
+        val store = Store()
+        val vm = model(store)
+        vm.onEvent(PreferencesEvent.SelectTime("Over 1 hour"))
+        store.memory.save(UserPreferences(time = "Under 10 min"))
+        assertEquals("Under 10 min", vm.state.value.saved.time)
+        assertEquals("Over 1 hour", vm.state.value.draft.time)
+        assertTrue(vm.state.value.hasChanges)
+        vm.onEvent(PreferencesEvent.DiscardChanges)
+        assertEquals("Under 10 min", vm.state.value.draft.time)
+    }
+
     @Test fun loadingBlocksEditsAndWritesAndEmptyStorageDoesNotCreateARow() = runTest {
         val gate = CompletableDeferred<Unit>()
         val store = Store().apply { readGate = gate }
