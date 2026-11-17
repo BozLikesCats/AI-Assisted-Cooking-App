@@ -22,6 +22,7 @@ If Android Studio's Run button is disabled, open `Group_26/app`, choose JDK 17 u
 
 - Production entry requires an email account. Registration verifies an email code; login, password reset, logout and switching accounts are available. A previously logged-in device can work offline until its session expires. The [account backend](../backend/README.md) must be deployed/configured before real registration and login work; local synthetic tests do not establish live availability.
 - Settings → Account & sync shows the current email, pending operations, last successful sync and retry controls. Preferences, original favorite snapshots and Shopping are isolated by account and synchronized. Offline writes stay queued under their original owner after logout; the last new operation received by the server wins per record. Old local data is imported only after explicit confirmation and an initial account sync, once for one account.
+- Sign out / switch account is one action that returns to the login page. Foreground synchronization still runs every 30 seconds; concurrent requests are coalesced, and background jobs with no pending writes or revocations make no HTTP requests.
 - Browse and Ingredients use the bundled TheMealDB catalogue: 793 recipes captured on 2026-10-30. Searches work locally; images and optional AI features use their configured services. Recheck catalogue reevaluates the saved snapshot. [Collection and update instructions](../docs/technical-decisions.md#recipe-catalogue-and-matching) describe how to replace it.
 - Initial entry can offer one local startup suggestion selected randomly using time and category/tags. Users can open or dismiss it. This selection does not apply saved preferences or AI; exact time rules are in [Technical Decisions](../docs/technical-decisions.md#startup-recipe-selection).
 - Saved preferences filter time, cuisine, flavour, diet and estimated difficulty. Missing nutrition or ambiguous ingredients are not treated as compliant. Estimated time and difficulty remain labelled. The light yellow theme leaves the four difficulty badge colours distinct.
@@ -64,7 +65,7 @@ The 2026-11-05 cleanup retained **15 of 76 automated test files (19.7%)**: 11 JV
 | RoomLocalStorageTest | Real database preferences/favorites, reopen and corruption handling |
 | ShoppingStorageTest | v1/v2 migrations, transactions and persistent Shopping data |
 | AccountStorageTest | v1/v2/v3 migrations, isolation, import, durable outbox and encrypted sessions |
-| AccountRuntimeTest | Two-device synchronization, offline account switches, response-loss retries and malformed remote data |
+| AccountRuntimeTest | Two-device synchronization, offline account switches, response-loss retries, concurrent refreshes, writes arriving during pulls, revoked sessions and malformed remote data |
 
 The JVM suite uses local data and synthetic HTTP responses. Removed exploratory live-service tests and retired gateway tests are no longer part of the suite.
 

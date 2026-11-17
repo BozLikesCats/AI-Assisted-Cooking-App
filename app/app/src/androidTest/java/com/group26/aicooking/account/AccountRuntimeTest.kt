@@ -15,6 +15,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Exercises Retrofit, encrypted sessions, actual Room and synchronization without live accounts. */
 class AccountRuntimeTest {
@@ -22,13 +25,16 @@ class AccountRuntimeTest {
     private class Server : Interceptor {
         @Volatile var online = true
         @Volatile var loseNextPushResponse = false
+        @Volatile var pauseNextPull: (() -> Unit)? = null
+        val requests = CopyOnWriteArrayList<String>()
         private var version = 0L
         val sessions = mutableMapOf<String, String>()
         val events = mutableMapOf<String, MutableList<SyncRecord>>()
         private val operations = mutableSetOf<Pair<String, String>>()
         @Synchronized override fun intercept(chain: Interceptor.Chain): Response {
-            if (!online) throw IOException("Offline fixture")
             val request = chain.request()
+            requests += request.url.encodedPath
+            if (!online) throw IOException("Offline fixture")
             val token = request.header("Authorization")?.removePrefix("Bearer ")
             val user = sessions[token]
             val input = request.body?.let { body -> Buffer().also { body.writeTo(it) }.readUtf8() }
@@ -44,7 +50,6 @@ class AccountRuntimeTest {
                 "/v1/auth/logout" -> { sessions.remove(token); buildJsonObject { put("ok", true) } }
                 else -> if (user == null) { status = 401; buildJsonObject { put("detail", "SESSION_INVALID") } }
                 else when (request.url.encodedPath) {
-                    "/v1/auth/me" -> buildJsonObject { put("userId", user) }
                     "/v1/sync/push" -> {
                         val batch = accountJson.decodeFromJsonElement<PushRequest>(input)
                         val history = events.getOrPut(user) { mutableListOf() }
@@ -60,7 +65,9 @@ class AccountRuntimeTest {
                     "/v1/sync/pull" -> {
                         val cursor = request.url.queryParameter("cursor")!!.toLong()
                         val changes = events[user].orEmpty().filter { it.version > cursor }
-                        accountJson.encodeToJsonElement(PullResponse(changes, changes.lastOrNull()?.version ?: cursor, false)).jsonObject
+                        val response = accountJson.encodeToJsonElement(PullResponse(changes, changes.lastOrNull()?.version ?: cursor, false)).jsonObject
+                        pauseNextPull?.also { pauseNextPull = null }?.invoke()
+                        response
                     }
                     else -> error("Unexpected fixture route")
                 }
@@ -74,6 +81,68 @@ class AccountRuntimeTest {
         withContext(Dispatchers.Main) { runtime.authenticate(email, "test password long enough") }
         withTimeout(10_000) { runtime.state.first { it.session?.email == email && !it.busy } }
         runtime.synchronize()
+    }
+
+    private suspend fun withRuntime(check: suspend (Server, AccountRuntime, AppDatabase) -> Unit) {
+        val server = Server()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val name = "account-scheduling-test-${UUID.randomUUID()}"
+        val runtime = AccountRuntime(context, AccountApi("https://fixture.invalid/", OkHttpClient.Builder().addInterceptor(server).build()), db, SessionVault(context, name), {})
+        try { signIn(runtime, "a@example.com"); check(server, runtime, db) }
+        finally { runtime.close(); db.close(); context.deleteSharedPreferences(name) }
+    }
+
+    @Test fun concurrentRefreshesShareOnePassAndIdleWorkersMakeNoRequests() = runBlocking {
+        withRuntime { server, runtime, db ->
+            AccountRepositories(db, "a@example.com").preferences.save(UserPreferences(time = "Under 10 min"))
+            server.requests.clear()
+            val entered = CountDownLatch(1); val release = CountDownLatch(1)
+            server.pauseNextPull = { entered.countDown(); check(release.await(10, TimeUnit.SECONDS)) }
+            try {
+                val first = async(start = CoroutineStart.UNDISPATCHED) { runtime.synchronize() }
+                assertTrue(withContext(Dispatchers.IO) { entered.await(10, TimeUnit.SECONDS) })
+                val second = async(start = CoroutineStart.UNDISPATCHED) { runtime.synchronize() }
+                val worker = async(start = CoroutineStart.UNDISPATCHED) { runtime.synchronize(pendingOnly = true) }
+                release.countDown()
+                assertTrue(first.await()); assertTrue(second.await()); assertTrue(worker.await())
+                assertEquals(listOf("/v1/sync/push", "/v1/sync/pull"), server.requests.toList())
+                runtime.synchronize(pendingOnly = true)
+                assertEquals(2, server.requests.size)
+                // A later foreground tick or explicit refresh must still fetch other-device changes.
+                runtime.synchronize()
+                assertEquals(listOf("/v1/sync/push", "/v1/sync/pull", "/v1/sync/pull"), server.requests.toList())
+            } finally { release.countDown() }
+        }
+    }
+
+    @Test fun writeDuringPullIsDeliveredByWaitingWorkerWithoutAnotherForegroundTick() = runBlocking {
+        withRuntime { server, runtime, db ->
+            server.requests.clear()
+            val entered = CountDownLatch(1); val release = CountDownLatch(1)
+            server.pauseNextPull = { entered.countDown(); check(release.await(10, TimeUnit.SECONDS)) }
+            try {
+                withContext(Dispatchers.Main) { runtime.requestSync() }
+                assertTrue(withContext(Dispatchers.IO) { entered.await(10, TimeUnit.SECONDS) })
+                runtime.repositories("a@example.com").preferences.save(UserPreferences(cuisines = setOf("Chinese")))
+                val worker = async(start = CoroutineStart.UNDISPATCHED) { runtime.synchronize(pendingOnly = true) }
+                release.countDown()
+                assertTrue(worker.await())
+                assertTrue(db.accountDao().pending("a@example.com").isEmpty())
+                assertEquals(listOf("/v1/sync/pull", "/v1/sync/push", "/v1/sync/pull"), server.requests.toList())
+                assertEquals(setOf("Chinese"), accountJson.decodeFromJsonElement<UserPreferences>(server.events["a@example.com"]!!.last().payload!!).cuisines)
+            } finally { release.countDown() }
+        }
+    }
+
+    @Test fun pullStillRejectsRevokedSessionWithoutSeparateIdentityRequest() = runBlocking {
+        withRuntime { server, runtime, _ ->
+            synchronized(server) { server.sessions.clear() }
+            server.requests.clear()
+            runtime.synchronize()
+            assertNull(runtime.state.value.session)
+            assertEquals("SESSION_INVALID", runtime.state.value.error)
+            assertEquals(listOf("/v1/sync/pull"), server.requests.toList())
+        }
     }
 
     @Test fun twoDevicesConvergeAfterOfflineWritesLostResponseAndDeletion() = runBlocking {
@@ -123,6 +192,8 @@ class AccountRuntimeTest {
             assertNull(vault.read().session)
             assertTrue(token in vault.read().revocations)
             server.online = true
+            runtime.synchronize(pendingOnly = true)
+            assertFalse(server.sessions.containsKey(token))
             signIn(runtime, "b@example.com")
             assertTrue(db.accountDao().pending("a@example.com").isNotEmpty())
             assertTrue(server.events["b@example.com"].isNullOrEmpty())

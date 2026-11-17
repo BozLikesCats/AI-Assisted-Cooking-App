@@ -36,6 +36,9 @@ class AccountRuntime internal constructor(context: Context,
     private val syncMutable = MutableStateFlow(SyncState())
     val sync = syncMutable.asStateFlow()
     private val syncLock = Mutex()
+    @Volatile private var syncGeneration = 0L
+    private var lastSyncToken: String? = null
+    private var lastSyncResult = true
     private var pendingObserver: Job? = null
     private var foregroundSync: Job? = null
 
@@ -48,6 +51,7 @@ class AccountRuntime internal constructor(context: Context,
                 mutable.value = AccountState(loading = false, session = restored)
                 observePending(restored)
                 schedule()
+                requestSync()
             } catch (_: Exception) { mutable.value = AccountState(loading = false, error = "LOCAL_STORAGE") }
         }
     }
@@ -121,9 +125,10 @@ class AccountRuntime internal constructor(context: Context,
     fun repositories(ownerId: String) = AccountRepositories(database, ownerId) { schedule(); requestSync() }
     fun requestSync() {
         if (foregroundSync?.isActive == true || state.value.loading) return
+        if (state.value.session == null && contents.revocations.isEmpty()) return
         foregroundSync = scope.launch { synchronize() }
     }
-    fun schedule() {
+    private fun schedule() {
         if (enqueueWork != null) { enqueueWork.invoke(); return }
         val request = OneTimeWorkRequestBuilder<AccountSyncWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -157,20 +162,35 @@ class AccountRuntime internal constructor(context: Context,
         if (previous == null || record.version > previous.version)
             dao.put(AccountRecord(owner, record.kind, record.recordId, record.payload?.toString(), record.version))
     }
+    /** Waiting callers reuse a completed pass, unless a late write still needs delivery. */
+    suspend fun synchronize(pendingOnly: Boolean = false): Boolean {
+        val requestedGeneration = syncGeneration
+        return syncLock.withLock {
+            state.first { !it.loading }
+            val session = state.value.session
+            val hasPending = contents.revocations.isNotEmpty() ||
+                (session != null && dao.pending(session.userId).isNotEmpty())
+            if (pendingOnly && !hasPending) return@withLock true
+            if (requestedGeneration != syncGeneration && lastSyncToken == session?.token &&
+                (!hasPending || !lastSyncResult)) return@withLock lastSyncResult
+            synchronizeSession(session).also { result ->
+                lastSyncToken = session?.token
+                lastSyncResult = result
+                syncGeneration++
+            }
+        }
+    }
     /** False means retryable transport failure; invalid records remain queued with a visible error. */
-    suspend fun synchronize(): Boolean = syncLock.withLock {
-        state.first { !it.loading }
-        val session = state.value.session
+    private suspend fun synchronizeSession(session: AccountSession?): Boolean {
         fun current() = session != null && state.value.session?.token == session.token
-        try {
+        return try {
             for (token in contents.revocations.toList()) {
                 api.post("auth/logout", token = token)
                 withContext(Dispatchers.Main.immediate) { persist { it.copy(revocations = it.revocations - token) } }
             }
-            if (session == null) return@withLock true
-            if (session.expired()) { withContext(Dispatchers.Main.immediate) { expire(session) }; return@withLock true }
+            if (session == null || !current()) return true
+            if (session.expired()) { withContext(Dispatchers.Main.immediate) { expire(session) }; return true }
             syncMutable.update { it.copy(phase = SyncPhase.SYNCING, error = null) }
-            api.me(session.token)
             while (current()) {
                 val pending = dao.pending(session.userId)
                 if (pending.isEmpty()) break
@@ -180,7 +200,7 @@ class AccountRuntime internal constructor(context: Context,
                 val operations = batch.map { SyncOperation(it.operationId, it.kind, it.recordId,
                     it.payload?.let { text -> accountJson.parseToJsonElement(text).jsonObject }, it.insertOnly) }
                 val response = api.push(session.token, PushRequest(operations))
-                if (!current()) return@withLock true
+                if (!current()) return true
                 require(response.acknowledged.size == operations.size && response.acknowledged.map { it.operationId }.toSet() == operations.map { it.operationId }.toSet())
                 database.withTransaction {
                     response.acknowledged.forEach { ack ->
@@ -194,7 +214,7 @@ class AccountRuntime internal constructor(context: Context,
             while (current()) {
                 val previous = dao.sync(session.userId) ?: AccountSync(session.userId)
                 val response = api.pull(session.token, previous.cursor)
-                if (!current()) return@withLock true
+                if (!current()) return true
                 require(response.cursor >= previous.cursor && (!response.hasMore || response.cursor > previous.cursor))
                 require(response.changes.all { it.version > previous.cursor && it.version <= response.cursor })
                 database.withTransaction {
@@ -211,7 +231,7 @@ class AccountRuntime internal constructor(context: Context,
         catch (e: Exception) {
             if (current() && e is AccountFailure && e.status == 401) {
                 withContext(Dispatchers.Main.immediate) { expire(checkNotNull(session)) }
-                return@withLock true
+                return true
             }
             val retry = e is IOException && (e !is AccountFailure || e.status == 429 || e.status >= 500)
             if (current()) syncMutable.update { it.copy(phase = if (retry) SyncPhase.OFFLINE else SyncPhase.ERROR,
@@ -229,5 +249,6 @@ class AccountRuntime internal constructor(context: Context,
 }
 
 class AccountSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result = if (AccountRuntime.get(applicationContext).synchronize()) Result.success() else Result.retry()
+    override suspend fun doWork(): Result =
+        if (AccountRuntime.get(applicationContext).synchronize(pendingOnly = true)) Result.success() else Result.retry()
 }

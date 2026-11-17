@@ -38,7 +38,7 @@
     <string name="account_sync_policy">Favorites, saved preferences and Shopping sync across devices. For the same record, the last change received by the server wins.</string>
     <string name="account_import">Import previous local data</string>
     <string name="account_logout">Sign out</string>
-    <string name="account_switch">Switch account</string>
+    <string name="account_logout_or_switch">Sign out / switch account</string>
     <string name="account_logout_warning">This ends the cooking session, cancels its timer and stops voice, camera and requests. Unsaved drafts and temporary AI settings are cleared. Saved and pending data stay with this account and sync when you sign in again.</string>
     <string name="account_no_legacy">No previous local data is available to import.</string>
     <string name="account_legacy_counts">Favorites: %1$d\nShopping entries: %2$d\nSaved preferences: %3$s</string>

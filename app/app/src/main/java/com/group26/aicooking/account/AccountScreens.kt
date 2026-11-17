@@ -194,10 +194,7 @@ private fun AccountPanel(runtime: AccountRuntime, repositories: AccountRepositor
         Text(stringResource(R.string.account_sync_policy), style = MaterialTheme.typography.bodySmall)
         OutlinedButton({ import = true }) { Text(stringResource(R.string.account_import)) }
         OutlinedButton({ if (hasDrafts || sync.pending > 0) confirm = true else runtime.signOut() }, enabled = !auth.busy,
-            modifier = Modifier.testTag("account-signout")) { Text(stringResource(R.string.account_logout)) }
-        TextButton({ if (hasDrafts || sync.pending > 0) confirm = true else runtime.signOut() }, enabled = !auth.busy) {
-            Text(stringResource(R.string.account_switch))
-        }
+            modifier = Modifier.testTag("account-signout")) { Text(stringResource(R.string.account_logout_or_switch)) }
     }
     if (confirm) ConfirmationDialog(stringResource(R.string.account_logout), stringResource(R.string.account_logout_warning),
         stringResource(R.string.account_logout), { confirm = false; runtime.signOut() }, { confirm = false })

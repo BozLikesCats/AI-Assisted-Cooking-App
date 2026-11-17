@@ -54,7 +54,6 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     }
     suspend fun post(path: String, body: JsonObject = buildJsonObject {}, token: String? = null) =
         decode(wire.post("v1/$path", token?.let { "Bearer $it" }, body))
-    suspend fun me(token: String) = decode(wire.get("v1/auth/me", "Bearer $token"))
     suspend fun push(token: String, request: PushRequest): PushResponse = accountJson.decodeFromJsonElement(
         post("sync/push", accountJson.encodeToJsonElement(request).jsonObject, token))
     suspend fun pull(token: String, cursor: Long): PullResponse = accountJson.decodeFromJsonElement(

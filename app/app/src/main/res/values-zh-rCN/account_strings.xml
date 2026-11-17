@@ -38,7 +38,7 @@
     <string name="account_sync_policy">收藏、已保存偏好和购物清单会跨设备同步。同一条数据以服务器最后收到的修改为准。</string>
     <string name="account_import">导入原有本机数据</string>
     <string name="account_logout">退出登录</string>
-    <string name="account_switch">切换账号</string>
+    <string name="account_logout_or_switch">退出登录／切换账号</string>
     <string name="account_logout_warning">这将结束烹饪会话、取消计时，并停止语音、相机和请求。未保存草稿及临时 AI 配置将清除。已保存和待同步数据仍归此账号，重新登录后继续同步。</string>
     <string name="account_no_legacy">没有可导入的原有本机数据。</string>
     <string name="account_legacy_counts">收藏：%1$d\n购物明细：%2$d\n已保存偏好：%3$s</string>
