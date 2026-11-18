@@ -10,10 +10,30 @@ import uvicorn
 
 from model_api import ModelSettings
 from service import Settings, create_app
-from test_model_api import completion, provider_completion
+from test_model_api import completion, organized_step, provider_completion
 
-EMAILS = ("alice@example.com", "bob@example.com")
+EMAILS = ("alice@example.com", "bob@example.com", "steps-alice@example.com", "steps-bob@example.com")
 PASSWORD = "phase one fixture"
+EDITED_CASSEROLE_STEP = "Preheat the oven to 350° F and set out the baking pan."
+
+
+def organized_fixture(payload):
+    if payload["title"] not in {"Teriyaki Chicken Casserole", "Rigatoni with fennel sausage sauce"}:
+        return httpx.Response(400)
+    lines = [line for line in payload["paragraphs"] if line["text"].strip()]
+    if not lines:
+        return httpx.Response(400)
+    steps = [organized_step(line["text"].strip(), line["id"], line["text"].strip()) for line in lines]
+    if payload["title"] == "Teriyaki Chicken Casserole":
+        if not steps[0]["quote"]["text"].startswith("Preheat oven to 350° F."):
+            return httpx.Response(400)
+        steps[0]["instruction"] = "Preheat the oven to 350° F and spray the baking pan."
+    else:
+        pasta = next((step for step in steps if "cook for 12-14 minutes" in step["quote"]["text"]), None)
+        if pasta is None:
+            return httpx.Response(400)
+        pasta.update(minSeconds=720, maxSeconds=840, durationEvidence="EXPLICIT")
+    return httpx.Response(200, json=provider_completion({"steps": steps, "checks": ["Compare the draft with the full source."]}))
 
 
 def start(port):
@@ -40,6 +60,8 @@ def start(port):
             return httpx.Response(200, json=provider_completion(draft))
         if body["max_tokens"] != 4096:
             return httpx.Response(400)
+        if "paragraphs" in payload:
+            return organized_fixture(payload)
         if payload["title"] == "Phase two personal soup":
             if (payload["ingredients"] != [{"id": "ingredient:0", "name": "Onion", "amount": "3"}]
                     or payload["steps"] != [{"id": "cut", "instruction": "Dice three onions."}]):
@@ -50,6 +72,12 @@ def start(port):
             step = payload["steps"][0]
             tasks = [{"group": "EQUIPMENT", "action": "READY_TOOL", "text": "Set out a pan for prep",
                       "ingredientIds": [], "sources": [{"stepId": step["id"], "quote": "in a pan"}]}]
+        elif payload["title"] == "Teriyaki Chicken Casserole":
+            step = payload["steps"][0]
+            if step["instruction"] != EDITED_CASSEROLE_STEP:
+                return httpx.Response(400)
+            tasks = [{"group": "EQUIPMENT", "action": "READY_TOOL", "text": "Set out the baking pan",
+                      "ingredientIds": [], "sources": [{"stepId": step["id"], "quote": "set out the baking pan"}]}]
         else:
             return httpx.Response(400)
         return httpx.Response(200, json=provider_completion({"tasks": tasks}))
@@ -57,7 +85,7 @@ def start(port):
     with tempfile.TemporaryDirectory(prefix="group26-ai-") as directory:
         endpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
         settings = Settings(Path(directory) / "test.sqlite3", "fixture-code-secret-" * 3,
-                            model=ModelSettings(endpoint, "offline-fixture", 3, 6))
+                            model=ModelSettings(endpoint, "offline-fixture", 3, 10))
         mail = {}
         app = create_app(settings, lambda email, code, _: mail.update({email: code}),
                          model_transport=httpx.MockTransport(provider))

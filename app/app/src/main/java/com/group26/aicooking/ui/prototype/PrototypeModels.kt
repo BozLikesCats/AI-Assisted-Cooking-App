@@ -20,6 +20,7 @@ data class OriginalStep(
     val conditionEvidence: Evidence = Evidence.UNKNOWN,
     val durationRange: String? = null,
     val originalQuote: String? = null,
+    val durationHint: String? = null,
 )
 
 data class PrototypeRecipe(

@@ -10,6 +10,7 @@ import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
 import com.group26.aicooking.ai.DIRECT_COOKING_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_DISCOVERY_PROMPT_VERSION
+import com.group26.aicooking.ai.RECIPE_STEPS_PROMPT_VERSION
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.RecipeSnapshotCodec
 import com.group26.aicooking.data.local.PersonalRecipeCodec
@@ -136,10 +137,12 @@ class AccountRuntime internal constructor(context: Context,
             override val label = "Account AI"
             override val cookingPromptVersion = DIRECT_COOKING_PROMPT_VERSION
             override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION
+            override val recipeStepsPromptVersion = RECIPE_STEPS_PROMPT_VERSION
             override fun checkChecklistConfiguration() = Unit
             override suspend fun askCooking(request: AiRequest): AiReply = completeAiAs(session, request)
             override suspend fun prepareChecklist(request: AiRequest): AiReply = completeAiAs(session, request)
             override suspend fun extractIngredients(request: AiRequest): AiReply = completeAiAs(session, request)
+            override suspend fun prepareRecipe(request: AiRequest): AiReply = completeAiAs(session, request)
         }
 
     private suspend fun completeAiAs(session: AccountSession, request: AiRequest): AiReply {
@@ -167,6 +170,8 @@ class AccountRuntime internal constructor(context: Context,
                         throw AiFailure(error.code, "Check your description and try again.")
                 }
             }
+            if (request.operation == "prepareRecipe" && (error.status == 404 || error.code == "AI_DISABLED"))
+                throw AiFailure("AI_UNAVAILABLE", "AI step organization is unavailable. Continue reviewing the original steps.")
             throw accountAiFailure(error)
         } catch (error: IOException) {
             ensureCurrent()

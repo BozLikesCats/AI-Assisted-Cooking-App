@@ -6,6 +6,7 @@ import java.util.UUID
 
 const val AI_PROMPT_VERSION = "w6-text-v1"
 const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
+const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v1"
 const val AI_RESPONSE_LIMIT = 262_144L
 
 @Serializable
@@ -77,6 +78,7 @@ interface AiGatewayClient {
     val label: String
     val cookingPromptVersion: String get() = "alpha-ask-v1"
     val ingredientPromptVersion: String get() = AI_PROMPT_VERSION
+    val recipeStepsPromptVersion: String get() = AI_PROMPT_VERSION
     fun checkChecklistConfiguration() = Unit
     suspend fun extractIngredients(request: AiRequest): AiReply
     suspend fun prepareRecipe(request: AiRequest): AiReply

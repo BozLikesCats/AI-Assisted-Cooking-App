@@ -9,7 +9,7 @@ import uuid
 from fastapi.testclient import TestClient
 import httpx
 
-from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, ModelSettings
+from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, ModelSettings
 from service import Settings, create_app
 
 
@@ -47,6 +47,30 @@ DISCOVERY_RESULT = {
 def discovery(**overrides):
     return question(operation="extractIngredients", promptVersion="recipe-discovery-v1",
                     context={"inputRevision": 2}, input={"description": DISCOVERY_DESCRIPTION}) | overrides
+
+
+RECIPE_LINES = ["Slice the onion.", "", "Once the pan is hot, cook for 2 minutes."]
+
+
+def organized_step(instruction, paragraph, quote, **timing):
+    return {"instruction": instruction, "quote": {"paragraphId": paragraph, "text": quote},
+            "instructionEvidence": "EXPLICIT"} | timing
+
+
+RECIPE_DRAFT = {"steps": [
+    organized_step("Slice the onion.", "p0001", RECIPE_LINES[0]),
+    organized_step("Cook the onion for 2 minutes once the pan is hot.", "p0003", RECIPE_LINES[2],
+                   minSeconds=120, maxSeconds=120, durationEvidence="EXPLICIT",
+                   startCondition="Once the pan is hot", conditionEvidence="EXPLICIT"),
+], "checks": []}
+
+
+def recipe_steps(**overrides):
+    return question(operation="prepareRecipe", promptVersion="recipe-steps-v1",
+                    context={"sourceKey": "catalogue-recipe", "sourceVersion": "original-version", "draftRevision": 2},
+                    input={"title": "Onion soup", "rawText": "\r\n".join(RECIPE_LINES),
+                           "paragraphs": [{"id": f"p{i:04d}", "text": line} for i, line in enumerate(RECIPE_LINES, 1)],
+                           "ingredients": [{"name": "onion", "amount": "1"}]}) | overrides
 
 
 def completion(message="Toast the bread first.", action=None):
@@ -100,6 +124,78 @@ class ModelApiTest(unittest.TestCase):
 
     def discover(self, headers, payload=None):
         return self.client.post(DISCOVERY_PATH, headers=headers, json=discovery() if payload is None else payload)
+
+    def organize(self, headers, payload=None):
+        return self.client.post(RECIPE_STEPS_PATH, headers=headers, json=recipe_steps() if payload is None else payload)
+
+    def test_recipe_steps_cross_route_quota_quote_normalization_and_request_identity(self):
+        self.assertEqual(401, self.organize({}).status_code)
+        invalid = recipe_steps()
+        invalid["input"]["paragraphs"][2]["text"] = "Replaced line"
+        self.assertEqual(422, self.organize(self.a, invalid).status_code)
+        self.assertEqual(422, self.organize(self.a, recipe_steps(context={"sourceKey": "x"})).status_code)
+        self.assertEqual(422, self.organize(self.a, recipe_steps(timeoutMs=60_000)).status_code)
+        self.assertEqual(413, self.client.post(RECIPE_STEPS_PATH, headers=self.a,
+                                               content=b"x" * (AI_REQUEST_LIMIT + 1)).status_code)
+        self.assertEqual([], self.requests)
+
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(RECIPE_DRAFT))
+        payload = recipe_steps()
+        result = self.organize(self.a, payload)
+        self.assertEqual(200, result.status_code, result.text)
+        reply = result.json()
+        self.assertEqual(RECIPE_DRAFT, reply["content"])
+        self.assertEqual((payload["requestId"], "prepareRecipe", "recipe-steps-v1"),
+                         (reply["requestId"], reply["operation"], reply["promptVersion"]))
+        self.assertIsNone(reply["context"]["previewId"])
+        for key, value in payload["context"].items():
+            self.assertEqual(value, reply["context"][key])
+        outbound, = self.requests
+        self.assertEqual(self.settings.model.endpoint, str(outbound.url))
+        body = json.loads(outbound.content)
+        self.assertEqual(("qwen3.8-flash", 4096, False), (body["model"], body["max_tokens"], body["stream"]))
+        self.assertIn("Keep every cooking operation in source order", body["messages"][0]["content"])
+        self.assertEqual({key: value for key, value in payload["input"].items() if key != "rawText"},
+                         json.loads(body["messages"][1]["content"]))
+        for post, factory in ((self.ask, question), (self.prepare, preparation), (self.discover, discovery)):
+            self.assertEqual(409, post(self.a, factory(requestId=payload["requestId"])).status_code)
+        self.provider = lambda _: httpx.Response(200, json=completion())
+        self.assertEqual(200, self.ask(self.a).status_code)
+        self.assertEqual("AI_USER_LIMIT", self.organize(self.a).json()["detail"])
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({"tasks": []}))
+        self.assertEqual(200, self.prepare(self.b).status_code)
+        self.assertEqual("AI_PROJECT_LIMIT", self.organize(self.b).json()["detail"])
+        self.assertEqual(3, len(self.requests))
+
+    def test_recipe_steps_reject_bad_evidence_partial_responses_and_timeouts(self):
+        self.client = self.start_client(replace(self.settings, model=replace(
+            self.settings.model, user_limit=16, project_limit=16)))
+        first, second = RECIPE_DRAFT["steps"]
+        for steps in ([], [second, first], [first, first],
+                      [organized_step("Slice.", "p0001", "invented")],
+                      [organized_step("Cook.", "p0003", "the", instructionEvidence="GUESSED")],
+                      [second | {"maxSeconds": 30}]):
+            self.provider = lambda _, steps=steps: httpx.Response(200, json=provider_completion({"steps": steps, "checks": []}))
+            self.assertEqual(502, self.organize(self.a).status_code)
+
+        ambiguous = recipe_steps()
+        ambiguous["input"]["rawText"] = "Slice the onion. Slice the onion."
+        ambiguous["input"]["paragraphs"] = [{"id": "p0001", "text": ambiguous["input"]["rawText"]}]
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({"steps": [first], "checks": []}))
+        self.assertEqual(502, self.organize(self.a, ambiguous).status_code)
+        truncated = provider_completion(RECIPE_DRAFT)
+        truncated["choices"][0]["finish_reason"] = "length"
+        self.provider = lambda _: httpx.Response(200, json=truncated)
+        self.assertEqual(502, self.organize(self.a).status_code)
+        self.provider = lambda _: httpx.Response(200, content=b"x" * (AI_REQUEST_LIMIT + 1))
+        self.assertEqual(502, self.organize(self.a).status_code)
+
+        def timeout(request):
+            raise httpx.ReadTimeout("fixture timeout", request=request)
+
+        self.provider = timeout
+        self.assertEqual(504, self.organize(self.a).status_code)
+        self.assertEqual(10, len(self.requests))
 
     def test_discovery_validates_before_provider_and_shares_all_route_limits(self):
         self.assertEqual(401, self.discover({}).status_code)

@@ -35,21 +35,41 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     val aiState = task.state
     fun enterPage() = task.enterPage()
     val attempts = task.attempts
+    private val accountRecipeSteps = ai.recipeStepsPromptVersion == RECIPE_STEPS_PROMPT_VERSION
+    private var preparationSourceKey: String? = null
     fun cancelAi() = task.invalidate("Preparation cancelled. Your draft is kept.")
     fun retryAi() = task.retry()
     fun onAiConfigurationChanged() = task.invalidate()
 
+    fun canPrepare(input: RecipeSourceInput) = input.personal == null && (!accountRecipeSteps ||
+        input.kind == "TheMealDB" && input.recipe.rawInstructions == input.rawText && input.rawText.isNotBlank())
+
+    fun activatePreparationSource(input: RecipeSourceInput?) {
+        if (preparationSourceKey == input?.key) return
+        preparationSourceKey = input?.key
+        task.invalidate()
+        if (state.value.preparedCandidate?.sourceKey != input?.key)
+            mutableState.value = state.value.copy(preparedCandidate = null)
+    }
+
     fun prepare(input: RecipeSourceInput) {
-        if (input.rawText.isBlank() || input.rawText.length > 20_000) { showNotice("The complete source must contain 1–20000 characters. It is not truncated."); return }
+        if (!canPrepare(input)) return
+        activatePreparationSource(input)
+        if (input.rawText.isBlank() || input.rawText.length > 20_000) {
+            task.invalidate("AI requires the complete source to contain 1–20,000 characters. You can review the original steps.")
+            return
+        }
         val revision = state.value.editRevision
-        val request = AiRequest(operation = "prepareRecipe", context = AiContext(sourceKey = input.key,
+        val request = AiRequest(operation = "prepareRecipe", promptVersion = ai.recipeStepsPromptVersion,
+            timeoutMs = if (accountRecipeSteps) 30_000 else 60_000, context = AiContext(sourceKey = input.key,
             sourceVersion = input.version, draftRevision = revision), input = buildJsonObject {
             put("title", input.recipe.title); put("rawText", input.rawText)
             putJsonArray("paragraphs") { sourceParagraphs(input.rawText).forEach { paragraph -> add(buildJsonObject { put("id", paragraph.id); put("text", paragraph.text) }) } }
             putJsonArray("ingredients") { input.recipe.ingredients.forEach { ingredient -> add(buildJsonObject { put("name", ingredient.name); put("amount", ingredient.amount) }) } }
         })
-        task.start(request, { state.value.editRevision == revision }) { reply ->
-            val prepared = preparedRecipeForReview(input, AiResponseParser.prepared(reply, input.rawText), ai.label)
+        task.start(request, { state.value.editRevision == revision && preparationSourceKey == input.key }) { reply ->
+            val draft = AiResponseParser.prepared(reply, input.rawText, ordered = accountRecipeSteps)
+            val prepared = preparedRecipeForReview(input, draft, ai.label, verifyTiming = accountRecipeSteps)
             mutableState.value = state.value.copy(preparedCandidate = prepared)
         }
     }
@@ -62,10 +82,13 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
         if (isSameSource(source)) return true
         if (state.value.dirty && !discardConfirmed) return false
         task.invalidate()
+        val candidate = state.value.preparedCandidate?.takeIf {
+            it.sourceKey == source.sourceKey && it.version == source.version && it.preparationId != source.preparationId
+        }
         mutableState.value = RecipeReviewState(source = source, editRevision = state.value.editRevision + 1, steps = source.recipe.steps.map { step ->
             StepDraft(step.id, source.originals[step.id], step.instruction,
                 step.timerSeconds?.toString().orEmpty(), step.startCondition.orEmpty())
-        })
+        }, preparedCandidate = candidate)
         return true
     }
 

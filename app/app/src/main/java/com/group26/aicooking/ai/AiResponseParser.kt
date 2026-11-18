@@ -50,13 +50,16 @@ object AiResponseParser {
     private fun hasSourceWord(name: String, quote: String) =
         Regex("(?<![\\p{L}\\p{N}_])${Regex.escape(name)}(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE).containsMatchIn(quote)
 
-    fun prepared(reply: AiReply, raw: String): PreparedRecipeDraft = checked {
+    fun prepared(reply: AiReply, raw: String, ordered: Boolean = false): PreparedRecipeDraft = checked {
         decode<PreparedRecipeDraft>(reply.content).also { draft ->
             require(draft.steps.isNotEmpty() && draft.steps.size <= 100 && draft.checks.size <= 30)
             require(draft.steps.map { it.instruction.trim() }.distinct().size == draft.steps.size)
+            var previousQuote = -1
             draft.steps.forEach { step ->
                 require(step.instruction.isNotBlank() && step.instruction.length <= 4000)
-                locateQuote(raw, step.quote)
+                val quoteStart = locateQuote(raw, step.quote).first
+                require(!ordered || quoteStart >= previousQuote)
+                previousQuote = quoteStart
                 require((step.minSeconds == null) == (step.maxSeconds == null))
                 if (step.minSeconds != null) {
                     require(step.minSeconds > 0 && step.maxSeconds!! >= step.minSeconds)

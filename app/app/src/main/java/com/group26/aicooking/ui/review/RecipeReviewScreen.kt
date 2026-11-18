@@ -1,6 +1,8 @@
 package com.group26.aicooking.ui.review
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -174,6 +176,7 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                 draft.original?.durationRange?.let {
                     Notice("Original range: $it. Choose a reminder separately; it does not mean cooking is complete.")
                 }
+                draft.original?.durationHint?.let { Notice(it) }
                 OutlinedTextField(draft.reminderInput, onReminder, fieldModifier("reminder"),
                     label = { Text("Timer (seconds)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = errors.reminder != null,
@@ -207,6 +210,31 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
     }
 }
 
+@Composable
+internal fun OrganizedRecipeDraftDialog(candidate: PrototypeRecipe, onDismiss: () -> Unit, onUse: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Organized recipe draft") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).testTag("organized-recipe-preview"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                candidate.recipe.steps.forEachIndexed { index, step ->
+                    val original = candidate.originals.getValue(step.id)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${index + 1}. ${step.instruction}", style = MaterialTheme.typography.titleSmall)
+                        original.originalQuote?.let { Text("From the original: “$it”") }
+                        val timing = step.timerSeconds?.let { "$it seconds · ${step.startCondition}" } ?: original.durationHint
+                        timing?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+                candidate.preparationNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = { TextButton(onUse, Modifier.testTag("use-organized-recipe")) { Text("Use organized draft") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
 /** Main and isolated hosts share the exact same submit/replace behavior. */
 @Composable
 fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccepted: (String) -> Unit,
@@ -216,7 +244,12 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
     val state by review.state.collectAsStateWithLifecycle()
     var shouldFail by rememberSaveable { mutableStateOf(failFirstHandoff) }
     val aiState by review.aiState.collectAsStateWithLifecycle()
-    var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
+    val candidate = state.preparedCandidate?.takeIf {
+        sourceInput != null && it.sourceKey == sourceInput.key && it.version == sourceInput.version
+    }
+    var previewDraft by remember(candidate) { mutableStateOf(false) }
+    var requestedDraft by remember(candidate) { mutableStateOf<PrototypeRecipe?>(null) }
+    LaunchedEffect(sourceInput?.key) { review.activatePreparationSource(sourceInput) }
     AiPageOperations(review::enterPage)
     fun submit(id: String, replaceId: String? = null) {
         val pending = review.state.value.pending?.takeIf { it.previewId == id } ?: return
@@ -238,15 +271,19 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
     }, { id, activeId ->
         if (review.state.value.replacementForId == id && review.state.value.replacementOfId == activeId) submit(id, activeId)
     }, { review.cancelReplacement() }, preparationControls = {
-        if (sourceInput != null) {
-            SecondaryAction("Organize steps with AI", { review.prepare(sourceInput) }, enabled = !aiState.running)
+        if (sourceInput != null && review.canPrepare(sourceInput)) {
+            SecondaryAction("Organize steps with AI", { review.prepare(sourceInput) },
+                Modifier.testTag("review-organize-steps"), enabled = !aiState.running)
             AiRequestPanel(aiState, review::cancelAi, review::retryAi)
-            state.preparedCandidate?.takeIf { it.sourceKey == sourceInput.key }?.let { candidate ->
-                SecondaryAction("Use organized draft", { if (!review.open(candidate)) requestedDraft = candidate })
-            }
+            if (candidate != null) SecondaryAction("Review organized draft", { previewDraft = true },
+                Modifier.testTag("review-organized-draft"))
         }
     }, startLabel = if (onPreparationRequested == null) "Confirm & start" else "Continue to preparation",
         savePersonal = onSavePersonal?.let { save -> { review.beginSubmission(sourceInput, forPersonal = true)?.let(save); Unit } })
+    if (previewDraft && candidate != null) OrganizedRecipeDraftDialog(candidate, { previewDraft = false }) {
+        previewDraft = false
+        if (!review.open(candidate)) requestedDraft = candidate
+    }
     requestedDraft?.let { target -> ConfirmationDialog("Replace the editable draft?",
         "The organized candidate replaces your draft. Your accepted cooking snapshot is kept.", "Replace draft",
         { review.open(target, discardConfirmed = true); requestedDraft = null }, { requestedDraft = null }) }

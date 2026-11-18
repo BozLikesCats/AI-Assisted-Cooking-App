@@ -1,6 +1,8 @@
 package com.group26.aicooking.account
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.room.Room
@@ -8,6 +10,7 @@ import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.data.local.AppDatabase
+import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
 import com.group26.aicooking.domain.model.Ingredient
 import com.group26.aicooking.domain.model.PersonalRecipe
 import com.group26.aicooking.domain.model.Recipe
@@ -16,6 +19,7 @@ import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.domain.model.asPersonalContent
 import com.group26.aicooking.openRecipeDetails
+import com.group26.aicooking.openRecipeSource
 import com.group26.aicooking.startFromPreparationIfPresent
 import com.group26.aicooking.toggleIngredientSuggestion
 import com.group26.aicooking.ui.theme.CookingTheme
@@ -97,10 +101,7 @@ class AccountAiLoopbackTest {
             compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
 
             repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
-            compose.onNodeWithTag("nav-settings").performClick()
-            compose.onNodeWithTag("settings-account").performClick()
-            compose.onNodeWithTag("account-signout").performScrollTo().performClick()
-            compose.onNode(hasText("Sign out") and hasClickAction()).performClick()
+            signOut()
 
             login("bob@example.com")
             savePreferences(runtime, UserPreferences(time = "30–60 min"))
@@ -144,6 +145,96 @@ class AccountAiLoopbackTest {
         }
     }
 
+    @Test fun twoCatalogueRecipesOrganizeExplicitlyAndPassReviewedStepsThroughCooking() {
+        val port = InstrumentationRegistry.getArguments().getString("accountLoopbackPort")?.toIntOrNull()
+        assumeTrue("Run backend/offline_ai_smoke.py and set accountLoopbackPort", port != null && port in 1..65535)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val name = "account-ai-steps-${UUID.randomUUID()}"
+        val runtime = AccountRuntime(context, AccountApi("http://127.0.0.1:$port/"), db, SessionVault(context, name), {})
+        val recipes = CatalogRecipeDataSource()
+        val dependencies = AppDependencies.fixed(recipes = recipes)
+        val shown = mutableStateOf(true)
+        val revised = "Preheat the oven to 350° F and set out the baking pan."
+        try {
+            compose.setContent { if (shown.value) CookingTheme { AccountContent(dependencies, runtime) } }
+            login("steps-alice@example.com", "recipe-search")
+            openCatalogueRecipe("Teriyaki Chicken Casserole", "52772")
+            requestOrganizedDraft()
+            compose.onNodeWithTag("start-cooking").performClick()
+            compose.openRecipeSource()
+            val original = runBlocking { checkNotNull(recipes.getRecipe("themealdb-52772")?.rawInstructions) }
+            compose.onNodeWithTag("review-original").assertTextEquals(original)
+            compose.onNodeWithTag("recipe-source-close").performClick()
+            awaitText("review-screen", "Preheat oven to 350° F. Spray a 9x13-inch baking pan")
+            scroll("review-screen", hasTestTag("review-tools-toggle"))
+            compose.onNodeWithTag("review-tools-toggle").performClick()
+            scroll("review-screen", hasTestTag("review-organized-draft"))
+            compose.onNodeWithTag("review-organized-draft").performClick()
+            compose.onNodeWithTag("organized-recipe-preview").assertIsDisplayed()
+            compose.onAllNodesWithText("From the original", substring = true).onFirst().assertExists()
+            compose.onNodeWithTag("use-organized-recipe").performClick()
+            awaitText("review-screen", "Preheat the oven to 350° F and spray the baking pan.")
+            val edits = tagStartingWith("edit-")
+            scroll("review-screen", edits)
+            compose.onAllNodes(edits).onFirst().performClick()
+            val instructions = tagStartingWith("instruction-")
+            scroll("review-screen", instructions)
+            compose.onAllNodes(instructions).onFirst().performTextReplacement(revised)
+            compose.onNodeWithTag("confirm-review").performClick()
+            compose.waitUntilAtLeastOneExists(hasTestTag("preparation-start"), 10_000)
+            scroll("preparation-screen", hasTestTag("preparation-generate"))
+            compose.onNodeWithTag("preparation-generate").performClick()
+            awaitText("preparation-screen", "Set out the baking pan")
+            compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
+            startCooking()
+            compose.onNodeWithTag("step-instruction").assertTextEquals(revised)
+            compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
+            ask("What do I do first?")
+            awaitCookingText("Offline model: $revised")
+            assertFalse(dependencies.modelSettings.state.value.configured)
+
+            repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
+            signOut()
+            login("steps-bob@example.com", "recipe-search")
+            openCatalogueRecipe("Rigatoni with fennel sausage sauce", "52783")
+            requestOrganizedDraft()
+            scroll("recipe-detail-screen", hasTestTag("detail-review-organized-draft"))
+            compose.onNodeWithTag("detail-review-organized-draft").performClick()
+            compose.onNodeWithTag("organized-recipe-preview").performScrollToNode(hasText("720–840 seconds", substring = true))
+            compose.onNodeWithText("720–840 seconds", substring = true).assertIsDisplayed()
+            compose.onNodeWithTag("use-organized-recipe").performClick()
+            compose.onNodeWithTag("review-screen").assertExists()
+            compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
+        } finally {
+            compose.runOnIdle { shown.value = false }
+            compose.waitForIdle()
+            runtime.close()
+            runBlocking { db.withTransaction { } }
+            db.close()
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    private fun openCatalogueRecipe(title: String, id: String) {
+        compose.onNodeWithTag("recipe-search").performTextReplacement(title)
+        val tag = "recipe-card-themealdb-$id"
+        compose.waitUntil(15_000) { runCatching { scroll("recipes-screen", hasTestTag(tag)) }.isSuccess }
+        compose.openRecipeDetails(tag)
+    }
+
+    private fun requestOrganizedDraft() {
+        scroll("recipe-detail-screen", hasTestTag("detail-preparation-toggle"))
+        compose.onNodeWithTag("detail-preparation-toggle").performClick()
+        scroll("recipe-detail-screen", hasTestTag("detail-organize-steps"))
+        compose.onNodeWithTag("detail-organize-steps").performClick()
+        awaitText("recipe-detail-screen", "Organized steps are ready to review.")
+    }
+
+    private fun tagStartingWith(prefix: String) = SemanticsMatcher("test tag starts with $prefix") {
+        it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+    }
+
     private fun savePreferences(runtime: AccountRuntime, preferences: UserPreferences) {
         runBlocking {
             val owner = checkNotNull(runtime.state.value.session).userId
@@ -178,12 +269,19 @@ class AccountAiLoopbackTest {
         compose.openRecipeDetails(card)
     }
 
-    private fun login(email: String) {
+    private fun login(email: String, readyTag: String = "recipe-card-demo-tomato-soup") {
         compose.waitUntilAtLeastOneExists(hasTestTag("auth-email"), 10_000)
         compose.onNodeWithTag("auth-email").performTextInput(email)
         compose.onNodeWithTag("auth-password").performTextInput("phase one fixture")
         compose.onNodeWithTag("auth-submit").performScrollTo().performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("recipe-card-demo-tomato-soup"), 15_000)
+        compose.waitUntilAtLeastOneExists(hasTestTag(readyTag), 15_000)
+    }
+
+    private fun signOut() {
+        compose.onNodeWithTag("nav-settings").performClick()
+        compose.onNodeWithTag("settings-account").performClick()
+        compose.onNodeWithTag("account-signout").performScrollTo().performClick()
+        compose.onNode(hasText("Sign out") and hasClickAction()).performClick()
     }
 
     private fun openPreparation() {
