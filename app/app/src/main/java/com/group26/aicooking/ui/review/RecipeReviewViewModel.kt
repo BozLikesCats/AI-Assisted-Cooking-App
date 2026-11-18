@@ -83,10 +83,12 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     fun add() = edit(state.value.steps + StepDraft("user-step-${UUID.randomUUID()}", null, "", "", ""))
 
     /** A second click or failed-handoff retry returns the same independent submission. */
-    fun beginSubmission(sourceInput: RecipeSourceInput? = null): ReviewedRecipePreview? {
+    fun beginSubmission(sourceInput: RecipeSourceInput? = null, forPersonal: Boolean = false): ReviewedRecipePreview? {
         val current = state.value
-        current.pending?.let { return it }
-        if (current.acceptedId != null) return null
+        if (!forPersonal) {
+            current.pending?.let { return it }
+            if (current.acceptedId != null) return null
+        }
         val source = current.source ?: return null
         val errors = current.steps.mapNotNull { draft ->
             val hasReminder = draft.reminderInput.isNotBlank()
@@ -115,9 +117,9 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
             source.recipe.copy(ingredients = source.recipe.ingredients.map { it.copy() }, steps = steps),
             source.source, source.version, source.rawText,
             current.steps.associate { it.stepId to ReviewedStepSource(it.original, it.instructionOrigin, it.reminderOrigin, it.conditionOrigin) },
-            originalRecipe = original?.recipe?.let { it.copy(ingredients = it.ingredients.map { row -> row.copy() }, steps = it.steps.map { row -> row.copy() }) },
-            originalSource = original?.metadata())
-        mutableState.value = current.copy(pending = pending, notice = null, errors = emptyMap())
+            originalRecipe = (original?.personal?.original?.recipe ?: original?.recipe)?.let { it.copy(ingredients = it.ingredients.map { row -> row.copy() }, steps = it.steps.map { row -> row.copy() }) },
+            originalSource = if (original?.personal != null) original.personal.original.source else original?.metadata(), personal = original?.personal)
+        mutableState.value = current.copy(pending = if (forPersonal) current.pending else pending, notice = null, errors = emptyMap())
         return pending
     }
 

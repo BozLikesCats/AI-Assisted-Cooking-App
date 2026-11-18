@@ -457,6 +457,7 @@
     <string name="saved_load_failed_hint">Your saved recipes have not been deleted.</string>
     <string name="saved_empty">No saved recipes yet</string>
     <string name="saved_empty_hint">Save a recipe to find it here.</string>
+    <string name="saved_no_results">No matching saved recipes</string>
     <string name="saved_add_description">Save %1$s</string>
     <string name="saved_remove_description">Remove %1$s from saved recipes</string>
     <string name="saved_saving_changes">Saving changes</string>

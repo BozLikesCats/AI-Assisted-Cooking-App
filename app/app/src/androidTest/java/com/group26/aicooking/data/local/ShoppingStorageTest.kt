@@ -26,9 +26,9 @@ class ShoppingStorageTest {
                     execSQL("INSERT INTO favorite_recipes (recipeId,title,savedAtEpochMillis,recipeSnapshotJson) VALUES ('old','Old soup',42,'{\"id\":\"old\",\"title\":\"Old soup\",\"rawInstructions\":\"Cook.\"}')")
                     close()
                 }
-                helper.runMigrationsAndValidate(name, 4, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4).close()
+                helper.runMigrationsAndValidate(name, 5, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5).close()
                 val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                    .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4).build()
+                    .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5).build()
                 try {
                     assertEquals(setOf("Italian"), RoomUserPreferencesRepository(db.userPreferencesDao()).get().cuisines)
                     assertEquals("Old soup", RoomFavoriteRepository(db.favoriteDao()).getById("old")!!.recipe.title)

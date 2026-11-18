@@ -56,6 +56,7 @@ import com.group26.aicooking.ui.settings.SettingsScreen
 import com.group26.aicooking.ui.whatcanicook.*
 import com.group26.aicooking.ui.startup.*
 import com.group26.aicooking.ui.shopping.*
+import com.group26.aicooking.ui.personal.*
 import com.group26.aicooking.domain.model.shoppingEntries
 
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
@@ -63,7 +64,7 @@ import com.group26.aicooking.domain.model.shoppingEntries
 @Composable
 fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
     actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
-    val root = route in setOf("recipes", "whatcanicook", "saved", "shopping")
+    val root = route in setOf("recipes", "whatcanicook", "saved", "personal", "shopping")
     val windowSize = LocalWindowInfo.current.containerSize
     val compactCookingInput = route.startsWith("cooking") && windowSize.width > windowSize.height &&
         WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -83,6 +84,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                 route.startsWith("preparation") -> "Preparation checklist"
                 route.startsWith("shopping/") -> "Shopping list"
                 route.startsWith("recipe/") -> "Recipe details"
+                route.startsWith("personal") -> stringResource(R.string.personal_title)
                 route == "preferences" -> "Preferences"
                 route == "settings" -> "Settings"
                 route == "account" -> stringResource(com.group26.aicooking.R.string.account_title)
@@ -112,6 +114,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                 listOf(Triple("recipes", "Browse", Icons.Default.Search),
                     Triple("whatcanicook", "Ingredients", Icons.AutoMirrored.Filled.List),
                     Triple("saved", "Saved", Icons.Default.FavoriteBorder),
+                    Triple("personal", stringResource(R.string.personal_title), Icons.Default.Person),
                     Triple("shopping", "Shopping", Icons.Default.ShoppingCart)).forEach { (destination, label, icon) ->
                     NavigationBarItem(route == destination, { onNavigate(destination) },
                         icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -182,6 +185,10 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
     })
     val shoppingState by shopping.state.collectAsStateWithLifecycle()
     val favoriteState by favorites.state.collectAsStateWithLifecycle()
+    val personal: PersonalRecipesViewModel = viewModel(factory = viewModelFactory {
+        initializer { PersonalRecipesViewModel(dependencies.createPersonalRepository(context)) }
+    })
+    val personalState by personal.state.collectAsStateWithLifecycle()
     val savedDetail by favorites.detail.collectAsStateWithLifecycle()
     val favoriteControls: @Composable (Recipe) -> Unit = { recipe ->
         FavoriteButton(recipe.id, recipe.title, favoriteState) {
@@ -222,9 +229,10 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
     val ingredientAi by ingredients.aiState.collectAsStateWithLifecycle()
     val preparationAi by review.aiState.collectAsStateWithLifecycle()
     var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
+    var requestedPersonal by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun navigate(destination: String) {
         nav.navigate(destination) {
-            if (destination in setOf("recipes", "whatcanicook", "saved", "shopping")) {
+            if (destination in setOf("recipes", "whatcanicook", "saved", "personal", "shopping")) {
                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                 restoreState = true
             }
@@ -239,7 +247,16 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
         }
     }
     val back: () -> Unit = { nav.popBackStack() }
-    fun reviewInput(key: String) = recipes.source(key) ?: favorites.source(key)
+    fun reviewInput(key: String) = recipes.source(key) ?: favorites.source(key) ?: personal.source(key)
+    fun openPersonal(input: com.group26.aicooking.ui.recipe.RecipeSourceInput, working: Recipe = input.recipe, copy: Boolean = false) {
+        fun open(force: Boolean): Boolean {
+            if (!personal.open(input, working, force)) return false
+            if (copy) personal.copyAsNew()
+            navigate("personal/edit")
+            return true
+        }
+        if (!open(false)) requestedPersonal = { open(true); Unit }
+    }
     fun openReview(target: PrototypeRecipe) {
         if (review.open(target)) navigate("review/${target.sourceKey}") else requestedDraft = target
     }
@@ -298,8 +315,39 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
             }
             composable("saved") { AppPage("saved", back, ::navigate) {
                 SavedScreen(favoriteState, { navigate("recipes") },
-                    { navigate("recipe/$it?origin=saved") }, favorites::remove, favorites::retryLoad)
+                    { navigate("recipe/$it?origin=saved") }, favorites::remove, favorites::retryLoad, favorites::search)
             } }
+            composable("personal") { AppPage("personal", back, ::navigate) {
+                PersonalRecipesScreen(personalState, personal, { navigate("recipes") }) { navigate("personal/detail/$it") }
+            } }
+            composable("personal/edit") {
+                var leaveRequested by remember { mutableStateOf(false) }
+                AppPage("personal/edit", { leaveRequested = true }, ::navigate) {
+                    if (personalState.editor == null) ExpiredPreviewScreen { navigate("personal") }
+                    else PersonalRecipeEditor(personalState, personal, leaveRequested, { leaveRequested = false }, back) { id ->
+                        nav.navigate("personal/detail/$id") { popUpTo("personal/edit") { inclusive = true }; launchSingleTop = true }
+                    }
+                }
+            }
+            composable("personal/detail/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                val value = personalState.recipes.find { it.id == id }
+                AppPage("personal/detail", back, ::navigate) {
+                    when {
+                        personalState.loading -> LoadingState(stringResource(R.string.personal_loading))
+                        value == null -> ScreenList("personal-missing") {
+                            item { Text(stringResource(R.string.personal_missing)) }
+                            item { SecondaryAction(stringResource(R.string.personal_title), { navigate("personal") }) }
+                        }
+                        else -> PersonalRecipeDetail(value, personalState,
+                            onEdit = { openPersonal(personal.reviewInput(value)) },
+                            onCopy = { openPersonal(personal.reviewInput(value), copy = true) },
+                            onDelete = { personal.remove(id) { navigate("personal") } },
+                            onShopping = { shopping.addPersonal(shoppingEntries(value.recipe), replaceAll = true, recipeId = value.id) },
+                            onReview = { openReview(personal.reviewInput(value).reviewSource()) })
+                    }
+                }
+            }
             composable("shopping") { AppPage("shopping", back, ::navigate) {
                 ShoppingScreen(shoppingState, shopping) { navigate("recipes") }
             } }
@@ -307,7 +355,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                 onAccount = if (accountPage != null) ({ navigate("account") }) else null,
                 onRegisterSource = recipes::registerSource) { navigate("prototype") } } }
             composable("account") { AppPage("account", back, ::navigate) {
-                accountPage?.invoke(preferenceState.hasChanges || reviewState.dirty ||
+                accountPage?.invoke(preferenceState.hasChanges || reviewState.dirty || personalState.editor?.dirty == true ||
                     checklistState.snapshot != null && !checklistState.started || cookingState.preview != null && !cookingState.completed)
             } }
             composable("prototype") { AppPage("prototype", back, ::navigate) { PrototypeGalleryScreen { navigate("sample/$it") } } }
@@ -350,6 +398,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                     preparationControls = {
                         if (input != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SecondaryAction(stringResource(R.string.personal_create), { openPersonal(input) })
                                 TextButton({ showPreparation = !showPreparation }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                     .testTag("detail-preparation-toggle").semantics { stateDescription = if (showPreparation) "Expanded" else "Collapsed" },
                                     shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
@@ -379,6 +428,9 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                 }) {
                 if (reviewState.source?.sourceKey == backStack.arguments?.getString("recipeId")) {
                     ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") }, sourceInput = reviewState.source?.sourceKey?.let(::reviewInput),
+                        onSavePersonal = { snapshot ->
+                            reviewState.source?.sourceKey?.let(::reviewInput)?.let { openPersonal(it, snapshot.recipe) }
+                        },
                         onPreparationRequested = { snapshot ->
                             preparation.open(snapshot, checkNotNull(review.state.value.source).sourceKey, review.state.value.editRevision)
                             navigate("preparation/${snapshot.previewId}")
@@ -413,6 +465,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                 if (cookingState.previewId == id && id != null) LiveCookingRoute(cooking, dependencies, favoriteControls = {
                     cookingState.preview?.originalRecipe?.let { original ->
                         SecondaryAction(if (original.id in favoriteState.busyIds) "Saving…"
+                            else if (cookingState.preview?.personal != null) stringResource(if (favoriteState.isFavorite(original.id)) R.string.personal_remove_original else R.string.personal_save_original)
                             else if (favoriteState.isFavorite(original.id)) "Remove from saved recipes" else "Save recipe",
                             { favorites.toggle(original, cookingState.preview?.originalSource) },
                             Modifier.testTag("completion-favorite"), enabled = favoriteState.canChange(original.id))
@@ -438,6 +491,12 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
             } else review.showNotice("The source is no longer available. Open it again from Browse.")
             requestedDraft = null
         }, { requestedDraft = null }) }
+    requestedPersonal?.let { open -> ConfirmationDialog(stringResource(R.string.personal_replace_draft),
+        stringResource(R.string.personal_replace_text), stringResource(R.string.personal_discard),
+        { requestedPersonal = null; open() }, { requestedPersonal = null }) }
+    if (shoppingState.replacement != null) ConfirmationDialog(stringResource(R.string.personal_shopping_update),
+        stringResource(R.string.personal_shopping_message), stringResource(R.string.personal_update),
+        shopping::confirmReplacement, shopping::dismissReplacement)
 }
 
 @Composable

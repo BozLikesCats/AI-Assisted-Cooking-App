@@ -5,7 +5,7 @@ import unittest
 import uuid
 
 from fastapi.testclient import TestClient
-from service import create_app, Settings, SESSION_SECONDS
+from service import create_app, Settings, Store, SESSION_SECONDS
 
 PASSWORD = "test password 12"
 
@@ -197,6 +197,91 @@ class AccountServiceTest(unittest.TestCase):
         with self.app.state.store.transaction() as db:
             self.assertEqual(0, db.execute("SELECT COUNT(*) FROM users").fetchone()[0])
             self.assertEqual(1, db.execute("SELECT used FROM codes").fetchone()[0])
+
+
+    def personal_op(self, title="My soup", recipe_id=None, amount="2"):
+        recipe_id = recipe_id or "personal-" + str(uuid.uuid4())
+        original = {"id": "source-soup", "title": "Soup", "ingredients": [{"id": "onion", "name": "Onion", "amount": "1"}],
+                    "steps": [{"id": "s1", "instruction": "Cut the onion.", "timerSeconds": None, "startCondition": None}]}
+        recipe = original | {"id": recipe_id, "title": title, "ingredients": [{"id": "onion", "name": "Onion", "amount": amount}]}
+        return {"operationId": str(uuid.uuid4()), "kind": "personal_recipe", "recordId": recipe_id, "insertOnly": False,
+                "payload": {"schemaVersion": 1, "recipeSnapshotJson": json.dumps(recipe), "originalSnapshotJson": json.dumps(original),
+                            "contentVersion": str(uuid.uuid4()), "createdAt": 1, "updatedAt": 2}}
+
+    def test_schema_one_migration_keeps_accounts_sessions_and_pending_history(self):
+        user = self.register()
+        old_op = self.op()
+        self.assertEqual(200, self.push(user, old_op).status_code)
+        with self.app.state.store.transaction() as db:
+            before = [tuple(row) for row in db.execute("SELECT * FROM users")]
+            db.execute("DROP INDEX personal_recipe_names")
+            db.execute("ALTER TABLE records DROP COLUMN name_key")
+            db.execute("PRAGMA user_version=1")
+        store = Store(self.settings.database)
+        Store(self.settings.database)  # Startup migration is idempotent.
+        with store.transaction() as db:
+            self.assertEqual(2, db.execute("PRAGMA user_version").fetchone()[0])
+            self.assertEqual(before, [tuple(row) for row in db.execute("SELECT * FROM users")])
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM changes").fetchone()[0])
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM operations").fetchone()[0])
+        self.assertEqual(200, self.client.get("/v1/auth/me", headers=self.auth(user)).status_code)
+        self.assertEqual(200, self.push(user, old_op, self.personal_op()).status_code)
+
+    def test_personal_name_uniqueness_rename_and_account_isolation(self):
+        a = self.register(); b = self.register("other@example.com")
+        first = self.personal_op("My Soup")
+        self.assertEqual(200, self.push(a, first).status_code)
+        duplicate = self.personal_op("  my   soup  ")
+        rejected = self.push(a, duplicate)
+        self.assertEqual(409, rejected.status_code)
+        self.assertEqual(duplicate["operationId"], rejected.json()["operationId"])
+        self.assertEqual(200, self.push(b, duplicate).status_code)
+        second = self.personal_op("Another soup")
+        self.assertEqual(200, self.push(a, second).status_code)
+        rename = self.personal_op("MY SOUP", second["recordId"])
+        self.assertEqual(409, self.push(a, rename).status_code)
+        same_record = self.personal_op("My Soup", first["recordId"], "3")
+        self.assertEqual(200, self.push(a, same_record).status_code)
+
+    def test_personal_validation_requires_actual_recipe_change_and_keeps_source(self):
+        user = self.register()
+        unchanged = self.personal_op("Different name only", amount="1")
+        self.assertEqual(422, self.push(user, unchanged).status_code)
+        valid = self.personal_op()
+        self.assertEqual(200, self.push(user, valid).status_code)
+        changed_source = self.personal_op(recipe_id=valid["recordId"])
+        original = json.loads(changed_source["payload"]["originalSnapshotJson"])
+        original["title"] = "Different source"
+        changed_source["payload"]["originalSnapshotJson"] = json.dumps(original)
+        self.assertEqual(409, self.push(user, changed_source).status_code)
+
+    def test_personal_conflict_rolls_back_batch_and_old_clients_skip_new_records(self):
+        user = self.register()
+        personal = self.personal_op()
+        self.assertEqual(200, self.push(user, personal).status_code)
+        rejected = self.push(user, self.op(key="not-committed"), self.personal_op())
+        self.assertEqual(409, rejected.status_code)
+        self.assertEqual([], self.pull(user).json()["changes"])
+        response = self.client.get("/v1/sync/pull?syncVersion=2", headers=self.auth(user))
+        self.assertEqual([personal["recordId"]], [r["recordId"] for r in response.json()["changes"]])
+        self.assertEqual(200, self.push(user, self.op(key="delivered-after-conflict")).status_code)
+        self.assertEqual(1, len(self.pull(user).json()["changes"]))
+
+    def test_personal_deletion_releases_name_but_stale_edits_cannot_resurrect(self):
+        user = self.register()
+        original = self.personal_op()
+        self.assertEqual(200, self.push(user, original).status_code)
+        deletion = original | {"operationId": str(uuid.uuid4()), "payload": None}
+        self.assertEqual(200, self.push(user, deletion).status_code)
+        replay = self.push(user, original)
+        self.assertEqual(200, replay.status_code)
+        self.assertIsNone(replay.json()["acknowledged"][0]["record"]["payload"])
+        self.assertEqual(409, self.push(user, self.personal_op(recipe_id=original["recordId"])).status_code)
+        self.assertEqual(200, self.push(user, self.personal_op()).status_code)
+        restarted = create_app(self.settings, lambda *args: None, lambda: self.now)
+        with restarted.state.store.transaction() as db:
+            self.assertEqual(2, db.execute("PRAGMA user_version").fetchone()[0])
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM records WHERE name_key='my soup' AND payload IS NOT NULL").fetchone()[0])
 
 
 if __name__ == "__main__":

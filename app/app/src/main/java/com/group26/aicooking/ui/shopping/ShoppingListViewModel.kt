@@ -14,6 +14,7 @@ data class ShoppingUiState(
     val items: List<ShoppingItem> = emptyList(), val status: ContentStatus = ContentStatus.LOADING,
     val busy: Boolean = false, val editor: ShoppingEditor? = null, val editorError: String? = null,
     val message: ShoppingMessage? = null,
+    val replacement: ShoppingChange.ReplaceRecipeEntries? = null,
 ) {
     val canChange get() = status == ContentStatus.READY && !busy
 }
@@ -38,12 +39,30 @@ class ShoppingListViewModel(private val repository: ShoppingListRepository) : Vi
 
     fun add(entries: List<ShoppingEntry>) {
         if (entries.isEmpty()) { notice("No ingredients to add"); return }
+        if (entries.first().recipeId.orEmpty().startsWith("personal-")) { addPersonal(entries); return }
         change(ShoppingChange.Add(entries.toList()))
+    }
+    fun addPersonal(entries: List<ShoppingEntry>, replaceAll: Boolean = false, recipeId: String? = entries.firstOrNull()?.recipeId) {
+        if (!state.value.canChange || recipeId == null) return
+        val before = state.value.items.flatMap { it.entries }.filter { it.recipeId == recipeId }
+        val incoming = entries.associateBy { it.id }
+        val changed = before.any { old ->
+            val next = incoming[old.id]
+            if (next == null) replaceAll else next.originalName != old.originalName || next.originalAmount != old.originalAmount || next.recipeTitle != old.recipeTitle
+        }
+        if (changed) mutable.update { it.copy(replacement = ShoppingChange.ReplaceRecipeEntries(recipeId, entries.toList(), replaceAll)) }
+        else change(ShoppingChange.Add(entries.toList()))
+    }
+    fun dismissReplacement() { mutable.update { it.copy(replacement = null) } }
+    fun confirmReplacement() {
+        val command = state.value.replacement ?: return
+        if (!state.value.canChange) return
+        dismissReplacement(); change(command)
     }
     /** The preparation picker excludes existing ingredients; retries keep the frozen selection. */
     fun addMissing(entries: List<ShoppingEntry>) {
         if (entries.isEmpty()) return
-        change(ShoppingChange.Add(entries.toList()))
+        add(entries)
     }
     fun notice(text: String) { mutable.update { it.copy(message = ShoppingMessage(++messageId, text)) } }
     fun dismissMessage(id: Long) { if (state.value.message?.id == id) mutable.update { it.copy(message = null) } }

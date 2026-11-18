@@ -454,6 +454,7 @@
     <string name="saved_load_failed_hint">已收藏的食谱没有被删除。</string>
     <string name="saved_empty">还没有收藏食谱</string>
     <string name="saved_empty_hint">收藏食谱后就可以在这里找到。</string>
+    <string name="saved_no_results">没有匹配的收藏菜谱</string>
     <string name="saved_add_description">收藏%1$s</string>
     <string name="saved_remove_description">将%1$s从收藏中移除</string>
     <string name="saved_saving_changes">正在保存更改</string>

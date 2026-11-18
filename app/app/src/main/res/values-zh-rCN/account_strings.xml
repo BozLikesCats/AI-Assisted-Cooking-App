@@ -33,7 +33,7 @@
     <string name="account_pending_count">待同步操作：%1$d</string>
     <string name="account_last_sync">最近同步：%1$s</string>
     <string name="account_sync_now">立即同步</string>
-    <string name="account_sync_policy">收藏、已保存偏好和购物清单会跨设备同步。同一条数据以服务器最后收到的修改为准。</string>
+    <string name="account_sync_policy">收藏、我的菜谱、已保存偏好和购物清单会跨设备同步。同一条数据以服务器最后收到的修改为准。个人菜谱名称不可重复，旧设备的编辑不会恢复已删除的个人菜谱。</string>
     <string name="account_import">导入原有本机数据</string>
     <string name="account_logout">退出登录</string>
     <string name="account_logout_or_switch">退出登录／切换账号</string>

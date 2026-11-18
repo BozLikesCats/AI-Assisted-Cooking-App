@@ -24,13 +24,14 @@ class AccountSession(val userId: String, val email: String, val token: String, v
     fun expired() = expiresAt <= System.currentTimeMillis() / 1000
 }
 @Serializable data class CodeReply(val challengeId: String, val retryAfterSeconds: Int)
-class AccountFailure(val code: String, val status: Int = 0) : IOException(code)
+class AccountFailure(val code: String, val status: Int = 0, val operationId: String? = null, val recordId: String? = null) : IOException(code)
 
 internal interface AccountWireApi {
     @Streaming @POST("{path}") suspend fun post(@Path(value = "path", encoded = true) path: String,
         @Header("Authorization") authorization: String?, @Body body: JsonObject): Response<ResponseBody>
     @Streaming @GET("{path}") suspend fun get(@Path(value = "path", encoded = true) path: String,
-        @Header("Authorization") authorization: String, @Query("cursor") cursor: Long? = null): Response<ResponseBody>
+        @Header("Authorization") authorization: String, @Query("cursor") cursor: Long? = null,
+        @Query("syncVersion") syncVersion: Int? = null): Response<ResponseBody>
 }
 
 class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHttpClient()) {
@@ -42,9 +43,10 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
         if (!response.isSuccessful) {
             val error = response.errorBody()?.use { body ->
                 val bytes = body.byteStream().readLimited(4096)
-                runCatching { accountJson.parseToJsonElement(bytes.decodeToString()).jsonObject["detail"]?.jsonPrimitive?.content }.getOrNull()
+                runCatching { accountJson.parseToJsonElement(bytes.decodeToString()).jsonObject }.getOrNull()
             }
-            throw AccountFailure(error ?: "HTTP_${response.code()}", response.code())
+            throw AccountFailure(error?.get("detail")?.jsonPrimitive?.content ?: "HTTP_${response.code()}", response.code(),
+                error?.get("operationId")?.jsonPrimitive?.content, error?.get("recordId")?.jsonPrimitive?.content)
         }
         response.body()?.use { body ->
             val bytes = body.byteStream().readLimited(4 * 1024 * 1024 + 1)
@@ -57,7 +59,7 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     suspend fun push(token: String, request: PushRequest): PushResponse = accountJson.decodeFromJsonElement(
         post("sync/push", accountJson.encodeToJsonElement(request).jsonObject, token))
     suspend fun pull(token: String, cursor: Long): PullResponse = accountJson.decodeFromJsonElement(
-        decode(wire.get("v1/sync/pull", "Bearer $token", cursor)))
+        decode(wire.get("v1/sync/pull", "Bearer $token", cursor, 2)))
 }
 
 private fun InputStream.readLimited(limit: Int): ByteArray {

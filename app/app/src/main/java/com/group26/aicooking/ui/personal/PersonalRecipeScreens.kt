@@ -1,0 +1,162 @@
+package com.group26.aicooking.ui.personal
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.group26.aicooking.R
+import com.group26.aicooking.domain.model.*
+import com.group26.aicooking.ui.components.*
+import com.group26.aicooking.ui.recipe.*
+import com.group26.aicooking.ui.review.*
+import com.group26.aicooking.ui.prototype.StepDraft
+import java.util.UUID
+
+fun personalErrorResource(error: String?) = when (error) {
+    "NAME_REQUIRED" -> R.string.personal_name_required
+    "PERSONAL_RECIPE_NAME_CONFLICT" -> R.string.personal_name_conflict
+    "CHANGE_REQUIRED" -> R.string.personal_change_required
+    "INGREDIENT_REQUIRED" -> R.string.personal_ingredient_required
+    "STEP_REQUIRED" -> R.string.personal_step_required
+    "TIMER_INVALID" -> R.string.personal_timer_invalid
+    "PERSONAL_RECIPE_DELETED" -> R.string.personal_deleted_conflict
+    "PERSONAL_RECIPE_SOURCE_CHANGED" -> R.string.personal_source_conflict
+    "RECIPE_TOO_LARGE" -> R.string.personal_too_large
+    else -> R.string.personal_storage_error
+}
+
+@Composable
+fun PersonalRecipesScreen(state: PersonalRecipesState, model: PersonalRecipesViewModel, onBrowse: () -> Unit, onOpen: (String) -> Unit) {
+    ScreenList("personal-recipes-screen") {
+        item { Text(stringResource(R.string.personal_title), style = MaterialTheme.typography.headlineLarge) }
+        item { RecipeSearchField(state.query, model::search) }
+        if (state.query.isNotEmpty()) item { TextButton({ model.search("") }) { Text(stringResource(R.string.personal_clear_search)) } }
+        when {
+            state.loading -> item { LoadingState(stringResource(R.string.personal_loading)) }
+            state.error != null -> item { ErrorState(stringResource(personalErrorResource(state.error)), onRetry = model::load) }
+            state.recipes.isEmpty() -> {
+                item { EmptyState(stringResource(R.string.personal_empty), stringResource(R.string.personal_empty_help)) }
+                item { PrimaryAction(stringResource(R.string.personal_browse), onBrowse) }
+            }
+            state.visible.isEmpty() -> item { Text(stringResource(R.string.personal_no_results)) }
+        }
+        items(state.visible, key = { it.id }) { value ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CollectionRecipeCard(value.recipe) { onOpen(value.id) }
+                Text(stringResource(R.string.personal_source, value.original.recipe.title), style = MaterialTheme.typography.bodySmall)
+                value.syncError?.let { Text(stringResource(personalErrorResource(it)), color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+@Composable
+fun PersonalRecipeDetail(value: PersonalRecipe, state: PersonalRecipesState, onEdit: () -> Unit, onCopy: () -> Unit,
+    onDelete: () -> Unit, onShopping: () -> Unit, onReview: () -> Unit) {
+    var deleting by rememberSaveable(value.id) { mutableStateOf(false) }
+    val original = remember(value.original) { RecipeSourceInput.fromSaved(value.original) }
+    RecipeDetailScreen(value.recipe, false, source = RecipeSourceInput.fromPersonal(value).reviewSource(),
+        shoppingControls = { SecondaryAction(stringResource(R.string.personal_add_shopping), onShopping, enabled = !state.busy) },
+        preparationControls = {
+            Text(stringResource(R.string.personal_source, value.original.recipe.title))
+            Row {
+                Text(stringResource(R.string.personal_original), Modifier.weight(1f))
+                RecipeSourceMenu(original.reviewSource(), original.rawTags, showOriginalText = true)
+            }
+            value.syncError?.let { Text(stringResource(personalErrorResource(it)), color = MaterialTheme.colorScheme.error) }
+            state.error?.let { Text(stringResource(personalErrorResource(it)), color = MaterialTheme.colorScheme.error) }
+            SecondaryAction(stringResource(R.string.personal_edit), onEdit, enabled = !state.busy)
+            TextButton(onEdit, enabled = !state.busy) { Text(stringResource(R.string.personal_rename)) }
+            SecondaryAction(stringResource(R.string.personal_copy), onCopy, enabled = !state.busy)
+            TextButton({ deleting = true }, enabled = !state.busy) { Text(stringResource(R.string.personal_delete)) }
+            Text(stringResource(R.string.personal_saved_local), style = MaterialTheme.typography.bodySmall)
+        }, onStart = { onReview() })
+    if (deleting) ConfirmationDialog(stringResource(R.string.personal_delete), stringResource(R.string.personal_delete_message),
+        stringResource(R.string.personal_delete), { deleting = false; onDelete() }, { deleting = false })
+}
+
+@Composable
+fun PersonalRecipeEditor(state: PersonalRecipesState, model: PersonalRecipesViewModel, leaveRequested: Boolean,
+    onDismissLeave: () -> Unit, onBack: () -> Unit, onSaved: (String) -> Unit) {
+    val editor = state.editor ?: return
+    var askLeave by remember { mutableStateOf(false) }
+    var expandedStep by rememberSaveable(editor.id) { mutableStateOf<String?>(null) }
+    fun leave() { if (state.busy) return; if (editor.dirty) askLeave = true else { model.closeEditor(); onBack() } }
+    BackHandler { leave() }
+    LaunchedEffect(leaveRequested) { if (leaveRequested) { onDismissLeave(); leave() } }
+    fun step(id: String, transform: (StepDraft) -> StepDraft) = model.edit { draft ->
+        draft.copy(steps = draft.steps.map { if (it.stepId == id) transform(it) else it })
+    }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            ScreenList("personal-recipe-editor") {
+                item {
+                    Text(stringResource(R.string.personal_edit), style = MaterialTheme.typography.headlineMedium)
+                    Text(stringResource(R.string.personal_source, editor.original.recipe.title))
+                    Text(stringResource(R.string.personal_change_hint), style = MaterialTheme.typography.bodySmall)
+                }
+                item { OutlinedTextField(editor.title, { text -> model.edit { it.copy(title = text) } },
+                    Modifier.fillMaxWidth().testTag("personal-name"), label = { Text(stringResource(R.string.personal_name)) },
+                    enabled = !state.busy, singleLine = true) }
+                state.error?.let { error -> item { Text(stringResource(personalErrorResource(error)), Modifier.testTag("personal-error"), color = MaterialTheme.colorScheme.error) } }
+                val latest = state.recipes.find { it.id == editor.base?.id }
+                if (editor.base != null && latest != null && latest.contentVersion != editor.base.contentVersion) item {
+                    Notice(stringResource(R.string.personal_remote_changed))
+                }
+                item { Text(stringResource(R.string.personal_ingredients), style = MaterialTheme.typography.titleLarge) }
+                items(editor.ingredients, key = { "ingredient:${it.id}" }) { ingredient ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedTextField(ingredient.name, { text -> model.edit { it.copy(ingredients = it.ingredients.map { row -> if (row.id == ingredient.id) row.copy(name = text) else row }) } },
+                            Modifier.fillMaxWidth(), enabled = !state.busy, label = { Text(stringResource(R.string.personal_ingredient_name)) })
+                        OutlinedTextField(ingredient.amount, { text -> model.edit { it.copy(ingredients = it.ingredients.map { row -> if (row.id == ingredient.id) row.copy(amount = text) else row }) } },
+                            Modifier.fillMaxWidth().testTag("personal-amount-${ingredient.id}"), enabled = !state.busy, label = { Text(stringResource(R.string.personal_amount)) })
+                        TextButton({ model.edit { it.copy(ingredients = it.ingredients.filterNot { row -> row.id == ingredient.id }) } }, enabled = !state.busy) { Text(stringResource(R.string.personal_remove)) }
+                    }
+                }
+                item { SecondaryAction(stringResource(R.string.personal_add_ingredient), {
+                    model.edit { it.copy(ingredients = it.ingredients + Ingredient("", id = UUID.randomUUID().toString())) }
+                }, enabled = !state.busy) }
+                item { Text(stringResource(R.string.personal_steps), style = MaterialTheme.typography.titleLarge) }
+                editor.steps.forEachIndexed { index, draft -> item(key = "step:${draft.stepId}") {
+                    ReviewStepCard(draft, index, StepErrors(), expandedStep == draft.stepId, false, 0, {},
+                        { expandedStep = if (expandedStep == draft.stepId) null else draft.stepId },
+                        { value -> step(draft.stepId) { it.copy(instruction = value) } },
+                        { value -> step(draft.stepId) { it.copy(reminderInput = value) } },
+                        { value -> step(draft.stepId) { it.copy(condition = value) } },
+                        { model.edit { it.copy(steps = it.steps.filterNot { row -> row.stepId == draft.stepId }) } }, showOrigin = false)
+                    Row {
+                        fun move(delta: Int) = model.edit { it.copy(steps = it.steps.toMutableList().apply { add(index + delta, removeAt(index)) }) }
+                        TextButton({ move(-1) }, enabled = index > 0 && !state.busy) { Text(stringResource(R.string.personal_up)) }
+                        TextButton({ move(1) }, enabled = index < editor.steps.lastIndex && !state.busy) { Text(stringResource(R.string.personal_down)) }
+                    }
+                } }
+                item { SecondaryAction(stringResource(R.string.personal_add_step), {
+                    val id = "step-${UUID.randomUUID()}"
+                    model.edit { it.copy(steps = it.steps + StepDraft(id, null, "", "", "")) }; expandedStep = id
+                }, enabled = !state.busy) }
+                if (editor.base != null) item { SecondaryAction(stringResource(R.string.personal_copy), model::copyAsNew, enabled = !state.busy) }
+                else item { Text(stringResource(R.string.personal_copy_notice), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        ActionFooter {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                PrimaryAction(stringResource(if (editor.base == null) R.string.personal_save else R.string.personal_save_changes),
+                    { model.save(onSaved) }, Modifier.testTag("personal-save"), enabled = !state.busy)
+            }
+        }
+    }
+    if (askLeave) AlertDialog(onDismissRequest = { askLeave = false }, title = { Text(stringResource(R.string.personal_leave_title)) },
+        text = { Text(stringResource(R.string.personal_leave_text)) },
+        confirmButton = { TextButton({ askLeave = false; model.save(onSaved) }) { Text(stringResource(R.string.personal_save_changes)) } },
+        dismissButton = { Column {
+            TextButton({ askLeave = false; model.closeEditor(); onBack() }) { Text(stringResource(R.string.personal_discard)) }
+            TextButton({ askLeave = false }) { Text(stringResource(R.string.personal_keep_editing)) }
+        } })
+}

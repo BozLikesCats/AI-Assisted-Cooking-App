@@ -15,6 +15,8 @@ import com.group26.aicooking.domain.repository.FavoriteRepository
 import java.time.LocalTime
 import com.group26.aicooking.domain.repository.ShoppingListRepository
 import com.group26.aicooking.data.demo.InMemoryShoppingListRepository
+import com.group26.aicooking.data.demo.InMemoryPersonalRecipeRepository
+import com.group26.aicooking.domain.repository.PersonalRecipeRepository
 
 class AppDependencies(
     val ai: AiGatewayClient,
@@ -29,6 +31,7 @@ class AppDependencies(
     val localTimeProvider: () -> LocalTime = { LocalTime.now() },
     val createShoppingRepository: (Context) -> ShoppingListRepository = fixedShoppingFactory(),
     val requiresAuthentication: Boolean = false,
+    val createPersonalRepository: (Context) -> PersonalRecipeRepository = fixedPersonalFactory(),
 ) {
     companion object {
         fun production(): AppDependencies {
@@ -67,5 +70,10 @@ object AppDependencyProvider {
 
 private fun fixedShoppingFactory(): (Context) -> ShoppingListRepository {
     val repository = InMemoryShoppingListRepository()
+    return { repository }
+}
+
+private fun fixedPersonalFactory(): (Context) -> PersonalRecipeRepository {
+    val repository = InMemoryPersonalRecipeRepository()
     return { repository }
 }

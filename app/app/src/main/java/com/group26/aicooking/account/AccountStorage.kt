@@ -3,6 +3,7 @@ package com.group26.aicooking.account
 import androidx.room.*
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.RecipeSnapshotCodec
+import com.group26.aicooking.data.local.PersonalRecipeCodec
 import com.group26.aicooking.data.local.RoomUserPreferencesRepository
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.*
@@ -20,10 +21,11 @@ data class AccountRecord(val ownerId: String, val kind: String, val recordId: St
 @Entity(tableName = "account_outbox", indices = [Index(value = ["ownerId", "operationId"], unique = true), Index(value = ["ownerId", "kind", "recordId"])])
 data class PendingOperation(@PrimaryKey(autoGenerate = true) val sequence: Long = 0,
     val ownerId: String, val operationId: String = UUID.randomUUID().toString(), val kind: String,
-    val recordId: String, val payload: String?, val insertOnly: Boolean = false)
+    val recordId: String, val payload: String?, val insertOnly: Boolean = false, val blockedReason: String? = null)
 
 @Entity(tableName = "account_sync")
-data class AccountSync(@PrimaryKey val ownerId: String, val cursor: Long = 0, val lastSuccess: Long = 0)
+data class AccountSync(@PrimaryKey val ownerId: String, val cursor: Long = 0, val lastSuccess: Long = 0,
+    @ColumnInfo(defaultValue = "1") val syncVersion: Int = 1)
 
 @Entity(tableName = "legacy_import")
 data class LegacyImport(@PrimaryKey val id: Int = 1, val ownerId: String)
@@ -40,7 +42,11 @@ private const val VISIBLE_RECORDS = """
 interface AccountDao {
     @Query(VISIBLE_RECORDS) fun observe(owner: String): Flow<List<AccountRecord>>
     @Query(VISIBLE_RECORDS) suspend fun visible(owner: String): List<AccountRecord>
-    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner ORDER BY sequence LIMIT 100") suspend fun pending(owner: String): List<PendingOperation>
+    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND blockedReason IS NULL ORDER BY sequence LIMIT 100") suspend fun pending(owner: String): List<PendingOperation>
+    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND blockedReason IS NOT NULL ORDER BY sequence") fun blocked(owner: String): Flow<List<PendingOperation>>
+    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND kind=:kind AND recordId=:id AND blockedReason IS NOT NULL") suspend fun blockedRecord(owner: String, kind: String, id: String): List<PendingOperation>
+    @Query("UPDATE account_outbox SET blockedReason=:reason WHERE ownerId=:owner AND kind='personal_recipe' AND recordId=:id") suspend fun blockPersonal(owner: String, id: String, reason: String)
+    @Query("DELETE FROM account_outbox WHERE ownerId=:owner AND kind='personal_recipe' AND recordId=:id AND blockedReason IS NOT NULL") suspend fun clearBlockedPersonal(owner: String, id: String)
     @Query("SELECT COUNT(*) FROM account_outbox WHERE ownerId=:owner") fun pendingCount(owner: String): Flow<Int>
     @Insert suspend fun enqueue(operation: PendingOperation)
     @Query("DELETE FROM account_outbox WHERE ownerId=:owner AND operationId=:id") suspend fun acknowledge(owner: String, id: String)
@@ -75,6 +81,35 @@ class AccountRepositories(private val db: AppDatabase, val ownerId: String, priv
     private fun AccountRecord.saved(): SavedRecipe {
         val data = accountJson.decodeFromString<FavoritePayload>(checkNotNull(payload))
         return RecipeSnapshotCodec.decodeSaved(data.recipeSnapshotJson, data.savedAtEpochMillis).also { require(it.recipe.id == recordId) }
+    }
+    val personal: PersonalRecipeRepository = object : PersonalRecipeRepository {
+        private fun AccountRecord.personal() = PersonalRecipeCodec.decode(checkNotNull(payload)).also { require(it.id == recordId) }
+        override fun observeAll() = combine(dao.observe(ownerId), dao.blocked(ownerId)) { rows, blocked ->
+            rows.live("personal_recipe").map { row -> row.personal().copy(syncError = blocked.lastOrNull { it.recordId == row.recordId }?.blockedReason) }
+        }
+        override suspend fun get(id: String): PersonalRecipe? = dao.visible(ownerId).live("personal_recipe")
+            .find { it.recordId == id }?.personal()?.copy(syncError = dao.blockedRecord(ownerId, "personal_recipe", id).lastOrNull()?.blockedReason)
+        override suspend fun save(recipe: PersonalRecipe, create: Boolean) {
+            val payload = PersonalRecipeCodec.encode(recipe)
+            db.withTransaction {
+                val previous = get(recipe.id)
+                check(create || previous != null) { "PERSONAL_RECIPE_DELETED" }
+                check(!create || previous == null) { "ALREADY_EXISTS" }
+                val remote = dao.remote(ownerId, "personal_recipe", recipe.id)
+                check(remote == null || remote.payload != null) { "PERSONAL_RECIPE_DELETED" }
+                check(previous?.syncError != "PERSONAL_RECIPE_DELETED") { "PERSONAL_RECIPE_DELETED" }
+                val others = dao.visible(ownerId).live("personal_recipe").filter { it.recordId != recipe.id }.map { it.personal() }
+                require(others.none { normalizedPersonalName(it.recipe.title) == normalizedPersonalName(recipe.recipe.title) }) { "PERSONAL_RECIPE_NAME_CONFLICT" }
+                if (previous != null) require(previous.original.recipe == recipe.original.recipe && previous.original.source == recipe.original.source && previous.createdAt == recipe.createdAt)
+                dao.clearBlockedPersonal(ownerId, recipe.id)
+                write("personal_recipe", recipe.id, payload)
+            }
+            changed()
+        }
+        override suspend fun remove(id: String) {
+            db.withTransaction { dao.clearBlockedPersonal(ownerId, id); write("personal_recipe", id, null) }
+            changed()
+        }
     }
     val favorites: FavoriteRepository = object : FavoriteRepository {
         override fun observeAll() = dao.observe(ownerId).map { rows -> rows.live("favorite").map { it.saved() }.sortedByDescending { it.savedAtEpochMillis } }

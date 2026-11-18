@@ -9,6 +9,7 @@ import com.group26.aicooking.domain.repository.FavoriteRepository
 import com.group26.aicooking.ui.recipe.ContentStatus
 import com.group26.aicooking.ui.recipe.RecipeDetailUiState
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
+import com.group26.aicooking.ui.components.matchesRecipeSearch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,7 +25,9 @@ data class FavoritesUiState(
     val status: ContentStatus = ContentStatus.LOADING,
     val busyIds: Set<String> = emptySet(),
     val message: FavoriteMessage? = null,
+    val query: String = "",
 ) {
+    val visible get() = recipes.filter { matchesRecipeSearch(query, it.recipe.title) }
     fun isFavorite(id: String) = recipes.any { it.recipe.id == id }
     fun canChange(id: String) = status == ContentStatus.READY && id !in busyIds
 }
@@ -49,6 +52,8 @@ class FavoritesViewModel(private val repository: FavoriteRepository) : ViewModel
     }
 
     init { retryLoad() }
+
+    fun search(text: String) { mutableState.update { it.copy(query = text) } }
 
     fun retryLoad() {
         listJob?.cancel()

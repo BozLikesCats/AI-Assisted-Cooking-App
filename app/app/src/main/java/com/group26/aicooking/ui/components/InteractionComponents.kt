@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Velocity
 
+fun matchesRecipeSearch(query: String, vararg names: String): Boolean =
+    names.any { it.contains(query.trim(), ignoreCase = true) }
+
 @Composable
 fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
     val focus = LocalFocusManager.current

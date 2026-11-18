@@ -3,6 +3,7 @@ package com.group26.aicooking.account
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.data.local.AppDatabase
+import com.group26.aicooking.data.local.PersonalRecipeCodec
 import com.group26.aicooking.domain.model.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -26,7 +27,9 @@ class AccountRuntimeTest {
         @Volatile var online = true
         @Volatile var loseNextPushResponse = false
         @Volatile var pauseNextPull: (() -> Unit)? = null
+        @Volatile var rejectPersonalId: String? = null
         val requests = CopyOnWriteArrayList<String>()
+        val pullQueries = CopyOnWriteArrayList<String>()
         private var version = 0L
         val sessions = mutableMapOf<String, String>()
         val events = mutableMapOf<String, MutableList<SyncRecord>>()
@@ -52,6 +55,14 @@ class AccountRuntimeTest {
                 else when (request.url.encodedPath) {
                     "/v1/sync/push" -> {
                         val batch = accountJson.decodeFromJsonElement<PushRequest>(input)
+                        val rejected = batch.operations.find { it.kind == "personal_recipe" && it.recordId == rejectPersonalId }
+                        if (rejected != null) {
+                            status = 409
+                            buildJsonObject {
+                                put("detail", "PERSONAL_RECIPE_NAME_CONFLICT")
+                                put("operationId", rejected.operationId); put("recordId", rejected.recordId)
+                            }
+                        } else {
                         val history = events.getOrPut(user) { mutableListOf() }
                         val acknowledgements = batch.operations.map { op ->
                             val current = history.lastOrNull { it.kind == op.kind && it.recordId == op.recordId }
@@ -61,8 +72,10 @@ class AccountRuntimeTest {
                         }
                         if (loseNextPushResponse) { loseNextPushResponse = false; throw IOException("Accepted but response lost") }
                         accountJson.encodeToJsonElement(PushResponse(acknowledgements)).jsonObject
+                        }
                     }
                     "/v1/sync/pull" -> {
+                        pullQueries += request.url.encodedQuery.orEmpty()
                         val cursor = request.url.queryParameter("cursor")!!.toLong()
                         val changes = events[user].orEmpty().filter { it.version > cursor }
                         val response = accountJson.encodeToJsonElement(PullResponse(changes, changes.lastOrNull()?.version ?: cursor, false)).jsonObject
@@ -81,6 +94,13 @@ class AccountRuntimeTest {
         withContext(Dispatchers.Main) { runtime.authenticate(email, "test password long enough") }
         withTimeout(10_000) { runtime.state.first { it.session?.email == email && !it.busy } }
         runtime.synchronize()
+    }
+
+    private fun personal(): PersonalRecipe {
+        val original = Recipe("soup", "Soup", ingredients = listOf(Ingredient("Onion", "1")),
+            steps = listOf(Step("cut", "Cut the onion.")), rawInstructions = "Cut the onion.")
+        return PersonalRecipe(original.copy(id = "personal-1", title = "My soup",
+            ingredients = listOf(Ingredient("Onion", "2", "onion"))).asPersonalContent(), SavedRecipe(original, 0))
     }
 
     private suspend fun withRuntime(check: suspend (Server, AccountRuntime, AppDatabase) -> Unit) {
@@ -160,6 +180,9 @@ class AccountRuntimeTest {
             val repo = first.repositories("a@example.com")
             repo.preferences.save(UserPreferences(time = "Under 10 min"))
             repo.shopping.change(ShoppingChange.Add(listOf(manualShoppingEntry("Onion", "2"))))
+            val saved = personal()
+            repo.personal.save(saved, true)
+            repo.favorites.save(saved.original.recipe)
             first.synchronize()
             assertTrue(databases[0].accountDao().pending("a@example.com").isNotEmpty())
             server.loseNextPushResponse = true
@@ -167,12 +190,21 @@ class AccountRuntimeTest {
             first.synchronize(); first.synchronize(); second.synchronize()
             assertEquals("Under 10 min", second.repositories("a@example.com").preferences.get().time)
             assertEquals(1, second.repositories("a@example.com").shopping.observe().first().size)
+            assertEquals(saved, second.repositories("a@example.com").personal.get(saved.id))
+            val secondRepo = second.repositories("a@example.com")
+            secondRepo.personal.save(saved.copy(recipe = saved.recipe.copy(title = "Renamed soup")), false)
+            second.synchronize(); first.synchronize()
+            assertEquals("Renamed soup", repo.personal.get(saved.id)!!.recipe.title)
+            assertEquals("Soup", repo.favorites.getById("soup")!!.recipe.title)
             val eventsBefore = server.events["a@example.com"]!!.size
             first.synchronize()
             assertEquals(eventsBefore, server.events["a@example.com"]!!.size)
             repo.shopping.change(ShoppingChange.ClearAll)
+            repo.personal.remove(saved.id)
             first.synchronize(); second.synchronize()
             assertTrue(second.repositories("a@example.com").shopping.observe().first().isEmpty())
+            assertNull(secondRepo.personal.get(saved.id))
+            assertNotNull(secondRepo.favorites.getById("soup"))
         } finally {
             runtimes.forEach { it.close() }; databases.forEach { it.close() }; names.forEach { context.deleteSharedPreferences(it) }
         }
@@ -225,5 +257,45 @@ class AccountRuntimeTest {
             assertEquals(0L, db.accountDao().sync("a@example.com")!!.cursor)
             assertEquals(UserPreferences(), runtime.repositories("a@example.com").preferences.get())
         } finally { runtime.close(); db.close(); context.deleteSharedPreferences(name) }
+    }
+
+    @Test fun personalConflictRetainsEditsAndDoesNotBlockOtherRecords() = runBlocking {
+        withRuntime { server, runtime, db ->
+            val repo = AccountRepositories(db, "a@example.com")
+            val saved = personal()
+            repo.personal.save(saved, true)
+            repo.preferences.save(UserPreferences(cuisines = setOf("Chinese")))
+            server.rejectPersonalId = saved.id
+            assertTrue(runtime.synchronize())
+            assertEquals("PERSONAL_RECIPE_NAME_CONFLICT", repo.personal.get(saved.id)!!.syncError)
+            assertEquals(saved.recipe, repo.personal.get(saved.id)!!.recipe)
+            assertTrue(db.accountDao().pending("a@example.com").isEmpty())
+            assertTrue(server.events["a@example.com"]!!.any { it.kind == "preferences" })
+            assertFalse(server.events["a@example.com"]!!.any { it.kind == "personal_recipe" })
+            assertEquals(SyncPhase.ERROR, runtime.sync.value.phase)
+            repo.personal.save(saved.copy(recipe = saved.recipe.copy(title = "Unique soup")), false)
+            server.rejectPersonalId = null
+            runtime.synchronize()
+            assertTrue(db.accountDao().blocked("a@example.com").first().isEmpty())
+            assertNull(repo.personal.get(saved.id)!!.syncError)
+            assertTrue(server.events["a@example.com"]!!.any { it.kind == "personal_recipe" })
+        }
+    }
+
+    @Test fun upgradedAccountReplaysEarlierPersonalRecordsExactlyOnce() = runBlocking {
+        withRuntime { server, runtime, db ->
+            val saved = personal()
+            synchronized(server) {
+                server.events.getOrPut("a@example.com") { mutableListOf() }.add(SyncRecord("personal_recipe", saved.id,
+                    accountJson.parseToJsonElement(PersonalRecipeCodec.encode(saved)).jsonObject, 1))
+            }
+            db.accountDao().setSync(AccountSync("a@example.com", cursor = 90, lastSuccess = 1, syncVersion = 1))
+            server.pullQueries.clear()
+            runtime.synchronize()
+            assertEquals(saved, AccountRepositories(db, "a@example.com").personal.get(saved.id))
+            assertEquals(2, db.accountDao().sync("a@example.com")!!.syncVersion)
+            runtime.synchronize()
+            assertEquals(listOf("cursor=0&syncVersion=2", "cursor=1&syncVersion=2"), server.pullQueries.toList())
+        }
     }
 }

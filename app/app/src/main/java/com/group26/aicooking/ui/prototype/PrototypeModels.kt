@@ -3,6 +3,7 @@ package com.group26.aicooking.ui.prototype
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.RecipeSourceMetadata
+import com.group26.aicooking.domain.model.PersonalRecipe
 
 /** Proposed W6 UI contracts, not the production PreparedRecipe or persistence schema. */
 enum class Evidence(val label: String) { KNOWN("Explicit source evidence"), ESTIMATED("AI estimated / sample estimate"), UNKNOWN("Unknown") }
@@ -67,4 +68,5 @@ data class ReviewedRecipePreview(
     val stepSources: Map<String, ReviewedStepSource>,
     val originalRecipe: Recipe? = null,
     val originalSource: RecipeSourceMetadata? = null,
+    val personal: PersonalRecipe? = null,
 )

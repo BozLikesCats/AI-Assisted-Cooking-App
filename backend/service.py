@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import smtplib
 import sqlite3
@@ -74,7 +75,12 @@ class Store:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.transaction() as db:
+            if db.execute("PRAGMA user_version").fetchone()[0] > 2:
+                raise RuntimeError("Unsupported account database schema")
+            # executescript commits the surrounding transaction before starting the script.
+            # Start a new transaction in the script so creation and migration are atomic.
             db.executescript("""
+            BEGIN IMMEDIATE;
             CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS codes(id TEXT PRIMARY KEY, email TEXT NOT NULL, purpose TEXT NOT NULL,
@@ -87,8 +93,11 @@ class Store:
             CREATE INDEX IF NOT EXISTS changes_user ON changes(user_id,version);
             CREATE TABLE IF NOT EXISTS operations(user_id TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL,
                 version INTEGER NOT NULL, PRIMARY KEY(user_id,id));
-            PRAGMA user_version=1;
             """)
+            if "name_key" not in {r["name"] for r in db.execute("PRAGMA table_info(records)")}:
+                db.execute("ALTER TABLE records ADD COLUMN name_key TEXT")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS personal_recipe_names ON records(user_id,name_key) WHERE kind='personal_recipe' AND payload IS NOT NULL")
+            db.execute("PRAGMA user_version=2")
 
     @contextmanager
     def transaction(self):
@@ -144,9 +153,53 @@ class VerifiedInput(LoginInput):
     code: str = Field(pattern="^[0-9]{6}$")
 
 
+def normalized_name(value):
+    return re.sub(r"\s+", " ", value.strip()).translate(str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"))
+
+
+def recipe_signature(recipe):
+    def clean(value):
+        return re.sub(r"\s+", " ", value.strip())
+    ingredients = sorted((clean(row["name"]), clean(row["amount"])) for row in recipe["ingredients"])
+    steps = [(clean(row["instruction"]), row.get("timerSeconds"), clean(row.get("startCondition") or "")) for row in recipe["steps"]]
+    return ingredients, steps
+
+
+def validate_personal(payload, record_id):
+    def need(condition):
+        if not condition:
+            raise ValueError("Invalid personal recipe")
+    try:
+        need(set(payload) == {"schemaVersion", "recipeSnapshotJson", "originalSnapshotJson", "contentVersion", "createdAt", "updatedAt"})
+        need(type(payload["schemaVersion"]) is int and payload["schemaVersion"] == 1)
+        need(isinstance(payload["contentVersion"], str) and payload["contentVersion"].strip())
+        need(all(type(payload[k]) is int and 0 <= payload[k] <= 9223372036854775807 for k in ("createdAt", "updatedAt")))
+        recipe = json.loads(payload["recipeSnapshotJson"])
+        original = json.loads(payload["originalSnapshotJson"])
+        need(recipe["id"] == record_id and record_id.startswith("personal-"))
+        need(original["id"] and not original["id"].startswith("personal-"))
+        need(normalized_name(recipe["title"]))
+        for snapshot in (recipe, original):
+            need(isinstance(snapshot["ingredients"], list) and isinstance(snapshot["steps"], list) and snapshot["steps"])
+            for row in snapshot["ingredients"]:
+                need(isinstance(row["name"], str) and row["name"].strip() and isinstance(row["amount"], str))
+            step_ids = [row["id"] for row in snapshot["steps"]]
+            need(all(isinstance(s, str) and s for s in step_ids) and len(set(step_ids)) == len(step_ids))
+            for row in snapshot["steps"]:
+                need(isinstance(row["instruction"], str) and row["instruction"].strip())
+                seconds = row.get("timerSeconds")
+                need(seconds is None or (type(seconds) is int and 0 < seconds <= 2147483647 and isinstance(row.get("startCondition"), str) and row["startCondition"].strip()))
+        ingredient_ids = [r["id"] for r in recipe["ingredients"]]
+        need(all(isinstance(i, str) and i for i in ingredient_ids) and len(set(ingredient_ids)) == len(ingredient_ids))
+        need(recipe_signature(recipe) != recipe_signature(original))
+        return normalized_name(recipe["title"])
+    except (AssertionError, KeyError, TypeError, ValueError, AttributeError):
+        raise HTTPException(422, "INVALID_PERSONAL_RECIPE") from None
+
+
 class Operation(Wire):
     operationId: str = Field(min_length=1, max_length=100)
-    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group)$")
+    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group|personal_recipe)$")
     recordId: str = Field(min_length=1, max_length=1024)
     payload: dict | None
     insertOnly: bool = False
@@ -163,6 +216,9 @@ class Operation(Wire):
         def integer(key):
             return type(p.get(key)) is int and 0 <= p[key] <= 9223372036854775807
         valid = False
+        if self.kind == "personal_recipe":
+            validate_personal(p, self.recordId)
+            return
         if self.kind == "favorite":
             try:
                 snapshot = json.loads(p["recipeSnapshotJson"])
@@ -208,6 +264,11 @@ def create_app(settings=None, mailer=None, clock=time.time):
     async def invalid_input(request, error):
         # Pydantic's default error payload can echo submitted passwords.
         return JSONResponse({"detail": "INVALID_INPUT"}, status_code=422)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request, error):
+        body = error.detail if isinstance(error.detail, dict) else {"detail": error.detail}
+        return JSONResponse(body, status_code=error.status_code, headers=error.headers)
 
     @app.middleware("http")
     async def bounds(request, call_next):
@@ -351,13 +412,29 @@ def create_app(settings=None, mailer=None, clock=time.time):
                         raise HTTPException(409, "OPERATION_ID_REUSED")
                     version = old["version"]
                 else:
-                    existing = db.execute("SELECT version FROM records WHERE user_id=? AND kind=? AND id=?", (user["id"], op.kind, op.recordId)).fetchone()
+                    existing = db.execute("SELECT version,payload FROM records WHERE user_id=? AND kind=? AND id=?", (user["id"], op.kind, op.recordId)).fetchone()
+                    name_key = None
+                    if op.kind == "personal_recipe" and op.payload is not None:
+                        def conflict(code):
+                            raise HTTPException(409, {"detail": code, "operationId": op.operationId, "recordId": op.recordId})
+                        if existing and existing["payload"] is None:
+                            conflict("PERSONAL_RECIPE_DELETED")
+                        name_key = validate_personal(op.payload, op.recordId)
+                        if db.execute("SELECT 1 FROM records WHERE user_id=? AND kind='personal_recipe' AND name_key=? AND id<>? AND payload IS NOT NULL",
+                                      (user["id"], name_key, op.recordId)).fetchone():
+                            conflict("PERSONAL_RECIPE_NAME_CONFLICT")
+                        if existing:
+                            before = json.loads(existing["payload"])
+                            if before["originalSnapshotJson"] != op.payload["originalSnapshotJson"] or before["createdAt"] != op.payload["createdAt"]:
+                                conflict("PERSONAL_RECIPE_SOURCE_CHANGED")
                     if op.insertOnly and existing:
                         version = existing["version"]
                     else:
                         payload = None if op.payload is None else json.dumps(op.payload, ensure_ascii=False)
                         version = db.execute("INSERT INTO changes(user_id,kind,id,payload) VALUES(?,?,?,?)", (user["id"], op.kind, op.recordId, payload)).lastrowid
-                        db.execute("INSERT OR REPLACE INTO records VALUES(?,?,?,?,?)", (user["id"], op.kind, op.recordId, payload, version))
+                        db.execute("INSERT INTO records(user_id,kind,id,payload,version,name_key) VALUES(?,?,?,?,?,?) "
+                                   "ON CONFLICT(user_id,kind,id) DO UPDATE SET payload=excluded.payload,version=excluded.version,name_key=excluded.name_key",
+                                   (user["id"], op.kind, op.recordId, payload, version, name_key))
                     db.execute("INSERT INTO operations VALUES(?,?,?,?)", (user["id"], op.operationId, fingerprint, version))
                 record = db.execute("SELECT * FROM records WHERE user_id=? AND kind=? AND id=?", (user["id"], op.kind, op.recordId)).fetchone()
                 acknowledgements.append({"operationId": op.operationId, "record": {
@@ -366,12 +443,13 @@ def create_app(settings=None, mailer=None, clock=time.time):
         return {"acknowledged": acknowledgements}
 
     @app.get("/v1/sync/pull")
-    def pull(cursor: int = 0, user=Depends(identity)):
+    def pull(cursor: int = 0, syncVersion: int = 1, user=Depends(identity)):
         if cursor < 0 or cursor > 9223372036854775807:
             raise HTTPException(422, "INVALID_CURSOR")
         with store.transaction() as db:
             still_authenticated(db, user)
-            rows = db.execute("SELECT * FROM changes WHERE user_id=? AND version>? ORDER BY version LIMIT 101", (user["id"], cursor)).fetchall()
+            rows = db.execute("SELECT * FROM changes WHERE user_id=? AND version>? AND (? >= 2 OR kind <> 'personal_recipe') ORDER BY version LIMIT 101",
+                              (user["id"], cursor, syncVersion)).fetchall()
         page, size = [], 0
         for row in rows[:100]:
             size += len((row["payload"] or "").encode()) + 4096

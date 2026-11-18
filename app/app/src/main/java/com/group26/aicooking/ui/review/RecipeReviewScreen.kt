@@ -43,6 +43,7 @@ fun RecipeReviewScreen(
     onCancelReplacement: () -> Unit,
     preparationControls: @Composable () -> Unit = {},
     startLabel: String = "Confirm & start",
+    savePersonal: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val sourceId = state.source?.let { "${it.sourceKey}|${it.version}|${it.preparationId}" }
@@ -114,6 +115,9 @@ fun RecipeReviewScreen(
                         color = if (state.errors.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     PrimaryAction(if (state.acceptedId == null) startLabel else "Continue cooking",
                         { focusManager.clearFocus(); onStart() }, Modifier.testTag("confirm-review"), minHeight = 56.dp)
+                    savePersonal?.let { save -> TextButton(save, Modifier.testTag("review-save-personal")) {
+                        Text(androidx.compose.ui.res.stringResource(com.group26.aicooking.R.string.personal_save_review))
+                    } }
                 }
             }
         }
@@ -136,9 +140,10 @@ private fun ReviewDisclosure(label: String, expanded: Boolean, tag: String, onCl
 }
 
 @Composable
-private fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, expanded: Boolean,
+internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, expanded: Boolean,
     focusRequested: Boolean, validationAttempt: Int, onFocused: () -> Unit, onToggle: () -> Unit,
-    onInstruction: (String) -> Unit, onReminder: (String) -> Unit, onCondition: (String) -> Unit, onRemove: () -> Unit) {
+    onInstruction: (String) -> Unit, onReminder: (String) -> Unit, onCondition: (String) -> Unit, onRemove: () -> Unit,
+    showOrigin: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val seconds = draft.reminderInput.trim().toIntOrNull()?.takeIf { it > 0 }
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surface,
@@ -155,7 +160,7 @@ private fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, exp
                     .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }) { Text(if (expanded) "Done" else "Edit") }
             }
             if (expanded) {
-                if (draft.original == null) Text("User added · no original sentence", style = MaterialTheme.typography.bodySmall)
+                if (showOrigin && draft.original == null) Text("User added · no original sentence", style = MaterialTheme.typography.bodySmall)
                 val focus = remember { FocusRequester() }
                 val fieldToFocus = when { errors.instruction != null -> "instruction"; errors.reminder != null -> "reminder"; else -> "condition" }
                 LaunchedEffect(focusRequested, validationAttempt) {
@@ -206,7 +211,8 @@ private fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, exp
 @Composable
 fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccepted: (String) -> Unit,
     failFirstHandoff: Boolean = false, sourceInput: RecipeSourceInput? = null,
-    onPreparationRequested: ((ReviewedRecipePreview) -> Unit)? = null) {
+    onPreparationRequested: ((ReviewedRecipePreview) -> Unit)? = null,
+    onSavePersonal: ((ReviewedRecipePreview) -> Unit)? = null) {
     val state by review.state.collectAsStateWithLifecycle()
     var shouldFail by rememberSaveable { mutableStateOf(failFirstHandoff) }
     val aiState by review.aiState.collectAsStateWithLifecycle()
@@ -239,7 +245,8 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
                 SecondaryAction("Use organized draft", { if (!review.open(candidate)) requestedDraft = candidate })
             }
         }
-    }, startLabel = if (onPreparationRequested == null) "Confirm & start" else "Continue to preparation")
+    }, startLabel = if (onPreparationRequested == null) "Confirm & start" else "Continue to preparation",
+        savePersonal = onSavePersonal?.let { save -> { review.beginSubmission(sourceInput, forPersonal = true)?.let(save); Unit } })
     requestedDraft?.let { target -> ConfirmationDialog("Replace the editable draft?",
         "The organized candidate replaces your draft. Your accepted cooking snapshot is kept.", "Replace draft",
         { review.open(target, discardConfirmed = true); requestedDraft = null }, { requestedDraft = null }) }

@@ -20,7 +20,7 @@ class AccountStorageTest {
     private val recipe = Recipe("soup", "Soup", ingredients = listOf(Ingredient("Onion", "1")), rawInstructions = "Cut the onion.")
 
     @Test fun allOldVersionsUpgradeWithoutClaimingOrLosingLegacyData() = runBlocking {
-        for (version in 1..3) {
+        for (version in 1..4) {
             val name = "account-upgrade-${UUID.randomUUID()}"
             try {
                 helper.createDatabase(name, version).apply {
@@ -28,7 +28,7 @@ class AccountStorageTest {
                     execSQL("INSERT INTO favorite_recipes (recipeId,title,savedAtEpochMillis,recipeSnapshotJson) VALUES ('soup','Soup',42,'{\"id\":\"soup\",\"title\":\"Soup\",\"rawInstructions\":\"Cut.\"}')")
                     close()
                 }
-                helper.runMigrationsAndValidate(name, 4, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4).close()
+                helper.runMigrationsAndValidate(name, 5, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5).close()
                 val db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
                 try {
                     val a = AccountRepositories(db, "a")
@@ -121,5 +121,54 @@ class AccountStorageTest {
             val stored = context.getSharedPreferences(name, 0).all.toString()
             assertFalse(stored.contains("secret-token")); assertFalse(stored.contains("revocation-secret"))
         } finally { context.deleteSharedPreferences(name) }
+    }
+
+    @Test fun personalRecipesAndBlockedConflictsSurviveRestartAndStayAccountScoped() = runBlocking {
+        val name = "personal-storage-${UUID.randomUUID()}"
+        var db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        val original = recipe.copy(steps = listOf(Step("cut", "Cut the onion.")))
+        val personal = PersonalRecipe(original.copy(id = "personal-1", title = "My soup",
+            ingredients = listOf(Ingredient("Onion", "2", "onion"))).asPersonalContent(), SavedRecipe(original, 0))
+        try {
+            AccountRepositories(db, "a").personal.save(personal, true)
+            db.accountDao().blockPersonal("a", personal.id, "PERSONAL_RECIPE_NAME_CONFLICT")
+            db.close()
+            db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+            val a = AccountRepositories(db, "a")
+            assertEquals("2", a.personal.get(personal.id)!!.recipe.ingredients.single().amount)
+            assertEquals("PERSONAL_RECIPE_NAME_CONFLICT", a.personal.get(personal.id)!!.syncError)
+            assertTrue(AccountRepositories(db, "b").personal.observeAll().first().isEmpty())
+            assertTrue(db.accountDao().pending("a").isEmpty())
+            val renamed = personal.copy(recipe = personal.recipe.copy(title = "Other soup"))
+            a.personal.save(renamed, false)
+            assertTrue(db.accountDao().blocked("a").first().isEmpty())
+            assertEquals(1, db.accountDao().pending("a").size)
+            try {
+                a.personal.save(personal.copy(recipe = personal.recipe.copy(id = "personal-2", title = " OTHER  SOUP ")), true)
+                fail("Duplicate name accepted")
+            } catch (e: IllegalArgumentException) { assertEquals("PERSONAL_RECIPE_NAME_CONFLICT", e.message) }
+            assertEquals("Other soup", a.personal.get(personal.id)!!.recipe.title)
+            a.personal.remove(personal.id)
+            assertNull(a.personal.get(personal.id))
+            assertNull(db.accountDao().pending("a").last().payload)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun versionFourMigrationPreservesOfflineQueueAndRequestsVersionTwoReplay() = runBlocking {
+        val name = "personal-migration-${UUID.randomUUID()}"
+        try {
+            helper.createDatabase(name, 4).apply {
+                execSQL("INSERT INTO account_sync(ownerId,cursor,lastSuccess) VALUES ('a',91,42)")
+                execSQL("INSERT INTO account_outbox(sequence,ownerId,operationId,kind,recordId,payload,insertOnly) VALUES (1,'a','offline-op','favorite','soup',NULL,0)")
+                close()
+            }
+            helper.runMigrationsAndValidate(name, 5, true, AppDatabase.MIGRATION_4_5).close()
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+            try {
+                assertEquals(AccountSync("a", 91, 42, 1), db.accountDao().sync("a"))
+                assertEquals("offline-op", db.accountDao().pending("a").single().operationId)
+                assertNull(db.accountDao().pending("a").single().blockedReason)
+            } finally { db.close() }
+        } finally { context.deleteDatabase(name) }
     }
 }

@@ -77,7 +77,7 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
             val scoped = remember(key, dependencies) { AppDependencies(dependencies.ai, dependencies.modelSettings,
                 dependencies.realDevices, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
                 { repositories.preferences }, { repositories.favorites }, dependencies.startupRecommendationEnabled,
-                dependencies.localTimeProvider, { repositories.shopping }) }
+                dependencies.localTimeProvider, { repositories.shopping }, createPersonalRepository = { repositories.personal }) }
             key(key) {
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                     CookingApp(scoped, accountPage = { hasDrafts -> AccountPanel(runtime, repositories, hasDrafts) })
@@ -164,6 +164,9 @@ internal fun accountMessage(code: String): Int = when (code) {
     "PASSWORD_RESET" -> R.string.account_password_reset
     "NETWORK" -> R.string.account_network_error
     "LOCAL_STORAGE" -> R.string.account_storage_error
+    "PERSONAL_RECIPE_NAME_CONFLICT" -> R.string.personal_name_conflict
+    "PERSONAL_RECIPE_DELETED" -> R.string.personal_deleted_conflict
+    "PERSONAL_RECIPE_SOURCE_CHANGED" -> R.string.personal_source_conflict
     else -> R.string.account_request_error
 }
 

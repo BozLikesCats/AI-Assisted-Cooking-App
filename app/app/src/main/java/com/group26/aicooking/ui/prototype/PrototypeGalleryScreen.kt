@@ -190,8 +190,9 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
             PreferencesPage(preferenceState, preferences::onEvent, back, ::navigate, "Sample only: preferences stay in memory.")
         }
         composable("saved") { AppPage("saved", back, ::navigate) {
-            SavedScreen(com.group26.aicooking.ui.saved.FavoritesUiState(status = ContentStatus.READY),
-                { navigate("recipes") }, {}, {}, {})
+            var query by rememberSaveable { mutableStateOf("") }
+            SavedScreen(com.group26.aicooking.ui.saved.FavoritesUiState(status = ContentStatus.READY, query = query),
+                { navigate("recipes") }, {}, {}, {}, { query = it })
         } }
         composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(onPrototypeStates = onExit) } }
         composable("components") { AppPage("prototype", back, ::navigate) { PrototypeComponentsScreen(scenarioId) } }

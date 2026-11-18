@@ -4,6 +4,7 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.SavedRecipe
 import com.group26.aicooking.domain.model.RecipeSourceMetadata
+import com.group26.aicooking.domain.model.PersonalRecipe
 import com.group26.aicooking.data.remote.themealdb.MealDetailDto
 import com.group26.aicooking.data.remote.themealdb.toIngredients
 import com.group26.aicooking.ui.prototype.PrototypeRecipe
@@ -21,12 +22,14 @@ data class RecipeSourceInput(
     val rawText: String,
     val sample: PrototypeRecipe? = null,
     val rawTags: String? = null,
+    val personal: PersonalRecipe? = null,
 ) {
     val key: String = UUID.nameUUIDFromBytes("$kind|${recipe.id}|$version".toByteArray(Charsets.UTF_8)).toString()
     val referenceText get() = referenceText(rawText)
     val label get() = when (kind) {
         "sample" -> "Local recipe sample"
         "Local" -> "Saved recipe"
+        "Personal" -> "My recipe"
         else -> "Fetched recipe snapshot · $kind"
     }
     fun metadata() = RecipeSourceMetadata(kind, version, sourceUrl, publicationUrl, rawText, rawTags)
@@ -42,10 +45,13 @@ data class RecipeSourceInput(
                     if (firstLine == lastLine) "Source line $firstLine · ${it.id}"
                     else "Source lines $firstLine–$lastLine · ${it.id}"
                 } ?: "Source step ${index + 1}", originalQuote = step.instruction)
-            }.toMap(), sourceKey = key, preparationLabel = "Original recipe text")
+            }.toMap(), sourceKey = key, preparationLabel = if (personal == null) "Original recipe text" else "Saved personal recipe")
     }
 
     companion object {
+        fun fromPersonal(value: PersonalRecipe) = RecipeSourceInput(value.recipe, "Personal", value.contentVersion,
+            value.original.source?.sourceUrl, value.original.recipe.sourceUrl,
+            value.recipe.steps.joinToString("\n\n") { it.instruction }, personal = value)
         /** Rebuild only from persisted content, never from the current catalogue. */
         fun fromSaved(saved: SavedRecipe): RecipeSourceInput {
             val recipe = saved.recipe

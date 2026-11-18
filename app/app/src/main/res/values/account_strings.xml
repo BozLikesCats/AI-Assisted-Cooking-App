@@ -33,7 +33,7 @@
     <string name="account_pending_count">Pending operations: %1$d</string>
     <string name="account_last_sync">Last sync: %1$s</string>
     <string name="account_sync_now">Sync now</string>
-    <string name="account_sync_policy">Favorites, saved preferences and Shopping sync across devices. For the same record, the last change received by the server wins.</string>
+    <string name="account_sync_policy">Favorites, My recipes, saved preferences and Shopping sync across devices. For the same record, the last change received by the server wins. Personal recipe names must be unique; deleted personal recipes cannot be restored by an older edit.</string>
     <string name="account_import">Import previous local data</string>
     <string name="account_logout">Sign out</string>
     <string name="account_logout_or_switch">Sign out / switch account</string>

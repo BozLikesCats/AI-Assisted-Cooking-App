@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import androidx.work.*
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.RecipeSnapshotCodec
+import com.group26.aicooking.data.local.PersonalRecipeCodec
 import com.group26.aicooking.domain.model.ShoppingEntry
 import com.group26.aicooking.domain.model.UserPreferences
 import kotlinx.coroutines.*
@@ -137,10 +138,11 @@ class AccountRuntime internal constructor(context: Context,
     }
     private suspend fun applyRemote(owner: String, record: SyncRecord) {
         require(record.version > 0 && record.recordId.isNotBlank())
-        require(record.kind in setOf("favorite", "preferences", "shopping_entry", "shopping_group"))
+        require(record.kind in setOf("favorite", "preferences", "shopping_entry", "shopping_group", "personal_recipe"))
         // Validate before committing a cursor: malformed remote data must not break local observers.
         record.payload?.let { payload ->
             when (record.kind) {
+                "personal_recipe" -> require(PersonalRecipeCodec.decode(payload.toString()).id == record.recordId)
                 "favorite" -> {
                     val data = accountJson.decodeFromJsonElement<FavoritePayload>(payload)
                     val recipe = RecipeSnapshotCodec.decodeSaved(data.recipeSnapshotJson, data.savedAtEpochMillis).recipe
@@ -198,7 +200,16 @@ class AccountRuntime internal constructor(context: Context,
                 check(batch.isNotEmpty())
                 val operations = batch.map { SyncOperation(it.operationId, it.kind, it.recordId,
                     it.payload?.let { text -> accountJson.parseToJsonElement(text).jsonObject }, it.insertOnly) }
-                val response = api.push(session.token, PushRequest(operations))
+                val response = try { api.push(session.token, PushRequest(operations)) }
+                catch (failure: AccountFailure) {
+                    val rejected = operations.find { it.operationId == failure.operationId && it.recordId == failure.recordId && it.kind == "personal_recipe" }
+                    if (failure.status == 409 && rejected != null && failure.code in setOf("PERSONAL_RECIPE_NAME_CONFLICT", "PERSONAL_RECIPE_DELETED", "PERSONAL_RECIPE_SOURCE_CHANGED")) {
+                        // The server rejected the whole transaction. Block only this recipe, then deliver the others.
+                        database.withTransaction { dao.blockPersonal(session.userId, rejected.recordId, failure.code) }
+                        continue
+                    }
+                    throw failure
+                }
                 if (!current()) return true
                 require(response.acknowledged.size == operations.size && response.acknowledged.map { it.operationId }.toSet() == operations.map { it.operationId }.toSet())
                 database.withTransaction {
@@ -211,7 +222,8 @@ class AccountRuntime internal constructor(context: Context,
                 }
             }
             while (current()) {
-                val previous = dao.sync(session.userId) ?: AccountSync(session.userId)
+                val stored = dao.sync(session.userId) ?: AccountSync(session.userId)
+                val previous = if (stored.syncVersion < 2) stored.copy(cursor = 0, syncVersion = 2) else stored
                 val response = api.pull(session.token, previous.cursor)
                 if (!current()) return true
                 require(response.cursor >= previous.cursor && (!response.hasMore || response.cursor > previous.cursor))
@@ -223,8 +235,11 @@ class AccountRuntime internal constructor(context: Context,
                 }
                 if (!response.hasMore) break
             }
-            if (current()) syncMutable.update { it.copy(phase = if (it.pending > 0) SyncPhase.PENDING else SyncPhase.SYNCED,
-                lastSuccess = System.currentTimeMillis(), error = null) }
+            if (current()) {
+                val blocked = dao.blocked(session.userId).first()
+                syncMutable.update { it.copy(phase = if (blocked.isNotEmpty()) SyncPhase.ERROR else if (it.pending > 0) SyncPhase.PENDING else SyncPhase.SYNCED,
+                    lastSuccess = System.currentTimeMillis(), error = blocked.firstOrNull()?.blockedReason) }
+            }
             true
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {

@@ -55,16 +55,21 @@ fun shoppingEntries(recipe: Recipe, missingNames: List<String>? = null, ingredie
         val ordinal = occurrences.getOrDefault(key, 0)
         occurrences[key] = ordinal + 1
         if ((selected != null && key !in selected) || (ingredientIndices != null && index !in ingredientIndices)) return@mapIndexedNotNull null
-        ShoppingEntry("recipe:${recipe.id.length}:${recipe.id}:$key:$ordinal", name, ingredient.amount.trim(), recipe.id, recipe.title)
+        val id = if (recipe.id.startsWith("personal-")) "personal:${recipe.id}:${requireNotNull(ingredient.id)}"
+            else "recipe:${recipe.id.length}:${recipe.id}:$key:$ordinal"
+        ShoppingEntry(id, name, ingredient.amount.trim(), recipe.id, recipe.title)
     }
 }
 
 /** A saved requirement may have been renamed; its stable source ID takes precedence over its old name. */
 fun shoppingItemFor(entry: ShoppingEntry, items: List<ShoppingItem>): ShoppingItem? =
-    items.firstOrNull { group -> group.entries.any { it.id == entry.id } } ?: items.firstOrNull { it.key == entry.key }
+    items.firstOrNull { group -> group.entries.any { it.id == entry.id &&
+        (!entry.recipeId.orEmpty().startsWith("personal-") || it.originalName == entry.originalName && it.originalAmount == entry.originalAmount) } }
+        ?: if (entry.recipeId.orEmpty().startsWith("personal-")) null else items.firstOrNull { it.key == entry.key }
 
 sealed interface ShoppingChange {
     data class Add(val entries: List<ShoppingEntry>, val markToBuy: Boolean = false) : ShoppingChange
+    data class ReplaceRecipeEntries(val recipeId: String, val entries: List<ShoppingEntry>, val replaceAll: Boolean) : ShoppingChange
     data class Edit(val id: String, val name: String, val amount: String) : ShoppingChange
     data class Purchased(val key: String, val value: Boolean) : ShoppingChange
     data class DeleteEntry(val id: String) : ShoppingChange
@@ -89,6 +94,12 @@ fun changeShoppingList(before: List<ShoppingItem>, change: ShoppingChange, now: 
         groups[cleaned.key] = group?.copy(purchased = false) ?: ShoppingItem(cleaned.key, false, sequence++, emptyList())
     }
     when (change) {
+        is ShoppingChange.ReplaceRecipeEntries -> {
+            require(change.recipeId.startsWith("personal-") && change.entries.all { it.recipeId == change.recipeId })
+            val ids = change.entries.map { it.id }.toSet()
+            entries.values.removeAll { it.recipeId == change.recipeId && (change.replaceAll || it.id in ids) }
+            change.entries.forEach { put(it.copy(addedAt = sequence++)) }
+        }
         is ShoppingChange.Add -> change.entries.forEach { entry ->
             val existing = entries[entry.id]
             if (existing == null) put(entry.copy(addedAt = sequence++))
