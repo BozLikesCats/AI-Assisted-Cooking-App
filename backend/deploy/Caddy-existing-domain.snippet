@@ -1,8 +1,11 @@
 # Merge INSIDE the existing bind.bestpresentapp.cn site block.
 # Preserve the site's other routes, including /group26-ai/ and /health.
+# If the site has a global @smallRequests limit, exclude /group26-account/*
+# from that matcher so it does not override this route's 2 MiB limit.
 handle_path /group26-account/* {
+    log_skip
     request_body {
-        max_size 2MB
+        max_size 2097152
     }
     reverse_proxy 127.0.0.1:18027
 }

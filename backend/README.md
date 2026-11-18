@@ -1,6 +1,6 @@
 # Account service and Android synchronization
 
-Implemented locally on 2026-11-17. Live server installation, real Gmail delivery and real-device cloud acceptance are **pending** SSH access and server-side SMTP configuration. The Android production URL is `https://bind.bestpresentapp.cn/group26-account/`; it must serve this backend before registration/login can work. This service is independent of the historical AI gateway.
+Implemented locally on 2026-11-17 and deployed on 2026-11-18 to the existing Ubuntu server. The Android production URL is `https://bind.bestpresentapp.cn/group26-account/`. HTTPS health, unauthenticated sync rejection, request limits, service restart and a consistent SQLite backup/integrity check passed. All 13 backend tests also passed on the server. The owner configured Google SMTP credentials privately; health reports `mailConfigured: true`, a real registration-code request returned 200, and the owner confirmed inbox receipt. **Real app registration/login/reset and two-device cloud acceptance remain pending.** This service is independent of the historical AI gateway.
 
 ## Run and verify
 
@@ -33,7 +33,7 @@ All application routes are under `/v1/`. JSON requests reject unknown outer fiel
 | POST `auth/password-reset` | Same fields as registration; replaces the password and revokes every session, then requires login. |
 | POST `auth/logout` | Bearer token; idempotently revokes that session. |
 
-Emails are normalized and case-insensitive. New passwords accept 15–128 characters without composition rules. Passwords are Argon2id hashes; opaque tokens are stored only as SHA-256 hashes on the server and expire after 30 days. Six-digit codes expire after 10 minutes, permit at most five attempts and are stored as an HMAC using the server secret. Resending invalidates previous codes of the same purpose. Delivery is limited to one request/minute and 10/hour per email, 60/hour per IP. Login has a 10-attempt IP/email budget per 15 minutes (reset on success) and a separate 100-attempt IP budget per 15 minutes. A failed mail attempt invalidates its code and creates no account.
+Emails are normalized and case-insensitive. New and reset passwords accept 8–20 characters without composition rules, as requested by the owner. Login continues to accept existing credentials created under the earlier policy. Passwords are Argon2id hashes; opaque tokens are stored only as SHA-256 hashes on the server and expire after 30 days. Six-digit codes expire after 10 minutes, permit at most five attempts and are stored as an HMAC using the server secret. Resending invalidates previous codes of the same purpose. Delivery is limited to one request/minute and 10/hour per email, 60/hour per IP. Login has a 10-attempt IP/email budget per 15 minutes (reset on success) and a separate 100-attempt IP budget per 15 minutes. A failed mail attempt invalidates its code and creates no account.
 
 The Android session is encrypted with an Android Keystore AES-GCM key. No password is retained. A previously authenticated, unexpired session permits offline use. Server revocation takes effect on the device's next successful connection; a device offline during password reset cannot learn of it immediately. Offline logout removes local access immediately and queues the token revocation for connectivity recovery. Account data and pending writes stay with their original owner.
 
@@ -64,15 +64,31 @@ Use `smtp.gmail.com`, port `587` with STARTTLS (port `465` also uses verified im
 
 Google requires 2-Step Verification for app passwords, and work/school accounts may not expose that option. Confirm the sending account's capability first; never use the ordinary mailbox password or put an app password in the repository/chat. If the account disallows this, an administrator-authorized mail configuration is required before deployment. See [Google's app password instructions](https://support.google.com/mail/answer/185833). The service currently implements authenticated SMTP, not Google OAuth mailbox authorization.
 
+On the deployed server, the owner has configured the requested sending mailbox and app password. To configure or replace the app password later, run in the user's own SSH terminal:
+
+```bash
+sudo /opt/group26-account/venv/bin/python /opt/group26-account/current/deploy/configure_mail.py
+```
+
+The helper accepts the app password through hidden interactive input, atomically updates the root-only environment file and restarts only the account service. It preserves the code secret and other settings. It does not send a test email; delivery must still be verified separately. The server's Gmail STARTTLS connection and certificate validation passed before credentials were configured.
+
 ## Deploy on the existing Ubuntu host
 
 1. Connect with the authorized SSH identity. Inspect the live Caddy configuration, available port 18027, Python version, disk space and existing services. Save a rollback copy of the Caddy configuration. Preserve `/group26-ai/`, the host's root and existing `/health` behavior.
 2. Create a dedicated `group26-account` system user. Copy this directory to `/opt/group26-account/releases/<release>/`, install `requirements.txt` in `/opt/group26-account/venv`, and point `/opt/group26-account/current` to that release. Keep the database outside releases.
 3. Copy `.env.example` to `/etc/group26-account.env` with root ownership and mode `0600`. Set a generated, persistent `ACCOUNT_CODE_SECRET` and the SMTP credentials **on the server**. Use `ACCOUNT_DB=/var/lib/group26-account/accounts.sqlite3`. The systemd unit creates a private writable state directory.
 4. Install `deploy/group26-account.service` under `/etc/systemd/system/`, run `systemd-analyze verify`, then `systemctl daemon-reload` and `systemctl enable --now group26-account`. Check loopback `/health` and `journalctl -u group26-account`; do not log bearer headers, request bodies or codes.
-5. Merge `deploy/Caddy-existing-domain.snippet` into the existing domain block. Validate the complete configuration with `caddy validate --config /etc/caddy/Caddyfile` before reloading Caddy. Uvicorn binds only loopback and trusts forwarded client addresses only from loopback; do not expose port 18027 publicly.
+5. Merge `deploy/Caddy-existing-domain.snippet` into the existing domain block. Exclude `/group26-account/*` from any existing global small-request body matcher; the existing site's 8 KiB limit would otherwise reject normal synchronization batches. Validate the complete configuration with `caddy validate --config /etc/caddy/Caddyfile` before reloading Caddy. Uvicorn binds only loopback and trusts forwarded client addresses only from loopback; do not expose port 18027 publicly.
 6. Check public `/group26-account/health`, unauthenticated sync rejection (401), and the prior root/health/AI routes. Send one registration code to the agreed test mailbox, enter the received code in the app, then verify login, reset, two-device convergence, offline changes, restart persistence, logout and account switching. Local synthetic tests do not replace these acceptance checks.
 
 Before updates, take a consistent backup using Python's `sqlite3.Connection.backup()` while retaining restrictive file permissions. Test restoration to a separate path. Roll back a failed first deployment by stopping this unit and reverting only the newly inserted Caddy route; retain the database for diagnosis. Subsequent rollbacks must account for database schema compatibility (currently server schema 1). Do not wipe the database or Android app data to resolve a deployment failure.
 
 This is a single-process service with SQLite transactions, suitable for the current project. Multi-instance hosting, automatic history compaction, Google sign-in, account deletion and broader operational monitoring require separate work.
+
+## Initial deployment evidence — 2026-11-18
+
+The deployed backend is from `16ee28c` plus the SMTP input helper and Caddy snippet correction in this working tree, release directory `/opt/group26-account/releases/16ee28c-20261118/`. Its transfer archive SHA-256 is `5519b53cfb6372d7e68a63d6d81a2741a289a8a8659428ba680a95ba26caab0a`. Python is 3.14.4; the separate unit is active and enabled, listening only on `127.0.0.1:18027`. Environment and database permissions are `0600`, owned by root and the dedicated service user respectively.
+
+The full original Caddy configuration, candidate, SQLite backup and verification hashes are stored privately under `/var/backups/group26-account/20261118-initial/`. The existing root response (401), `/health` (200) and `/group26-ai/health` (200) had identical status/body hashes before and after the proxy reload. A 12 KiB unauthenticated sync request reached backend authentication (401); a body above 2 MiB returned 413. External HTTPS health was checked from the development computer. The service was restarted and health recovered; the entire host was not rebooted. The initial database backup had no registered users, so this does not establish recovery of real user records or replace later live acceptance.
+
+The subsequent owner-requested 8–20 password policy is deployed under `/opt/group26-account/releases/password8-20-20261118/`. All 14 backend tests passed on the server. Public registration/reset reject lengths 7 and 21 at validation; lengths 8 and 20 pass validation and still require a valid issued code. A backup was taken under `/var/backups/group26-account/20261118-password8-20/`; the existing account ID/password records were verified unchanged across deployment. SMTP configuration was preserved. The Android form also removes the introductory sign-in explanation and code-sent notice while retaining resend countdowns, errors and reset confirmation.

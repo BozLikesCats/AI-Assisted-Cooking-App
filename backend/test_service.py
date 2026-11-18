@@ -7,7 +7,7 @@ import uuid
 from fastapi.testclient import TestClient
 from service import create_app, Settings, SESSION_SECONDS
 
-PASSWORD = "a sufficiently long password"
+PASSWORD = "test password 12"
 
 
 class AccountServiceTest(unittest.TestCase):
@@ -90,6 +90,23 @@ class AccountServiceTest(unittest.TestCase):
             self.assertEqual(401, self.pull(user).status_code)
         self.assertEqual(401, self.client.post("/v1/auth/login", json={"email": first["email"], "password": PASSWORD}).status_code)
         self.assertEqual(200, self.client.post("/v1/auth/login", json={"email": first["email"], "password": body["password"]}).status_code)
+
+    def test_password_bounds_apply_to_registration_and_reset_without_consuming_valid_codes(self):
+        for length in (8, 20):
+            with self.subTest(length=length):
+                email = f"bounds{length}@example.com"
+                body = self.verified(email, password="x" * length)
+                for invalid in (7, 21):
+                    response = self.client.post("/v1/auth/register", json=body | {"password": "x" * invalid})
+                    self.assertEqual(422, response.status_code)
+                    self.assertNotIn("x" * invalid, response.text)
+                self.assertEqual(200, self.client.post("/v1/auth/register", json=body).status_code)
+                self.now += 61
+                reset = self.verified(email, purpose="reset_password", password="y" * length)
+                for invalid in (7, 21):
+                    self.assertEqual(422, self.client.post("/v1/auth/password-reset", json=reset | {"password": "y" * invalid}).status_code)
+                self.assertEqual(200, self.client.post("/v1/auth/password-reset", json=reset).status_code)
+                self.assertEqual(200, self.client.post("/v1/auth/login", json={"email": email, "password": reset["password"]}).status_code)
 
     def test_logout_idempotency_expiry_and_multiple_devices(self):
         first = self.register()

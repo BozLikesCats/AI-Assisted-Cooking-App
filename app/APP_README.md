@@ -18,6 +18,10 @@ On macOS/Linux use `sh ./gradlew`. Add `--offline` when Gradle dependencies are 
 
 If Android Studio's Run button is disabled, open `Group_26/app`, choose JDK 17 under **Settings → Build, Execution, Deployment → Build Tools → Gradle**, then **File → Sync Project with Gradle Files**. Select the **app** configuration and a device.
 
+If Gradle builds successfully but the editor cannot resolve classes already defined in the same module, sync first, then use **Find Action → Repair IDE → Rescan Project Indexes**. Continue with **Reopen Project** to verify the result, then finish recovery with **Everything Works Now**. The 2026-11-18 incident was caused by 14 unindexed main-source files and one unindexed Android-test file: rescanning removed 31 false errors in `PreparationChecklistContract.kt`, leaving four unused-item warnings. Reopening retained the fix, Project Errors reported no errors, and the debug build passed. JDK/SDK paths were valid and did not need changing. See [JetBrains' project cache recovery instructions](https://www.jetbrains.com/help/idea/repair-ide.html).
+
+Persistence was checked with a full Android Studio restart on 2026-11-18, without running cache repair again. The IDE loaded the saved project model, its native file watcher was operational, and the original source file plus another source file and a JVM test file resolved correctly; Project Errors remained empty. This verifies the repaired state survives project reopening and IDE restart, but does not guarantee against future IDE/cache defects. Open `Group_26/app` as the Android project and let initial indexing finish before evaluating editor errors.
+
 ## Current behaviour
 
 - Production entry requires an email account. Registration verifies an email code; login, password reset, logout and switching accounts are available. A previously logged-in device can work offline until its session expires. The [account backend](../backend/README.md) must be deployed/configured before real registration and login work; local synthetic tests do not establish live availability.

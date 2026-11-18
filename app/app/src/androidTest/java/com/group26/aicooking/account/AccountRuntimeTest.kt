@@ -121,11 +121,13 @@ class AccountRuntimeTest {
             val entered = CountDownLatch(1); val release = CountDownLatch(1)
             server.pauseNextPull = { entered.countDown(); check(release.await(10, TimeUnit.SECONDS)) }
             try {
-                withContext(Dispatchers.Main) { runtime.requestSync() }
+                // Start this pass explicitly; the login's foreground Job may still be finishing.
+                val first = async(start = CoroutineStart.UNDISPATCHED) { runtime.synchronize() }
                 assertTrue(withContext(Dispatchers.IO) { entered.await(10, TimeUnit.SECONDS) })
                 runtime.repositories("a@example.com").preferences.save(UserPreferences(cuisines = setOf("Chinese")))
                 val worker = async(start = CoroutineStart.UNDISPATCHED) { runtime.synchronize(pendingOnly = true) }
                 release.countDown()
+                assertTrue(first.await())
                 assertTrue(worker.await())
                 assertTrue(db.accountDao().pending("a@example.com").isEmpty())
                 assertEquals(listOf("/v1/sync/pull", "/v1/sync/push", "/v1/sync/pull"), server.requests.toList())

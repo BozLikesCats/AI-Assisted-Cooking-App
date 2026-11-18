@@ -105,14 +105,13 @@ private fun AuthForm(runtime: AccountRuntime, state: AccountState) {
     }
     fun select(next: String) { mode = next; password = ""; repeated = ""; code = ""; challenge = null; submitted = false; runtime.clearMessage() }
     val emailValid = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() && email.trim().length <= 254
-    val passwordValid = password.length in (if (mode == "login") 1 else 15)..128
+    val passwordValid = password.length in (if (mode == "login") 1..128 else 8..20)
     val title = stringResource(when (mode) { "register" -> R.string.account_register; "reset" -> R.string.account_reset; else -> R.string.account_login })
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(24.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.account_required))
             OutlinedTextField(email, { email = it; challenge = null; code = ""; runtime.clearMessage() },
                 Modifier.fillMaxWidth().testTag("auth-email"), label = { Text(stringResource(R.string.account_email)) },
                 singleLine = true, enabled = !state.busy, isError = submitted && !emailValid,
@@ -162,7 +161,6 @@ internal fun accountMessage(code: String): Int = when (code) {
     "RATE_LIMITED" -> R.string.account_rate_limited
     "MAIL_UNAVAILABLE" -> R.string.account_mail_unavailable
     "SESSION_INVALID" -> R.string.account_session_expired
-    "CODE_SENT" -> R.string.account_code_sent
     "PASSWORD_RESET" -> R.string.account_password_reset
     "NETWORK" -> R.string.account_network_error
     "LOCAL_STORAGE" -> R.string.account_storage_error

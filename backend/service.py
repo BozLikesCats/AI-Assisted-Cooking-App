@@ -139,7 +139,7 @@ class LoginInput(EmailInput):
 
 
 class VerifiedInput(LoginInput):
-    password: str = Field(min_length=15, max_length=128)
+    password: str = Field(min_length=8, max_length=20)
     challengeId: str = Field(min_length=1, max_length=64)
     code: str = Field(pattern="^[0-9]{6}$")
 

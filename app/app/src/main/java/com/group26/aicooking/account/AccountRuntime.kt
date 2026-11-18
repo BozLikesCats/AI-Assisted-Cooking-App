@@ -89,7 +89,6 @@ class AccountRuntime internal constructor(context: Context,
     fun requestCode(email: String, purpose: String, receive: (CodeReply) -> Unit) = operation {
         val response = api.post("auth/code", buildJsonObject { put("email", email.trim()); put("purpose", purpose) })
         receive(accountJson.decodeFromJsonElement(response))
-        mutable.update { it.copy(info = "CODE_SENT") }
     }
     fun authenticate(email: String, password: String, challenge: String? = null, code: String = "", reset: Boolean = false) = operation {
         val path = if (reset) "password-reset" else if (challenge != null) "register" else "login"
