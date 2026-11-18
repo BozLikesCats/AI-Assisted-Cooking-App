@@ -74,7 +74,7 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
             val key = "${session.userId}:${auth.epoch}"
             val owner = remember(key) { holder.owner(key) }
             val repositories = remember(key) { runtime.repositories(session.userId) }
-            val scoped = remember(key, dependencies) { AppDependencies(dependencies.ai, dependencies.modelSettings,
+            val scoped = remember(key, dependencies) { AppDependencies(runtime.cookingClient(session, dependencies.ai), dependencies.modelSettings,
                 dependencies.realDevices, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
                 { repositories.preferences }, { repositories.favorites }, dependencies.startupRecommendationEnabled,
                 dependencies.localTimeProvider, { repositories.shopping }) }

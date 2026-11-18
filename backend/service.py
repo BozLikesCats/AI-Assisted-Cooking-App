@@ -1,11 +1,12 @@
-"""Account and personal-data service. No model calls or shared gateway state."""
-from contextlib import contextmanager
+"""Account, personal-data and authenticated cooking-question service."""
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from email.message import EmailMessage
 from pathlib import Path
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import smtplib
@@ -17,13 +18,19 @@ import uuid
 from fastapi import FastAPI, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from email_validator import validate_email, EmailNotValidError
 from pwdlib import PasswordHash
 
+from model_api import AI_PATH, AI_REQUEST_LIMIT, CookingRequest, ModelFailure, ModelSettings, ModelStudio, cooking_reply
+
 PASSWORDS = PasswordHash.recommended()
 DUMMY_HASH = PASSWORDS.hash("A dummy password for timing parity")
 SESSION_SECONDS = 30 * 24 * 3600
+DAY_SECONDS = 24 * 3600
+BEIJING_OFFSET = 8 * 3600
+AI_LOG = logging.getLogger("uvicorn.error.group26.ai")
 
 
 @dataclass(frozen=True)
@@ -35,6 +42,7 @@ class Settings:
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
+    model: ModelSettings | None = None
 
     @classmethod
     def environment(cls):
@@ -44,7 +52,7 @@ class Settings:
         return cls(Path(os.environ.get("ACCOUNT_DB", ".local/accounts.sqlite3")), secret,
                    os.environ.get("SMTP_HOST", "smtp.gmail.com"), int(os.environ.get("SMTP_PORT", "587")),
                    os.environ.get("SMTP_USER", ""), os.environ.get("SMTP_PASSWORD", ""),
-                   os.environ.get("SMTP_FROM", ""))
+                   os.environ.get("SMTP_FROM", ""), ModelSettings.environment(os.environ))
 
 
 def send_mail(settings, recipient, code, purpose):
@@ -80,6 +88,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS codes(id TEXT PRIMARY KEY, email TEXT NOT NULL, purpose TEXT NOT NULL,
                 hash TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY, start INTEGER NOT NULL, count INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS ai_attempts(user_id TEXT NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
+                started INTEGER NOT NULL, PRIMARY KEY(user_id,request_id));
+            CREATE INDEX IF NOT EXISTS ai_attempts_started ON ai_attempts(started);
             CREATE TABLE IF NOT EXISTS records(user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL, id TEXT NOT NULL,
                 payload TEXT, version INTEGER NOT NULL, PRIMARY KEY(user_id,kind,id));
             CREATE TABLE IF NOT EXISTS changes(version INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
@@ -197,11 +208,22 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def create_app(settings=None, mailer=None, clock=time.time):
+def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=None):
     settings = settings or Settings.environment()
     store = Store(settings.database)
     mailer = mailer or (lambda recipient, code, purpose: send_mail(settings, recipient, code, purpose))
-    app = FastAPI(title="Group 26 accounts", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(app):
+        model = ModelStudio(settings.model, model_transport) if settings.model is not None else None
+        app.state.model = model
+        try:
+            yield
+        finally:
+            if model is not None:
+                await model.close()
+
+    app = FastAPI(title="Group 26 accounts", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.model = None
     app.state.store = store
 
     @app.exception_handler(RequestValidationError)
@@ -212,11 +234,12 @@ def create_app(settings=None, mailer=None, clock=time.time):
     @app.middleware("http")
     async def bounds(request, call_next):
         if request.method == "POST":
+            limit = AI_REQUEST_LIMIT if request.url.path.rstrip("/") == AI_PATH else 2 * 1024 * 1024
             data = bytearray()
             async for chunk in request.stream():
+                if len(data) + len(chunk) > limit:
+                    return JSONResponse({"detail": "REQUEST_TOO_LARGE"}, 413, headers={"Cache-Control": "no-store"})
                 data.extend(chunk)
-                if len(data) > 2 * 1024 * 1024:
-                    return JSONResponse({"detail": "REQUEST_TOO_LARGE"}, 413)
             request._body = bytes(data)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
@@ -241,6 +264,25 @@ def create_app(settings=None, mailer=None, clock=time.time):
                           (user["sessionHash"], user["id"], int(clock()))).fetchone():
             raise HTTPException(401, "SESSION_INVALID")
 
+    def reserve_ai(user, request_id, model_settings):
+        with store.transaction() as db:
+            still_authenticated(db, user)
+            now = int(clock())
+            day = (now + BEIJING_OFFSET) // DAY_SECONDS * DAY_SECONDS - BEIJING_OFFSET
+            db.execute("DELETE FROM ai_attempts WHERE started<=?", (now - 2 * DAY_SECONDS,))
+            if db.execute("SELECT 1 FROM ai_attempts WHERE user_id=? AND request_id=?",
+                          (user["id"], request_id)).fetchone():
+                raise HTTPException(409, "AI_DUPLICATE_REQUEST")
+            buckets = (("ai:user:" + user["id"], model_settings.user_limit, "AI_USER_LIMIT"),
+                       ("ai:project", model_settings.project_limit, "AI_PROJECT_LIMIT"))
+            for bucket, maximum, error in buckets:
+                row = db.execute("SELECT count FROM limits WHERE bucket=? AND start=?", (bucket, day)).fetchone()
+                count = row["count"] if row else 0
+                if count >= maximum:
+                    raise HTTPException(429, error, headers={"Retry-After": str(day + DAY_SECONDS - now)})
+                db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?)", (bucket, day, count + 1))
+            db.execute("INSERT INTO ai_attempts VALUES(?,?,?)", (user["id"], request_id, now))
+
     def session(db, user):
         token = secrets.token_urlsafe(32)
         expires = int(clock()) + SESSION_SECONDS
@@ -260,6 +302,29 @@ def create_app(settings=None, mailer=None, clock=time.time):
     @app.get("/health")
     def health():
         return {"status": "ok", "service": "accounts", "mailConfigured": bool(settings.smtp_user and settings.smtp_password and settings.smtp_from)}
+
+    @app.post(AI_PATH)
+    async def ask_cooking(body: CookingRequest, user=Depends(identity)):
+        model = app.state.model
+        if model is None:
+            raise HTTPException(503, "AI_DISABLED")
+        started = time.monotonic()
+        outcome, usage = "FAILED", None
+        try:
+            data = body.provider_body()
+            await run_in_threadpool(reserve_ai, user, body.requestId, model.settings)
+            reply = cooking_reply(await model.complete(data, body.timeoutMs / 1000), body)
+            outcome, usage = "OK", reply["usage"]
+            return reply
+        except ModelFailure as error:
+            outcome = error.code
+            raise HTTPException(error.status, error.code) from None
+        except HTTPException as error:
+            outcome = error.detail
+            raise
+        finally:
+            AI_LOG.info("ai request_id=%s result=%s elapsed_ms=%d usage=%s", body.requestId, outcome,
+                        int((time.monotonic() - started) * 1000), usage)
 
     @app.post("/v1/auth/code")
     def request_code(body: CodeInput, request: Request):

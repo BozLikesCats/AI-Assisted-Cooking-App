@@ -1,11 +1,22 @@
 package com.group26.aicooking.account
 
+import com.group26.aicooking.ai.AI_RESPONSE_LIMIT
+import com.group26.aicooking.ai.AiFailure
+import com.group26.aicooking.ai.AiReply
+import com.group26.aicooking.ai.AiRequest
+import com.group26.aicooking.ai.AiResponseParser
+import com.group26.aicooking.ai.readAiBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+import okhttp3.ConnectionPool
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.BufferedSink
 import retrofit2.Retrofit
 import retrofit2.Response
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -27,6 +38,8 @@ class AccountSession(val userId: String, val email: String, val token: String, v
 class AccountFailure(val code: String, val status: Int = 0) : IOException(code)
 
 internal interface AccountWireApi {
+    @Streaming @POST("v1/ai/askCooking") suspend fun askCooking(@Header("Authorization") authorization: String,
+        @Body body: RequestBody): Response<ResponseBody>
     @Streaming @POST("{path}") suspend fun post(@Path(value = "path", encoded = true) path: String,
         @Header("Authorization") authorization: String?, @Body body: JsonObject): Response<ResponseBody>
     @Streaming @GET("{path}") suspend fun get(@Path(value = "path", encoded = true) path: String,
@@ -34,10 +47,30 @@ internal interface AccountWireApi {
 }
 
 class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHttpClient()) {
-    private val wire = Retrofit.Builder().baseUrl(baseUrl).client(client.newBuilder()
+    private val http = client.newBuilder()
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-        .callTimeout(30, TimeUnit.SECONDS).build())
-        .addConverterFactory(accountJson.asConverterFactory("application/json".toMediaType())).build().create(AccountWireApi::class.java)
+        .callTimeout(30, TimeUnit.SECONDS).build()
+    private val retrofit = Retrofit.Builder().baseUrl(baseUrl).client(http)
+        .addConverterFactory(accountJson.asConverterFactory("application/json".toMediaType())).build()
+    private val wire = retrofit.create(AccountWireApi::class.java)
+    private val cookingWire by lazy {
+        // A one-shot question should not inherit an idle account-sync connection the peer may have closed.
+        val cookingHttp = http.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).apply {
+            interceptors().add(0, Interceptor { chain ->
+                val response = chain.proceed(chain.request())
+                try {
+                    val body = response.body ?: throw AiFailure("INVALID_RESPONSE", "The AI reply was empty.")
+                    val type = body.contentType()
+                    val bytes = body.use { readAiBody(it.byteStream(), it.contentLength()) }
+                    response.newBuilder().body(bytes.toResponseBody(type)).build()
+                } catch (error: Exception) {
+                    response.close()
+                    throw error
+                }
+            })
+        }.build()
+        retrofit.newBuilder().client(cookingHttp).build().create(AccountWireApi::class.java)
+    }
     private suspend fun decode(response: Response<ResponseBody>): JsonObject = withContext(Dispatchers.IO) {
         if (!response.isSuccessful) {
             val error = response.errorBody()?.use { body ->
@@ -54,6 +87,28 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     }
     suspend fun post(path: String, body: JsonObject = buildJsonObject {}, token: String? = null) =
         decode(wire.post("v1/$path", token?.let { "Bearer $it" }, body))
+    internal suspend fun askCooking(token: String, request: AiRequest): AiReply {
+        val bytes = AiResponseParser.json.encodeToString(AiRequest.serializer(), request).toByteArray()
+        if (bytes.size > AI_RESPONSE_LIMIT) throw AiFailure("REQUEST_TOO_LARGE", "The AI question and recipe exceed 256 KiB.")
+        val body = object : RequestBody() {
+            override fun contentType() = "application/json".toMediaType()
+            override fun contentLength() = bytes.size.toLong()
+            override fun isOneShot() = true
+            override fun writeTo(sink: BufferedSink) { sink.write(bytes) }
+        }
+        val response = cookingWire.askCooking("Bearer $token", body)
+        if (!response.isSuccessful) decode(response)
+        return withContext(Dispatchers.IO) {
+            val raw = response.body()?.use {
+                try { it.bytes().decodeToString(throwOnInvalidSequence = true) }
+                catch (_: java.nio.charset.CharacterCodingException) { throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.") }
+            } ?: throw AiFailure("INVALID_RESPONSE", "The AI reply was empty.")
+            AiResponseParser.envelope(raw, request).also {
+                if (it.content.keys != setOf("message", "proposedAction") || it.content["proposedAction"] != JsonNull)
+                    throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.")
+            }
+        }
+    }
     suspend fun push(token: String, request: PushRequest): PushResponse = accountJson.decodeFromJsonElement(
         post("sync/push", accountJson.encodeToJsonElement(request).jsonObject, token))
     suspend fun pull(token: String, cursor: Long): PullResponse = accountJson.decodeFromJsonElement(

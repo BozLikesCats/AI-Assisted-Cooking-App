@@ -74,7 +74,7 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Direct model API", style = MaterialTheme.typography.titleLarge)
+                            Text("AI preparation settings", style = MaterialTheme.typography.titleLarge)
                             Surface(shape = RoundedCornerShape(8.dp),
                                 color = if (configured && !expired) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
                                 Text(if (expired) "Key expired" else if (configured) "Ready to try" else "Not set up", Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -139,7 +139,7 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                         }
-                        Text("Your questions, recipe and recent messages go directly to Alibaba Cloud. Alpha supports current-step questions; ingredient entry and recipe review remain available manually.",
+                        Text("These settings are only for AI preparation suggestions. Cooking questions use your app account through the Group 26 service.",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {

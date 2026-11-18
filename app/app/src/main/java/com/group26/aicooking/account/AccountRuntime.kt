@@ -3,6 +3,12 @@ package com.group26.aicooking.account
 import android.content.Context
 import androidx.room.withTransaction
 import androidx.work.*
+import com.group26.aicooking.ai.AI_USAGE_NOTICE
+import com.group26.aicooking.ai.AiFailure
+import com.group26.aicooking.ai.AiGatewayClient
+import com.group26.aicooking.ai.AiReply
+import com.group26.aicooking.ai.AiRequest
+import com.group26.aicooking.ai.DIRECT_COOKING_PROMPT_VERSION
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.RecipeSnapshotCodec
 import com.group26.aicooking.domain.model.ShoppingEntry
@@ -122,6 +128,40 @@ class AccountRuntime internal constructor(context: Context,
         observePending(null)
     }
     fun repositories(ownerId: String) = AccountRepositories(database, ownerId) { schedule(); requestSync() }
+
+    internal fun cookingClient(session: AccountSession, otherFeatures: AiGatewayClient): AiGatewayClient =
+        object : AiGatewayClient by otherFeatures {
+            override val label = "Account AI"
+            override val cookingPromptVersion = DIRECT_COOKING_PROMPT_VERSION
+            override suspend fun askCooking(request: AiRequest): AiReply = askCookingAs(session, request)
+        }
+
+    private suspend fun askCookingAs(session: AccountSession, request: AiRequest): AiReply {
+        fun ensureCurrent() {
+            if (state.value.session?.token != session.token) throw CancellationException("Account changed")
+        }
+        ensureCurrent()
+        if (session.expired()) {
+            withContext(Dispatchers.Main.immediate) { expire(session) }
+            throw AiFailure("SESSION_INVALID", "Your session expired. Sign in again.")
+        }
+        try {
+            return api.askCooking(session.token, request).also { ensureCurrent() }
+        } catch (error: AccountFailure) {
+            ensureCurrent()
+            if (error.status == 401 && error.code == "SESSION_INVALID") {
+                withContext(Dispatchers.Main.immediate) { expire(session) }
+                throw AiFailure("SESSION_INVALID", "Your session expired. Sign in again.")
+            }
+            throw cookingFailure(error)
+        } catch (error: IOException) {
+            if (error is AiFailure) throw error
+            ensureCurrent()
+            val timedOut = error is java.io.InterruptedIOException
+            throw AiFailure(if (timedOut) "AI_TIMEOUT" else "NETWORK",
+                (if (timedOut) "The AI request timed out." else "Could not reach the AI service.") + " $AI_USAGE_NOTICE", true)
+        }
+    }
     fun requestSync() {
         if (foregroundSync?.isActive == true || state.value.loading) return
         if (state.value.session == null && contents.revocations.isEmpty()) return
@@ -245,6 +285,17 @@ class AccountRuntime internal constructor(context: Context,
         }
     }
     internal fun close() { scope.cancel() }
+}
+
+private fun cookingFailure(error: AccountFailure): AiFailure = when (error.code) {
+    "AI_USER_LIMIT" -> AiFailure(error.code, "Your daily AI limit has been reached.")
+    "AI_PROJECT_LIMIT", "AI_PROVIDER_LIMIT" -> AiFailure(error.code, "The shared AI limit has been reached.")
+    "AI_DUPLICATE_REQUEST" -> AiFailure(error.code, "This question request was already submitted.")
+    "INVALID_INPUT", "REQUEST_TOO_LARGE" -> AiFailure(error.code, "The question or recipe could not be submitted. Review it and try again.")
+    "AI_INVALID_RESPONSE" -> AiFailure(error.code, "The AI returned an invalid reply. $AI_USAGE_NOTICE")
+    "AI_TIMEOUT" -> AiFailure(error.code, "The AI request timed out. $AI_USAGE_NOTICE", true)
+    "AI_UPSTREAM_UNAVAILABLE" -> AiFailure(error.code, "The AI service could not answer. $AI_USAGE_NOTICE", true)
+    else -> AiFailure("AI_UNAVAILABLE", "Account AI is currently unavailable. You can continue cooking with the manual controls.")
 }
 
 class AccountSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
