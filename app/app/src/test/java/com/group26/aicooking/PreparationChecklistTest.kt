@@ -37,7 +37,7 @@ class PreparationChecklistTest {
         assertEquals(listOf("2", "1 for garnish", ""), vm.state.value.items.map { it.amount })
         assertEquals(0, vm.state.value.ready)
         vm.toggle("ingredient:0"); vm.open(source, "source-key", 1)
-        assertEquals(1, vm.state.value.ready); assertEquals(1, vm.state.value.attempts)
+        assertEquals(1, vm.state.value.ready); assertEquals(0, vm.state.value.attempts)
         vm.openEditor("ingredient:0"); assertNull(vm.state.value.editor)
         vm.delete("ingredient:0"); assertEquals(3, vm.state.value.items.size)
         assertEquals(recipe, source.recipe)
@@ -47,7 +47,9 @@ class PreparationChecklistTest {
         val gate = CompletableDeferred<PreparationChecklistDraft>()
         var calls = 0
         val vm = model(FixedAiGatewayClient { calls++; gate.await() })
-        val source = snapshot(); vm.open(source, "key", 2); vm.open(source, "key", 2); vm.generate()
+        val source = snapshot(); vm.open(source, "key", 2); vm.open(source, "key", 2)
+        assertEquals(0, calls)
+        vm.generate(); vm.generate()
         assertEquals(1, calls)
         vm.toggle("ingredient:0")
         vm.openEditor(); vm.editText("Set out a towel"); vm.editGroup(ChecklistGroup.EQUIPMENT); vm.saveEditor()
@@ -85,7 +87,7 @@ class PreparationChecklistTest {
                 calls++; inputs += request; throw AiFailure("NETWORK", "Offline", true)
             }
         }
-        val vm = model(client); val source = snapshot(); vm.open(source, "key", 0)
+        val vm = model(client); val source = snapshot(); vm.open(source, "key", 0); vm.generate()
         assertEquals(0, calls); assertEquals(0, vm.state.value.attempts)
         configured = true; vm.onAiConfigurationChanged(1); vm.open(source, "key", 0)
         assertEquals(0, calls)
@@ -101,8 +103,8 @@ class PreparationChecklistTest {
         val vm = model(FixedAiGatewayClient { withContext(NonCancellable) {
             CompletableDeferred<PreparationChecklistDraft>().also(gates::add).await()
         } })
-        vm.open(snapshot("old"), "key", 0); vm.toggle("ingredient:0")
-        vm.open(snapshot("new"), "key", 1)
+        vm.open(snapshot("old"), "key", 0); vm.generate(); vm.toggle("ingredient:0")
+        vm.open(snapshot("new"), "key", 1); vm.generate()
         gates[0].complete(PreparationChecklistDraft(listOf(suggestion())))
         assertEquals(0, vm.state.value.ready); assertEquals(3, vm.state.value.items.size)
         vm.onAiConfigurationChanged(1); gates[1].complete(PreparationChecklistDraft(listOf(suggestion())))
@@ -116,7 +118,7 @@ class PreparationChecklistTest {
     @Test fun startWarnsAndStopsLateResultsButAllReadyCanStartDirectly() = runTest {
         val gate = CompletableDeferred<PreparationChecklistDraft>()
         val vm = model(FixedAiGatewayClient { withContext(NonCancellable) { gate.await() } })
-        vm.open(snapshot(), "key", 0)
+        vm.open(snapshot(), "key", 0); vm.generate()
         assertFalse(vm.beginStart()); assertTrue(vm.state.value.confirmStart)
         vm.dismissStart(); assertFalse(vm.state.value.starting)
         assertTrue(vm.beginStart(confirmed = true)); assertFalse(vm.beginStart(true))
@@ -125,6 +127,28 @@ class PreparationChecklistTest {
         vm.handoffCancelled(); vm.generate()
         vm.state.value.items.forEach { vm.toggle(it.id) }
         assertTrue(vm.beginStart()); vm.handoffAccepted(); assertFalse(vm.state.value.canChange)
+    }
+
+    @Test fun terminalAccountErrorsStillAllowManualPreparationAndStarting() {
+        val fixed = FixedAiGatewayClient()
+        for (code in listOf("AI_USER_LIMIT", "AI_PROJECT_LIMIT", "AI_DISABLED", "AI_INVALID_RESPONSE")) {
+            var calls = 0
+            val vm = model(object : AiGatewayClient by fixed {
+                override suspend fun prepareChecklist(request: AiRequest): AiReply {
+                    calls++
+                    throw AiFailure(code, "Test error")
+                }
+            })
+            vm.open(snapshot(), "key", 0)
+            assertEquals(ChecklistGeneration.NOT_STARTED, vm.state.value.generation)
+            vm.generate()
+            assertEquals(ChecklistGeneration.FAILED, vm.state.value.generation)
+            assertFalse(vm.state.value.canGenerate)
+            vm.generate()
+            assertEquals(1, calls)
+            vm.state.value.items.forEach { vm.toggle(it.id) }
+            assertTrue(vm.beginStart())
+        }
     }
 
     @Test fun parserRejectsWrongReferencesCategoriesLimitsAndTypesAndDeduplicates() {

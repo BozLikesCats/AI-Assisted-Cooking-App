@@ -134,10 +134,12 @@ class AccountRuntime internal constructor(context: Context,
         object : AiGatewayClient by otherFeatures {
             override val label = "Account AI"
             override val cookingPromptVersion = DIRECT_COOKING_PROMPT_VERSION
-            override suspend fun askCooking(request: AiRequest): AiReply = askCookingAs(session, request)
+            override fun checkChecklistConfiguration() = Unit
+            override suspend fun askCooking(request: AiRequest): AiReply = completeAiAs(session, request)
+            override suspend fun prepareChecklist(request: AiRequest): AiReply = completeAiAs(session, request)
         }
 
-    private suspend fun askCookingAs(session: AccountSession, request: AiRequest): AiReply {
+    private suspend fun completeAiAs(session: AccountSession, request: AiRequest): AiReply {
         fun ensureCurrent() {
             if (state.value.session?.token != session.token) throw CancellationException("Account changed")
         }
@@ -147,17 +149,17 @@ class AccountRuntime internal constructor(context: Context,
             throw AiFailure("SESSION_INVALID", "Your session expired. Sign in again.")
         }
         try {
-            return api.askCooking(session.token, request).also { ensureCurrent() }
+            return api.completeAi(session.token, request).also { ensureCurrent() }
         } catch (error: AccountFailure) {
             ensureCurrent()
             if (error.status == 401 && error.code == "SESSION_INVALID") {
                 withContext(Dispatchers.Main.immediate) { expire(session) }
                 throw AiFailure("SESSION_INVALID", "Your session expired. Sign in again.")
             }
-            throw cookingFailure(error)
+            throw accountAiFailure(error)
         } catch (error: IOException) {
-            if (error is AiFailure) throw error
             ensureCurrent()
+            if (error is AiFailure) throw error
             val timedOut = error is java.io.InterruptedIOException
             throw AiFailure(if (timedOut) "AI_TIMEOUT" else "NETWORK",
                 (if (timedOut) "The AI request timed out." else "Could not reach the AI service.") + " $AI_USAGE_NOTICE", true)
@@ -302,11 +304,12 @@ class AccountRuntime internal constructor(context: Context,
     internal fun close() { scope.cancel() }
 }
 
-private fun cookingFailure(error: AccountFailure): AiFailure = when (error.code) {
+private fun accountAiFailure(error: AccountFailure): AiFailure = when (error.code) {
     "AI_USER_LIMIT" -> AiFailure(error.code, "Your daily AI limit has been reached.")
     "AI_PROJECT_LIMIT", "AI_PROVIDER_LIMIT" -> AiFailure(error.code, "The shared AI limit has been reached.")
-    "AI_DUPLICATE_REQUEST" -> AiFailure(error.code, "This question request was already submitted.")
-    "INVALID_INPUT", "REQUEST_TOO_LARGE" -> AiFailure(error.code, "The question or recipe could not be submitted. Review it and try again.")
+    "AI_DUPLICATE_REQUEST" -> AiFailure(error.code, "This AI request was already submitted.")
+    "INVALID_INPUT", "REQUEST_TOO_LARGE" -> AiFailure(error.code, "The AI request could not be submitted. Review the recipe and try again.")
+    "AI_DISABLED" -> AiFailure(error.code, "Account AI is currently turned off. You can continue with the manual controls.")
     "AI_INVALID_RESPONSE" -> AiFailure(error.code, "The AI returned an invalid reply. $AI_USAGE_NOTICE")
     "AI_TIMEOUT" -> AiFailure(error.code, "The AI request timed out. $AI_USAGE_NOTICE", true)
     "AI_UPSTREAM_UNAVAILABLE" -> AiFailure(error.code, "The AI service could not answer. $AI_USAGE_NOTICE", true)

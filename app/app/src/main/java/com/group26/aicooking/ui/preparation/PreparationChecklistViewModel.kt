@@ -29,6 +29,7 @@ data class PreparationChecklistState(
     val snapshot: ReviewedRecipePreview? = null, val items: List<PreparationChecklistItem> = emptyList(),
     val generation: ChecklistGeneration = ChecklistGeneration.NOT_STARTED, val message: String? = null,
     val attempts: Int = 0, val requestId: String? = null, val suggestedCount: Int = 0,
+    val retryAllowed: Boolean = false,
     val editor: PreparationTaskEditor? = null, val confirmStart: Boolean = false,
     val starting: Boolean = false, val started: Boolean = false,
     val shoppingSelection: PreparationShoppingSelection? = null,
@@ -37,7 +38,11 @@ data class PreparationChecklistState(
     val ready get() = items.count { it.checked }
     val remaining get() = items.size - ready
     val canChange get() = snapshot != null && !starting && !started
-    val canGenerate get() = canChange && generation !in setOf(ChecklistGeneration.GENERATING, ChecklistGeneration.READY) && attempts < 2
+    val canGenerate get() = canChange && when (generation) {
+        ChecklistGeneration.NOT_STARTED, ChecklistGeneration.UNAVAILABLE -> attempts == 0
+        ChecklistGeneration.FAILED, ChecklistGeneration.CANCELLED -> attempts == 1 && retryAllowed
+        else -> false
+    }
     val shoppingCandidates: List<ShoppingEntry> get() {
         val recipe = snapshot?.recipe ?: return emptyList()
         val indices = items.filter { it.group == ChecklistGroup.INGREDIENTS && !it.checked }
@@ -61,7 +66,8 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
             task.state.collect { status ->
                 if (status.requestId != null && status.requestId == state.value.requestId && state.value.canChange) {
                     if (status.running) mutable.update { it.copy(generation = ChecklistGeneration.GENERATING) }
-                    else if (status.error != null) mutable.update { it.copy(generation = ChecklistGeneration.FAILED, message = status.error) }
+                    else if (status.error != null) mutable.update { it.copy(generation = ChecklistGeneration.FAILED,
+                        message = status.error, retryAllowed = status.canRetry) }
                 }
             }
         }
@@ -81,7 +87,6 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
                 PreparationChecklistItem("ingredient:$index", ChecklistGroup.INGREDIENTS, it.name, it.amount)
             }
         })
-        generate()
     }
 
     fun clearIfDifferent(pendingId: String?) { if (state.value.previewId != null && state.value.previewId != pendingId) clear() }
@@ -97,10 +102,10 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
         }
         val request = if (state.value.attempts == 0) frozen else frozen.copy(requestId = UUID.randomUUID().toString(), retryOfRequestId = frozen.requestId)
         mutable.update { it.copy(attempts = it.attempts + 1, requestId = request.requestId,
-            generation = ChecklistGeneration.GENERATING, message = null) }
+            generation = ChecklistGeneration.GENERATING, message = null, retryAllowed = false) }
         task.start(request, current = {
             state.value.previewId == request.context.previewId && state.value.requestId == request.requestId && state.value.canChange
-        }, retryValid = { false }) { reply ->
+        }) { reply ->
             val draft = AiResponseParser.checklist(reply, frozen.input)
             val added = draft.tasks.mapIndexed { index, suggestion ->
                 PreparationChecklistItem("ai:${request.requestId}:$index",
@@ -119,6 +124,7 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
         val running = state.value.generation == ChecklistGeneration.GENERATING
         task.invalidate()
         mutable.update { it.copy(generation = if (running) ChecklistGeneration.CANCELLED else it.generation,
+            retryAllowed = running || it.retryAllowed,
             message = if (running) "AI settings changed. Suggestions stopped. $AI_USAGE_NOTICE" else it.message) }
     }
 
@@ -178,13 +184,14 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
     /** Returns true once it is safe to attempt the existing cooking handoff. */
     fun beginStart(confirmed: Boolean = false): Boolean {
         if (!state.value.canChange) return false
-        if (!confirmed && (state.value.remaining > 0 || state.value.generation != ChecklistGeneration.READY)) {
+        if (!confirmed && (state.value.remaining > 0 || state.value.generation == ChecklistGeneration.GENERATING)) {
             mutable.update { it.copy(confirmStart = true) }; return false
         }
         val running = state.value.generation == ChecklistGeneration.GENERATING
         task.invalidate()
         mutable.update { it.copy(starting = true, confirmStart = false, editor = null, shoppingSelection = null,
             generation = if (running) ChecklistGeneration.CANCELLED else it.generation,
+            retryAllowed = running || it.retryAllowed,
             message = if (running) "Suggestions stopped before starting. $AI_USAGE_NOTICE" else it.message) }
         return true
     }

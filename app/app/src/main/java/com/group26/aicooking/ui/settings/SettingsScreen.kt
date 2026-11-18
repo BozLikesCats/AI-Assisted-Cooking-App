@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,22 @@ import kotlinx.coroutines.delay
 fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((RecipeSourceInput) -> Unit)? = null,
     onAccount: (() -> Unit)? = null,
     onPrototypeStates: () -> Unit) {
+    var developerTools by remember { mutableStateOf(false) }
+    val debuggable = LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    if (debuggable && developerTools) {
+        DeveloperToolsScreen(onRegisterSource, onPrototypeStates) { developerTools = false }
+        return
+    }
+    if (onAccount != null) {
+        ScreenList("settings-screen") {
+            item { PrimaryAction(stringResource(com.group26.aicooking.R.string.account_title), onAccount,
+                Modifier.testTag("settings-account")) }
+            if (debuggable) item {
+                SecondaryAction("Developer tools", { developerTools = true }, Modifier.testTag("settings-more"))
+            }
+        }
+        return
+    }
     val config = dependencies?.modelSettings?.state?.collectAsStateWithLifecycle()?.value
     val configured = config?.configured == true
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
@@ -53,20 +70,9 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
     var message by remember { mutableStateOf<String?>(null) }
     var hasError by remember { mutableStateOf(false) }
     var toolsMenu by remember { mutableStateOf(false) }
-    var developerTools by remember { mutableStateOf(false) }
-    val debuggable = LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     val focus = LocalFocusManager.current
 
-    if (debuggable && developerTools) {
-        DeveloperToolsScreen(onRegisterSource, onPrototypeStates) { developerTools = false }
-        return
-    }
-
     ScreenList("settings-screen") {
-        if (onAccount != null) item {
-            PrimaryAction(androidx.compose.ui.res.stringResource(com.group26.aicooking.R.string.account_title), onAccount,
-                Modifier.testTag("settings-account"))
-        }
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -139,7 +145,7 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                         }
-                        Text("These settings are only for AI preparation suggestions. Cooking questions use your app account through the Group 26 service.",
+                        Text("Temporary settings for isolated AI testing.",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {

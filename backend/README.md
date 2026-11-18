@@ -20,13 +20,20 @@ python -m uvicorn service:create_app --factory --host 127.0.0.1 --port 18027 --n
 
 `GET /health` reports process health and whether SMTP fields are present. `mailConfigured: true` is not evidence that the credentials work or that a message arrived. Missing mail configuration returns `MAIL_UNAVAILABLE` when an eligible user requests a code; there is no production bypass code or password.
 
-## Account AI cooking questions
+## Account AI
 
-`POST /v1/ai/askCooking` accepts the Android `AiRequest` with a Bearer account session and returns `AiReply`. Version 1 accepts `askCooking` with `alpha-direct-ask-v1`. The server sets the prompt and Beijing `qwen3.8-flash` model. It returns the original request identity and a validated answer with `proposedAction: null`. The request and upstream response each have a 256 KiB limit, and an upstream call has a 25-second total deadline. Upstream redirects and automatic retries are disabled.
+Both routes accept Android `AiRequest` (schema version 1) with a Bearer account session and return `AiReply` with the original request identity.
 
-`AI_ENABLED=false` is the default. Configure `DASHSCOPE_BASE_URL` with the Beijing HTTPS base ending in `/compatible-mode/v1/`, and set `DASHSCOPE_API_KEY`, `AI_DAILY_LIMIT_PER_USER` and `AI_DAILY_LIMIT_GLOBAL` in the private server environment before enabling the route. Incomplete or invalid model settings leave the route disabled with `503 AI_DISABLED`. The two limits count reserved attempts per Beijing calendar day. Reservations are committed before the upstream call, including attempts whose outcomes remain unknown after a timeout. Duplicate request IDs for the same account return `409 AI_DUPLICATE_REQUEST` for 48 hours. `401 SESSION_INVALID` is specific to the app session, `429` reports an account, project or provider limit, and `504 AI_TIMEOUT` reports an upstream deadline. The account database change only adds an attempt table and index. Existing account and synchronization rows keep their schemas.
+| Route | Prompt version and response |
+| --- | --- |
+| `POST /v1/ai/askCooking` | `alpha-direct-ask-v1`, a validated answer with `proposedAction: null`. |
+| `POST /v1/ai/prepareChecklist` | `prep-checklist-v1`, `{"tasks": [...]}` derived from the reviewed title, ingredient amounts and steps. An empty task array is valid. Every suggestion must pass action, ingredient ID and exact step-quote checks. |
 
-Review logs using the request ID, outcome, elapsed time and reported token usage. Questions, replies, credentials and authorization headers are excluded from AI diagnostics. For a later rollout, deploy the backend with AI disabled, then enable it only after the project's limits and billing policy are agreed and the server credentials are configured. Set `AI_ENABLED=false` and restart the account service to pause model calls.
+The server chooses the prompt and Beijing `qwen3.8-flash` model. Each route has a 256 KiB request and upstream response limit and a 25-second upstream deadline. Upstream redirects and automatic retries are disabled. The Android prep page makes a request when the user clicks **Generate suggestions**.
+
+`AI_ENABLED=false` is the default. Configure `DASHSCOPE_BASE_URL` with the Beijing HTTPS base ending in `/compatible-mode/v1/`, and set `DASHSCOPE_API_KEY`, `AI_DAILY_LIMIT_PER_USER` and `AI_DAILY_LIMIT_GLOBAL` in the private server environment before enabling AI. Incomplete or invalid model settings yield `503 AI_DISABLED`. The two limits count reserved attempts across both operations per Beijing calendar day. Reservations are committed before the upstream call, including attempts whose outcomes remain unknown after a timeout. Duplicate request IDs for the same account return `409 AI_DUPLICATE_REQUEST` across both routes for 48 hours. `401 SESSION_INVALID` identifies an invalid app session, `429` reports an account, project or provider limit, and `504 AI_TIMEOUT` reports an upstream deadline. Both operations use the existing attempt table and counters.
+
+Review logs using the request ID, operation, outcome, elapsed time and reported token usage. Questions, replies, credentials and authorization headers are excluded from AI diagnostics. For a later rollout, deploy the backend with AI disabled, then enable it only after the project's limits and billing policy are agreed and the server credentials are configured. Set `AI_ENABLED=false` and restart the account service to pause model calls.
 
 ### Offline Android smoke test
 
@@ -47,7 +54,7 @@ adb -s $device shell am instrument -w -r -e class com.group26.aicooking.account.
 adb -s $device reverse --remove tcp:18028
 ```
 
-Stop the smoke server after the test. Restart it before each rerun to reset the temporary database and its one-question-per-account limit. A successful run validates login and question handling through the local account endpoint with synthetic upstream responses. Live Model Studio and real-device audio have their own acceptance checks.
+Stop the smoke server after the test. Restart it before each rerun to reset the temporary database and its two-attempts-per-account limit. The device test covers login, manual AI prep generation and cooking questions for two accounts. The synthetic provider checks the edited personal recipe's exact ingredient amount and step. Live Model Studio and real-device audio have their own acceptance checks.
 
 ## Authentication contract
 

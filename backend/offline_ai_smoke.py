@@ -10,7 +10,7 @@ import uvicorn
 
 from model_api import ModelSettings
 from service import Settings, create_app
-from test_model_api import completion
+from test_model_api import completion, provider_completion
 
 EMAILS = ("alice@example.com", "bob@example.com")
 PASSWORD = "phase one fixture"
@@ -22,13 +22,29 @@ def start(port):
                 or request.method != "POST"):
             return httpx.Response(400)
         body = json.loads(request.content)
-        current = json.loads(body["messages"][1]["content"])["currentInstruction"]
-        return httpx.Response(200, json=completion(f"Offline model: {current}"))
+        payload = json.loads(body["messages"][1]["content"])
+        if body["max_tokens"] == 1024:
+            return httpx.Response(200, json=completion(f"Offline model: {payload['currentInstruction']}"))
+        if body["max_tokens"] != 4096:
+            return httpx.Response(400)
+        if payload["title"] == "Phase two personal soup":
+            if (payload["ingredients"] != [{"id": "ingredient:0", "name": "Onion", "amount": "3"}]
+                    or payload["steps"] != [{"id": "cut", "instruction": "Dice three onions."}]):
+                return httpx.Response(400)
+            tasks = [{"group": "PREPARATION", "action": "CUT", "text": "Dice three onions for prep",
+                      "ingredientIds": ["ingredient:0"], "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}]
+        elif payload["title"] == "Garden tomato soup":
+            step = payload["steps"][0]
+            tasks = [{"group": "EQUIPMENT", "action": "READY_TOOL", "text": "Set out a pan for prep",
+                      "ingredientIds": [], "sources": [{"stepId": step["id"], "quote": "in a pan"}]}]
+        else:
+            return httpx.Response(400)
+        return httpx.Response(200, json=provider_completion({"tasks": tasks}))
 
     with tempfile.TemporaryDirectory(prefix="group26-ai-") as directory:
         endpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
         settings = Settings(Path(directory) / "test.sqlite3", "fixture-code-secret-" * 3,
-                            model=ModelSettings(endpoint, "offline-fixture", 1, 2))
+                            model=ModelSettings(endpoint, "offline-fixture", 2, 4))
         mail = {}
         app = create_app(settings, lambda email, code, _: mail.update({email: code}),
                          model_transport=httpx.MockTransport(provider))
@@ -39,7 +55,8 @@ def start(port):
                 created = client.post("/v1/auth/register", json={"email": email, "password": PASSWORD,
                     "challengeId": challenge.json()["challengeId"], "code": mail[email]})
                 created.raise_for_status()
-        uvicorn.run(app, host="127.0.0.1", port=port)
+        # Keep the adb reverse connection alive while the test traverses several screens.
+        uvicorn.run(app, host="127.0.0.1", port=port, timeout_keep_alive=60)
 
 
 if __name__ == "__main__":

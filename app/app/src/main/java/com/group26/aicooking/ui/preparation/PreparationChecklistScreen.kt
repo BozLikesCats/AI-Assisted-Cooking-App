@@ -29,7 +29,7 @@ import com.group26.aicooking.ui.shopping.ShoppingUiState
 
 @Composable
 fun PreparationChecklistRoute(model: PreparationChecklistViewModel, review: RecipeReviewViewModel,
-    cooking: CookingViewModel, shopping: ShoppingListViewModel, onAccepted: (String) -> Unit, onSettings: () -> Unit) {
+    cooking: CookingViewModel, shopping: ShoppingListViewModel, onAccepted: (String) -> Unit, onSettings: (() -> Unit)? = null) {
     val state by model.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
     val shoppingState by shopping.state.collectAsStateWithLifecycle()
@@ -62,7 +62,7 @@ fun PreparationChecklistRoute(model: PreparationChecklistViewModel, review: Reci
 
 @Composable
 private fun PreparationChecklistScreen(state: PreparationChecklistState, model: PreparationChecklistViewModel,
-    handoffNotice: String?, onSettings: () -> Unit, shoppingState: ShoppingUiState, onReloadShopping: () -> Unit,
+    handoffNotice: String?, onSettings: (() -> Unit)?, shoppingState: ShoppingUiState, onReloadShopping: () -> Unit,
     onAddMissing: () -> Unit, onStart: (Boolean) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
@@ -90,9 +90,9 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                         if (state.canGenerate) TextButton(model::generate, Modifier.testTag("preparation-generate")) {
                             Text(if (state.attempts == 0) "Generate suggestions" else "Try once more")
                         }
-                        if (state.generation == ChecklistGeneration.UNAVAILABLE)
+                        if (state.generation == ChecklistGeneration.UNAVAILABLE && onSettings != null)
                             TextButton(onSettings, Modifier.testTag("preparation-settings")) { Text("Open Settings") }
-                        if (state.attempts >= 2 && state.generation != ChecklistGeneration.READY && state.generation != ChecklistGeneration.GENERATING)
+                        if (state.generation == ChecklistGeneration.FAILED && !state.canGenerate)
                             Text("You can finish this checklist manually.", style = MaterialTheme.typography.bodySmall)
                         handoffNotice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
@@ -184,9 +184,8 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
         title = { Text("Start cooking now?") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.remaining > 0) Text("${state.remaining} checklist items are not marked ready.")
-                if (state.generation != ChecklistGeneration.READY) Text(if (state.generation == ChecklistGeneration.GENERATING)
-                    "AI suggestions are still being generated. Starting now stops that request."
-                    else "AI preparation suggestions are not available. Continue with your current checklist?")
+                if (state.generation == ChecklistGeneration.GENERATING)
+                    Text("AI suggestions are still being generated. Starting now stops that request.")
             }
         }, confirmButton = { TextButton({ onStart(true) }, Modifier.testTag("preparation-start-anyway")) { Text("Start anyway") } },
         dismissButton = { TextButton(model::dismissStart) { Text("Keep preparing") } })

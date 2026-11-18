@@ -24,7 +24,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from email_validator import validate_email, EmailNotValidError
 from pwdlib import PasswordHash
 
-from model_api import AI_PATH, AI_REQUEST_LIMIT, CookingRequest, ModelFailure, ModelSettings, ModelStudio, cooking_reply
+from model_api import (AI_PATH, AI_REQUEST_LIMIT, PREPARATION_PATH, CookingRequest, ModelFailure,
+                       ModelSettings, ModelStudio, PreparationRequest, cooking_content, model_reply,
+                       preparation_content)
 
 PASSWORDS = PasswordHash.recommended()
 DUMMY_HASH = PASSWORDS.hash("A dummy password for timing parity")
@@ -295,7 +297,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     @app.middleware("http")
     async def bounds(request, call_next):
         if request.method == "POST":
-            limit = AI_REQUEST_LIMIT if request.url.path.rstrip("/") == AI_PATH else 2 * 1024 * 1024
+            limit = AI_REQUEST_LIMIT if request.url.path.rstrip("/") in {AI_PATH, PREPARATION_PATH} else 2 * 1024 * 1024
             data = bytearray()
             async for chunk in request.stream():
                 if len(data) + len(chunk) > limit:
@@ -332,7 +334,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             day = (now + BEIJING_OFFSET) // DAY_SECONDS * DAY_SECONDS - BEIJING_OFFSET
             db.execute("DELETE FROM ai_attempts WHERE started<=?", (now - 2 * DAY_SECONDS,))
             if db.execute("SELECT 1 FROM ai_attempts WHERE user_id=? AND request_id=?",
-                          (user["id"], request_id)).fetchone():
+                          (user["id"], request_id.lower())).fetchone():
                 raise HTTPException(409, "AI_DUPLICATE_REQUEST")
             buckets = (("ai:user:" + user["id"], model_settings.user_limit, "AI_USER_LIMIT"),
                        ("ai:project", model_settings.project_limit, "AI_PROJECT_LIMIT"))
@@ -342,7 +344,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
                 if count >= maximum:
                     raise HTTPException(429, error, headers={"Retry-After": str(day + DAY_SECONDS - now)})
                 db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?)", (bucket, day, count + 1))
-            db.execute("INSERT INTO ai_attempts VALUES(?,?,?)", (user["id"], request_id, now))
+            db.execute("INSERT INTO ai_attempts VALUES(?,?,?)", (user["id"], request_id.lower(), now))
 
     def session(db, user):
         token = secrets.token_urlsafe(32)
@@ -364,8 +366,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     def health():
         return {"status": "ok", "service": "accounts", "mailConfigured": bool(settings.smtp_user and settings.smtp_password and settings.smtp_from)}
 
-    @app.post(AI_PATH)
-    async def ask_cooking(body: CookingRequest, user=Depends(identity)):
+    async def run_ai(body, user, validate_content):
         model = app.state.model
         if model is None:
             raise HTTPException(503, "AI_DISABLED")
@@ -374,7 +375,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
         try:
             data = body.provider_body()
             await run_in_threadpool(reserve_ai, user, body.requestId, model.settings)
-            reply = cooking_reply(await model.complete(data, body.timeoutMs / 1000), body)
+            reply = model_reply(await model.complete(data, body.timeoutMs / 1000), body, validate_content)
             outcome, usage = "OK", reply["usage"]
             return reply
         except ModelFailure as error:
@@ -384,8 +385,16 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             outcome = error.detail
             raise
         finally:
-            AI_LOG.info("ai request_id=%s result=%s elapsed_ms=%d usage=%s", body.requestId, outcome,
+            AI_LOG.info("ai request_id=%s operation=%s result=%s elapsed_ms=%d usage=%s", body.requestId, body.operation, outcome,
                         int((time.monotonic() - started) * 1000), usage)
+
+    @app.post(AI_PATH)
+    async def ask_cooking(body: CookingRequest, user=Depends(identity)):
+        return await run_ai(body, user, cooking_content)
+
+    @app.post(PREPARATION_PATH)
+    async def prepare_checklist(body: PreparationRequest, user=Depends(identity)):
+        return await run_ai(body, user, preparation_content)
 
     @app.post("/v1/auth/code")
     def request_code(body: CodeInput, request: Request):

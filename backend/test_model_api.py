@@ -9,7 +9,7 @@ import uuid
 from fastapi.testclient import TestClient
 import httpx
 
-from model_api import AI_PATH, AI_REQUEST_LIMIT, ModelSettings
+from model_api import AI_PATH, AI_REQUEST_LIMIT, PREPARATION_PATH, ModelSettings
 from service import Settings, create_app
 
 
@@ -28,10 +28,21 @@ def question(**overrides):
     } | overrides
 
 
+def preparation(**overrides):
+    return question(operation="prepareChecklist", promptVersion="prep-checklist-v1",
+        context={"previewId": "fixture-prep", "sourceKey": "personal-recipe", "sourceVersion": "edited", "draftRevision": 2},
+        input={"title": "Onion soup", "ingredients": [{"id": "ingredient:0", "name": "Onion", "amount": "3"}],
+               "steps": [{"id": "cut", "instruction": "Dice three onions."}]}) | overrides
+
+
 def completion(message="Toast the bread first.", action=None):
+    return provider_completion({"message": message, "proposedAction": action})
+
+
+def provider_completion(content):
     return {
         "model": "qwen3.8-flash-test", "choices": [{"finish_reason": "stop", "message": {
-            "content": json.dumps({"message": message, "proposedAction": action}),
+            "content": json.dumps(content),
         }}], "usage": {"prompt_tokens": 30, "completion_tokens": 7},
     }
 
@@ -69,6 +80,73 @@ class ModelApiTest(unittest.TestCase):
 
     def ask(self, headers, payload=None):
         return self.client.post(AI_PATH, headers=headers, json=question() if payload is None else payload)
+
+    def prepare(self, headers, payload=None):
+        return self.client.post(PREPARATION_PATH, headers=headers, json=preparation() if payload is None else payload)
+
+    def test_preparation_auth_and_snapshot_validation_happen_before_provider(self):
+        self.assertEqual(401, self.prepare({}).status_code)
+        self.assertEqual(422, self.prepare(self.a, question()).status_code)
+        invalid = preparation()
+        invalid["input"]["steps"].append(invalid["input"]["steps"][0])
+        self.assertEqual(422, self.prepare(self.a, invalid).status_code)
+        missing_source = preparation()
+        del missing_source["context"]["sourceKey"]
+        self.assertEqual(422, self.prepare(self.a, missing_source).status_code)
+        self.assertEqual(413, self.client.post(PREPARATION_PATH, headers=self.a, content=b"x" * (AI_REQUEST_LIMIT + 1)).status_code)
+        self.client.post("/v1/auth/logout", headers=self.a)
+        self.assertEqual(401, self.prepare(self.a).status_code)
+        self.assertEqual([], self.requests)
+
+    def test_preparation_transport_uses_reviewed_snapshot_and_accepts_empty_tasks(self):
+        task = {"group": "PREPARATION", "action": "CUT", "text": "Dice three onions",
+                "ingredientIds": ["ingredient:0"], "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}
+        for tasks in ([task], []):
+            self.provider = lambda _, tasks=tasks: httpx.Response(200, json=provider_completion({"tasks": tasks}))
+            payload = preparation()
+            result = self.prepare(self.a, payload)
+            self.assertEqual(200, result.status_code, result.text)
+            reply = result.json()
+            self.assertEqual(payload["requestId"], reply["requestId"])
+            self.assertEqual("prepareChecklist", reply["operation"])
+            self.assertEqual(payload["context"], {key: reply["context"][key] for key in payload["context"]})
+            self.assertEqual({"tasks": tasks}, reply["content"])
+            body = json.loads(self.requests[-1].content)
+            self.assertEqual(("qwen3.8-flash", 4096, False), (body["model"], body["max_tokens"], body["stream"]))
+            context = {key: payload["context"][key] for key in ("previewId", "sourceVersion", "draftRevision")}
+            self.assertEqual(payload["input"] | context, json.loads(body["messages"][1]["content"]))
+
+    def test_preparation_rejects_entire_invalid_batch_and_maps_transient_failures(self):
+        self.client = self.start_client(replace(self.settings, model=replace(self.settings.model, user_limit=12, project_limit=12)))
+        task = {"group": "PREPARATION", "action": "CUT", "text": "Dice three onions",
+                "ingredientIds": ["ingredient:0"], "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}
+        bad_tasks = [task | {"action": "HEAT"}, task | {"group": "EQUIPMENT"}, task | {"ingredientIds": ["foreign"]},
+                     task | {"sources": [{"stepId": "cut", "quote": "Cut one onion."}]}, task | {"advanceStep": True}]
+        for bad in bad_tasks:
+            self.provider = lambda _, bad=bad: httpx.Response(200, json=provider_completion({"tasks": [task, bad]}))
+            result = self.prepare(self.a)
+            self.assertEqual((502, {"detail": "AI_INVALID_RESPONSE"}), (result.status_code, result.json()))
+        self.provider = lambda _: httpx.Response(429)
+        self.assertEqual("AI_PROVIDER_LIMIT", self.prepare(self.a).json()["detail"])
+
+        def timeout(request):
+            raise httpx.ReadTimeout("fixture timeout", request=request)
+
+        self.provider = timeout
+        self.assertEqual(504, self.prepare(self.a).status_code)
+        self.assertEqual(len(bad_tasks) + 2, len(self.requests))
+
+    def test_cooking_and_preparation_share_duplicates_and_both_limits(self):
+        self.provider = lambda request: httpx.Response(200, json=completion() if json.loads(request.content)["max_tokens"] == 1024
+                                                     else provider_completion({"tasks": []}))
+        payload = question()
+        self.assertEqual(200, self.ask(self.a, payload).status_code)
+        self.assertEqual(409, self.prepare(self.a, preparation(requestId=payload["requestId"])).status_code)
+        self.assertEqual(200, self.prepare(self.a).status_code)
+        self.assertEqual("AI_USER_LIMIT", self.ask(self.a).json()["detail"])
+        self.assertEqual(200, self.prepare(self.b).status_code)
+        self.assertEqual("AI_PROJECT_LIMIT", self.ask(self.b).json()["detail"])
+        self.assertEqual(3, len(self.requests))
 
     def test_authentication_and_bad_requests_never_contact_provider(self):
         self.assertEqual(401, self.ask({}).status_code)

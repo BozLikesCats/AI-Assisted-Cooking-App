@@ -87,6 +87,7 @@ class PreparationDirectIntegrationTest {
         val gate = CountDownLatch(1).also(gates::add)
         respond = { chain -> check(gate.await(5, TimeUnit.SECONDS)); response(chain) }
         val vm = model(); vm.open(snapshot(), "source-key", 3)
+        assertTrue(calls.isEmpty()); vm.generate()
         await { wires.size == 1 }
         vm.toggle("ingredient:0"); vm.openEditor(); vm.editText("Find a towel"); vm.saveEditor()
         vm.open(snapshot(), "source-key", 3); vm.generate()
@@ -110,7 +111,7 @@ class PreparationDirectIntegrationTest {
     }
 
     @Test fun missingAndExpiredConfigurationDoNotConsumeAttemptsOrReachTransport() = runBlocking(main) {
-        val vm = model(); vm.open(snapshot(), "key", 0)
+        val vm = model(); vm.open(snapshot(), "key", 0); vm.generate()
         assertEquals(ChecklistGeneration.UNAVAILABLE, vm.state.value.generation); assertEquals(0, vm.state.value.attempts)
         configure(); now += 1201; vm.generate()
         assertEquals(0, vm.state.value.attempts); assertTrue(calls.isEmpty())
@@ -124,11 +125,16 @@ class PreparationDirectIntegrationTest {
         for (code in listOf(401, 429, 500, 503, -1)) {
             val count = calls.size
             respond = { if (code == -1) throw IOException("offline") else response(it, "{}", code) }
-            val vm = model(); vm.open(snapshot("submission-$code"), "key", 0); settled(vm)
+            val vm = model(); vm.open(snapshot("submission-$code"), "key", 0); vm.generate(); settled(vm)
             assertEquals(ChecklistGeneration.FAILED, vm.state.value.generation)
             assertTrue(vm.state.value.message!!.contains("usage may have occurred"))
             vm.toggle("ingredient:0")
             assertEquals(count + 1, calls.size)
+            if (code == 401 || code == 429) {
+                assertFalse(vm.state.value.canGenerate)
+                vm.generate(); assertEquals(count + 1, calls.size)
+                continue
+            }
             vm.generate(); vm.generate(); settled(vm); vm.generate()
             assertEquals(count + 2, calls.size); assertTrue(vm.state.value.items.single().checked)
             assertFalse(vm.state.value.canGenerate)
@@ -144,13 +150,13 @@ class PreparationDirectIntegrationTest {
             valid.replace("edited", "deleted"), valid.replace("Finely chop the onion.", "Invented quote."),
             valid.dropLast(1) + ",\"advanceStep\":true}", content(List(31) { task }), content(listOf(task.copy(text = "x".repeat(201)))))) {
             respond = { response(it, envelope(bad)) }
-            val vm = model(); vm.open(snapshot("invalid-${sequence}"), "key", 0); settled(vm)
+            val vm = model(); vm.open(snapshot("invalid-${sequence}"), "key", 0); vm.generate(); settled(vm)
             assertEquals(ChecklistGeneration.FAILED, vm.state.value.generation); assertEquals(1, vm.state.value.items.size)
             assertTrue(vm.attempts.value.single().outcome in setOf("INVALID_RESPONSE", "INVALID_JSON", "INVALID_CONTENT"))
         }
         for (tasks in listOf(emptyList(), listOf(task, task.copy(text = "  FINELY  CHOP THE ONION  ")))) {
             respond = { response(it, envelope(content(tasks))) }
-            val vm = model(); vm.open(snapshot("valid-${sequence}"), "key", 0); settled(vm)
+            val vm = model(); vm.open(snapshot("valid-${sequence}"), "key", 0); vm.generate(); settled(vm)
             assertEquals(ChecklistGeneration.READY, vm.state.value.generation)
             assertEquals(if (tasks.isEmpty()) 1 else 2, vm.state.value.items.size)
         }
@@ -170,7 +176,7 @@ class PreparationDirectIntegrationTest {
         configure()
         val gate = CountDownLatch(1).also(gates::add)
         respond = { chain -> check(gate.await(5, TimeUnit.SECONDS)); response(chain) }
-        val vm = model(); vm.open(snapshot(), "key", 0); await { calls.size == 1 }
+        val vm = model(); vm.open(snapshot(), "key", 0); vm.generate(); await { calls.size == 1 }
         settings.clear(); vm.onAiConfigurationChanged(settings.state.value.revision); gate.countDown(); settled(vm)
         assertTrue(calls.single().isCanceled()); assertEquals(1, vm.state.value.items.size)
         assertEquals(ChecklistGeneration.CANCELLED, vm.state.value.generation)

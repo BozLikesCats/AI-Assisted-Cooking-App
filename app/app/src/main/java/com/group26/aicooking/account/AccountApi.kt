@@ -40,6 +40,8 @@ class AccountFailure(val code: String, val status: Int = 0, val operationId: Str
 internal interface AccountWireApi {
     @Streaming @POST("v1/ai/askCooking") suspend fun askCooking(@Header("Authorization") authorization: String,
         @Body body: RequestBody): Response<ResponseBody>
+    @Streaming @POST("v1/ai/prepareChecklist") suspend fun prepareChecklist(@Header("Authorization") authorization: String,
+        @Body body: RequestBody): Response<ResponseBody>
     @Streaming @POST("{path}") suspend fun post(@Path(value = "path", encoded = true) path: String,
         @Header("Authorization") authorization: String?, @Body body: JsonObject): Response<ResponseBody>
     @Streaming @GET("{path}") suspend fun get(@Path(value = "path", encoded = true) path: String,
@@ -54,9 +56,9 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     private val retrofit = Retrofit.Builder().baseUrl(baseUrl).client(http)
         .addConverterFactory(accountJson.asConverterFactory("application/json".toMediaType())).build()
     private val wire = retrofit.create(AccountWireApi::class.java)
-    private val cookingWire by lazy {
-        // A one-shot question should not inherit an idle account-sync connection the peer may have closed.
-        val cookingHttp = http.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).apply {
+    private val aiWire by lazy {
+        // A one-shot AI request uses a fresh idle connection pool separate from account sync.
+        val aiHttp = http.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).apply {
             interceptors().add(0, Interceptor { chain ->
                 val response = chain.proceed(chain.request())
                 try {
@@ -70,7 +72,7 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
                 }
             })
         }.build()
-        retrofit.newBuilder().client(cookingHttp).build().create(AccountWireApi::class.java)
+        retrofit.newBuilder().client(aiHttp).build().create(AccountWireApi::class.java)
     }
     private suspend fun decode(response: Response<ResponseBody>): JsonObject = withContext(Dispatchers.IO) {
         if (!response.isSuccessful) {
@@ -89,16 +91,20 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     }
     suspend fun post(path: String, body: JsonObject = buildJsonObject {}, token: String? = null) =
         decode(wire.post("v1/$path", token?.let { "Bearer $it" }, body))
-    internal suspend fun askCooking(token: String, request: AiRequest): AiReply {
+    internal suspend fun completeAi(token: String, request: AiRequest): AiReply {
         val bytes = AiResponseParser.json.encodeToString(AiRequest.serializer(), request).toByteArray()
-        if (bytes.size > AI_RESPONSE_LIMIT) throw AiFailure("REQUEST_TOO_LARGE", "The AI question and recipe exceed 256 KiB.")
+        if (bytes.size > AI_RESPONSE_LIMIT) throw AiFailure("REQUEST_TOO_LARGE", "The AI request exceeds 256 KiB.")
         val body = object : RequestBody() {
             override fun contentType() = "application/json".toMediaType()
             override fun contentLength() = bytes.size.toLong()
             override fun isOneShot() = true
             override fun writeTo(sink: BufferedSink) { sink.write(bytes) }
         }
-        val response = cookingWire.askCooking("Bearer $token", body)
+        val response = when (request.operation) {
+            "askCooking" -> aiWire.askCooking("Bearer $token", body)
+            "prepareChecklist" -> aiWire.prepareChecklist("Bearer $token", body)
+            else -> throw AiFailure("OPERATION_NOT_AVAILABLE", "This AI feature is unavailable.")
+        }
         if (!response.isSuccessful) decode(response)
         return withContext(Dispatchers.IO) {
             val raw = response.body()?.use {
@@ -106,7 +112,8 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
                 catch (_: java.nio.charset.CharacterCodingException) { throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.") }
             } ?: throw AiFailure("INVALID_RESPONSE", "The AI reply was empty.")
             AiResponseParser.envelope(raw, request).also {
-                if (it.content.keys != setOf("message", "proposedAction") || it.content["proposedAction"] != JsonNull)
+                if (request.operation == "askCooking" &&
+                    (it.content.keys != setOf("message", "proposedAction") || it.content["proposedAction"] != JsonNull))
                     throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.")
             }
         }

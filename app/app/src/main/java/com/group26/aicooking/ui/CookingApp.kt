@@ -215,8 +215,8 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
             ingredients.onAiConfigurationChanged()
             cooking.onAiConfigurationChanged()
             review.onAiConfigurationChanged()
+            preparation.onAiConfigurationChanged(modelConfiguration.revision)
         }
-        preparation.onAiConfigurationChanged(modelConfiguration.revision)
     }
     val recipeState by recipes.state.collectAsStateWithLifecycle()
     val recipeDetail by recipes.detail.collectAsStateWithLifecycle()
@@ -450,7 +450,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                                 popUpTo("preparation/$accepted") { inclusive = true }
                                 launchSingleTop = true
                             }
-                        }, onSettings = { navigate("settings") })
+                        }, onSettings = if (accountPage == null) ({ navigate("settings") }) else null)
                     else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }
