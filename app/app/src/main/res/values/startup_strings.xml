@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="startup_no_matches_title">More dishes to discover</string>
+    <string name="startup_no_matches_message">No recipes match your current preferences just yet. Try broader choices to discover more dishes.</string>
+    <string name="startup_adjust_preferences">Adjust preferences</string>
+    <string name="startup_skip">Not now</string>
+</resources>

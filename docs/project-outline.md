@@ -63,7 +63,7 @@ Discover recipes through name/category search, preferences and available ingredi
 
 Technical implementation approach:
 
-The app searches a packaged snapshot of 793 TheMealDB recipes dated 2026-10-30. Local matching and filtering use recipe models and saved preferences; available quantities are not checked. The startup suggestion uses the time of day and recipe categories or tags. Remote images still need their service.
+The app searches a packaged snapshot of 793 TheMealDB recipes dated 2026-10-30. Local matching and filtering use recipe models and saved preferences; available quantities are not checked. The startup suggestion first filters by the account's saved preferences, then prioritises time of day and recipe categories or tags. If the time slot has no match, it selects from the other preference-matched recipes; if the full preference pool is empty, it offers a gentle invitation to adjust preferences. Remote images still need their service.
 
 
 ## Feature 2

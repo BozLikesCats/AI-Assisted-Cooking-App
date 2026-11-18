@@ -14,7 +14,6 @@
     <string name="personal_empty">No personal recipes yet</string>
     <string name="personal_empty_help">Open a recipe and choose Create my version.</string>
     <string name="personal_no_results">No matching personal recipes</string>
-    <string name="personal_clear_search">Clear search</string>
     <string name="personal_loading">Loading my recipes…</string>
     <string name="personal_browse">Browse recipes</string>
     <string name="personal_retry">Retry</string>

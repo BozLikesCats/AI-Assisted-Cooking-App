@@ -3,7 +3,12 @@ package com.group26.aicooking.ui.startup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.UserPreferences
+import com.group26.aicooking.domain.model.PreferenceOptions
 import com.group26.aicooking.domain.repository.RecipeDataSource
+import com.group26.aicooking.domain.usecase.checkRecipePreferences
+import com.group26.aicooking.domain.usecase.RecipeDetailStatus
+import com.group26.aicooking.domain.usecase.matchesCuisine
 import java.time.LocalTime
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
@@ -12,6 +17,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal fun Recipe.isBreakfast() = category.trim().equals("Breakfast", ignoreCase = true) ||
     tags.any { it.trim().equals("Breakfast", ignoreCase = true) }
@@ -22,6 +30,7 @@ internal fun Recipe.isDessert() = category.trim().equals("Dessert", ignoreCase =
 
 enum class StartupRecommendationKind(val title: String) {
     BREAKFAST("Breakfast suggestion"), DESSERT("Dessert suggestion"), GENERAL("Recipe suggestion"),
+    PREFERENCES("A recipe for you"),
 }
 
 internal fun startupRecommendationKind(time: LocalTime) = when (time.hour) {
@@ -30,16 +39,26 @@ internal fun startupRecommendationKind(time: LocalTime) = when (time.hour) {
     else -> StartupRecommendationKind.GENERAL
 }
 
-internal fun selectStartupRecipe(recipes: List<Recipe>, time: LocalTime, random: Random = Random.Default): Recipe? =
-    recipes.distinctBy { it.id }.filter {
-        when (startupRecommendationKind(time)) {
-            StartupRecommendationKind.BREAKFAST -> it.isBreakfast()
-            StartupRecommendationKind.DESSERT -> it.isDessert()
-            StartupRecommendationKind.GENERAL -> !it.isBreakfast()
-        }
-    }.randomOrNull(random)
+internal fun Recipe.matchesStartupTime(time: LocalTime) = when (startupRecommendationKind(time)) {
+    StartupRecommendationKind.BREAKFAST -> isBreakfast()
+    StartupRecommendationKind.DESSERT -> isDessert()
+    else -> !isBreakfast()
+}
 
-enum class StartupRecommendationStatus { IDLE, LOADING, READY, FINISHED }
+/** Use the same saved fields and evidence checks as the preference page and Browse. */
+internal fun preferredStartupRecipes(recipes: List<Recipe>, preferences: UserPreferences) = recipes.distinctBy { it.id }.filter { recipe ->
+    (preferences.cuisines.isEmpty() || preferences.cuisines.any { area ->
+        PreferenceOptions.cuisines.any { it.equals(area.trim(), true) } && recipe.matchesCuisine(area)
+    }) && checkRecipePreferences(recipe, preferences).first == RecipeDetailStatus.MATCH
+}
+
+/** Time is a preference within an already filtered pool, never a reason to bypass account preferences. */
+internal fun selectStartupRecipe(recipes: List<Recipe>, time: LocalTime, random: Random = Random.Default): Recipe? {
+    val distinct = recipes.distinctBy { it.id }
+    return distinct.filter { it.matchesStartupTime(time) }.ifEmpty { distinct }.randomOrNull(random)
+}
+
+enum class StartupRecommendationStatus { IDLE, LOADING, READY, NO_MATCH, FINISHED }
 
 data class StartupRecommendationState(
     val status: StartupRecommendationStatus,
@@ -60,27 +79,35 @@ class StartupRecommendationViewModel(
         startupRecommendationKind(launchTime),
     ))
     val state = mutableState.asStateFlow()
+    private var loadJob: Job? = null
+    private var loadedPreferences: UserPreferences? = null
 
-    /** Called after preference loading succeeds; repeated resumes never rerun the selection. */
-    fun load() {
-        if (state.value.status != StartupRecommendationStatus.IDLE) return
-        mutableState.value = state.value.copy(status = StartupRecommendationStatus.LOADING)
-        viewModelScope.launch {
-            val recipe = try {
-                selectStartupRecipe(source.getRecipes(), launchTime, random).also {
-                    currentCoroutineContext().ensureActive()
+    /** Repeated resumes reuse the result; saved preference changes refresh an unconsumed suggestion. */
+    fun load(preferences: UserPreferences) {
+        if (state.value.status == StartupRecommendationStatus.FINISHED ||
+            loadedPreferences == preferences && state.value.status != StartupRecommendationStatus.IDLE) return
+        loadJob?.cancel()
+        loadedPreferences = preferences
+        mutableState.value = state.value.copy(status = StartupRecommendationStatus.LOADING, recipe = null)
+        loadJob = viewModelScope.launch {
+            val result = try {
+                val recipes = source.getRecipes()
+                val recipe = withContext(Dispatchers.Default) {
+                    selectStartupRecipe(preferredStartupRecipes(recipes, preferences), launchTime, random)
                 }
+                currentCoroutineContext().ensureActive()
+                StartupRecommendationState(if (recipe == null) StartupRecommendationStatus.NO_MATCH else StartupRecommendationStatus.READY,
+                    if (recipe != null && !recipe.matchesStartupTime(launchTime)) StartupRecommendationKind.PREFERENCES
+                    else startupRecommendationKind(launchTime), recipe)
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
-            if (state.value.status == StartupRecommendationStatus.LOADING) mutableState.value = state.value.copy(
-                status = if (recipe == null) StartupRecommendationStatus.FINISHED else StartupRecommendationStatus.READY,
-                recipe = recipe,
-            )
+            catch (_: Exception) { state.value.copy(status = StartupRecommendationStatus.FINISHED, recipe = null) }
+            if (state.value.status == StartupRecommendationStatus.LOADING) mutableState.value = result
         }
     }
 
     /** Consume before navigation so duplicate taps cannot reopen the recipe. */
     fun dismiss(): Recipe? {
+        loadJob?.cancel()
         val recipe = state.value.recipe.takeIf { state.value.status == StartupRecommendationStatus.READY }
         mutableState.value = state.value.copy(status = StartupRecommendationStatus.FINISHED, recipe = null)
         return recipe

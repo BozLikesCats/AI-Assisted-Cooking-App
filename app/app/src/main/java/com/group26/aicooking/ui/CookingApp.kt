@@ -161,8 +161,8 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
     }
     val startupState by startup.state.collectAsStateWithLifecycle()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    LifecycleResumeEffect(startup) {
-        startup.load()
+    LifecycleResumeEffect(startup, preferenceState.saved) {
+        startup.load(preferenceState.saved)
         onPauseOrDispose { }
     }
     val recipes: RecipeViewModel = viewModel(factory = viewModelFactory {
@@ -281,7 +281,8 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
             shopping.dismissMessage(message.id)
         }
     }
-    val showStartup = lifecycleState == Lifecycle.State.RESUMED && startupState.status == StartupRecommendationStatus.READY
+    val showStartup = lifecycleState == Lifecycle.State.RESUMED &&
+        startupState.status in setOf(StartupRecommendationStatus.READY, StartupRecommendationStatus.NO_MATCH)
     CompositionLocalProvider(LocalFavoriteSnackbarHost provides snackbar.takeUnless { showStartup }) {
         NavHost(nav, startDestination = "recipes", modifier = Modifier.fillMaxSize()) {
             composable("recipes") {
@@ -479,6 +480,9 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
         }
     }
     if (showStartup) {
+        if (startupState.status == StartupRecommendationStatus.NO_MATCH) NoStartupMatchesDialog(
+            onDismiss = { startup.dismiss() },
+            onAdjust = { startup.dismiss(); navigate("preferences") })
         startupState.recipe?.let { recipe ->
             StartupRecommendationDialog(recipe, startupState.kind, { startup.dismiss() }, {
                 startup.dismiss()?.let { navigate("recipe/${it.id}") }

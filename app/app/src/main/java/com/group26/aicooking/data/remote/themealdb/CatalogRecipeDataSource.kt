@@ -3,6 +3,7 @@ package com.group26.aicooking.data.remote.themealdb
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.usecase.IngredientNameMatcher
+import com.group26.aicooking.domain.usecase.matchesCuisine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -35,8 +36,7 @@ class CatalogRecipeDataSource : RecipeDataSource {
         recipe.ingredients.any { IngredientNameMatcher.matches(it.name, ingredient) }
     }.map(::preview)
     override suspend fun findByArea(area: String): List<RecipePreview> = getRecipes().filter { recipe ->
-        recipe.cuisine.equals(area, true) || (area == "Mediterranean" &&
-            (recipe.title + " " + recipe.tags.joinToString()).contains("Mediterranean", true))
+        recipe.matchesCuisine(area)
     }.map(::preview)
     override suspend fun listAreas(): List<String> = (getRecipes().map { it.cuisine } + "Mediterranean").distinct().sorted()
 

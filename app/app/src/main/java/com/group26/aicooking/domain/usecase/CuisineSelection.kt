@@ -1,9 +1,14 @@
 package com.group26.aicooking.domain.usecase
 
 import com.group26.aicooking.domain.model.PreferenceOptions
+import com.group26.aicooking.domain.model.Recipe
 import java.util.Locale
 
 data class CuisineSelection(val applied: List<String>, val unsupported: List<String>)
+
+fun Recipe.matchesCuisine(area: String): Boolean = cuisine.equals(area.trim(), true) ||
+    (area.trim().equals("Mediterranean", true) &&
+        (title + " " + tags.joinToString()).contains("Mediterranean", true))
 
 /** Only explicit page options and exact source area values can establish cuisine coverage. */
 fun resolveCuisines(selected: Set<String>, areas: List<String>): CuisineSelection {

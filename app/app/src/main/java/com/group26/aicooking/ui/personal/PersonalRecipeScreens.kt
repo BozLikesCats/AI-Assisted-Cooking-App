@@ -36,7 +36,6 @@ fun PersonalRecipesScreen(state: PersonalRecipesState, model: PersonalRecipesVie
     ScreenList("personal-recipes-screen") {
         item { Text(stringResource(R.string.personal_title), style = MaterialTheme.typography.headlineLarge) }
         item { RecipeSearchField(state.query, model::search) }
-        if (state.query.isNotEmpty()) item { TextButton({ model.search("") }) { Text(stringResource(R.string.personal_clear_search)) } }
         when {
             state.loading -> item { LoadingState(stringResource(R.string.personal_loading)) }
             state.error != null -> item { ErrorState(stringResource(personalErrorResource(state.error)), onRetry = model::load) }

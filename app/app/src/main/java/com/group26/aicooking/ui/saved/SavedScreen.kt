@@ -48,9 +48,6 @@ fun SavedScreen(state: FavoritesUiState, onBrowse: () -> Unit, onOpen: (String) 
     ScreenList("saved-screen") {
         item { Text("Saved recipes", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
         item { RecipeSearchField(state.query, onSearch) }
-        if (state.query.isNotEmpty()) item {
-            TextButton({ onSearch("") }) { Text(stringResource(R.string.browse_clear_search)) }
-        }
         when (state.status) {
             ContentStatus.LOADING -> item { LoadingState("Loading saved recipes…") }
             ContentStatus.ERROR -> item { ErrorState("Saved recipes could not be loaded",
