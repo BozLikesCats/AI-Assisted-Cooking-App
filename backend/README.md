@@ -1,4 +1,4 @@
-# Account service and Android synchronization
+# Account service, Android synchronization and cooking AI
 
 Implemented locally on 2026-11-17 and deployed on 2026-11-18 to the existing Ubuntu server. The Android production URL is `https://bind.bestpresentapp.cn/group26-account/`. HTTPS health, unauthenticated sync rejection, request limits, service restart and a consistent SQLite backup/integrity check passed. All 13 backend tests also passed on the server. The owner configured Google SMTP credentials privately; health reports `mailConfigured: true`, a real registration-code request returned 200, and the owner confirmed inbox receipt. **Real app registration/login/reset and two-device cloud acceptance remain pending.** This service is independent of the historical AI gateway.
 
@@ -9,7 +9,7 @@ Use Python 3.12+ (tested with 3.14). From `backend`:
 ```powershell
 python -m venv build/venv
 .\build\venv\Scripts\python.exe -m pip install -r requirements.txt
-.\build\venv\Scripts\python.exe -m unittest -v test_service
+.\build\venv\Scripts\python.exe -m unittest -v test_service test_model_api
 ```
 
 Tests use temporary SQLite files and an in-memory mailbox, never real email. Set the variables described in `.env.example` in the process environment; the application does not auto-load `.env` files. Start locally with:
@@ -19,6 +19,35 @@ python -m uvicorn service:create_app --factory --host 127.0.0.1 --port 18027 --n
 ```
 
 `GET /health` reports process health and whether SMTP fields are present. `mailConfigured: true` is not evidence that the credentials work or that a message arrived. Missing mail configuration returns `MAIL_UNAVAILABLE` when an eligible user requests a code; there is no production bypass code or password.
+
+## Account AI cooking questions
+
+`POST /v1/ai/askCooking` accepts the Android `AiRequest` with a Bearer account session and returns `AiReply`. Version 1 accepts `askCooking` with `alpha-direct-ask-v1`. The server sets the prompt and Beijing `qwen3.8-flash` model. It returns the original request identity and a validated answer with `proposedAction: null`. The request and upstream response each have a 256 KiB limit, and an upstream call has a 25-second total deadline. Upstream redirects and automatic retries are disabled.
+
+`AI_ENABLED=false` is the default. Configure `DASHSCOPE_BASE_URL` with the Beijing HTTPS base ending in `/compatible-mode/v1/`, and set `DASHSCOPE_API_KEY`, `AI_DAILY_LIMIT_PER_USER` and `AI_DAILY_LIMIT_GLOBAL` in the private server environment before enabling the route. Incomplete or invalid model settings leave the route disabled with `503 AI_DISABLED`. The two limits count reserved attempts per Beijing calendar day. Reservations are committed before the upstream call, including attempts whose outcomes remain unknown after a timeout. Duplicate request IDs for the same account return `409 AI_DUPLICATE_REQUEST` for 48 hours. `401 SESSION_INVALID` is specific to the app session, `429` reports an account, project or provider limit, and `504 AI_TIMEOUT` reports an upstream deadline. The account database change only adds an attempt table and index. Existing account and synchronization rows keep their schemas.
+
+Review logs using the request ID, outcome, elapsed time and reported token usage. Questions, replies, credentials and authorization headers are excluded from AI diagnostics. For a later rollout, deploy the backend with AI disabled, then enable it only after the project's limits and billing policy are agreed and the server credentials are configured. Set `AI_ENABLED=false` and restart the account service to pause model calls.
+
+### Offline Android smoke test
+
+From `backend`, run the following with the same Python environment used for the backend tests. The server binds only to loopback, registers two synthetic accounts through the normal API, and uses temporary SQLite and a simulated Model Studio HTTP transport.
+
+```powershell
+.\build\venv\Scripts\python.exe -B offline_ai_smoke.py
+```
+
+Build `:app:assembleDebug :app:assembleDebugAndroidTest` from `app`, install both APKs on an isolated API 36 emulator, and run the following from the repository root. Set `$device` to the isolated emulator's serial shown by `adb devices`. The loopback test parameter is used only by the device test. The app's production account URL remains HTTPS.
+
+```powershell
+$device = 'emulator-5582'
+adb -s $device install -r app/app/build/outputs/apk/debug/app-debug.apk
+adb -s $device install -r app/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s $device reverse tcp:18028 tcp:18028
+adb -s $device shell am instrument -w -r -e class com.group26.aicooking.account.AccountAiLoopbackTest -e accountLoopbackPort 18028 com.group26.aicooking.test/com.group26.aicooking.IsolatedTestRunner
+adb -s $device reverse --remove tcp:18028
+```
+
+Stop the smoke server after the test. Restart it before each rerun to reset the temporary database and its one-question-per-account limit. A successful run validates login and question handling through the local account endpoint with synthetic upstream responses. Live Model Studio and real-device audio have their own acceptance checks.
 
 ## Authentication contract
 

@@ -211,9 +211,11 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
     }
     val modelConfiguration by dependencies.modelSettings.state.collectAsStateWithLifecycle()
     LaunchedEffect(modelConfiguration.revision) {
-        ingredients.onAiConfigurationChanged()
-        cooking.onAiConfigurationChanged()
-        review.onAiConfigurationChanged()
+        if (accountPage == null) {
+            ingredients.onAiConfigurationChanged()
+            cooking.onAiConfigurationChanged()
+            review.onAiConfigurationChanged()
+        }
         preparation.onAiConfigurationChanged(modelConfiguration.revision)
     }
     val recipeState by recipes.state.collectAsStateWithLifecycle()
