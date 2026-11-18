@@ -9,7 +9,7 @@ import uuid
 from fastapi.testclient import TestClient
 import httpx
 
-from model_api import AI_PATH, AI_REQUEST_LIMIT, PREPARATION_PATH, ModelSettings
+from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, ModelSettings
 from service import Settings, create_app
 
 
@@ -33,6 +33,20 @@ def preparation(**overrides):
         context={"previewId": "fixture-prep", "sourceKey": "personal-recipe", "sourceVersion": "edited", "draftRevision": 2},
         input={"title": "Onion soup", "ingredients": [{"id": "ingredient:0", "name": "Onion", "amount": "3"}],
                "steps": [{"id": "cut", "instruction": "Dice three onions."}]}) | overrides
+
+
+DISCOVERY_DESCRIPTION = "I have tomatoes. Italian, within twenty minutes."
+DISCOVERY_RESULT = {
+    "ingredients": [{"name": "tomatoes", "quote": "I have tomatoes"}],
+    "timeLimit": {"minutes": 20, "inclusive": True, "quote": "within twenty minutes"},
+    "cuisine": {"name": "Italian", "quote": "Italian"},
+    "unapplied": [],
+}
+
+
+def discovery(**overrides):
+    return question(operation="extractIngredients", promptVersion="recipe-discovery-v1",
+                    context={"inputRevision": 2}, input={"description": DISCOVERY_DESCRIPTION}) | overrides
 
 
 def completion(message="Toast the bread first.", action=None):
@@ -83,6 +97,70 @@ class ModelApiTest(unittest.TestCase):
 
     def prepare(self, headers, payload=None):
         return self.client.post(PREPARATION_PATH, headers=headers, json=preparation() if payload is None else payload)
+
+    def discover(self, headers, payload=None):
+        return self.client.post(DISCOVERY_PATH, headers=headers, json=discovery() if payload is None else payload)
+
+    def test_discovery_validates_before_provider_and_shares_all_route_limits(self):
+        self.assertEqual(401, self.discover({}).status_code)
+        self.assertEqual(422, self.discover(self.a, discovery(input={"description": "   "})).status_code)
+        self.assertEqual(422, self.discover(self.a, discovery(input={"description": "x" * 1001})).status_code)
+        self.assertEqual(422, self.discover(self.a, discovery(input={"description": "x", "preferences": []})).status_code)
+        self.assertEqual(413, self.client.post(DISCOVERY_PATH, headers=self.a, content=b"x" * (AI_REQUEST_LIMIT + 1)).status_code)
+        self.assertEqual([], self.requests)
+
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(DISCOVERY_RESULT))
+        request = discovery()
+        result = self.discover(self.a, request)
+        self.assertEqual(200, result.status_code, result.text)
+        reply = result.json()
+        self.assertEqual((request["requestId"], "recipe-discovery-v1", 2, DISCOVERY_RESULT),
+                         (reply["requestId"], reply["promptVersion"], reply["context"]["inputRevision"], reply["content"]))
+        outbound, = self.requests
+        self.assertEqual(self.settings.model.endpoint, str(outbound.url))
+        self.assertEqual("Bearer fixture-model-key", outbound.headers["Authorization"])
+        body = json.loads(outbound.content)
+        self.assertEqual(("qwen3.8-flash", False, False, {"type": "json_object"}),
+                         (body["model"], body["enable_thinking"], body["stream"], body["response_format"]))
+        self.assertIn("unapplied", body["messages"][0]["content"])
+        self.assertEqual({"description": DISCOVERY_DESCRIPTION}, json.loads(body["messages"][1]["content"]))
+
+        self.assertEqual(409, self.ask(self.a, question(requestId=request["requestId"])).status_code)
+        self.assertEqual(409, self.prepare(self.a, preparation(requestId=request["requestId"])).status_code)
+        self.provider = lambda _: httpx.Response(200, json=completion())
+        self.assertEqual(200, self.ask(self.a).status_code)
+        self.assertEqual("AI_USER_LIMIT", self.discover(self.a).json()["detail"])
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({"tasks": []}))
+        self.assertEqual(200, self.prepare(self.b).status_code)
+        self.assertEqual("AI_PROJECT_LIMIT", self.discover(self.b).json()["detail"])
+        self.assertEqual(3, len(self.requests))
+
+    def test_discovery_accepts_empty_and_rejects_invalid_or_incomplete_provider_responses(self):
+        self.client = self.start_client(replace(self.settings, model=replace(
+            self.settings.model, user_limit=12, project_limit=12)))
+        empty = {"ingredients": [], "timeLimit": None, "cuisine": None, "unapplied": []}
+        for draft in (
+            empty,
+            DISCOVERY_RESULT | {"ingredients": [{"name": "egg", "quote": "No eggs here"}]},
+            DISCOVERY_RESULT | {"ingredients": [{"name": "eggs", "quote": "I have tomatoes"}]},
+            DISCOVERY_RESULT | {"timeLimit": DISCOVERY_RESULT["timeLimit"] | {"inclusive": "true"}},
+            DISCOVERY_RESULT | {"cuisine": {"name": "British", "quote": "Italian"}},
+            DISCOVERY_RESULT | {"recipeIds": ["not-source"]},
+        ):
+            self.provider = lambda _, draft=draft: httpx.Response(200, json=provider_completion(draft))
+            response = self.discover(self.a)
+            self.assertEqual(200 if draft == empty else 502, response.status_code, response.text)
+
+        for content in (b"{broken", b"x" * (AI_REQUEST_LIMIT + 1)):
+            self.provider = lambda _, content=content: httpx.Response(200, content=content)
+            self.assertEqual(502, self.discover(self.a).status_code)
+
+        def timeout(request):
+            raise httpx.ReadTimeout("fixture timeout", request=request)
+
+        self.provider = timeout
+        self.assertEqual(504, self.discover(self.a).status_code)
+        self.assertEqual(9, len(self.requests))
 
     def test_preparation_auth_and_snapshot_validation_happen_before_provider(self):
         self.assertEqual(401, self.prepare({}).status_code)

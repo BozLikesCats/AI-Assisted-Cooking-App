@@ -9,6 +9,7 @@ import com.group26.aicooking.ai.AiGatewayClient
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
 import com.group26.aicooking.ai.DIRECT_COOKING_PROMPT_VERSION
+import com.group26.aicooking.ai.RECIPE_DISCOVERY_PROMPT_VERSION
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.RecipeSnapshotCodec
 import com.group26.aicooking.data.local.PersonalRecipeCodec
@@ -134,9 +135,11 @@ class AccountRuntime internal constructor(context: Context,
         object : AiGatewayClient by otherFeatures {
             override val label = "Account AI"
             override val cookingPromptVersion = DIRECT_COOKING_PROMPT_VERSION
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION
             override fun checkChecklistConfiguration() = Unit
             override suspend fun askCooking(request: AiRequest): AiReply = completeAiAs(session, request)
             override suspend fun prepareChecklist(request: AiRequest): AiReply = completeAiAs(session, request)
+            override suspend fun extractIngredients(request: AiRequest): AiReply = completeAiAs(session, request)
         }
 
     private suspend fun completeAiAs(session: AccountSession, request: AiRequest): AiReply {
@@ -155,6 +158,14 @@ class AccountRuntime internal constructor(context: Context,
             if (error.status == 401 && error.code == "SESSION_INVALID") {
                 withContext(Dispatchers.Main.immediate) { expire(session) }
                 throw AiFailure("SESSION_INVALID", "Your session expired. Sign in again.")
+            }
+            if (request.operation == "extractIngredients") {
+                when {
+                    error.status == 404 || error.code == "AI_DISABLED" ->
+                        throw AiFailure("AI_UNAVAILABLE", "AI search is unavailable. You can add ingredients and search manually.")
+                    error.code == "INVALID_INPUT" || error.code == "REQUEST_TOO_LARGE" ->
+                        throw AiFailure(error.code, "Check your description and try again.")
+                }
             }
             throw accountAiFailure(error)
         } catch (error: IOException) {

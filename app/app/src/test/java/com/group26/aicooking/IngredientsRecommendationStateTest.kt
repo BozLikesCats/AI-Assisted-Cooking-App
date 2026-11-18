@@ -1,12 +1,13 @@
 package com.group26.aicooking
 
-import com.group26.aicooking.ai.FixedAiGatewayClient
+import com.group26.aicooking.ai.*
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.ui.whatcanicook.*
 import com.group26.aicooking.ui.recipe.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -52,6 +53,117 @@ class IngredientsRecommendationStateTest {
             it.onPreferencesSaved(prefs)
             it.onEvent(IngredientsEvent.AddSuggestion("tomato"))
         }
+
+    private fun discoveryModel(source: Source, prefs: UserPreferences,
+        includeLimit: Boolean = true, slow: Boolean = false): IngredientsViewModel {
+        val ai = object : AiGatewayClient by FixedAiGatewayClient() {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION
+            override suspend fun extractIngredients(request: AiRequest): AiReply {
+                assertEquals(RECIPE_DISCOVERY_PROMPT_VERSION, request.promptVersion)
+                assertEquals(setOf("description"), request.input.keys)
+                if (slow) withContext(NonCancellable) { delay(1_000) }
+                val limit = if (includeLimit) """{"minutes":20,"inclusive":true,"quote":"within twenty minutes"}""" else "null"
+                val result = AiResponseParser.json.parseToJsonElement("""
+                    {"ingredients":[{"name":"tomato","quote":"I have tomato"}],"timeLimit":$limit,
+                     "cuisine":{"name":"Italian","quote":"Italian"},"unapplied":[]}
+                """).jsonObject
+                return AiReply(1, request.requestId, request.operation, request.promptVersion, request.context, "fixture", "stop", result)
+            }
+        }
+        return IngredientsViewModel(ai, source, prefs)
+    }
+
+    private fun IngredientsViewModel.submitDescription() {
+        onEvent(IngredientsEvent.Description("I have tomato. Italian, within twenty minutes."))
+        onEvent(IngredientsEvent.Extract)
+    }
+
+    private fun IngredientsViewModel.confirmDraft() {
+        val draft = checkNotNull(state.value.candidates)
+        onEvent(IngredientsEvent.ConfirmCandidates(draft.id, draft.revision))
+    }
+
+    @Test fun discoveryConfirmsBeforeSearchingAndSeparatesExactAndOverlappingTimes() = runTest(dispatcher) {
+        val source = Source(6).apply { catalog = catalog.map { recipe -> when (recipe.id) {
+            "pantry-3" -> recipe.copy(minutes = null, support = RecipeSupport(estimatedTime = "10–30 min"))
+            "pantry-5" -> recipe.copy(minutes = 40)
+            else -> recipe
+        } } }
+        val saved = UserPreferences(cuisines = setOf("ITALIAN", "British"), time = "10–30 min")
+        val vm = discoveryModel(source, saved)
+        vm.enterPage()
+        vm.submitDescription()
+        advanceUntilIdle()
+        assertTrue(source.calls.isEmpty())
+        assertTrue(vm.state.value.ingredients.isEmpty())
+        assertEquals("20", vm.state.value.candidates?.timeInput)
+        assertEquals("Italian", vm.state.value.candidates?.cuisineInput)
+        vm.confirmDraft()
+        advanceUntilIdle()
+        val match = vm.state.value.results!!.single()
+        assertEquals("pantry-1", match.recipe.id)
+        assertEquals(listOf("Tomato"), match.availableIngredients)
+        assertEquals(listOf("Salt"), match.missingIngredients)
+        assertEquals(listOf("pantry-3"), vm.state.value.unverified.map { it.id })
+        assertEquals(PreferenceIssueKind.TIME_RANGE_OVERLAP, vm.state.value.unverifiedReasons["pantry-3"]?.single()?.kind)
+
+        vm.onEvent(IngredientsEvent.EditSearchConditions)
+        vm.onEvent(IngredientsEvent.IncludeTimeLimit(vm.state.value.candidates!!.id, false))
+        vm.confirmDraft()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.results!!.isEmpty())
+        assertNull(vm.assessedDetail(match.recipe.id))
+        assertEquals(saved, vm.state.value.savedPreferences)
+        vm.leaveDiscovery()
+        assertFalse(vm.state.value.searchConditions.active)
+        assertEquals(listOf("tomato"), vm.state.value.ingredients)
+    }
+
+    @Test fun discoveryKeepsSavedConditionsWhenTemporaryTimeOrCuisineConflicts() = runTest(dispatcher) {
+        val source = Source(4)
+        val saved = UserPreferences(cuisines = setOf("British"), time = "30–60 min")
+        val vm = discoveryModel(source, saved)
+        vm.submitDescription()
+        advanceUntilIdle()
+        vm.confirmDraft()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.message.orEmpty().contains("saved time"))
+        assertTrue(source.calls.isEmpty())
+        vm.submitDescription()
+        advanceUntilIdle()
+        vm.onEvent(IngredientsEvent.EditTime(vm.state.value.candidates!!.id, ""))
+        vm.confirmDraft()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.message.orEmpty().contains("saved cuisines"))
+        assertEquals(listOf("areas"), source.calls)
+        vm.onEvent(IngredientsEvent.ClearSearchConditions)
+        vm.onEvent(IngredientsEvent.Find)
+        advanceUntilIdle()
+        assertEquals(saved, vm.state.value.savedPreferences)
+        assertTrue(vm.state.value.results!!.isEmpty())
+        assertEquals(listOf("British"), vm.state.value.appliedCuisines)
+    }
+
+    @Test fun editedInputOrLeavingDiscardsDelayedDiscoveryWithoutBreakingManualSearch() = runTest(dispatcher) {
+        val vm = discoveryModel(Source(1), UserPreferences(), includeLimit = false, slow = true)
+        val release = vm.enterPage()
+        vm.submitDescription()
+        runCurrent()
+        vm.onEvent(IngredientsEvent.Description("Edited description"))
+        advanceUntilIdle()
+        assertNull(vm.state.value.candidates)
+        assertEquals("Edited description", vm.state.value.description)
+        vm.submitDescription()
+        runCurrent()
+        release()
+        vm.leaveDiscovery()
+        advanceUntilIdle()
+        assertNull(vm.state.value.candidates)
+        vm.onEvent(IngredientsEvent.AddSuggestion("tomato"))
+        vm.onEvent(IngredientsEvent.Find)
+        advanceUntilIdle()
+        assertEquals("pantry-1", vm.state.value.results!!.single().recipe.id)
+    }
 
     @Test fun shuffleKeepsMatchesCountsConditionsAndCachedDetailsWithoutSourceRequests() = runTest(dispatcher) {
         val source = Source(25).apply { catalog = catalog.mapIndexed { index, recipe -> when (index) {

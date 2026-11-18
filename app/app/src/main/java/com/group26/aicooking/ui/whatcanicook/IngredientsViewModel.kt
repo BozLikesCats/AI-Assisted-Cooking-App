@@ -31,6 +31,8 @@ data class IngredientsUiState(
     val description: String = "",
     val inputRevision: Long = 0,
     val candidates: IngredientCandidateDraft? = null,
+    val discoveryEnabled: Boolean = false,
+    val searchConditions: IngredientSearchConditions = IngredientSearchConditions(),
     val savedPreferences: UserPreferences = UserPreferences(),
     val unverified: List<RecipePreview> = emptyList(),
     val unverifiedReasons: Map<String, List<PreferenceIssue>> = emptyMap(),
@@ -52,8 +54,17 @@ data class IngredientsUiState(
     val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
 }
 
+data class IngredientSearchConditions(val minutes: Int? = null, val inclusive: Boolean = true, val cuisine: String? = null) {
+    val lastAllowedMinute get() = minutes?.let { if (inclusive) it else it - 1 }
+    val timeLabel get() = minutes?.let { if (inclusive) "At most $it min" else "Under $it min" }
+    val active get() = minutes != null || cuisine != null
+}
+
 data class IngredientCandidateDraft(val id: String, val revision: Long, val inputRevision: Long,
-    val items: List<ExtractedIngredient>)
+    val items: List<ExtractedIngredient>, val discovery: RecipeDiscoveryDraft? = null,
+    val timeInput: String = discovery?.timeLimit?.minutes?.toString().orEmpty(),
+    val inclusive: Boolean = discovery?.timeLimit?.inclusive ?: true,
+    val cuisineInput: String = discovery?.cuisine?.name.orEmpty())
 
 sealed interface IngredientsEvent {
     data class Input(val value: String) : IngredientsEvent
@@ -69,21 +80,28 @@ sealed interface IngredientsEvent {
     data object Extract : IngredientsEvent
     data class EditCandidate(val id: String, val index: Int, val value: String) : IngredientsEvent
     data class RemoveCandidate(val id: String, val index: Int) : IngredientsEvent
+    data class EditTime(val id: String, val value: String) : IngredientsEvent
+    data class IncludeTimeLimit(val id: String, val value: Boolean) : IngredientsEvent
+    data class EditCuisine(val id: String, val value: String) : IngredientsEvent
     data class ConfirmCandidates(val id: String, val revision: Long) : IngredientsEvent
+    data object EditSearchConditions : IngredientsEvent
+    data object ClearSearchConditions : IngredientsEvent
 }
 
 class IngredientsViewModel(private val ai: AiGatewayClient, private val source: RecipeDataSource,
     initialPreferences: UserPreferences = UserPreferences()) : ViewModel() {
-    private val mutableState = MutableStateFlow(IngredientsUiState(savedPreferences = initialPreferences, catalogDescription = source.catalogDescription))
+    private val mutableState = MutableStateFlow(IngredientsUiState(savedPreferences = initialPreferences,
+        discoveryEnabled = ai.ingredientPromptVersion == RECIPE_DISCOVERY_PROMPT_VERSION, catalogDescription = source.catalogDescription))
     val state = mutableState.asStateFlow()
     fun onPreferencesSaved(preferences: UserPreferences) {
         val before = searchKey()
         mutableState.update { it.copy(savedPreferences = preferences) }
         if (before != searchKey()) invalidateResults("Preferences changed. Your ingredients are kept. Tap Find recipes to apply.")
     }
-    private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>)
+    private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>, val requestedCuisine: String?)
     private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
-        val flavors: Set<String>, val difficulties: Set<String>, val supportVersion: String = VerifiedRecipeData.VERSION)
+        val flavors: Set<String>, val difficulties: Set<String>, val lastAllowedMinute: Int?,
+        val supportVersion: String = VerifiedRecipeData.VERSION)
     private data class CandidatePool(val key: CandidateKey, val candidates: List<RecipePreview>, val total: Int,
         val cuisines: CuisineSelection, val emptyIngredients: List<String>)
     private var pool: CandidatePool? = null
@@ -91,8 +109,10 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private val details = mutableMapOf<String, Recipe?>()
     private var searchJob: Job? = null
     private var completedKey: SearchKey? = null
-    private fun searchKey() = state.value.let { SearchKey(CandidateKey(it.ingredients.toSet(), it.savedPreferences.cuisines.toSet()),
-        it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet(), it.savedPreferences.difficulties.toSet()) }
+    private fun searchKey() = state.value.let { SearchKey(
+        CandidateKey(it.ingredients.toSet(), it.savedPreferences.cuisines.toSet(), it.searchConditions.cuisine),
+        it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet(),
+        it.savedPreferences.difficulties.toSet(), it.searchConditions.lastAllowedMinute) }
 
     private suspend fun ensureCurrent(key: SearchKey) {
         currentCoroutineContext().ensureActive()
@@ -148,6 +168,11 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             invalidateResults("Add at least one ingredient first."); return
         }
         val key = searchKey()
+        val earliest = preferenceTimeRange(key.time)?.first ?: 1
+        if (key.lastAllowedMinute != null && key.lastAllowedMinute < earliest) {
+            invalidateResults("This time limit does not fit your saved time preference. Adjust or clear this search's conditions.")
+            return
+        }
         if (!refresh && completedKey == key) return
         if (refresh) { supportedAreas = null; pool = null; details.clear() }
         invalidateResults()
@@ -157,14 +182,25 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             try {
                 if (pool == null) {
                     val selected = key.candidates.cuisines
-                    val cuisines = if (selected.isEmpty()) CuisineSelection(emptyList(), emptyList()) else {
+                    val requested = key.candidates.requestedCuisine
+                    val cuisines = if (selected.isEmpty() && requested == null) CuisineSelection(emptyList(), emptyList()) else {
                         failure = "Cuisine list could not be loaded. Try again."
                         val areas = supportedAreas ?: source.listAreas().also { fetched ->
                             ensureCurrent(key)
-                            resolveCuisines(selected, fetched)
+                            require(fetched.any(String::isNotBlank))
                             supportedAreas = fetched
                         }
-                        resolveCuisines(selected, areas)
+                        val saved = resolveCuisines(selected, areas)
+                        if (requested == null) saved else {
+                            val canonical = resolveCuisines(setOf(requested), areas).applied.singleOrNull()
+                            if (canonical == null || (selected.isNotEmpty() && canonical !in saved.applied)) {
+                                val reason = if (canonical == null) "$requested is unavailable in the recipe catalogue."
+                                    else "$canonical does not match your saved cuisines."
+                                invalidateResults("$reason Adjust or clear this search's conditions.")
+                                return@launch
+                            }
+                            CuisineSelection(listOf(canonical), saved.unsupported)
+                        }
                     }
                     failure = "Ingredient search failed. Try again to load all candidates."
                     val pantry = if (selected.isNotEmpty() && cuisines.applied.isEmpty())
@@ -213,7 +249,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         val preferences = state.value.savedPreferences
         mutableState.update { it.copy(loading = true, errorMessage = null, batchError = null) }
         try {
-            val checked = FindRecipesWithMissingIngredients(source).evaluateBatch(batch, key.candidates.ingredients.toList(), preferences, details.toMap())
+            val checked = FindRecipesWithMissingIngredients(source).evaluateBatch(
+                batch, key.candidates.ingredients.toList(), preferences, details.toMap(), key.lastAllowedMinute)
             ensureCurrent(key)
             details.putAll(checked.details)
             completedKey = key
@@ -241,6 +278,20 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     fun retryAi() = task.retry()
     fun onAiConfigurationChanged() = task.invalidate()
 
+    fun leaveDiscovery() {
+        if (state.value.discoveryEnabled) {
+            task.invalidate()
+            mutableState.update { it.copy(candidates = null) }
+        }
+        clearSearchConditions()
+    }
+
+    private fun clearSearchConditions() {
+        if (!state.value.searchConditions.active) return
+        mutableState.update { it.copy(searchConditions = IngredientSearchConditions()) }
+        invalidateResults()
+    }
+
     fun onEvent(event: IngredientsEvent) {
         val before = searchKey()
         when (event) {
@@ -265,7 +316,27 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                     items = draft.items.filterIndexed { index, _ -> index != event.index }))
                 }
             }
-            is IngredientsEvent.ConfirmCandidates -> confirmCandidates(event.id, event.revision)
+            is IngredientsEvent.EditTime -> editConditions(event.id) { it.copy(timeInput = event.value) }
+            is IngredientsEvent.IncludeTimeLimit -> editConditions(event.id) { it.copy(inclusive = event.value) }
+            is IngredientsEvent.EditCuisine -> editConditions(event.id) { it.copy(cuisineInput = event.value) }
+            is IngredientsEvent.ConfirmCandidates -> {
+                confirmCandidates(event.id, event.revision)
+                return
+            }
+            IngredientsEvent.EditSearchConditions -> {
+                val current = state.value
+                val conditions = current.searchConditions
+                if (conditions.active) {
+                    task.invalidate()
+                    mutableState.update { it.copy(candidates = IngredientCandidateDraft(UUID.randomUUID().toString(),
+                        0, current.inputRevision, emptyList(), timeInput = conditions.minutes?.toString().orEmpty(),
+                        inclusive = conditions.inclusive, cuisineInput = conditions.cuisine.orEmpty()), message = null) }
+                }
+            }
+            IngredientsEvent.ClearSearchConditions -> {
+                clearSearchConditions()
+                return
+            }
             is IngredientsEvent.Input -> mutableState.update { it.copy(input = event.value, message = null) }
             IngredientsEvent.Add -> add(mutableState.value.input)
             is IngredientsEvent.AddSuggestion -> add(event.value)
@@ -286,30 +357,53 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         if (snapshot.description.isBlank() || snapshot.description.length > 1000) {
             mutableState.update { it.copy(message = "Describe ingredients in 1–1000 characters. Input is not truncated.") }; return
         }
-        val request = AiRequest(operation = "extractIngredients", context = AiContext(inputRevision = snapshot.inputRevision),
-            input = buildJsonObject { put("description", snapshot.description); put("vocabularyVersion", JsonNull); put("aliasVersion", JsonNull) })
+        val request = AiRequest(operation = "extractIngredients", promptVersion = ai.ingredientPromptVersion,
+            context = AiContext(inputRevision = snapshot.inputRevision), input = buildJsonObject {
+                put("description", snapshot.description)
+                if (!snapshot.discoveryEnabled) { put("vocabularyVersion", JsonNull); put("aliasVersion", JsonNull) }
+            })
         task.start(request, { state.value.inputRevision == snapshot.inputRevision &&
             state.value.candidates?.id == snapshot.candidates?.id && state.value.candidates?.revision == snapshot.candidates?.revision }) { reply ->
-            val result = AiResponseParser.ingredients(reply, snapshot.description)
-            mutableState.update { it.copy(candidates = IngredientCandidateDraft(UUID.randomUUID().toString(), 0,
-                snapshot.inputRevision, result.ingredients), message = if (result.ingredients.isEmpty()) "No ingredients extracted. Edit your description or add manually." else null) }
+            val discovery = if (snapshot.discoveryEnabled) AiResponseParser.discovery(reply, snapshot.description) else null
+            val items = discovery?.ingredients ?: AiResponseParser.ingredients(reply, snapshot.description).ingredients
+            mutableState.update { it.copy(
+                candidates = IngredientCandidateDraft(UUID.randomUUID().toString(), 0, snapshot.inputRevision, items, discovery),
+                message = if (items.isEmpty()) "No ingredients extracted. Edit your description or add manually." else null)
+            }
         }
+    }
+
+    private fun editConditions(id: String, change: (IngredientCandidateDraft) -> IngredientCandidateDraft) {
+        val draft = state.value.candidates?.takeIf { it.id == id && state.value.discoveryEnabled } ?: return
+        task.invalidate()
+        mutableState.update { it.copy(candidates = change(draft).copy(revision = draft.revision + 1), message = null) }
     }
 
     private fun confirmCandidates(id: String, revision: Long) {
         val current = state.value
         val draft = current.candidates?.takeIf { it.id == id && it.revision == revision && it.inputRevision == current.inputRevision } ?: return
+        val before = searchKey()
         val names = draft.items.map { normalize(it.name) }
         val merged = (current.ingredients + names).distinct()
+        val minutes = draft.timeInput.trim().toIntOrNull()
+        val cuisine = draft.cuisineInput.trim().takeIf(String::isNotEmpty)
         val error = when {
-            names.isEmpty() -> "Keep at least one candidate or continue manually."
+            merged.isEmpty() || (!current.discoveryEnabled && names.isEmpty()) -> "Keep at least one ingredient or add one manually."
             names.any { it.isBlank() || it.length > 40 } -> "Every candidate must contain 1–40 characters. Nothing was imported."
             merged.size > MAX_INGREDIENTS -> "The combined list exceeds $MAX_INGREDIENTS ingredients. Nothing was imported."
+            draft.timeInput.isNotBlank() && (minutes == null || minutes !in 1..1440) -> "Enter a whole number from 1 to 1440 minutes."
+            cuisine != null && cuisine.length > 40 -> "Use a cuisine name of up to 40 characters."
             else -> null
         }
-        if (error == null) task.invalidate()
-        mutableState.value = if (error != null) current.copy(message = error)
-        else current.copy(ingredients = merged, candidates = null, message = null)
+        if (error != null) {
+            mutableState.value = current.copy(message = error)
+            return
+        }
+        task.invalidate()
+        mutableState.value = current.copy(ingredients = merged, candidates = null, message = null,
+            searchConditions = IngredientSearchConditions(minutes, draft.inclusive, cuisine))
+        if (before != searchKey()) invalidateResults()
+        if (current.discoveryEnabled) find()
     }
 
     private fun normalize(value: String) = value.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)

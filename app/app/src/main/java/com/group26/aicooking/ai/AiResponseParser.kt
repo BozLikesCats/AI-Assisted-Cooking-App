@@ -20,15 +20,35 @@ object AiResponseParser {
 
     fun ingredients(reply: AiReply, description: String, allowCanonicalNames: Boolean = false): IngredientExtractionDraft = checked {
         decode<IngredientExtractionDraft>(reply.content).also { draft ->
-            require(draft.ingredients.size <= 24)
-            draft.ingredients.forEach {
-                require(it.name.isNotBlank() && it.name.length <= 40 && it.quote.isNotBlank() && description.contains(it.quote))
-                // Without an agreed vocabulary, only an actual source name is accepted.
-                require(it.quote.contains(it.name, ignoreCase = true))
-                require(allowCanonicalNames || it.canonicalName == null)
-            }
+            validateIngredients(draft.ingredients, description, allowCanonicalNames)
         }
     }
+
+    fun discovery(reply: AiReply, description: String): RecipeDiscoveryDraft = checked {
+        decode<RecipeDiscoveryDraft>(reply.content).also { draft ->
+            validateIngredients(draft.ingredients, description, allowCanonicalNames = false)
+            require(draft.ingredients.all { hasSourceWord(it.name, it.quote) })
+            draft.timeLimit?.let { require(it.minutes in 1..1440 && it.quote.isSourceQuote(description)) }
+            draft.cuisine?.let { require(isSourceName(it.name, it.quote, description) && hasSourceWord(it.name, it.quote)) }
+            require(draft.unapplied.all { it.isSourceQuote(description) })
+        }
+    }
+
+    private fun validateIngredients(ingredients: List<ExtractedIngredient>, description: String, allowCanonicalNames: Boolean) {
+        require(ingredients.size <= 24)
+        ingredients.forEach {
+            require(isSourceName(it.name, it.quote, description))
+            require(allowCanonicalNames || it.canonicalName == null)
+        }
+    }
+
+    private fun String.isSourceQuote(description: String) = isNotBlank() && this in description
+
+    private fun isSourceName(name: String, quote: String, description: String) =
+        name.isNotBlank() && name.length <= 40 && quote.isSourceQuote(description) && quote.contains(name, ignoreCase = true)
+
+    private fun hasSourceWord(name: String, quote: String) =
+        Regex("(?<![\\p{L}\\p{N}_])${Regex.escape(name)}(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE).containsMatchIn(quote)
 
     fun prepared(reply: AiReply, raw: String): PreparedRecipeDraft = checked {
         decode<PreparedRecipeDraft>(reply.content).also { draft ->
@@ -69,8 +89,8 @@ object AiResponseParser {
             is JsonArray -> value.forEach { strictTypes(it, field) }
             is JsonPrimitive -> if (value != JsonNull) {
                 when (field) {
-                    "schemaVersion", "inputRevision", "draftRevision", "contextGeneration", "minSeconds", "maxSeconds", "inputTokens", "outputTokens" -> require(!value.isString && value.longOrNull != null)
-                    "requiresConfirmation" -> require(!value.isString && value.booleanOrNull != null)
+                    "schemaVersion", "inputRevision", "draftRevision", "contextGeneration", "minSeconds", "maxSeconds", "inputTokens", "outputTokens", "minutes" -> require(!value.isString && value.longOrNull != null)
+                    "requiresConfirmation", "inclusive" -> require(!value.isString && value.booleanOrNull != null)
                     else -> require(value.isString)
                 }
             }

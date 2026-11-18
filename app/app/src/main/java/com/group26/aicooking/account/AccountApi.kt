@@ -42,6 +42,8 @@ internal interface AccountWireApi {
         @Body body: RequestBody): Response<ResponseBody>
     @Streaming @POST("v1/ai/prepareChecklist") suspend fun prepareChecklist(@Header("Authorization") authorization: String,
         @Body body: RequestBody): Response<ResponseBody>
+    @Streaming @POST("v1/ai/extractIngredients") suspend fun extractIngredients(@Header("Authorization") authorization: String,
+        @Body body: RequestBody): Response<ResponseBody>
     @Streaming @POST("{path}") suspend fun post(@Path(value = "path", encoded = true) path: String,
         @Header("Authorization") authorization: String?, @Body body: JsonObject): Response<ResponseBody>
     @Streaming @GET("{path}") suspend fun get(@Path(value = "path", encoded = true) path: String,
@@ -103,6 +105,7 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
         val response = when (request.operation) {
             "askCooking" -> aiWire.askCooking("Bearer $token", body)
             "prepareChecklist" -> aiWire.prepareChecklist("Bearer $token", body)
+            "extractIngredients" -> aiWire.extractIngredients("Bearer $token", body)
             else -> throw AiFailure("OPERATION_NOT_AVAILABLE", "This AI feature is unavailable.")
         }
         if (!response.isSuccessful) decode(response)

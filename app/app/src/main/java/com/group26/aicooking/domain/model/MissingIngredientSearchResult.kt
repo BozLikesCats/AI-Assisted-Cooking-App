@@ -5,6 +5,7 @@ data class MissingIngredientMatch(
     val missingIngredients: List<String>,
     val matchedIngredientCount: Int,
     val totalIngredientCount: Int,
+    val availableIngredients: List<String>,
 ) {
     val missingIngredientCount: Int get() = missingIngredients.size
 }

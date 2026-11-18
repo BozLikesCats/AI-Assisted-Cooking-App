@@ -225,6 +225,13 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
         ingredients.onPreferencesSaved(preferenceState.saved)
     }
     val ingredientState by ingredients.state.collectAsStateWithLifecycle()
+    val destination by nav.currentBackStackEntryAsState()
+    LaunchedEffect(destination) {
+        val entry = destination ?: return@LaunchedEffect
+        val route = entry.destination.route
+        if (route != "whatcanicook" && route != "preferences" && entry.arguments?.getString("origin") != "ingredients")
+            ingredients.leaveDiscovery()
+    }
     val cookingState by cooking.state.collectAsStateWithLifecycle()
     val reviewState by review.state.collectAsStateWithLifecycle()
     LaunchedEffect(reviewState.pending?.previewId) { preparation.clearIfDifferent(reviewState.pending?.previewId) }

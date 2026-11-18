@@ -22,16 +22,17 @@ python -m uvicorn service:create_app --factory --host 127.0.0.1 --port 18027 --n
 
 ## Account AI
 
-Both routes accept Android `AiRequest` (schema version 1) with a Bearer account session and return `AiReply` with the original request identity.
+The AI routes accept Android `AiRequest` (schema version 1) with a Bearer account session and return `AiReply` with the original request identity.
 
 | Route | Prompt version and response |
 | --- | --- |
 | `POST /v1/ai/askCooking` | `alpha-direct-ask-v1`, a validated answer with `proposedAction: null`. |
 | `POST /v1/ai/prepareChecklist` | `prep-checklist-v1`, `{"tasks": [...]}` derived from the reviewed title, ingredient amounts and steps. An empty task array is valid. Every suggestion must pass action, ingredient ID and exact step-quote checks. |
+| `POST /v1/ai/extractIngredients` | `recipe-discovery-v1`. The input is `{"description":"..."}`, up to 1,000 characters, with `context.inputRevision` captured by Android. The reply contains `ingredients` (name and exact quote), optional `timeLimit` (minutes, inclusive, quote), optional `cuisine` (name and quote), and `unapplied` (quotes for conditions the search could not apply). Optional fields are returned as `null` when absent. |
 
 The server chooses the prompt and Beijing `qwen3.8-flash` model. Each route has a 256 KiB request and upstream response limit and a 25-second upstream deadline. Upstream redirects and automatic retries are disabled. The Android prep page makes a request when the user clicks **Generate suggestions**.
 
-`AI_ENABLED=false` is the default. Configure `DASHSCOPE_BASE_URL` with the Beijing HTTPS base ending in `/compatible-mode/v1/`, and set `DASHSCOPE_API_KEY`, `AI_DAILY_LIMIT_PER_USER` and `AI_DAILY_LIMIT_GLOBAL` in the private server environment before enabling AI. Incomplete or invalid model settings yield `503 AI_DISABLED`. The two limits count reserved attempts across both operations per Beijing calendar day. Reservations are committed before the upstream call, including attempts whose outcomes remain unknown after a timeout. Duplicate request IDs for the same account return `409 AI_DUPLICATE_REQUEST` across both routes for 48 hours. `401 SESSION_INVALID` identifies an invalid app session, `429` reports an account, project or provider limit, and `504 AI_TIMEOUT` reports an upstream deadline. Both operations use the existing attempt table and counters.
+`AI_ENABLED=false` is the default. Configure `DASHSCOPE_BASE_URL` with the Beijing HTTPS base ending in `/compatible-mode/v1/`, and set `DASHSCOPE_API_KEY`, `AI_DAILY_LIMIT_PER_USER` and `AI_DAILY_LIMIT_GLOBAL` in the private server environment before enabling AI. Incomplete or invalid model settings yield `503 AI_DISABLED`. The two limits count reserved attempts across all three operations per Beijing calendar day. Reservations are committed before the upstream call, including attempts whose outcomes remain unknown after a timeout. Duplicate request IDs for the same account return `409 AI_DUPLICATE_REQUEST` across the three routes for 48 hours. `401 SESSION_INVALID` identifies an invalid app session, `429` reports an account, project or provider limit, and `504 AI_TIMEOUT` reports an upstream deadline. All three operations use the existing attempt table and counters.
 
 Review logs using the request ID, operation, outcome, elapsed time and reported token usage. Questions, replies, credentials and authorization headers are excluded from AI diagnostics. For a later rollout, deploy the backend with AI disabled, then enable it only after the project's limits and billing policy are agreed and the server credentials are configured. Set `AI_ENABLED=false` and restart the account service to pause model calls.
 
@@ -54,7 +55,9 @@ adb -s $device shell am instrument -w -r -e class com.group26.aicooking.account.
 adb -s $device reverse --remove tcp:18028
 ```
 
-Stop the smoke server after the test. Restart it before each rerun to reset the temporary database and its two-attempts-per-account limit. The device test covers login, manual AI prep generation and cooking questions for two accounts. The synthetic provider checks the edited personal recipe's exact ingredient amount and step. Live Model Studio and real-device audio have their own acceptance checks.
+Stop the smoke server after the test. Restart it before each rerun to reset the temporary database and its three-attempts-per-account limit. The test uses two accounts with different saved preferences. One account submits a typed description and the other submits a simulated English voice transcript. Both confirm candidates and open a matched recipe from the local test catalogue. Both also generate preparation suggestions and ask a cooking question. The synthetic provider checks the edited personal recipe's exact ingredient amount and step. Live Model Studio and real-device audio have their own acceptance checks.
+
+The 2026-11-19 local verification passed 33 backend tests, 134 Android JVM tests, both Debug APK builds and 25 targeted API 36 emulator tests. The emulator run included the two-account smoke test and regression checks for manual ingredient search, startup recommendations, account sync and cooking voice controls. The audio input in the smoke test was a fixed transcript.
 
 ## Authentication contract
 

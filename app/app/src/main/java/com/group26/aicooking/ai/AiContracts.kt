@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 
 const val AI_PROMPT_VERSION = "w6-text-v1"
+const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
 const val AI_RESPONSE_LIMIT = 262_144L
 
 @Serializable
@@ -46,6 +47,14 @@ data class AiReply(
 
 @Serializable data class ExtractedIngredient(val name: String, val quote: String, val canonicalName: String? = null)
 @Serializable data class IngredientExtractionDraft(val ingredients: List<ExtractedIngredient>)
+@Serializable data class DiscoveryTime(val minutes: Int, val inclusive: Boolean, val quote: String)
+@Serializable data class DiscoveryCuisine(val name: String, val quote: String)
+@Serializable data class RecipeDiscoveryDraft(
+    val ingredients: List<ExtractedIngredient>,
+    val timeLimit: DiscoveryTime?,
+    val cuisine: DiscoveryCuisine?,
+    val unapplied: List<String>,
+)
 @Serializable data class SourceQuote(val paragraphId: String, val text: String)
 @Serializable enum class ContentEvidence { EXPLICIT, ESTIMATED, UNKNOWN }
 @Serializable data class PreparedStepDraft(
@@ -67,6 +76,7 @@ class AiFailure(val code: String, override val message: String, val retryable: B
 interface AiGatewayClient {
     val label: String
     val cookingPromptVersion: String get() = "alpha-ask-v1"
+    val ingredientPromptVersion: String get() = AI_PROMPT_VERSION
     fun checkChecklistConfiguration() = Unit
     suspend fun extractIngredients(request: AiRequest): AiReply
     suspend fun prepareRecipe(request: AiRequest): AiReply

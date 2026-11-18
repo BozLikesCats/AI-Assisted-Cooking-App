@@ -22,11 +22,12 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
         availableIngredients: List<String>,
         preferences: UserPreferences,
         knownDetails: Map<String, Recipe?> = emptyMap(),
+        lastAllowedMinute: Int? = null,
     ): MissingIngredientSearchResult {
         val available = availableIngredients.map(::normalizeIngredientName).filter(String::isNotEmpty).distinct()
         require(available.isNotEmpty() && available.size <= 12) { "Choose 1–12 ingredients." }
         val checked = EvaluateRecipePreferences(source).evaluate(candidates, preferences, knownDetails,
-            requireIngredientDetails = true)
+            requireIngredientDetails = true, lastAllowedMinute = lastAllowedMinute)
         val matches = mutableListOf<MissingIngredientMatch>()
         val unverified = mutableListOf<RecipePreview>()
         val reasons = mutableMapOf<String, List<PreferenceIssue>>()
@@ -128,5 +129,5 @@ private fun ingredientMatch(preview: RecipePreview, recipe: Recipe, available: L
         .filter(String::isNotEmpty).distinctBy(::normalizeIngredientName)
     if (names.isEmpty()) return null
     val missing = names.filter { name -> available.none { IngredientNameMatcher.matches(name, it) } }
-    return MissingIngredientMatch(preview, missing, names.size - missing.size, names.size)
+    return MissingIngredientMatch(preview, missing, names.size - missing.size, names.size, names - missing.toSet())
 }

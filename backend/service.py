@@ -24,9 +24,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from email_validator import validate_email, EmailNotValidError
 from pwdlib import PasswordHash
 
-from model_api import (AI_PATH, AI_REQUEST_LIMIT, PREPARATION_PATH, CookingRequest, ModelFailure,
-                       ModelSettings, ModelStudio, PreparationRequest, cooking_content, model_reply,
-                       preparation_content)
+from model_api import (AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, CookingRequest,
+                       DiscoveryRequest, ModelFailure, ModelSettings, ModelStudio, PreparationRequest,
+                       cooking_content, discovery_content, model_reply, preparation_content)
 
 PASSWORDS = PasswordHash.recommended()
 DUMMY_HASH = PASSWORDS.hash("A dummy password for timing parity")
@@ -297,7 +297,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     @app.middleware("http")
     async def bounds(request, call_next):
         if request.method == "POST":
-            limit = AI_REQUEST_LIMIT if request.url.path.rstrip("/") in {AI_PATH, PREPARATION_PATH} else 2 * 1024 * 1024
+            limit = AI_REQUEST_LIMIT if request.url.path.rstrip("/") in {AI_PATH, PREPARATION_PATH, DISCOVERY_PATH} else 2 * 1024 * 1024
             data = bytearray()
             async for chunk in request.stream():
                 if len(data) + len(chunk) > limit:
@@ -395,6 +395,10 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     @app.post(PREPARATION_PATH)
     async def prepare_checklist(body: PreparationRequest, user=Depends(identity)):
         return await run_ai(body, user, preparation_content)
+
+    @app.post(DISCOVERY_PATH)
+    async def extract_ingredients(body: DiscoveryRequest, user=Depends(identity)):
+        return await run_ai(body, user, discovery_content)
 
     @app.post("/v1/auth/code")
     def request_code(body: CodeInput, request: Request):

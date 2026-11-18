@@ -44,6 +44,7 @@ import com.group26.aicooking.ui.prototype.PrototypeRecipe
 
 internal fun PreferenceIssue.description(): String = "$condition — " + when (kind) {
     PreferenceIssueKind.UNKNOWN_TIME -> "total time is unknown"
+    PreferenceIssueKind.TIME_RANGE_OVERLAP -> "the estimated time range crosses the requested limit"
     PreferenceIssueKind.INVALID_TIME -> "total time is invalid"
     PreferenceIssueKind.MISSING_NUTRITION -> "nutrition data is unavailable"
     PreferenceIssueKind.MISSING_INGREDIENTS -> "ingredients are missing"

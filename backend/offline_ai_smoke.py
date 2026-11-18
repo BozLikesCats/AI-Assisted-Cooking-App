@@ -25,6 +25,19 @@ def start(port):
         payload = json.loads(body["messages"][1]["content"])
         if body["max_tokens"] == 1024:
             return httpx.Response(200, json=completion(f"Offline model: {payload['currentInstruction']}"))
+        if body["max_tokens"] == 2048:
+            text = "I have tomatoes and garlic. Italian, within twenty minutes."
+            if payload == {"description": text}:
+                draft = {"ingredients": [{"name": "tomatoes", "quote": "I have tomatoes"},
+                                         {"name": "garlic", "quote": "and garlic"}],
+                         "timeLimit": {"minutes": 20, "inclusive": True, "quote": "within twenty minutes"},
+                         "cuisine": {"name": "Italian", "quote": "Italian"}, "unapplied": []}
+            elif payload == {"description": "tomato and garlic"}:
+                draft = {"ingredients": [{"name": "tomato", "quote": "tomato"}, {"name": "garlic", "quote": "garlic"}],
+                         "timeLimit": None, "cuisine": None, "unapplied": []}
+            else:
+                return httpx.Response(400)
+            return httpx.Response(200, json=provider_completion(draft))
         if body["max_tokens"] != 4096:
             return httpx.Response(400)
         if payload["title"] == "Phase two personal soup":
@@ -44,7 +57,7 @@ def start(port):
     with tempfile.TemporaryDirectory(prefix="group26-ai-") as directory:
         endpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
         settings = Settings(Path(directory) / "test.sqlite3", "fixture-code-secret-" * 3,
-                            model=ModelSettings(endpoint, "offline-fixture", 2, 4))
+                            model=ModelSettings(endpoint, "offline-fixture", 3, 6))
         mail = {}
         app = create_app(settings, lambda email, code, _: mail.update({email: code}),
                          model_transport=httpx.MockTransport(provider))

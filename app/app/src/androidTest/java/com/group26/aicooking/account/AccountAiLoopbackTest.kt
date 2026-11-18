@@ -13,9 +13,11 @@ import com.group26.aicooking.domain.model.PersonalRecipe
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.SavedRecipe
 import com.group26.aicooking.domain.model.Step
+import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.domain.model.asPersonalContent
 import com.group26.aicooking.openRecipeDetails
 import com.group26.aicooking.startFromPreparationIfPresent
+import com.group26.aicooking.toggleIngredientSuggestion
 import com.group26.aicooking.ui.theme.CookingTheme
 import kotlinx.coroutines.runBlocking
 import okhttp3.Call
@@ -35,16 +37,18 @@ class AccountAiLoopbackTest {
     @get:Rule val compose = createComposeRule()
     @Volatile private var transportFailure: String? = null
 
-    @Test fun twoAccountsPrepareAndAskWithoutModelSettingsAndSharePerAccountLimits() {
+    @Test fun twoAccountsFindPrepareAndAskWithoutModelSettingsAndSharePerAccountLimits() {
         val port = InstrumentationRegistry.getArguments().getString("accountLoopbackPort")?.toIntOrNull()
         assumeTrue("Run backend/offline_ai_smoke.py and set accountLoopbackPort", port != null && port in 1..65535)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val name = "account-ai-loopback-${UUID.randomUUID()}"
         val prepCalls = AtomicInteger()
+        val discoveryCalls = AtomicInteger()
         val transport = OkHttpClient.Builder().eventListener(object : EventListener() {
             override fun callStart(call: Call) {
                 if (call.request().url.encodedPath.endsWith("/prepareChecklist")) prepCalls.incrementAndGet()
+                if (call.request().url.encodedPath.endsWith("/extractIngredients")) discoveryCalls.incrementAndGet()
             }
             override fun callFailed(call: Call, ioe: IOException) {
                 if ("/v1/ai/" in call.request().url.encodedPath) transportFailure = "${ioe.javaClass.simpleName}: ${ioe.message}"
@@ -60,6 +64,22 @@ class AccountAiLoopbackTest {
             compose.onNodeWithTag("settings-account").assertExists()
             compose.onNodeWithTag("ai-temporary-key").assertDoesNotExist()
             compose.onNodeWithContentDescription("Back").performClick()
+            savePreferences(runtime, UserPreferences(time = "10–30 min", cuisines = setOf("Italian")))
+            openDiscovery()
+            compose.onNodeWithTag("ingredient-description")
+                .performTextInput("I have tomatoes and garlic. Italian, within twenty minutes.")
+            assertEquals(0, discoveryCalls.get())
+            confirmDiscovery()
+            assertEquals(1, discoveryCalls.get())
+            awaitText("ingredients-screen", "At most 20 min")
+            completeDiscovery("demo-mushroom-pasta", "demo-tomato-soup")
+            compose.onNodeWithContentDescription("Back").performClick()
+            scroll("ingredients-screen", hasTestTag("ingredient-search-conditions"))
+            compose.onNodeWithTag("ingredient-search-conditions").assertIsDisplayed()
+            compose.onNodeWithTag("nav-recipes").performClick()
+            compose.onNodeWithTag("nav-whatcanicook").performClick()
+            compose.onNodeWithTag("ingredient-search-conditions").assertDoesNotExist()
+            compose.onNodeWithTag("nav-recipes").performClick()
             compose.openRecipeDetails("recipe-card-demo-tomato-soup")
             openPreparation()
             generatePreparation("Set out a pan for prep", prepCalls, 0)
@@ -83,6 +103,19 @@ class AccountAiLoopbackTest {
             compose.onNode(hasText("Sign out") and hasClickAction()).performClick()
 
             login("bob@example.com")
+            savePreferences(runtime, UserPreferences(time = "30–60 min"))
+            compose.onNodeWithTag("nav-whatcanicook").performClick()
+            compose.toggleIngredientSuggestion("chicken")
+            openDiscovery(enter = false)
+            scroll("ingredients-screen", hasTestTag("voice-listen"))
+            compose.onNodeWithTag("voice-listen").performClick()
+            scroll("ingredients-screen", hasTestTag("ingredient-description"))
+            compose.onNodeWithTag("ingredient-description").assertTextContains("tomato and garlic")
+            assertEquals(1, discoveryCalls.get())
+            confirmDiscovery()
+            assertEquals(2, discoveryCalls.get())
+            completeDiscovery("demo-lemon-chicken", "demo-mushroom-pasta")
+            compose.onNodeWithContentDescription("Back").performClick()
             val personal = personalSoup()
             runBlocking {
                 val owner = checkNotNull(runtime.state.value.session).userId
@@ -109,6 +142,40 @@ class AccountAiLoopbackTest {
             db.close()
             context.deleteSharedPreferences(name)
         }
+    }
+
+    private fun savePreferences(runtime: AccountRuntime, preferences: UserPreferences) {
+        runBlocking {
+            val owner = checkNotNull(runtime.state.value.session).userId
+            runtime.repositories(owner).preferences.save(preferences)
+            runtime.synchronize()
+        }
+    }
+
+    private fun openDiscovery(enter: Boolean = true) {
+        if (enter) compose.onNodeWithTag("nav-whatcanicook").performClick()
+        scroll("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
+        compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
+        scroll("ingredients-screen", hasTestTag("ingredient-description"))
+    }
+
+    private fun confirmDiscovery() {
+        scroll("ingredients-screen", hasTestTag("extract-ingredients"))
+        compose.onNodeWithTag("extract-ingredients").performClick()
+        awaitText("ingredients-screen", "Confirm and find recipes")
+        compose.onNodeWithTag("confirm-candidates").performClick()
+    }
+
+    private fun completeDiscovery(recipeId: String, excludedId: String) {
+        val card = "recipe-card-$recipeId"
+        compose.waitUntil(15_000) { runCatching { scroll("ingredients-screen", hasTestTag(card)) }.isSuccess }
+        scroll("ingredients-screen", hasTestTag("available-ingredients-$recipeId"))
+        compose.onNodeWithTag("available-ingredients-$recipeId").assertIsDisplayed()
+        scroll("ingredients-screen", hasTestTag("missing-ingredients-$recipeId"))
+        compose.onNodeWithTag("missing-ingredients-$recipeId").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-card-$excludedId").assertDoesNotExist()
+        scroll("ingredients-screen", hasTestTag(card))
+        compose.openRecipeDetails(card)
     }
 
     private fun login(email: String) {
