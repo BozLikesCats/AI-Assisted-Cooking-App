@@ -1,0 +1,164 @@
+package com.group26.aicooking.account
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.room.Room
+import androidx.room.withTransaction
+import androidx.test.platform.app.InstrumentationRegistry
+import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.data.local.AppDatabase
+import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
+import com.group26.aicooking.openRecipeDetails
+import com.group26.aicooking.startFromPreparationIfPresent
+import com.group26.aicooking.ui.theme.CookingTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.junit.Rule
+import org.junit.Test
+import java.util.UUID
+
+@OptIn(ExperimentalTestApi::class)
+class Phase5AiSmokeTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun askCooking() = withAccount {
+        openCasserolePreparation()
+        compose.startFromPreparationIfPresent()
+        compose.waitUntilAtLeastOneExists(hasTestTag("step-counter"), 10_000)
+        val initialStep = compose.onNodeWithTag("step-counter").fetchSemanticsNode().config[SemanticsProperties.Text]
+        scroll("cooking-screen", hasTestTag("cooking-question"))
+        compose.onNodeWithTag("cooking-question")
+            .performTextInput("What oven temperature and pan size does this step specify?")
+        compose.onNodeWithContentDescription("Send").performClick()
+        val expectedAnswer = SemanticsMatcher("answer gives the source temperature and pan size") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                Regex("""\b350\s*(?:°\s*)?(?:F\b|degrees?\s+Fahrenheit)""", RegexOption.IGNORE_CASE).containsMatchIn(it.text) &&
+                    Regex("""\b9\s*(?:[- ]?inch\s*)?[×x*](?:\s*)13\b|\b9\s*(?:[- ]?inch\s*)?by\s*13\b""",
+                        RegexOption.IGNORE_CASE).containsMatchIn(it.text) &&
+                    it.text.contains("pan", ignoreCase = true)
+            }
+        }
+        awaitNode("cooking-screen", expectedAnswer and hasAnySibling(hasText("Account AI")), useUnmergedTree = true)
+        scroll("cooking-screen", hasTestTag("step-counter"))
+        compose.onNodeWithTag("step-counter").assertTextEquals(*initialStep.map { it.text }.toTypedArray())
+        compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
+    }
+
+    @Test fun prepareChecklist() = withAccount {
+        openCasserolePreparation()
+        scroll("preparation-screen", hasTestTag("preparation-generate"))
+        compose.onNodeWithTag("preparation-generate").performClick()
+        val source = tagWithPrefix("preparation-source-")
+        awaitNode("preparation-screen", source, first = true)
+        val firstTag = compose.onAllNodes(source).onFirst().fetchSemanticsNode().config[SemanticsProperties.TestTag]
+        compose.onNodeWithTag(firstTag).performClick()
+        awaitNode("preparation-screen", SemanticsMatcher("preparation suggestion quotes a reviewed step") {
+            it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> Regex("^Step [1-9]\\d*: .+").containsMatchIn(text.text) }
+        }, first = true)
+        compose.onNodeWithTag("preparation-edit-${firstTag.removePrefix("preparation-source-")}").assertExists()
+    }
+
+    @Test fun extractIngredients() = withAccount {
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        scroll("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
+        compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
+        scroll("ingredients-screen", hasTestTag("ingredient-description"))
+        compose.onNodeWithTag("ingredient-description")
+            .performTextInput("I have garlic and onions. Find an Italian dish I can make within 60 minutes.")
+        scroll("ingredients-screen", hasTestTag("extract-ingredients"))
+        compose.onNodeWithTag("extract-ingredients").performClick()
+        val candidate = tagWithPrefix("ingredient-candidate-")
+        awaitNode("ingredients-screen", candidate and hasText("garlic", ignoreCase = true, substring = true))
+        awaitNode("ingredients-screen", candidate and hasText("onion", ignoreCase = true, substring = true))
+        scroll("ingredients-screen", hasTestTag("ingredient-draft-time"))
+        compose.onNodeWithTag("ingredient-draft-time").assertTextContains("60")
+        scroll("ingredients-screen", hasTestTag("ingredient-draft-cuisine"))
+        compose.onNodeWithTag("ingredient-draft-cuisine").assertTextContains("Italian", ignoreCase = true)
+        scroll("ingredients-screen", hasTestTag("confirm-candidates"))
+        compose.onNodeWithTag("confirm-candidates").performClick()
+        awaitNode("ingredients-screen", hasTestTag("ingredient-search-conditions") and hasText("At most 60 min", substring = true))
+        val recipe = "recipe-card-themealdb-52837"
+        awaitNode("ingredients-screen", hasTestTag(recipe))
+        compose.openRecipeDetails(recipe)
+    }
+
+    @Test fun prepareRecipe() = withAccount {
+        openCatalogueRecipe("Rigatoni with fennel sausage sauce", "52783")
+        scroll("recipe-detail-screen", hasTestTag("detail-preparation-toggle"))
+        compose.onNodeWithTag("detail-preparation-toggle").performClick()
+        scroll("recipe-detail-screen", hasTestTag("detail-organize-steps"))
+        compose.onNodeWithTag("detail-organize-steps").performClick()
+        awaitNode("recipe-detail-screen", hasTestTag("detail-review-organized-draft"))
+        compose.onNodeWithTag("detail-review-organized-draft").performClick()
+        val range = hasText("720–840 seconds", substring = true)
+        compose.onNodeWithTag("organized-recipe-preview").performScrollToNode(range)
+        compose.onNode(range).assertIsDisplayed()
+        compose.onAllNodesWithText("From the original", substring = true).onFirst().assertExists()
+        compose.onNodeWithTag("use-organized-recipe").performClick()
+        compose.onNodeWithTag("review-screen").assertExists()
+        compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
+    }
+
+    private fun withAccount(test: () -> Unit) {
+        val port = InstrumentationRegistry.getArguments().getString("phase5Port")?.toIntOrNull()
+        require(port != null && port in 1..65535) { "Use the isolated Phase 5 runner" }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val name = "phase5-smoke-${UUID.randomUUID()}"
+        val runtime = AccountRuntime(context, AccountApi("http://127.0.0.1:$port/"), db, SessionVault(context, name), {})
+        val dependencies = AppDependencies.fixed(recipes = CatalogRecipeDataSource())
+        val shown = mutableStateOf(true)
+        try {
+            compose.setContent { if (shown.value) CookingTheme { AccountContent(dependencies, runtime) } }
+            compose.waitUntilAtLeastOneExists(hasTestTag("auth-email"), 10_000)
+            compose.onNodeWithTag("auth-email").performTextInput("phase5@example.com")
+            compose.onNodeWithTag("auth-password").performTextInput("phase five fixture")
+            compose.onNodeWithTag("auth-submit").performScrollTo().performClick()
+            compose.waitUntilAtLeastOneExists(hasTestTag("recipe-search"), 20_000)
+            assertFalse(dependencies.modelSettings.state.value.configured)
+            test()
+        } finally {
+            compose.runOnIdle { shown.value = false }
+            compose.waitForIdle()
+            runtime.close()
+            runBlocking { db.withTransaction { } }
+            db.close()
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    private fun openCasserolePreparation() {
+        openCatalogueRecipe("Teriyaki Chicken Casserole", "52772")
+        compose.onNodeWithTag("start-cooking").performClick()
+        compose.onNodeWithTag("confirm-review").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("preparation-start"), 10_000)
+    }
+
+    private fun openCatalogueRecipe(title: String, id: String) {
+        compose.onNodeWithTag("recipe-search").performTextReplacement(title)
+        val tag = "recipe-card-themealdb-$id"
+        awaitNode("recipes-screen", hasTestTag(tag))
+        compose.openRecipeDetails(tag)
+    }
+
+    private fun scroll(screen: String, target: SemanticsMatcher) {
+        compose.onNodeWithTag(screen).performScrollToNode(target)
+    }
+
+    private fun awaitNode(screen: String, target: SemanticsMatcher, useUnmergedTree: Boolean = false, first: Boolean = false) {
+        compose.waitUntil(35_000) {
+            val nodes = compose.onAllNodes(target, useUnmergedTree)
+            if (nodes.fetchSemanticsNodes().isNotEmpty() && useUnmergedTree) true
+            else runCatching { scroll(screen, target) }.isSuccess
+        }
+        if (first) compose.onAllNodes(target, useUnmergedTree).onFirst().assertExists()
+        else compose.onNode(target, useUnmergedTree).assertExists()
+    }
+
+    private fun tagWithPrefix(prefix: String) = SemanticsMatcher("tag starts with $prefix") {
+        it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+    }
+}

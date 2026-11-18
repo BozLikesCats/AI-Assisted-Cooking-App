@@ -62,6 +62,14 @@ The 2026-11-19 local verification passed 33 backend tests, 134 Android JVM tests
 
 The Phase 4 verification passed 35 backend tests, 137 Android JVM tests, both Debug APK builds and 13 targeted API 36 emulator cases. The two original catalogue recipes passed an additional end-to-end rerun on the final app build. The loopback tests used a simulated Model Studio HTTP transport.
 
+### Phase 5 local live verification
+
+Install the Debug and test APKs on the isolated `Group26_Phase1` API 36 emulator as above. From `backend`, run `python -B phase5_ai_smoke.py preflight --adb <adb-path> --device <emulator-serial>` with the same Python dependencies as the backend. This uses mocked provider replies to check the four real UI paths. The runner owns its loopback listener and adb reverse rule.
+
+Before live mode, the owner verifies the Beijing `qwen3.8-flash` free balance, expiry and effective free-quota-only switch in Model Studio. Run the same command with `live` in the owner's interactive terminal. Enter `FREE` after confirming the checks. The Base URL and API Key use hidden prompts and stay within the process. Live mode uses the production Model Studio transport and one synthetic account in temporary SQLite.
+
+The runner allows one request each in this order: cooking question, preparation checklist, ingredient extraction and recipe step organization. Every Android test must pass before the next starts. The backend also enforces a four-attempt limit for the account and project. An error ends the run. The live report is saved to `backend/build/phase5-live/summary.json` with response metadata and the number of reserved attempts. Its directory marks the single live run. A timed-out or indeterminate attempt is counted. Check the bill and free-balance change in the owner console before final sign-off.
+
 ## Authentication contract
 
 All application routes are under `/v1/`. JSON requests reject unknown outer fields. HTTPS is required outside loopback; secrets never belong in query strings. Errors use `{"detail":"ERROR_CODE"}` and never echo submitted passwords.

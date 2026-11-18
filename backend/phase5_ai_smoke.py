@@ -1,0 +1,270 @@
+"""Run the four Phase 5 Android checks against a local, capped account service."""
+import argparse
+from contextlib import closing
+from getpass import GetPassWarning, getpass
+import json
+import logging
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from threading import Lock, Thread
+import time
+import warnings
+
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
+import httpx
+import uvicorn
+
+from model_api import AI_PATH, DISCOVERY_PATH, MODEL, PREPARATION_PATH, RECIPE_STEPS_PATH, ModelSettings
+from offline_ai_smoke import organized_fixture
+from service import Settings, create_app
+from test_model_api import completion, provider_completion
+
+ROUTES = (AI_PATH, PREPARATION_PATH, DISCOVERY_PATH, RECIPE_STEPS_PATH)
+EMAIL = "phase5@example.com"
+PASSWORD = "phase five fixture"
+QUESTION = "What oven temperature and pan size does this step specify?"
+DESCRIPTION = "I have garlic and onions. Find an Italian dish I can make within 60 minutes."
+RUNNER = "com.group26.aicooking.test/com.group26.aicooking.IsolatedTestRunner"
+TEST = "com.group26.aicooking.account.Phase5AiSmokeTest"
+ENDPOINT = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+SYNTHETIC_KEY = "phase-five-preflight"
+
+
+class OrderedCalls:
+    """A test-only gate. Claim a slot before the request reaches the account routes."""
+    def __init__(self, app):
+        self.app = app
+        self.lock = Lock()
+        self.records = []
+        self.armed = False
+        self.stopped = False
+
+    def arm(self, path):
+        with self.lock:
+            position = len(self.records)
+            if (self.stopped or self.armed or position >= len(ROUTES) or path != ROUTES[position]
+                    or (self.records and self.records[-1]["status"] != 200)):
+                raise RuntimeError("The test call cannot be armed")
+            self.armed = True
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "").rstrip("/")
+        if scope["type"] != "http" or not path.startswith("/v1/ai/"):
+            return await self.app(scope, receive, send)
+        with self.lock:
+            position = len(self.records)
+            allowed = (self.armed and not self.stopped and position < len(ROUTES)
+                       and path == ROUTES[position] and scope["method"] == "POST")
+            if allowed:
+                self.armed = False
+                record = {"operation": path.rsplit("/", 1)[-1], "status": None}
+                self.records.append(record)
+            else:
+                self.stopped = True
+        if not allowed:
+            return await JSONResponse({"detail": "AI_SMOKE_STOPPED"}, status_code=409)(scope, receive, send)
+
+        body = bytearray()
+        started = time.monotonic()
+
+        async def capture(message):
+            if message["type"] == "http.response.start":
+                record["status"] = message["status"]
+                if record["status"] != 200:
+                    self.stopped = True
+            elif message["type"] == "http.response.body":
+                body.extend(message.get("body", b""))
+                if not message.get("more_body", False):
+                    record.update(response_metadata(body))
+                    record["elapsedMs"] = int((time.monotonic() - started) * 1000)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, capture)
+        except BaseException:
+            self.stopped = True
+            raise
+
+
+def response_metadata(body):
+    try:
+        reply = json.loads(body)
+    except (ValueError, UnicodeError):
+        return {}
+    if not isinstance(reply, dict):
+        return {}
+    safe = {
+        name: value for name in ("requestId", "model", "detail")
+        if isinstance(value := reply.get(name), str) and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", value)
+    }
+    if isinstance(usage := reply.get("usage"), dict):
+        safe["usage"] = {name: usage[name] for name in ("inputTokens", "outputTokens")
+                         if type(usage.get(name)) is int and usage[name] >= 0}
+    return safe
+
+
+def preflight_provider(request):
+    if (request.method != "POST" or str(request.url) != ENDPOINT
+            or request.headers.get("Authorization") != f"Bearer {SYNTHETIC_KEY}"):
+        return httpx.Response(400)
+    body = json.loads(request.content)
+    if body["model"] != MODEL or body["stream"]:
+        return httpx.Response(400)
+    payload = json.loads(body["messages"][1]["content"])
+    if payload.get("question") == QUESTION and "350° F" in payload.get("currentInstruction", ""):
+        return httpx.Response(200, json=completion("Preheat the oven to 350°F and use a 9×13-inch baking pan."))
+    if payload.get("title") == "Teriyaki Chicken Casserole" and "steps" in payload:
+        step = payload["steps"][0]
+        return httpx.Response(200, json=provider_completion({"tasks": [{
+            "group": "EQUIPMENT", "action": "READY_TOOL", "text": "Set out the baking pan",
+            "ingredientIds": [], "sources": [{"stepId": step["id"], "quote": "baking pan"}],
+        }]}))
+    if payload == {"description": DESCRIPTION}:
+        return httpx.Response(200, json=provider_completion({
+            "ingredients": [{"name": "garlic", "quote": "garlic"}, {"name": "onions", "quote": "onions"}],
+            "timeLimit": {"minutes": 60, "inclusive": True, "quote": "within 60 minutes"},
+            "cuisine": {"name": "Italian", "quote": "Italian"}, "unapplied": [],
+        }))
+    if payload.get("title") == "Rigatoni with fennel sausage sauce" and "paragraphs" in payload:
+        return organized_fixture(payload)
+    return httpx.Response(400)
+
+
+def seed_account(app, mailbox):
+    with TestClient(app) as client:
+        challenge = client.post("/v1/auth/code", json={"email": EMAIL, "purpose": "register"})
+        challenge.raise_for_status()
+        result = client.post("/v1/auth/register", json={
+            "email": EMAIL, "password": PASSWORD, "challengeId": challenge.json()["challengeId"],
+            "code": mailbox.pop(EMAIL),
+        })
+        result.raise_for_status()
+
+
+def adb(args, *command, timeout=15):
+    return subprocess.run([args.adb, "-s", args.device, *command], check=True, timeout=timeout,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace").stdout
+
+
+def verify_device(args):
+    if not re.fullmatch(r"emulator-\d+", args.device):
+        raise RuntimeError("Select the isolated test emulator")
+    names = adb(args, "emu", "avd", "name").splitlines()
+    if not names or names[0].strip() != "Group26_Phase1" or adb(
+            args, "shell", "getprop", "sys.boot_completed").strip() != "1":
+        raise RuntimeError("The isolated test emulator is not ready")
+    if any(f"tcp:{args.port} " in line for line in adb(args, "reverse", "--list").splitlines()):
+        raise RuntimeError("The test emulator already has a reverse rule for this port")
+
+
+def model_settings(live):
+    if not live:
+        return ModelSettings(ENDPOINT, SYNTHETIC_KEY, 4, 4)
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise RuntimeError("Live mode requires the owner's interactive terminal for hidden input")
+    print(f"Confirm active Beijing {MODEL} free quota, validity and effective free-quota-only protection.")
+    if input("Type FREE to confirm these checks and the zero-spend limit: ").strip() != "FREE":
+        raise RuntimeError("Free quota not confirmed")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", GetPassWarning)
+        base = getpass("Beijing Base URL (hidden): ").strip()
+        key = getpass("Beijing API Key (hidden): ").strip()
+    settings = ModelSettings.environment({
+        "AI_ENABLED": "true", "DASHSCOPE_BASE_URL": base, "DASHSCOPE_API_KEY": key,
+        "AI_DAILY_LIMIT_PER_USER": "4", "AI_DAILY_LIMIT_GLOBAL": "4",
+    })
+    if settings is None:
+        raise RuntimeError("Invalid Beijing endpoint or credential configuration")
+    return settings
+
+
+def run(args, settings, report_file):
+    report = {"mode": args.mode, "requested_model": MODEL, "reserved_attempts": 0, "calls": [], "passed": []}
+    with tempfile.TemporaryDirectory(prefix="group26-phase5-") as directory:
+        database = Path(directory) / "accounts.sqlite3"
+        mailbox = {}
+        transport = httpx.MockTransport(preflight_provider) if args.mode == "preflight" else None
+        app = create_app(Settings(database, secrets.token_urlsafe(40), model=settings),
+                         lambda email, code, _: mailbox.update({email: code}), model_transport=transport)
+        seed_account(app, mailbox)
+        gate = OrderedCalls(app)
+        report["calls"] = gate.records
+        server = uvicorn.Server(uvicorn.Config(gate, host="127.0.0.1", port=args.port,
+                                               access_log=False, timeout_keep_alive=60, lifespan="on"))
+        thread = Thread(target=server.run, daemon=True)
+        reversed_port = False
+        try:
+            thread.start()
+            for _ in range(100):
+                if server.started or not thread.is_alive():
+                    break
+                time.sleep(0.1)
+            if not server.started:
+                raise RuntimeError("Local account service did not start")
+            with httpx.Client(trust_env=False, timeout=3) as local:
+                health = local.get(f"http://127.0.0.1:{args.port}/health")
+                if health.status_code != 200 or health.json().get("status") != "ok":
+                    raise RuntimeError("Local account health check failed")
+            adb(args, "reverse", f"tcp:{args.port}", f"tcp:{args.port}")
+            reversed_port = True
+            for path in ROUTES:
+                operation = path.rsplit("/", 1)[-1]
+                gate.arm(path)
+                print(f"Starting {operation}", flush=True)
+                result = adb(args, "shell", "am", "instrument", "-w", "-r", "-e", "class",
+                             f"{TEST}#{operation}", "-e", "phase5Port", str(args.port), RUNNER, timeout=130)
+                if (gate.stopped or len(gate.records) != len(report["passed"]) + 1
+                        or gate.records[-1]["status"] != 200 or "requestId" not in gate.records[-1]
+                        or not re.search(r"(?m)^OK \(1 test\)\s*$", result)):
+                    if args.mode == "preflight":
+                        print(result)
+                    raise RuntimeError(f"{operation} did not pass; stopping")
+                report["passed"].append(operation)
+                print(f"Passed {operation}", flush=True)
+        finally:
+            gate.stopped = True
+            server.should_exit = True
+            if thread.ident is not None:
+                thread.join(8)
+            with closing(sqlite3.connect(database)) as db:
+                report["reserved_attempts"] = db.execute("SELECT COUNT(*) FROM ai_attempts").fetchone()[0]
+            report_file.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(f"Sanitized report: {report_file}", flush=True)
+            if reversed_port:
+                adb(args, "reverse", "--remove", f"tcp:{args.port}")
+    if len(report["passed"]) != 4 or report["reserved_attempts"] != 4:
+        raise RuntimeError("The four-call result did not reconcile")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("preflight", "live"))
+    parser.add_argument("--adb", required=True)
+    parser.add_argument("--device", required=True)
+    parser.add_argument("--port", type=int, default=18028)
+    args = parser.parse_args()
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    verify_device(args)
+    build = Path(__file__).resolve().parent / "build"
+    build.mkdir(exist_ok=True)
+    settings = model_settings(args.mode == "live")
+    if args.mode == "live":
+        directory = build / "phase5-live"
+        directory.mkdir()
+    else:
+        directory = Path(tempfile.mkdtemp(prefix="phase5-preflight-", dir=build))
+    try:
+        run(args, settings, directory / "summary.json")
+    except (RuntimeError, subprocess.SubprocessError) as error:
+        # Keep the live console free of app output, request text and provider bodies.
+        raise SystemExit(str(error)) from None
+
+
+if __name__ == "__main__":
+    main()
