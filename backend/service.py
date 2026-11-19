@@ -393,7 +393,12 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             if model.settings.expired(clock()):
                 await run_in_threadpool(release_ai, user, body.requestId, reserved_at, day)
                 raise HTTPException(503, "AI_DISABLED")
-            reply = model_reply(await model.complete(data, body.timeoutMs / 1000), body, validate_content)
+            client_timeout = body.timeoutMs / 1000
+            upstream_timeout = min(client_timeout, 25)
+            if body.operation == "prepareRecipe" and client_timeout > 30:
+                # Leave time for the backend response to reach the app.
+                upstream_timeout = min(45, client_timeout - 5)
+            reply = model_reply(await model.complete(data, upstream_timeout), body, validate_content)
             outcome, usage = "OK", reply["usage"]
             return reply
         except ModelFailure as error:

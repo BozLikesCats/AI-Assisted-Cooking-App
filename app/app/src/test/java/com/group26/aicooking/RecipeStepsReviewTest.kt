@@ -69,7 +69,7 @@ class RecipeStepsReviewTest {
             val original = source()
             val model = RecipeReviewViewModel(client { request ->
                 assertEquals(RECIPE_STEPS_PROMPT_VERSION, request.promptVersion)
-                assertEquals(30_000L, request.timeoutMs)
+                assertEquals(60_000L, request.timeoutMs)
                 assertEquals(original.key, request.context.sourceKey)
                 assertEquals(original.version, request.context.sourceVersion)
                 assertNull(request.context.previewId)

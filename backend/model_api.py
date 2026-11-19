@@ -314,6 +314,7 @@ class RecipeStepsContext(AiContext):
 class RecipeStepsRequest(AiRequest):
     operation: Literal["prepareRecipe"]
     promptVersion: Literal["recipe-steps-v1"]
+    timeoutMs: int = Field(default=30_000, gt=0, le=60_000)
     context: RecipeStepsContext
     input: RecipeStepsInput
 
@@ -405,7 +406,7 @@ class ModelStudio:
 
     async def complete(self, data: bytes, timeout_seconds: float) -> bytes:
         try:
-            async with asyncio.timeout(min(timeout_seconds, 25)):
+            async with asyncio.timeout(timeout_seconds):
                 async with self.client.stream("POST", self.settings.endpoint, content=data, timeout=None,
                         headers={"Authorization": f"Bearer {self.settings.key}", "Content-Type": "application/json"}) as response:
                     if response.status_code == 429:

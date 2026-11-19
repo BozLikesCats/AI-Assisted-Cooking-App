@@ -1,6 +1,7 @@
 package com.group26.aicooking.account
 
 import com.group26.aicooking.ai.AI_RESPONSE_LIMIT
+import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
 import com.group26.aicooking.ai.AiFailure
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
@@ -60,11 +61,15 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     private val retrofit = Retrofit.Builder().baseUrl(baseUrl).client(http)
         .addConverterFactory(accountJson.asConverterFactory("application/json".toMediaType())).build()
     private val wire = retrofit.create(AccountWireApi::class.java)
-    private val aiWire by lazy {
+    private val aiWire by lazy { createAiWire(http.callTimeoutMillis.toLong()) }
+    private val recipeStepsWire by lazy { createAiWire(RECIPE_STEPS_TIMEOUT_MS) }
+
+    private fun createAiWire(timeoutMs: Long): AccountWireApi {
         // A one-shot AI request uses a fresh idle connection pool separate from account sync.
         val aiHttp = http.newBuilder().apply {
             connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
-            readTimeout(http.callTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
+            callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
             interceptors().add(0, Interceptor { chain ->
                 val response = chain.proceed(chain.request())
                 try {
@@ -78,7 +83,7 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
                 }
             })
         }.build()
-        retrofit.newBuilder().client(aiHttp).build().create(AccountWireApi::class.java)
+        return retrofit.newBuilder().client(aiHttp).build().create(AccountWireApi::class.java)
     }
     private suspend fun decode(response: Response<ResponseBody>): JsonObject = withContext(Dispatchers.IO) {
         if (!response.isSuccessful) {
@@ -110,7 +115,7 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
             "askCooking" -> aiWire.askCooking("Bearer $token", body)
             "prepareChecklist" -> aiWire.prepareChecklist("Bearer $token", body)
             "extractIngredients" -> aiWire.extractIngredients("Bearer $token", body)
-            "prepareRecipe" -> aiWire.prepareRecipe("Bearer $token", body)
+            "prepareRecipe" -> recipeStepsWire.prepareRecipe("Bearer $token", body)
             else -> throw AiFailure("OPERATION_NOT_AVAILABLE", "This AI feature is unavailable.")
         }
         if (!response.isSuccessful) decode(response)

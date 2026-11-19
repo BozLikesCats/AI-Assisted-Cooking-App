@@ -1,3 +1,4 @@
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
@@ -11,7 +12,7 @@ import uuid
 from fastapi.testclient import TestClient
 import httpx
 
-from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, ModelSettings
+from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, ModelSettings, ModelStudio
 from service import Settings, create_app
 
 
@@ -136,7 +137,7 @@ class ModelApiTest(unittest.TestCase):
         invalid["input"]["paragraphs"][2]["text"] = "Replaced line"
         self.assertEqual(422, self.organize(self.a, invalid).status_code)
         self.assertEqual(422, self.organize(self.a, recipe_steps(context={"sourceKey": "x"})).status_code)
-        self.assertEqual(422, self.organize(self.a, recipe_steps(timeoutMs=60_000)).status_code)
+        self.assertEqual(422, self.organize(self.a, recipe_steps(timeoutMs=60_001)).status_code)
         self.assertEqual(413, self.client.post(RECIPE_STEPS_PATH, headers=self.a,
                                                content=b"x" * (AI_REQUEST_LIMIT + 1)).status_code)
         self.assertEqual([], self.requests)
@@ -198,6 +199,34 @@ class ModelApiTest(unittest.TestCase):
         self.provider = timeout
         self.assertEqual(504, self.organize(self.a).status_code)
         self.assertEqual(10, len(self.requests))
+
+    def test_recipe_deadlines_keep_legacy_clients_and_accept_slower_replies(self):
+        self.client = self.start_client(replace(self.settings, model=replace(self.settings.model, user_limit=3)))
+        self.assertEqual(422, self.ask(self.a, question(timeoutMs=60_000)).status_code)
+        original_complete = ModelStudio.complete
+        upstream_timeouts = []
+        delay = 0.0
+
+        async def scaled_complete(model, data, timeout_seconds):
+            upstream_timeouts.append(timeout_seconds)
+            return await original_complete(model, data, timeout_seconds / 100)
+
+        async def delayed_reply(_):
+            await asyncio.sleep(delay)
+            return httpx.Response(200, json=provider_completion(RECIPE_DRAFT))
+
+        self.provider = delayed_reply
+        with patch.object(ModelStudio, "complete", scaled_complete):
+            for timeout_ms, delay, expected in ((30_000, 0.35, 504), (60_000, 0.35, 200), (60_000, 0.6, 504)):
+                with self.subTest(timeout_ms=timeout_ms, delay=delay):
+                    response = self.organize(self.a, recipe_steps(timeoutMs=timeout_ms))
+                    self.assertEqual(expected, response.status_code, response.text)
+                    if expected == 200:
+                        self.assertEqual(RECIPE_DRAFT, response.json()["content"])
+                    else:
+                        self.assertEqual({"detail": "AI_TIMEOUT"}, response.json())
+        self.assertEqual([25, 45, 45], upstream_timeouts)
+        self.assertEqual(3, len(self.requests))
 
     def test_discovery_validates_before_provider_and_shares_all_route_limits(self):
         self.assertEqual(401, self.discover({}).status_code)

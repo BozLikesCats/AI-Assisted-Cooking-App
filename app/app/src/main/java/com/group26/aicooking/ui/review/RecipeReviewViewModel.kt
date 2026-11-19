@@ -61,7 +61,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
         }
         val revision = state.value.editRevision
         val request = AiRequest(operation = "prepareRecipe", promptVersion = ai.recipeStepsPromptVersion,
-            timeoutMs = if (accountRecipeSteps) 30_000 else 60_000, context = AiContext(sourceKey = input.key,
+            context = AiContext(sourceKey = input.key,
             sourceVersion = input.version, draftRevision = revision), input = buildJsonObject {
             put("title", input.recipe.title); put("rawText", input.rawText)
             putJsonArray("paragraphs") { sourceParagraphs(input.rawText).forEach { paragraph -> add(buildJsonObject { put("id", paragraph.id); put("text", paragraph.text) }) } }

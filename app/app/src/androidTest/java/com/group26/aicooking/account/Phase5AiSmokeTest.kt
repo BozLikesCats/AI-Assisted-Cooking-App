@@ -10,6 +10,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
 import com.group26.aicooking.openRecipeDetails
@@ -115,7 +116,7 @@ class Phase5AiSmokeTest {
         compose.onNodeWithTag("detail-preparation-toggle").performClick()
         scroll("recipe-detail-screen", hasTestTag("detail-organize-steps"))
         compose.onNodeWithTag("detail-organize-steps").performClick()
-        awaitNode("recipe-detail-screen", hasTestTag("detail-review-organized-draft"))
+        awaitNode("recipe-detail-screen", hasTestTag("detail-review-organized-draft"), timeoutMs = RECIPE_STEPS_TIMEOUT_MS + 5_000)
         compose.onNodeWithTag("detail-review-organized-draft").performClick()
         val range = hasText("720–840 seconds", substring = true)
         compose.onNodeWithTag("organized-recipe-preview").performScrollToNode(range)
@@ -172,8 +173,9 @@ class Phase5AiSmokeTest {
         compose.onNodeWithTag(screen).performScrollToNode(target)
     }
 
-    private fun awaitNode(screen: String, target: SemanticsMatcher, useUnmergedTree: Boolean = false, first: Boolean = false) {
-        compose.waitUntil(35_000) {
+    private fun awaitNode(screen: String, target: SemanticsMatcher, useUnmergedTree: Boolean = false, first: Boolean = false,
+        timeoutMs: Long = 35_000) {
+        compose.waitUntil(timeoutMs) {
             val nodes = compose.onAllNodes(target, useUnmergedTree)
             if (nodes.fetchSemanticsNodes().isNotEmpty() && useUnmergedTree) true
             else runCatching { scroll(screen, target) }.isSuccess

@@ -7,6 +7,7 @@ import java.util.UUID
 const val AI_PROMPT_VERSION = "w6-text-v1"
 const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
 const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v1"
+internal const val RECIPE_STEPS_TIMEOUT_MS = 60_000L
 const val AI_RESPONSE_LIMIT = 262_144L
 
 @Serializable
@@ -27,7 +28,7 @@ data class AiRequest(
     val retryOfRequestId: String? = null,
     val operation: String,
     val promptVersion: String = AI_PROMPT_VERSION,
-    val timeoutMs: Long = if (operation == "prepareRecipe") 60_000 else 30_000,
+    val timeoutMs: Long = if (operation == "prepareRecipe") RECIPE_STEPS_TIMEOUT_MS else 30_000,
     val context: AiContext,
     val input: JsonObject,
 )

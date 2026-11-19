@@ -1,6 +1,8 @@
 """Run the four Phase 5 Android checks against a local, capped account service."""
 import argparse
+import asyncio
 from contextlib import closing
+from functools import partial
 from getpass import GetPassWarning, getpass
 import json
 import logging
@@ -124,7 +126,7 @@ def preparation_outcome(instrumentation_output):
     return outcomes[0] if len(outcomes) == 1 else "unavailable"
 
 
-def preflight_provider(request):
+async def preflight_provider(request, *, recipe_delay=0):
     if (request.method != "POST" or str(request.url) != ENDPOINT
             or request.headers.get("Authorization") != f"Bearer {SYNTHETIC_KEY}"):
         return httpx.Response(400)
@@ -148,6 +150,8 @@ def preflight_provider(request):
             "cuisine": {"name": "Italian", "quote": "Italian"}, "unapplied": [],
         }))
     if payload.get("title") == "Rigatoni with fennel sausage sauce" and "paragraphs" in payload:
+        if recipe_delay:
+            await asyncio.sleep(recipe_delay)
         return organized_fixture(payload)
     return httpx.Response(400)
 
@@ -203,10 +207,12 @@ def model_settings(live, *, attempt_limit=len(ROUTES)):
 def run(args, settings, report_file, routes):
     report = {"mode": args.mode, "scope": "recipe_only" if routes == RECIPE_ONLY_ROUTES else "full",
               "requested_model": MODEL, "reserved_attempts": 0, "calls": [], "passed": []}
+    if args.recipe_delay:
+        report["recipe_delay_seconds"] = args.recipe_delay
     with tempfile.TemporaryDirectory(prefix="group26-phase5-") as directory:
         database = Path(directory) / "accounts.sqlite3"
         mailbox = {}
-        transport = httpx.MockTransport(preflight_provider) if args.mode == "preflight" else None
+        transport = httpx.MockTransport(partial(preflight_provider, recipe_delay=args.recipe_delay)) if args.mode == "preflight" else None
         app = create_app(Settings(database, secrets.token_urlsafe(40), model=settings),
                          lambda email, code, _: mailbox.update({email: code}), model_transport=transport)
         seed_account(app, mailbox)
@@ -272,7 +278,10 @@ def main():
     parser.add_argument("--device", required=True)
     parser.add_argument("--port", type=int, default=18028)
     parser.add_argument("--recipe-only", action="store_true", help="Verify recipe steps with one reserved attempt")
+    parser.add_argument("--recipe-delay", type=int, default=0, metavar="SECONDS", help="Delay the simulated recipe reply in preflight")
     args = parser.parse_args()
+    if not 0 <= args.recipe_delay <= 60 or (args.recipe_delay and args.mode != "preflight"):
+        parser.error("--recipe-delay accepts 0 to 60 seconds in preflight mode only")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     routes = RECIPE_ONLY_ROUTES if args.recipe_only else ROUTES
     live = args.mode == "live"
