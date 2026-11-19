@@ -18,12 +18,34 @@ import org.junit.Before
 import org.junit.After
 import org.junit.Test
 import java.io.File
+import java.security.MessageDigest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogRecipeDataSourceTest {
     @Before fun setup() { Dispatchers.setMain(Dispatchers.Unconfined) }
     @After fun cleanup() { Dispatchers.resetMain() }
     private val source = CatalogRecipeDataSource()
+
+    @Test fun bilingualSnapshotCoversAllCatalogueStepsAndSearchesTheSameRecipeIds() = runBlocking {
+        val recipes = source.getRecipes()
+        val raw = checkNotNull(javaClass.getResourceAsStream("/themealdb/catalog.json"))
+            .bufferedReader().use { it.readText().replace("\r\n", "\n") }
+        val fingerprint = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(fingerprint, CatalogTranslations.sourceFingerprint())
+        assertEquals(recipes.map { it.id.removePrefix("themealdb-") }.toSet(), CatalogTranslations.recipeIds())
+        recipes.forEach { recipe ->
+            val instructions = recipeInstructionParagraphs(recipe.rawInstructions.orEmpty())
+            assertTrue("Incomplete translations for ${recipe.id}", instructions.all {
+                CatalogTranslations.coversInstruction(recipe.id, it.text)
+            })
+        }
+        val ids = source.findByName("Garides Saganaki").map { it.id }
+        assertEquals(listOf("themealdb-52764"), ids)
+        assertEquals(ids, source.findByName("希腊番茄奶酪烩虾").map { it.id })
+        assertEquals("tomato", CatalogTranslations.canonicalIngredient("番茄", listOf("tomato")))
+        assertEquals("Italian", CatalogTranslations.canonicalName("意大利菜", PreferenceOptions.cuisines))
+    }
 
     @Test fun completeSnapshotHasValidAttributesAndExportsEveryDietDecision() = runBlocking {
         val recipes = source.getRecipes()

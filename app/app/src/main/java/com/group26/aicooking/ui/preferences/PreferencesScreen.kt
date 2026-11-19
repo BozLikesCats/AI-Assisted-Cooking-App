@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.preferences
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -58,10 +60,10 @@ fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Un
     if (showExitDialog) AlertDialog(
         modifier = Modifier.testTag("preferences-exit-dialog"),
         onDismissRequest = { if (!state.isSaving) { showExitDialog = false; leaveAfterSave = false } },
-        title = { Text("Save your changes?") },
+        title = { Text(stringResource(R.string.preferences_save_changes_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("You changed your preferences. Save them before leaving?")
+                Text(stringResource(R.string.preferences_save_changes_message))
                 state.saveError?.let { Text(it, Modifier.testTag("preferences-exit-error")
                     .semantics { liveRegion = LiveRegionMode.Polite }) }
             }
@@ -71,7 +73,7 @@ fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Un
                 Button({ leaveAfterSave = true; onEvent(PreferencesEvent.Save) },
                     Modifier.fillMaxWidth().testTag("preferences-save-exit"),
                     enabled = state.canEdit && state.hasChanges) {
-                    Text(if (state.isSaving) "Saving…" else "Save & leave")
+                    Text(stringResource(if (state.isSaving) R.string.action_saving else R.string.preferences_save_leave))
                 }
                 OutlinedButton({
                     onEvent(PreferencesEvent.DiscardChanges)
@@ -79,11 +81,11 @@ fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Un
                     leaveAfterSave = false
                     onBack()
                 }, Modifier.fillMaxWidth().testTag("preferences-discard-exit"), enabled = state.canEdit) {
-                    Text("Leave without saving")
+                    Text(stringResource(R.string.preferences_leave_without_saving))
                 }
                 TextButton({ showExitDialog = false; leaveAfterSave = false },
                     Modifier.fillMaxWidth().testTag("preferences-keep-editing"), enabled = !state.isSaving) {
-                    Text("Keep editing")
+                    Text(stringResource(R.string.personal_keep_editing))
                 }
             }
         },
@@ -98,12 +100,12 @@ fun PreferencesLoadingScreen(state: PreferencesUiState, onRetry: () -> Unit) {
         if (state.loadStatus == PreferencesLoadStatus.ERROR) item {
             Column(Modifier.testTag("preferences-load-error").semantics { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                EmptyState("Preferences could not be loaded", state.loadError.orEmpty())
-                PrimaryAction("Try again", onRetry, Modifier.testTag("preferences-load-retry"))
+                EmptyState(stringResource(R.string.preferences_load_failed), state.loadError.orEmpty())
+                PrimaryAction(stringResource(R.string.preferences_try_again), onRetry, Modifier.testTag("preferences-load-retry"))
             }
         } else item {
             Box(Modifier.testTag("preferences-loading").semantics { liveRegion = LiveRegionMode.Polite }) {
-                LoadingState("Loading your preferences…")
+                LoadingState(stringResource(R.string.preferences_loading))
             }
         }
     }
@@ -154,34 +156,36 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                 PreferenceGrid(PreferenceOptions.diets, selected = { it in state.draft.diets }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIET, it))
                 }
-                if ("High protein" in state.draft.diets) Text("High protein: at least 20 g per serving.",
+                if ("High protein" in state.draft.diets) Text(stringResource(R.string.preferences_high_protein_note),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if ("Low calorie" in state.draft.diets) Text("Low calorie: up to 400 kcal per serving.",
+                if ("Low calorie" in state.draft.diets) Text(stringResource(R.string.preferences_low_calorie_note),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if ("Halal-friendly" in state.draft.diets) Text("Halal-friendly is not a certification.",
+                if ("Halal-friendly" in state.draft.diets) Text(stringResource(R.string.preferences_halal_note),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
             PreferenceSection("Cuisines") {
                 OutlinedTextField(cuisineSearch, { cuisineSearch = it }, Modifier.fillMaxWidth().testTag("cuisine-search"),
-                    label = { Text("Search cuisines") }, singleLine = true, enabled = state.canEdit)
+                    label = { Text(stringResource(R.string.preferences_search_cuisines)) }, singleLine = true, enabled = state.canEdit)
                 val options = PreferenceOptions.cuisines.filter { cuisine ->
-                    if (cuisineSearch.isNotBlank()) cuisine.contains(cuisineSearch.trim(), true)
+                    if (cuisineSearch.isNotBlank()) cuisine.contains(cuisineSearch.trim(), true) ||
+                        com.group26.aicooking.data.remote.themealdb.CatalogTranslations.label(cuisine).contains(cuisineSearch.trim())
                     else showAllCuisines || cuisine in PreferenceOptions.cuisines.take(5) || cuisine in state.draft.cuisines
                 }
                 PreferenceGrid(options, selected = { it in state.draft.cuisines }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.CUISINE, it))
                 }
-                if (options.isEmpty()) Text("No cuisines match your search.")
+                if (options.isEmpty()) Text(stringResource(R.string.preferences_no_cuisine_match))
                 if (cuisineSearch.isBlank()) TextButton({ showAllCuisines = !showAllCuisines }) {
-                    Text(if (showAllCuisines) "Show fewer cuisines" else "Show all ${PreferenceOptions.cuisines.size} cuisines")
+                    Text(if (showAllCuisines) stringResource(R.string.preferences_show_fewer_cuisines)
+                        else stringResource(R.string.preferences_show_all_cuisines, PreferenceOptions.cuisines.size))
                 }
             }
         }
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.hasChanges && !state.isSaving) Text("You have unsaved changes.",
+                if (state.hasChanges && !state.isSaving) Text(stringResource(R.string.preferences_unsaved_changes),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button({ onEvent(PreferencesEvent.Save) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("preferences-save")
                     .semantics { liveRegion = LiveRegionMode.Polite },
@@ -189,11 +193,12 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                     shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(16.dp)) {
                     Icon(Icons.Default.Check, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (state.isSaving) "Saving…" else "Save preferences", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(if (state.isSaving) R.string.action_saving else R.string.preferences_save),
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 TextButton({ onEvent(PreferencesEvent.Reset) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .testTag("preferences-clear"), enabled = state.canEdit) {
-                    Text("Clear selections", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.preferences_clear), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -209,7 +214,7 @@ private fun PreferenceSection(title: String, content: @Composable () -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(title, Modifier.semantics { heading() },
+            Text(appLabel(title), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
             content()
         }
@@ -248,7 +253,7 @@ private fun PreferenceTile(label: String, selected: Boolean, modifier: Modifier 
         border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)) {
         Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(
+            Text(appLabel(catalogLabel(label)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
                 color = if (selected) colors.onPrimary else colors.onSurface)
             if (singleChoice) {

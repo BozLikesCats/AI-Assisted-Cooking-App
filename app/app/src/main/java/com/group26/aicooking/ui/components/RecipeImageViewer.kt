@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -64,10 +66,10 @@ private fun RecipeImageViewer(recipe: Recipe, onClose: () -> Unit) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(recipe.title, Modifier.weight(1f).semantics { heading() },
+                    Text(recipeTitle(recipe), Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     IconButton(onClose, Modifier.size(48.dp).testTag("recipe-image-close")) {
-                        Icon(Icons.Default.Close, "Close image")
+                        Icon(Icons.Default.Close, stringResource(R.string.detail_close_image))
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
@@ -102,9 +104,9 @@ private fun RecipeImageViewer(recipe: Recipe, onClose: () -> Unit) {
                     Text("${(scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
                     IconButton({ transform(scale * 1.5f, offset * 1.5f) }, enabled = scale < 5f,
                         modifier = Modifier.size(48.dp).testTag("recipe-image-zoom-in")) {
-                        Icon(Icons.Default.Add, "Zoom in")
+                        Icon(Icons.Default.Add, stringResource(R.string.detail_zoom_in))
                     }
-                    TextButton({ transform(1f, Offset.Zero) }, Modifier.testTag("recipe-image-fit")) { Text("Fit") }
+                    TextButton({ transform(1f, Offset.Zero) }, Modifier.testTag("recipe-image-fit")) { Text(stringResource(R.string.detail_fit_image)) }
                 }
             }
         }

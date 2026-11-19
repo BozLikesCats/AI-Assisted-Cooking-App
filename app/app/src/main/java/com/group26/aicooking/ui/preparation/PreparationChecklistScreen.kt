@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.preparation
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,8 +57,8 @@ fun PreparationChecklistRoute(model: PreparationChecklistViewModel, review: Reci
     if (reviewState.replacementForId == state.previewId && reviewState.replacementOfId != null && state.starting) {
         val id = checkNotNull(state.previewId)
         val activeId = checkNotNull(reviewState.replacementOfId)
-        ConfirmationDialog("Replace the current cooking session?",
-            "Starting this recipe resets your current cooking progress and cancels its timer. Cancel keeps this checklist and your current cooking progress.", "Replace & start", {
+        ConfirmationDialog(stringResource(R.string.review_replace_session_title),
+            stringResource(R.string.preparation_replace_session_message), stringResource(R.string.review_replace_start), {
                 if (review.state.value.pending?.previewId == id && review.state.value.replacementOfId == activeId) handoff(activeId)
             }, { review.cancelReplacement(keepPending = true); model.handoffCancelled() })
     }
@@ -74,10 +76,10 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(state.snapshot?.recipe?.title.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                        Text("${state.ready} of ${state.items.size} ready", Modifier.testTag("preparation-progress")
+                        Text(stringResource(R.string.ui_of_ready, state.ready, state.items.size), Modifier.testTag("preparation-progress")
                             .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary)
-                        Text("Check your ingredients and tasks before cooking. Timers start separately.", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.preparation_intro), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 handoffNotice?.let { notice -> item { Text(notice, color = MaterialTheme.colorScheme.error) } }
@@ -87,7 +89,7 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                         item(key = group.name) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
-                                    Text("${group.label} (${items.size})", Modifier.fillMaxWidth().padding(16.dp).semantics { heading() },
+                                    Text(stringResource(R.string.preparation_group_count, appLabel(group.label), items.size), Modifier.fillMaxWidth().padding(16.dp).semantics { heading() },
                                         style = MaterialTheme.typography.titleLarge)
                                 }
                                 if (group == ChecklistGroup.INGREDIENTS) {
@@ -104,15 +106,15 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.ShoppingCart, null, Modifier.size(28.dp))
                                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text("Add missing ingredients", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                                Text("Select items to add to Shopping", style = MaterialTheme.typography.bodyMedium,
+                                                Text(stringResource(R.string.preparation_add_missing_ingredients), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                Text(stringResource(R.string.preparation_select_shopping_items), style = MaterialTheme.typography.bodyMedium,
                                                     color = if (enabled) colors.onSurfaceVariant else LocalContentColor.current)
                                             }
                                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(24.dp))
                                         }
                                     }
                                     if (shoppingState.status == ContentStatus.ERROR)
-                                        TextButton(onReloadShopping, Modifier.testTag("preparation-shopping-reload")) { Text("Retry loading shopping list") }
+                                        TextButton(onReloadShopping, Modifier.testTag("preparation-shopping-reload")) { Text(stringResource(R.string.preparation_retry_shopping)) }
                                 }
                             }
                         }
@@ -123,7 +125,7 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                     }
                 }
             }
-            if (state.canChange) AiAssistantButton("Open AI preparation suggestions", { showSuggestions = true },
+            if (state.canChange) AiAssistantButton(stringResource(R.string.ui_open_ai_preparation_suggestions), { showSuggestions = true },
                 Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("preparation-ai-open"))
         }
         ActionFooter {
@@ -131,8 +133,8 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                 FlowRow(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 1 else 2,
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryAction("Add task", { model.openEditor() }, Modifier.weight(1f).testTag("preparation-add"), enabled = state.canChange)
-                    PrimaryAction("Start cooking", { onStart(false) }, Modifier.weight(1f).testTag("preparation-start"), enabled = state.canChange)
+                    SecondaryAction(stringResource(R.string.preparation_add_task), { model.openEditor() }, Modifier.weight(1f).testTag("preparation-add"), enabled = state.canChange)
+                    PrimaryAction(stringResource(R.string.preparation_start_cooking), { onStart(false) }, Modifier.weight(1f).testTag("preparation-start"), enabled = state.canChange)
                 }
             }
         }
@@ -141,10 +143,10 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
         val selected = state.shoppingEntriesToAdd(shoppingState.items)
         val canAdd = state.canChange && shoppingState.canChange && selected.isNotEmpty()
         AlertDialog(onDismissRequest = model::closeShoppingSelection,
-            title = { Text("Add missing ingredients") },
+            title = { Text(stringResource(R.string.preparation_add_missing_ingredients)) },
             text = { Column(Modifier.testTag("preparation-shopping-picker").verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Select only ingredients you need to buy. Adding them does not mark them ready for cooking.")
+                Text(stringResource(R.string.preparation_shopping_selection_hint))
                 state.shoppingCandidates.forEach { entry ->
                     val inShopping = shoppingItemFor(entry, shoppingState.items) != null
                     val enabled = state.canChange && shoppingState.canChange && !inShopping
@@ -156,26 +158,26 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                         .heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked, null, enabled = enabled)
                         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(entry.name, style = MaterialTheme.typography.bodyLarge, color = textColor)
+                            Text(shoppingEntryName(entry), style = MaterialTheme.typography.bodyLarge, color = textColor)
                             Text(entry.amountLabel, style = MaterialTheme.typography.bodyMedium, color = textColor)
                         }
                     }
                 }
             } },
             confirmButton = { TextButton(onAddMissing, Modifier.testTag("preparation-shopping-add-selected"), enabled = canAdd) {
-                Text("Add selected (${selected.size})")
+                Text(stringResource(R.string.ui_add_selected, selected.size))
             } },
-            dismissButton = { TextButton(model::closeShoppingSelection) { Text("Cancel") } })
+            dismissButton = { TextButton(model::closeShoppingSelection) { Text(stringResource(R.string.personal_cancel)) } })
     }
     if (state.confirmStart) AlertDialog(onDismissRequest = model::dismissStart,
-        title = { Text("Start cooking now?") }, text = {
+        title = { Text(stringResource(R.string.preparation_start_now_title)) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.remaining > 0) Text("${state.remaining} checklist items are not marked ready.")
+                if (state.remaining > 0) Text(stringResource(R.string.ui_checklist_items_are_not_marked_ready, state.remaining))
                 if (state.generation == ChecklistGeneration.GENERATING)
-                    Text("AI suggestions are still being generated. Starting now stops that request.")
+                    Text(stringResource(R.string.preparation_ai_still_generating))
             }
-        }, confirmButton = { TextButton({ onStart(true) }, Modifier.testTag("preparation-start-anyway")) { Text("Start anyway") } },
-        dismissButton = { TextButton(model::dismissStart) { Text("Keep preparing") } })
+        }, confirmButton = { TextButton({ onStart(true) }, Modifier.testTag("preparation-start-anyway")) { Text(stringResource(R.string.preparation_start_anyway)) } },
+        dismissButton = { TextButton(model::dismissStart) { Text(stringResource(R.string.preparation_keep_preparing)) } })
     if (showSuggestions && previewId != null && state.canChange) {
         val dismiss = {
             model.dismissSuggestions(previewId)
@@ -186,17 +188,20 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
         }
     }
     state.editor?.let { editor ->
-        AlertDialog(onDismissRequest = model::closeEditor, title = { Text(if (editor.id == null) "Add task" else "Edit task") },
+        AlertDialog(onDismissRequest = model::closeEditor, title = { Text(stringResource(if (editor.id == null) R.string.preparation_add_task else R.string.preparation_edit_task)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (editor.id == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(ChecklistGroup.PREPARATION, ChecklistGroup.EQUIPMENT).forEach { group ->
-                        FilterChip(editor.group == group, { model.editGroup(group) }, { Text(group.label) })
+                        FilterChip(editor.group == group, { model.editGroup(group) }, { Text(appLabel(group.label)) })
                     }
                 }
-                OutlinedTextField(editor.text, model::editText, Modifier.fillMaxWidth().testTag("preparation-task-text"),
-                    label = { Text("Task") }, supportingText = { Text(editor.error ?: "Up to 200 characters") }, isError = editor.error != null)
-            } }, confirmButton = { TextButton(model::saveEditor, Modifier.testTag("preparation-save")) { Text("Save") } },
-            dismissButton = { TextButton(model::closeEditor) { Text("Cancel") } })
+                val originalItem = (state.items + state.pendingSuggestions.orEmpty()).firstOrNull { it.id == editor.id }
+                val text = if (chineseUi() && originalItem?.edited == false && originalItem.text == editor.text)
+                    originalItem.textZh ?: editor.text else editor.text
+                OutlinedTextField(text, model::editText, Modifier.fillMaxWidth().testTag("preparation-task-text"),
+                    label = { Text(stringResource(R.string.preparation_task_label)) }, supportingText = { Text(editor.error ?: "Up to 200 characters") }, isError = editor.error != null)
+            } }, confirmButton = { TextButton(model::saveEditor, Modifier.testTag("preparation-save")) { Text(stringResource(R.string.action_save)) } },
+            dismissButton = { TextButton(model::closeEditor) { Text(stringResource(R.string.personal_cancel)) } })
     }
 }
 
@@ -214,10 +219,10 @@ private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model:
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("AI preparation suggestions", Modifier.weight(1f).semantics { heading() },
+                Text(stringResource(R.string.ui_ai_preparation_suggestions), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
                 IconButton(onDismiss, Modifier.testTag("preparation-ai-close")) {
-                    Icon(Icons.Default.Close, "Close preparation suggestions")
+                    Icon(Icons.Default.Close, stringResource(R.string.ui_close_preparation_suggestions))
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("preparation-suggestions-list"),
@@ -226,16 +231,16 @@ private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model:
                     Column(Modifier.testTag("preparation-generation")
                         .semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         when (state.generation) {
-                            ChecklistGeneration.NOT_STARTED -> Text("Generate preparation tasks and equipment suggestions from this reviewed recipe.")
+                            ChecklistGeneration.NOT_STARTED -> Text(stringResource(R.string.ui_generate_preparation_tasks_and_equipment_suggestions))
                             ChecklistGeneration.GENERATING -> {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                                Text("Generating preparation suggestions…")
+                                Text(stringResource(R.string.preparation_generating))
                             }
                             ChecklistGeneration.READY -> Text(when {
-                                state.suggestedCount == 0 -> "No additional preparation tasks found"
-                                state.pendingSuggestions == null -> "Suggestions added to the checklist."
-                                suggestions.isEmpty() -> "All suggestions removed."
-                                else -> "Review AI suggestions and their sources. You can edit or remove them."
+                                state.suggestedCount == 0 -> stringResource(R.string.preparation_no_extra_tasks)
+                                state.pendingSuggestions == null -> stringResource(R.string.language_preparation_added)
+                                suggestions.isEmpty() -> stringResource(R.string.language_preparation_removed)
+                                else -> stringResource(R.string.preparation_review_suggestions)
                             })
                             else -> state.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
@@ -244,18 +249,18 @@ private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model:
                             model::generate, Modifier.testTag("preparation-generate"))
                         if (state.generation == ChecklistGeneration.UNAVAILABLE && onSettings != null) {
                             TextButton({ onDismiss(); onSettings() }, Modifier.testTag("preparation-settings")) {
-                                Text("Open Settings")
+                                Text(stringResource(R.string.preparation_open_settings))
                             }
                         }
                         if (state.generation in setOf(ChecklistGeneration.FAILED, ChecklistGeneration.CANCELLED) &&
-                            !state.canGenerate) Text("You can finish this checklist manually.", style = MaterialTheme.typography.bodySmall)
+                            !state.canGenerate) Text(stringResource(R.string.preparation_manual_fallback), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 listOf(ChecklistGroup.PREPARATION, ChecklistGroup.EQUIPMENT).forEach { group ->
                     val items = suggestions.filter { it.group == group }
                     if (items.isNotEmpty()) {
                         item(key = group.name) {
-                            Text(group.label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                            Text(appLabel(group.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         }
                         items.forEach { item -> item(key = item.id) {
                             PreparationItem(item, state, { model.openEditor(item.id) }, { model.delete(item.id) })
@@ -291,27 +296,38 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(item.text, style = MaterialTheme.typography.bodyLarge)
-                    item.amount?.let { Text(it.ifBlank { "Amount not specified" }, style = MaterialTheme.typography.bodyMedium) }
+                    val text = when {
+                        item.group == ChecklistGroup.INGREDIENTS -> catalogLabel(item.text)
+                        chineseUi() && !item.edited -> item.textZh ?: item.text
+                        else -> item.text
+                    }
+                    Text(text, style = MaterialTheme.typography.bodyLarge)
+                    item.amount?.let { Text(catalogLabel(it).ifBlank { stringResource(R.string.shopping_amount_unspecified) },
+                        style = MaterialTheme.typography.bodyMedium) }
                 }
             }
             if (item.group != ChecklistGroup.INGREDIENTS) {
-                Text(if (item.originalSuggestion == null) "Added by you" else if (item.edited) "AI suggested · Edited by you" else "AI suggested",
+                Text(stringResource(when { item.originalSuggestion == null -> R.string.preparation_added_by_you; item.edited -> R.string.preparation_ai_suggested_edited; else -> R.string.preparation_ai_suggested }),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onEdit, Modifier.testTag("preparation-edit-${item.id}"), enabled = state.canChange) { Text("Edit") }
-                    TextButton(onDelete, Modifier.testTag("preparation-delete-${item.id}"), enabled = state.canChange) { Text("Remove") }
+                    TextButton(onEdit, Modifier.testTag("preparation-edit-${item.id}"), enabled = state.canChange) { Text(stringResource(R.string.action_edit)) }
+                    TextButton(onDelete, Modifier.testTag("preparation-delete-${item.id}"), enabled = state.canChange) { Text(stringResource(R.string.personal_remove)) }
                     if (item.sources.isNotEmpty()) TextButton({ sourceExpanded = !sourceExpanded },
                         Modifier.testTag("preparation-source-${item.id}").semantics { stateDescription = if (sourceExpanded) "Expanded" else "Collapsed" }) {
-                        Text(if (sourceExpanded) "Hide source" else "View source")
+                        Text(stringResource(if (sourceExpanded) R.string.preparation_hide_source else R.string.preparation_view_source))
                     }
                 }
                 if (sourceExpanded) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (item.edited) Text("Original suggestion: ${item.originalSuggestion}", style = MaterialTheme.typography.bodySmall)
+                    if (item.edited) {
+                        val original = if (chineseUi()) item.textZh ?: item.originalSuggestion else item.originalSuggestion
+                        Text(stringResource(R.string.preparation_original_suggestion, original.orEmpty()), style = MaterialTheme.typography.bodySmall)
+                    }
                     item.sources.forEach { source ->
                         val index = state.snapshot?.recipe?.steps?.indexOfFirst { it.id == source.stepId } ?: -1
-                        Text("Step ${index + 1}: ${source.quote}", style = MaterialTheme.typography.bodyMedium)
-                        state.snapshot?.recipe?.steps?.getOrNull(index)?.let { Text(it.instruction, style = MaterialTheme.typography.bodySmall) }
+                        Text(stringResource(R.string.ui_step, index + 1, source.quote), style = MaterialTheme.typography.bodyMedium)
+                        state.snapshot?.let { snapshot -> snapshot.recipe.steps.getOrNull(index)?.let {
+                            Text(stepInstruction(it, snapshot.originalRecipe?.id ?: snapshot.recipe.id), style = MaterialTheme.typography.bodySmall)
+                        } }
                     }
                 }
             }

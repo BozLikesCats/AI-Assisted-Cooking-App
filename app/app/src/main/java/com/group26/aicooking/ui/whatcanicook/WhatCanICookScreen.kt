@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.whatcanicook
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,7 +58,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = if (state.discoveryEnabled) 88.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "heading") {
-                Text("Choose ingredients", Modifier.semantics { heading() },
+                Text(stringResource(R.string.browse_choose_ingredients), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif,
                         fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp))
             }
@@ -76,17 +78,17 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                 Surface(shape = RoundedCornerShape(20.dp), color = colors.surface,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Your ingredients", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                        if (state.ingredients.isEmpty()) Text("No ingredients added yet.", style = MaterialTheme.typography.bodyMedium,
+                        Text(stringResource(R.string.ingredients_your_list), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        if (state.ingredients.isEmpty()) Text(stringResource(R.string.ingredients_none_added), style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant)
                         else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             state.ingredients.forEach { ingredient ->
                                 IngredientTag(ingredient) { onEvent(IngredientsEvent.Remove(ingredient)) }
                             }
                         }
-                        PrimaryAction("Find recipes", { focus.clearFocus(); onEvent(IngredientsEvent.Find) },
+                        PrimaryAction(stringResource(R.string.ingredients_find_recipes), { focus.clearFocus(); onEvent(IngredientsEvent.Find) },
                             Modifier.testTag("find-ingredient-recipes"), enabled = state.ingredients.isNotEmpty() && !state.loading)
-                        SecondaryAction("Shuffle recipes", { onEvent(IngredientsEvent.Shuffle) }, Modifier.testTag("refresh-ingredient-recipes"),
+                        SecondaryAction(stringResource(R.string.browse_shuffle_recipes), { onEvent(IngredientsEvent.Shuffle) }, Modifier.testTag("refresh-ingredient-recipes"),
                             enabled = state.searchOrigin == IngredientSearchOrigin.MANUAL && !state.loading && state.results != null &&
                                 (state.results.size > 1 || state.unverified.size > 1))
                     }
@@ -103,23 +105,23 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         if (preferences.flavors.isNotEmpty()) add("Flavor: ${preferences.flavors.sorted().joinToString()}")
                         if (preferences.difficulties.isNotEmpty()) add("Difficulty: ${preferences.difficulties.sorted().joinToString()}")
                     }
-                    if (conditions.isNotEmpty()) Text("Saved conditions: ${conditions.joinToString("; ")}", Modifier.testTag("ingredient-preferences"))
+                    if (conditions.isNotEmpty()) Text(stringResource(R.string.ingredients_saved_conditions, conditions.joinToString("; ")), Modifier.testTag("ingredient-preferences"))
                     if (state.searchConditions.active) {
                         val temporary = listOfNotNull(state.searchConditions.cuisine, state.searchConditions.timeLabel)
-                        Text("This search · ${temporary.joinToString(" · ")}", Modifier.testTag("ingredient-search-conditions"))
+                        Text(stringResource(R.string.ui_this_search, temporary.joinToString(" · ")), Modifier.testTag("ingredient-search-conditions"))
                         FlowRow {
                             TextButton({
                                 showAssistant = true
                                 onEvent(IngredientsEvent.EditSearchConditions)
-                            }, Modifier.testTag("edit-ingredient-search-conditions")) { Text("Edit conditions") }
+                            }, Modifier.testTag("edit-ingredient-search-conditions")) { Text(stringResource(R.string.ui_edit_conditions)) }
                             TextButton({ onEvent(IngredientsEvent.ClearSearchConditions) },
-                                Modifier.testTag("clear-ingredient-search-conditions")) { Text("Clear conditions") }
+                                Modifier.testTag("clear-ingredient-search-conditions")) { Text(stringResource(R.string.ui_clear_conditions)) }
                         }
                     }
                     if (state.searchOrigin == IngredientSearchOrigin.MANUAL) SearchPreferenceNotices(state)
                     if (preferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" })
-                        Text("Ingredient rules are limited and do not provide dietary or religious certification.", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onPreferences, Modifier.testTag("edit-ingredient-preferences")) { Text("Edit preferences") }
+                        Text(stringResource(R.string.ui_ingredient_rules_are_limited_and_do_not_provide_diet), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onPreferences, Modifier.testTag("edit-ingredient-preferences")) { Text(stringResource(R.string.action_edit_preferences)) }
                 }
             }
             if (!state.discoveryEnabled) {
@@ -129,7 +131,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Add with AI or voice",
+                            Text(stringResource(R.string.ingredients_add_with_ai_voice),
                                 Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                                 color = colors.primary)
                             Icon(if (showAssistant) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -147,7 +149,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
         }
         if (state.discoveryEnabled) {
             AiAssistantButton(
-                description = "Find recipes with AI",
+                description = stringResource(R.string.ui_find_recipes_with_ai),
                 onClick = {
                     focus.clearFocus()
                     showAssistant = true
@@ -179,10 +181,10 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                     Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
                         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("Find recipes with AI", Modifier.weight(1f).semantics { heading() },
+                            Text(stringResource(R.string.ui_find_recipes_with_ai), Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleLarge)
                             IconButton(dismiss, Modifier.testTag("ingredient-discovery-close")) {
-                                Icon(Icons.Default.Close, "Close AI recipe search")
+                                Icon(Icons.Default.Close, stringResource(R.string.ui_close_ai_recipe_search))
                             }
                         }
                         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ingredient-discovery-list"),
@@ -199,14 +201,14 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                                         state.message?.let { Notice(it) }
                                         if (state.searchConditions.active) {
                                             val conditions = listOfNotNull(state.searchConditions.cuisine, state.searchConditions.timeLabel)
-                                            Text("This search · ${conditions.joinToString(" · ")}",
+                                            Text(stringResource(R.string.ui_this_search, conditions.joinToString(" · ")),
                                                 Modifier.testTag("ingredient-discovery-conditions"))
-                                            TextButton({ onEvent(IngredientsEvent.EditSearchConditions) }) { Text("Edit conditions") }
+                                            TextButton({ onEvent(IngredientsEvent.EditSearchConditions) }) { Text(stringResource(R.string.ui_edit_conditions)) }
                                         }
                                         SearchPreferenceNotices(state)
                                         if (state.results != null && !state.loading &&
                                             (state.results.size > 1 || state.unverified.size > 1)) {
-                                            SecondaryAction("Shuffle recipes", { onEvent(IngredientsEvent.Shuffle) })
+                                            SecondaryAction(stringResource(R.string.browse_shuffle_recipes), { onEvent(IngredientsEvent.Shuffle) })
                                         }
                                     }
                                 }
@@ -225,12 +227,12 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
 
 @Composable
 private fun SearchPreferenceNotices(state: IngredientsUiState) {
-    if (state.appliedCuisines.isNotEmpty()) Text("Applied cuisines: ${state.appliedCuisines.joinToString()}")
+    if (state.appliedCuisines.isNotEmpty()) Text(stringResource(R.string.browse_applied_cuisines, state.appliedCuisines.map { catalogLabel(it) }.joinToString()))
     if (state.appliedCuisines.isNotEmpty() && state.unsupportedCuisines.isNotEmpty()) {
-        Notice("Not supported: ${state.unsupportedCuisines.joinToString()}. Cuisine coverage is incomplete.")
+        Notice(stringResource(R.string.browse_unsupported_cuisines, state.unsupportedCuisines.map { catalogLabel(it) }.joinToString()))
     }
     if (state.unappliedPreferences.isNotEmpty()) {
-        Notice("Not applied to these results: ${state.unappliedPreferences.joinToString("; ")}")
+        Notice(stringResource(R.string.ui_not_applied_to_these_results, state.unappliedPreferences.joinToString("; ")))
     }
 }
 
@@ -245,9 +247,9 @@ private fun LazyListScope.ingredientAssistantItems(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(state.description, { onEvent(IngredientsEvent.Description(it)) },
                 Modifier.fillMaxWidth().testTag("ingredient-description"), label = {
-                    Text(if (state.discoveryEnabled) "Describe what you have and want (English)" else "Describe what you have (English)")
+                    Text(if (state.discoveryEnabled) stringResource(R.string.language_describe_search) else appLabel("Describe what you have (English)"))
                 }, placeholder = {
-                    Text(if (state.discoveryEnabled) "I have tomatoes and eggs. Italian, within 20 minutes."
+                    Text(if (state.discoveryEnabled) stringResource(R.string.language_discovery_example)
                         else "I have tomatoes, garlic and two eggs")
                 }, minLines = 2, maxLines = if (state.discoveryEnabled) 5 else Int.MAX_VALUE,
                 shape = MaterialTheme.shapes.medium,
@@ -261,37 +263,37 @@ private fun LazyListScope.ingredientAssistantItems(
         }
     }
     state.candidates?.let { draft ->
-        item(key = "assistant-review") { Text(if (state.discoveryEnabled) "Review before searching" else "Review before adding",
+        item(key = "assistant-review") { Text(stringResource(if (state.discoveryEnabled) R.string.ui_review_search_candidates else R.string.ingredients_review_candidates),
             style = MaterialTheme.typography.titleLarge) }
         draft.items.forEachIndexed { index, candidate -> item(key = "candidate-${draft.id}-$index") {
             val colors = MaterialTheme.colorScheme
             OutlinedTextField(candidate.name, { onEvent(IngredientsEvent.EditCandidate(draft.id, index, it)) },
-                Modifier.fillMaxWidth().testTag("ingredient-candidate-$index"), label = { Text("Ingredient ${index + 1}") },
-                supportingText = { Text("From: “${candidate.quote}”") }, shape = MaterialTheme.shapes.medium,
+                Modifier.fillMaxWidth().testTag("ingredient-candidate-$index"), label = { Text(stringResource(R.string.ui_ingredient, index + 1)) },
+                supportingText = { Text(stringResource(R.string.ingredients_candidate_source, candidate.quote)) }, shape = MaterialTheme.shapes.medium,
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant,
                     unfocusedContainerColor = colors.surface, focusedContainerColor = colors.surface),
                 trailingIcon = { IconButton({ onEvent(IngredientsEvent.RemoveCandidate(draft.id, index)) }) {
-                    Icon(Icons.Default.Close, "Remove candidate ${index + 1}")
+                    Icon(Icons.Default.Close, stringResource(R.string.ui_remove_candidate, index + 1))
                 } })
         } }
         if (state.discoveryEnabled) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(draft.timeInput, { onEvent(IngredientsEvent.EditTime(draft.id, it)) },
                     Modifier.fillMaxWidth().testTag("ingredient-draft-time"),
-                    label = { Text("Time limit (minutes, optional)") }, singleLine = true,
+                    label = { Text(stringResource(R.string.ui_time_limit_minutes_optional)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    supportingText = { draft.discovery?.timeLimit?.let { Text("From: “${it.quote}”") } })
+                    supportingText = { draft.discovery?.timeLimit?.let { Text(stringResource(R.string.ingredients_candidate_source, it.quote)) } })
                 if (draft.timeInput.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(draft.inclusive, { onEvent(IngredientsEvent.IncludeTimeLimit(draft.id, it)) },
                         Modifier.testTag("ingredient-draft-inclusive").semantics { stateDescription =
                             if (draft.inclusive) "At most" else "Under" })
-                    Text("Include the limit")
+                    Text(stringResource(R.string.ui_include_the_limit))
                 }
                 OutlinedTextField(draft.cuisineInput, { onEvent(IngredientsEvent.EditCuisine(draft.id, it)) },
-                    Modifier.fillMaxWidth().testTag("ingredient-draft-cuisine"), label = { Text("Cuisine (optional)") },
-                    singleLine = true, supportingText = { draft.discovery?.cuisine?.let { Text("From: “${it.quote}”") } })
+                    Modifier.fillMaxWidth().testTag("ingredient-draft-cuisine"), label = { Text(stringResource(R.string.ui_cuisine_optional)) },
+                    singleLine = true, supportingText = { draft.discovery?.cuisine?.let { Text(stringResource(R.string.ingredients_candidate_source, it.quote)) } })
                 val unapplied = draft.discovery?.unapplied.orEmpty()
-                if (unapplied.isNotEmpty()) Notice("Not applied to this search: ${unapplied.joinToString(" · ")}")
+                if (unapplied.isNotEmpty()) Notice(stringResource(R.string.ui_not_applied_to_this_search, unapplied.joinToString(" · ")))
             }
         }
         item {
@@ -310,22 +312,22 @@ private fun LazyListScope.ingredientSearchResultItems(
 ) {
     val checking = state.loading ||
         (inDiscovery && state.catalogDescription != null && state.pendingCount > 0 && state.batchError == null)
-    if (inDiscovery && checking) item { LoadingState("Checking recipes…") }
+    if (inDiscovery && checking) item { LoadingState(stringResource(R.string.ingredients_checking_recipes)) }
     if (state.emptyIngredients.isNotEmpty()) item {
-        Notice("No candidates returned for: ${state.emptyIngredients.joinToString()}. Try another ingredient name if needed.")
+        Notice(stringResource(R.string.ingredients_no_candidates_for, state.emptyIngredients.joinToString()))
     }
     state.errorMessage?.let { item { ErrorState(message = it) { onEvent(IngredientsEvent.Retry) } } }
     state.results?.let { results ->
         if (state.savedPreferences.cuisines.isNotEmpty() && state.appliedCuisines.isEmpty()) item {
-            EmptyState("No supported cuisines", "Not supported: ${state.unsupportedCuisines.joinToString()}. Edit your preferences.")
+            EmptyState(stringResource(R.string.browse_no_supported_cuisines), stringResource(R.string.ui_not_supported_edit_your_preferences, state.unsupportedCuisines.map { catalogLabel(it) }.joinToString()))
         } else {
             if (state.totalCandidateCount > state.candidateLimit) item {
-                Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, selected by title. Change ingredients or preferences to narrow the search.")
+                Notice(stringResource(R.string.ui_only_the_first_60_of_candidates_can_be_checked_selec, state.totalCandidateCount))
             }
-            item { Text(if (state.searchConditions.active) "Matches this search (${results.size})" else "Matches your preferences (${results.size})",
+            item { Text(stringResource(if (state.searchConditions.active) R.string.ui_matches_this_search else R.string.browse_matching_preferences, results.size),
                 Modifier.testTag("ingredient-passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
             if (results.isEmpty() && !checking && state.batchError == null) item {
-                EmptyState("No matching recipes", when {
+                EmptyState(stringResource(R.string.ingredients_no_matching_recipes), when {
                     state.unverified.isNotEmpty() -> "No matches yet. Some recipes below are missing information."
                     state.pendingCount > 0 -> "No matches yet. There are more recipes to check."
                     inDiscovery -> "Edit your search conditions or try a different description."
@@ -337,7 +339,7 @@ private fun LazyListScope.ingredientSearchResultItems(
                 IngredientResultCard(match.recipe, match, emptyList(), explanations, onRecipe, shoppingEnabled, onAddMissing)
             } }
             if (state.unverified.isNotEmpty()) item {
-                Text("Missing information (${state.unverified.size})", Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ui_missing_information, state.unverified.size), Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             }
             state.unverified.forEach { preview -> item(key = preview.id) {
                 IngredientResultCard(preview, state.unverifiedIngredientMatches[preview.id],
@@ -345,10 +347,10 @@ private fun LazyListScope.ingredientSearchResultItems(
             } }
         }
     }
-    if (checking && !inDiscovery) item { LoadingState("Checking recipes…") }
-    if (!checking && state.batchError != null) item { ErrorState("Batch not checked", state.batchError) { onEvent(IngredientsEvent.Retry) } }
+    if (checking && !inDiscovery) item { LoadingState(stringResource(R.string.ingredients_checking_recipes)) }
+    if (!checking && state.batchError != null) item { ErrorState(stringResource(R.string.browse_batch_not_checked), state.batchError) { onEvent(IngredientsEvent.Retry) } }
     else if (!checking && state.results != null && state.pendingCount > 0) item {
-        SecondaryAction("Continue checking (up to 20)", { onEvent(IngredientsEvent.ContinueChecking) }, Modifier.testTag("continue-ingredient-checking"))
+        SecondaryAction(stringResource(R.string.ui_continue_checking_up_to_20), { onEvent(IngredientsEvent.ContinueChecking) }, Modifier.testTag("continue-ingredient-checking"))
     }
 }
 
@@ -362,14 +364,14 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (explanations != null) {
-            Text("Rule: this candidate matched at least one entered ingredient name.")
+            Text(stringResource(R.string.ingredients_candidate_rule))
             val explanation = explanations.firstOrNull { it.recipeId == preview.id && it.sourceVersion == PrototypeFixtures.VERSION && it.reason.isNotBlank() && it.reviewedRejection == null }
-            if (explanation != null) Notice("Fixed explanation sample: ${explanation.reason}")
-            else Notice("No valid explanation for this candidate and source version. The rule and recipe remain available.", Modifier.testTag("explanation-fallback"))
+            if (explanation != null) Notice(stringResource(R.string.ui_fixed_explanation_sample, explanation.reason))
+            else Notice(stringResource(R.string.ui_no_valid_explanation_for_this_candidate_and_source_v), Modifier.testTag("explanation-fallback"))
         }
         RecipeCard(recipe, { onRecipe(recipe) })
         if (match != null && match.availableIngredients.isNotEmpty())
-            Text("You have: ${match.availableIngredients.joinToString()}", Modifier.testTag("available-ingredients-${preview.id}"),
+            Text(stringResource(R.string.ui_you_have, match.availableIngredients.map { catalogLabel(it) }.joinToString()), Modifier.testTag("available-ingredients-${preview.id}"),
                 style = MaterialTheme.typography.bodyMedium)
         if (match != null && match.missingIngredients.isNotEmpty()) {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = colors.surface,
@@ -379,7 +381,7 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
                         .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }, color = colors.surface) {
                         Row(Modifier.heightIn(min = 56.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Missing ingredients", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                            Text(stringResource(R.string.ui_missing_ingredients), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.SemiBold, color = colors.primary)
                             Surface(shape = RoundedCornerShape(10.dp), color = colors.surfaceVariant) {
                                 Text(match.missingIngredients.size.toString(), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -406,11 +408,11 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
             }
         }
         if (onAddMissing != null && match != null) {
-            if (match.missingIngredients.isEmpty()) Text("All ingredients available")
-            else SecondaryAction("Add missing ingredients", { onAddMissing(preview.id) },
+            if (match.missingIngredients.isEmpty()) Text(stringResource(R.string.ui_all_ingredients_available))
+            else SecondaryAction(stringResource(R.string.preparation_add_missing_ingredients), { onAddMissing(preview.id) },
                 Modifier.testTag("add-missing-${preview.id}"), enabled = shoppingEnabled)
         }
-        if (issues.isNotEmpty()) Notice("Missing information: ${issues.joinToString("; ") { it.description() }}", Modifier.testTag("ingredient-issues-${preview.id}"))
+        if (issues.isNotEmpty()) Notice(stringResource(R.string.browse_missing_information, issues.map { it.description() }.joinToString("; ")), Modifier.testTag("ingredient-issues-${preview.id}"))
     }
 }
 
@@ -419,7 +421,7 @@ private fun IngredientInput(value: String, onChange: (String) -> Unit, onAdd: ()
     val fontScale = LocalDensity.current.fontScale
     val field: @Composable (Modifier) -> Unit = { modifier ->
         OutlinedTextField(value, onChange, modifier.testTag("ingredient-input"),
-            label = { Text("Ingredient (English)") }, placeholder = { Text("e.g. tomato") }, singleLine = true,
+            label = { Text(stringResource(R.string.ui_ingredient_english)) }, placeholder = { Text(stringResource(R.string.ui_e_g_tomato)) }, singleLine = true,
             shape = MaterialTheme.shapes.medium, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (value.isNotBlank()) onAdd() }),
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
@@ -429,7 +431,7 @@ private fun IngredientInput(value: String, onChange: (String) -> Unit, onAdd: ()
         if (maxWidth < 330.dp || fontScale > 1.2f) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 field(Modifier.fillMaxWidth())
-                SecondaryAction("Add ingredient", onAdd, Modifier.testTag("add-ingredient"), enabled = value.isNotBlank())
+                SecondaryAction(stringResource(R.string.personal_add_ingredient), onAdd, Modifier.testTag("add-ingredient"), enabled = value.isNotBlank())
             }
         } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             field(Modifier.weight(1f))
@@ -438,7 +440,7 @@ private fun IngredientInput(value: String, onChange: (String) -> Unit, onAdd: ()
                 contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Add")
+                Text(stringResource(R.string.ui_add))
             }
         }
     }

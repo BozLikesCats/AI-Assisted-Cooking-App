@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.recipe
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
@@ -35,27 +37,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.R
 import com.group26.aicooking.domain.model.Recipe
-import com.group26.aicooking.domain.model.timeLabel
 import com.group26.aicooking.domain.model.PreferenceIssue
 import com.group26.aicooking.domain.model.PreferenceIssueKind
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.prototype.PrototypeFixtures
 import com.group26.aicooking.ui.prototype.PrototypeRecipe
 
-internal fun PreferenceIssue.description(): String = "$condition — " + when (kind) {
-    PreferenceIssueKind.UNKNOWN_TIME -> "total time is unknown"
-    PreferenceIssueKind.TIME_RANGE_OVERLAP -> "the estimated time range crosses the requested limit"
-    PreferenceIssueKind.INVALID_TIME -> "total time is invalid"
-    PreferenceIssueKind.MISSING_NUTRITION -> "nutrition data is unavailable"
-    PreferenceIssueKind.MISSING_INGREDIENTS -> "ingredients are missing"
-    PreferenceIssueKind.UNKNOWN_INGREDIENT -> "unrecognized ingredients: ${ingredients.joinToString()}"
-    PreferenceIssueKind.AMBIGUOUS_INGREDIENT -> "unclear ingredients: ${ingredients.joinToString()}"
-    PreferenceIssueKind.MISSING_DETAIL -> "recipe details are unavailable"
-    PreferenceIssueKind.UNKNOWN_OPTION -> "this option is not recognized"
-    PreferenceIssueKind.INVALID_NUTRITION -> "nutrition values are invalid"
-    PreferenceIssueKind.MISSING_PORTION -> "the serving basis is missing or invalid"
-    PreferenceIssueKind.STALE_SUPPLEMENT -> "supplementary data does not match this recipe version"
-    PreferenceIssueKind.UNKNOWN_FLAVOR -> "flavor information is unavailable"
+@Composable
+internal fun PreferenceIssue.description(): String {
+    val status = when (kind) {
+        PreferenceIssueKind.UNKNOWN_TIME -> stringResource(R.string.browse_issue_unknown_time)
+        PreferenceIssueKind.TIME_RANGE_OVERLAP -> stringResource(R.string.language_time_overlap)
+        PreferenceIssueKind.INVALID_TIME -> stringResource(R.string.browse_issue_invalid_time)
+        PreferenceIssueKind.MISSING_NUTRITION -> stringResource(R.string.browse_issue_missing_nutrition)
+        PreferenceIssueKind.MISSING_INGREDIENTS -> stringResource(R.string.browse_issue_missing_ingredients)
+        PreferenceIssueKind.UNKNOWN_INGREDIENT -> stringResource(R.string.browse_issue_unknown_ingredient,
+            ingredients.map { catalogLabel(it) }.joinToString())
+        PreferenceIssueKind.AMBIGUOUS_INGREDIENT -> stringResource(R.string.browse_issue_ambiguous_ingredient,
+            ingredients.map { catalogLabel(it) }.joinToString())
+        PreferenceIssueKind.MISSING_DETAIL -> stringResource(R.string.browse_issue_missing_detail)
+        PreferenceIssueKind.UNKNOWN_OPTION -> stringResource(R.string.browse_issue_unknown_option)
+        PreferenceIssueKind.INVALID_NUTRITION -> stringResource(R.string.browse_issue_invalid_nutrition)
+        PreferenceIssueKind.MISSING_PORTION -> stringResource(R.string.browse_issue_missing_portion)
+        PreferenceIssueKind.STALE_SUPPLEMENT -> stringResource(R.string.browse_issue_stale_supplement)
+        PreferenceIssueKind.UNKNOWN_FLAVOR -> stringResource(R.string.browse_issue_unknown_flavor)
+    }
+    return "${appLabel(condition)} — $status"
 }
 
 @Composable
@@ -78,7 +85,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (!filtered) item(key = "ingredients") { IngredientsShortcut(onIngredients) }
             currentPreviewId?.let { id -> item(key = "resume") {
-                SecondaryAction("Continue cooking", { onResume(id) })
+                SecondaryAction(stringResource(R.string.browse_continue_cooking), { onResume(id) })
             } }
             item(key = "search") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -88,77 +95,79 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
             }
             if (state.hasPreferenceFilters || state.unappliedPreferences.isNotEmpty()) item(key = "preferences") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.hasCuisineSelection) Text("Selected cuisines: ${state.savedPreferences.cuisines.sorted().joinToString()}",
+                    if (state.hasCuisineSelection) Text(stringResource(R.string.browse_selected_cuisines, state.savedPreferences.cuisines.sorted().map { catalogLabel(it) }.joinToString()),
                         Modifier.testTag("selected-cuisines"), style = MaterialTheme.typography.bodyMedium)
                     if (state.status == ContentStatus.READY && state.appliedCuisines.isNotEmpty())
-                        Text("Applied cuisines: ${state.appliedCuisines.joinToString()}", Modifier.testTag("applied-cuisines"))
+                        Text(stringResource(R.string.browse_applied_cuisines, state.appliedCuisines.map { catalogLabel(it) }.joinToString()), Modifier.testTag("applied-cuisines"))
                     if (state.status == ContentStatus.READY && state.appliedCuisines.isNotEmpty() && state.unsupportedCuisines.isNotEmpty())
-                        Notice("Not supported: ${state.unsupportedCuisines.joinToString()}. Cuisine coverage is incomplete.")
-                    if (state.unappliedPreferences.isNotEmpty()) Notice("Not applied to these results: ${state.unappliedPreferences.joinToString("; ")}. These conditions have not been checked.")
-                    if (state.checkedPreferences.isNotEmpty()) Text("Checking: ${state.checkedPreferences.joinToString("; ")}",
+                        Notice(stringResource(R.string.browse_unsupported_cuisines, state.unsupportedCuisines.map { catalogLabel(it) }.joinToString()))
+                    if (state.unappliedPreferences.isNotEmpty()) Notice(stringResource(R.string.browse_unapplied_preferences, state.unappliedPreferences.map { appLabel(it) }.joinToString("; ")))
+                    if (state.checkedPreferences.isNotEmpty()) Text(stringResource(R.string.browse_checked_preferences, state.checkedPreferences.map { appLabel(it) }.joinToString("; ")),
                         Modifier.testTag("checked-preferences"))
                     if (state.savedPreferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" })
-                        Notice("Dietary checks use listed ingredients and limited rules. They are not dietary or religious certification.")
-                    TextButton(onPreferences, Modifier.testTag("edit-recipe-preferences")) { Text("Edit preferences") }
+                        Notice(stringResource(R.string.browse_dietary_notice))
+                    TextButton(onPreferences, Modifier.testTag("edit-recipe-preferences")) { Text(stringResource(R.string.action_edit_preferences)) }
                 }
             }
             item(key = "collection-heading") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (state.evaluationActive) "Recipes for you" else if (state.hasCuisineSelection) "Cuisine results" else if (filtered) "Search results" else "Recipe collection",
+                    Text(stringResource(when { state.evaluationActive -> R.string.browse_recipes_for_you; state.hasCuisineSelection -> R.string.browse_cuisine_results; filtered -> R.string.browse_search_results; else -> R.string.browse_recipe_collection }),
                         Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     if (searchFiltered) TextButton({
                         onEvent(RecipeEvent.ClearFilters)
-                    }, Modifier.testTag("clear-recipe-filters")) { Text("Clear search") }
+                    }, Modifier.testTag("clear-recipe-filters")) { Text(stringResource(R.string.browse_clear_search)) }
                     IconButton({ onEvent(RecipeEvent.Shuffle) }, Modifier.testTag("refresh-recipes"),
                         enabled = state.status == ContentStatus.READY && !state.batchLoading &&
                             (state.visibleRecipes.size > 1 || state.unverified.size > 1)) {
-                        Icon(Icons.Default.Refresh, "Shuffle recipes")
+                        Icon(Icons.Default.Refresh, stringResource(R.string.browse_shuffle_recipes))
                     }
                 }
             }
             when (state.status) {
-                ContentStatus.LOADING -> item { LoadingState("Loading recipes…") }
+                ContentStatus.LOADING -> item { LoadingState(stringResource(R.string.browse_loading_recipes)) }
                 ContentStatus.ERROR -> item { ErrorState(message = state.errorMessage ?: "Check your connection and try again.") { onEvent(RecipeEvent.Retry) } }
                 ContentStatus.READY -> {
                     if (!state.evaluationActive) item {
-                        Text("Recipes: ${state.visibleRecipes.size}", Modifier.testTag("recipe-count"),
+                        Text(stringResource(R.string.ui_recipes, state.visibleRecipes.size), Modifier.testTag("recipe-count"),
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
                     }
                     if (state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())
-                        item { EmptyState("No supported cuisines", "Not supported: ${state.unsupportedCuisines.joinToString()}. Edit preferences to choose another cuisine.") }
+                        item { EmptyState(stringResource(R.string.browse_no_supported_cuisines), stringResource(R.string.browse_change_unsupported_cuisines, state.unsupportedCuisines.map { catalogLabel(it) }.joinToString())) }
                     else if (state.evaluationActive && state.totalCandidateCount == 0)
-                        item { EmptyState("No recipes found", "Try another name, clear the search or edit your cuisine preferences.") }
+                        item { EmptyState(stringResource(R.string.browse_no_recipes), stringResource(R.string.browse_no_recipes_hint)) }
                     else if (state.evaluationActive) {
                         if (state.totalCandidateCount > state.candidateLimit) item {
-                            Notice("Only the first 60 of ${state.totalCandidateCount} candidates can be checked, ordered by title. Narrow your search to check others.")
+                            Notice(stringResource(R.string.ui_only_the_first_60_of_candidates_can_be_checked_order, state.totalCandidateCount))
                         }
-                        item { Text("Matches your preferences (${state.visibleRecipes.size})", Modifier.testTag("passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
+                        item { Text(stringResource(R.string.ui_matches_your_preferences, state.visibleRecipes.size), Modifier.testTag("passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
                         if (state.recipes.isEmpty()) item {
-                            Text(if (state.unverified.isNotEmpty()) "No matches yet. Some recipes below are missing information."
-                                else if (state.pendingCount > 0) "No matches yet. There are more recipes to check."
-                                else "No recipes match your preferences. Try changing your choices.")
+                            Text(stringResource(when {
+                                state.unverified.isNotEmpty() -> R.string.browse_no_matches_missing_info
+                                state.pendingCount > 0 -> R.string.browse_no_matches_pending
+                                else -> R.string.browse_no_matches
+                            }))
                         }
-                    } else if (state.visibleRecipes.isEmpty()) item { EmptyState("No recipes found", "Try another name, clear the search or edit your cuisine preferences.") }
+                    } else if (state.visibleRecipes.isEmpty()) item { EmptyState(stringResource(R.string.browse_no_recipes), stringResource(R.string.browse_no_recipes_hint)) }
                     if (!state.evaluationActive && state.hasCuisineSelection && state.totalCandidateCount > state.recipes.size)
-                        item { Notice("Showing 60 of ${state.totalCandidateCount} cuisine candidates, selected by title. Narrow your search to see other recipes.") }
+                        item { Notice(stringResource(R.string.ui_showing_60_of_cuisine_candidates_selected_by_title_n, state.totalCandidateCount)) }
                     items(state.visibleRecipes, key = { it.id }) { recipe ->
                         CollectionRecipeCard(recipe, selectedFlavors = state.savedPreferences.flavors,
                             trailingAction = { favoriteControls(recipe) }) { onRecipe(recipe) }
                     }
                     if (state.evaluationActive && !(state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())) {
                         if (state.unverified.isNotEmpty()) item {
-                            Text("Missing information (${state.unverified.size})", Modifier.testTag("unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.ui_missing_information, state.unverified.size), Modifier.testTag("unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                         }
                         items(state.unverified, key = { it.id }) { recipe ->
                             CollectionRecipeCard(recipe, state.unverifiedReasons[recipe.id].orEmpty(), state.savedPreferences.flavors,
                                 trailingAction = { favoriteControls(recipe) }) { onRecipe(recipe) }
                         }
-                        if (state.batchLoading) item { LoadingState("Checking the next batch…") }
+                        if (state.batchLoading) item { LoadingState(stringResource(R.string.browse_checking_next_batch)) }
                         else if (state.batchError != null) item {
-                            ErrorState("Batch not checked", state.batchError) { onEvent(RecipeEvent.Retry) }
+                            ErrorState(stringResource(R.string.browse_batch_not_checked), state.batchError) { onEvent(RecipeEvent.Retry) }
                         }
                         else if (state.pendingCount > 0) item {
-                            SecondaryAction("Continue checking (up to 20)", { onEvent(RecipeEvent.ContinueChecking) }, Modifier.testTag("continue-checking"))
+                            SecondaryAction(stringResource(R.string.ui_continue_checking_up_to_20), { onEvent(RecipeEvent.ContinueChecking) }, Modifier.testTag("continue-checking"))
                         }
                     }
                 }
@@ -185,7 +194,7 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
             contentColor = colors.primary)) {
         Icon(painterResource(R.drawable.ic_filter), null, Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
-        Text(if (filtered) selectedCategory else "All categories", Modifier.weight(1f),
+        Text(if (filtered) catalogLabel(selectedCategory) else stringResource(R.string.browse_all_categories), Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(12.dp))
         Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(22.dp))
@@ -195,7 +204,7 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
         modifier = Modifier.testTag("recipe-category-dialog"),
         shape = RoundedCornerShape(24.dp),
         containerColor = colors.background,
-        title = { Text("Choose a category", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(stringResource(R.string.browse_choose_category), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -207,7 +216,7 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
                                 expanded = false
                                 if (!selected) onSelect(category)
                             }, label = {
-                                Text(if (category == "All") "All categories" else category,
+                                Text(if (category == "All") stringResource(R.string.browse_all_categories) else catalogLabel(category),
                                     Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("recipe-category-$category"),
@@ -223,7 +232,7 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
             }
         },
         confirmButton = {
-            TextButton({ expanded = false }, Modifier.testTag("close-category-dialog")) { Text("Close") }
+            TextButton({ expanded = false }, Modifier.testTag("close-category-dialog")) { Text(stringResource(R.string.action_close)) }
         })
 }
 
@@ -235,14 +244,14 @@ private fun IngredientsShortcut(onClick: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Cook with what\nyou have.", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium.copy(
+                Text(stringResource(R.string.browse_ingredients_shortcut_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium.copy(
                     fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
                     fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.5).sp))
                 Image(painterResource(R.drawable.ic_cooking), null,
                     Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).testTag("home-app-icon"))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Choose ingredients", Modifier.weight(1f, fill = false),
+                Text(stringResource(R.string.browse_choose_ingredients), Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.labelLarge)
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
             }
@@ -281,14 +290,14 @@ fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyLi
 @Composable
 private fun CollectionRecipeInfo(recipe: Recipe, issues: List<PreferenceIssue>, selectedFlavors: Set<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (recipe.category.isNotBlank()) Text(recipe.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text(recipe.title, Modifier.testTag("recipe-card-title-${recipe.id}"),
+        if (recipe.category.isNotBlank()) Text(catalogLabel(recipe.category), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(recipeTitle(recipe), Modifier.testTag("recipe-card-title-${recipe.id}"),
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
-        val metadata = listOfNotNull(recipe.cuisine.takeIf { it.isNotBlank() }, recipe.timeLabel()).joinToString(" · ")
+        val metadata = listOf(catalogLabel(recipe.cuisine), localRecipeTime(recipe)).filter(String::isNotBlank).joinToString(" · ")
         if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         RecipeFacts(recipe, selectedFlavors)
-        if (issues.isNotEmpty()) Text("Missing information: ${issues.joinToString("; ") { it.description() }}",
+        if (issues.isNotEmpty()) Text(stringResource(R.string.browse_missing_information, issues.map { it.description() }.joinToString("; ")),
             Modifier.testTag("recipe-issues-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -308,63 +317,64 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             ScreenList("recipe-detail-screen", bottomPadding = if (organize != null) 88.dp else 20.dp) {
-                if (loading) item { LoadingState("Loading recipe…") }
-                else if (loadFailed) item { ErrorState("Recipe could not be loaded", "Check your connection and try again.", onRetry = onRetry) }
-                else if (recipe == null) item { EmptyState("Recipe unavailable", "Return to Browse and choose another recipe.") }
+                if (loading) item { LoadingState(stringResource(R.string.detail_loading)) }
+                else if (loadFailed) item { ErrorState(stringResource(R.string.detail_load_failed), stringResource(R.string.browse_connection_retry), onRetry = onRetry) }
+                else if (recipe == null) item { EmptyState(stringResource(R.string.detail_unavailable), stringResource(R.string.detail_choose_another)) }
                 else {
                     val metadata = source ?: PrototypeFixtures.recipe(recipe)
                     val instructions = recipeInstructionParagraphs(metadata.rawText)
                     item(key = "detail-summary") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(recipe.title, Modifier.semantics { heading() },
+                            Text(recipeTitle(recipe), Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif))
-                            Text(listOf(recipe.category, recipe.cuisine,
-                                recipe.timeLabel()).filter { it.isNotBlank() }.joinToString(" · "),
+                            Text(listOf(catalogLabel(recipe.category), catalogLabel(recipe.cuisine),
+                                localRecipeTime(recipe)).filter { it.isNotBlank() }.joinToString(" · "),
                                 Modifier.testTag("detail-metadata"), style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     item(key = "detail-image") {
                         if (imageUnavailable) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            EmptyState("Image unavailable · sample", "You can still read the recipe and review its steps.")
-                            SecondaryAction("Restore sample illustration", onRetryImage)
+                            EmptyState(stringResource(R.string.detail_image_unavailable), stringResource(R.string.detail_image_unavailable_hint))
+                            SecondaryAction(stringResource(R.string.detail_restore_illustration), onRetryImage)
                         } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             RecipeImage(recipe, Modifier.fillMaxWidth().height(190.dp))
-                            if (recipe.id.startsWith("demo-")) Text("Illustration of this sample recipe", style = MaterialTheme.typography.labelSmall,
+                            if (recipe.id.startsWith("demo-")) Text(stringResource(R.string.detail_sample_illustration), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (preferenceIssues.isNotEmpty()) item(key = "detail-preference-issues") {
-                        Notice("Missing information: ${preferenceIssues.joinToString("; ") { it.description() }}")
+                        Notice(stringResource(R.string.browse_missing_information, preferenceIssues.map { it.description() }.joinToString("; ")))
                     }
                     item(key = "detail-data") { RecipeInformationCard(recipe, selectedFlavors) }
-                    if (recipe.description.isNotBlank()) item { Text(recipe.description, style = MaterialTheme.typography.bodyMedium) }
+                    if (recipe.description.isNotBlank()) item { Text(appLabel(recipe.description), style = MaterialTheme.typography.bodyMedium) }
                     if (preparing) item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LoadingState("Preparing steps · fixed sample display, no AI request")
-                            SecondaryAction("Show prepared sample", onFinishPreparing)
+                            LoadingState(stringResource(R.string.detail_preparing_sample))
+                            SecondaryAction(stringResource(R.string.detail_show_prepared_sample), onFinishPreparing)
                         }
                     }
                     metadata.preparationNotice?.let { item { Notice(it) } }
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Ingredients", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                            Text("${recipe.ingredients.size} ${if (recipe.ingredients.size == 1) "item" else "items"}",
+                            Text(stringResource(R.string.nav_ingredients), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                            Text(pluralStringResource(R.plurals.detail_ingredient_count, recipe.ingredients.size, recipe.ingredients.size),
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     item {
                         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                if (recipe.ingredients.isEmpty()) Text("No ingredients listed in the source.")
+                                if (recipe.ingredients.isEmpty()) Text(stringResource(R.string.detail_no_ingredients))
                                 recipe.ingredients.forEachIndexed { index, ingredient ->
-                                    val amount = ingredient.amount.ifBlank { "Amount not specified" }
+                                    val amount = catalogLabel(ingredient.amount).ifBlank { stringResource(R.string.shopping_amount_unspecified) }
+                                    val name = catalogLabel(ingredient.name).replaceFirstChar { it.uppercase() }
                                     if (largeText) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(ingredient.name.replaceFirstChar { it.uppercase() })
+                                        Text(name)
                                         Text(amount, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        Text(ingredient.name.replaceFirstChar { it.uppercase() }, Modifier.weight(1f))
+                                        Text(name, Modifier.weight(1f))
                                         Text(amount, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (index < recipe.ingredients.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -374,22 +384,22 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                     }
                     if (shoppingControls != null) item(key = "detail-shopping") { shoppingControls(recipe) }
                     item {
-                        Text("Preparation steps", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.detail_preparation_steps), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     }
                     instructions.forEachIndexed { index, paragraph -> item(key = "detail-step-${paragraph.id}-${paragraph.start}") {
-                        RecipeInstructionCard(index + 1, paragraph.text)
+                        RecipeInstructionCard(index + 1, recipe.id, paragraph.text)
                     } }
                     if (preparationControls != null) item(key = "detail-preparation") { preparationControls() }
                 }
             }
-            if (organize != null) AiAssistantButton("Open AI recipe organization", organize,
+            if (organize != null) AiAssistantButton(stringResource(R.string.ui_open_ai_recipe_organization), organize,
                 Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("detail-organize-ai-open"))
         }
         if (ready) ActionFooter {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryAction("Review & start", { onStart(checkNotNull(recipe)) }, Modifier.testTag("start-cooking"),
+                    PrimaryAction(stringResource(R.string.detail_review_and_start), { onStart(checkNotNull(recipe)) }, Modifier.testTag("start-cooking"),
                         enabled = !preparing, minHeight = 56.dp)
                 }
             }
@@ -398,23 +408,35 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
 }
 
 @Composable
-private fun RecipeInstructionCard(number: Int, instruction: String) {
-    var expanded by rememberSaveable(instruction) { mutableStateOf(false) }
-    var canExpand by remember(instruction) { mutableStateOf(false) }
+private fun RecipeInstructionCard(number: Int, recipeId: String, source: String) {
+    var expanded by rememberSaveable(source) { mutableStateOf(false) }
+    var canExpand by remember(source) { mutableStateOf(false) }
+    var showOriginal by rememberSaveable(source) { mutableStateOf(false) }
+    val instruction = if (!showOriginal && chineseUi())
+        com.group26.aicooking.data.remote.themealdb.CatalogTranslations.instruction(recipeId, source) else source
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Step $number", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+            Text(stringResource(R.string.ui_step_2, number), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary)
             Text(instruction, Modifier.testTag("detail-step-$number"), style = MaterialTheme.typography.bodyLarge,
                 maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
                 onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
+            if (!showOriginal && chineseUi() &&
+                com.group26.aicooking.data.remote.themealdb.CatalogTranslations.needsQuantityReview(recipeId, source)) {
+                Notice(stringResource(R.string.language_recipe_translation_review))
+            }
             if (expanded || canExpand) TextButton({ expanded = !expanded },
                 Modifier.heightIn(min = 48.dp).testTag("detail-step-toggle-$number")
                     .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
                 shape = MaterialTheme.shapes.medium) {
-                Text(if (expanded) "Show less" else "Read full step")
+                Text(stringResource(if (expanded) R.string.detail_show_less else R.string.detail_read_full_step))
                 Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+            }
+            if (chineseUi() && recipeId.startsWith("themealdb-")) {
+                TextButton({ showOriginal = !showOriginal }) {
+                    Text(stringResource(if (showOriginal) R.string.language_show_translation else R.string.language_view_original))
+                }
             }
         }
     }

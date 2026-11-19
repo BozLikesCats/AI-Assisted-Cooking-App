@@ -24,6 +24,8 @@ python -m uvicorn service:create_app --factory --host 127.0.0.1 --port 18027 --n
 
 The AI routes accept Android `AiRequest` (schema version 1) with a Bearer account session and return `AiReply` with the original request identity.
 
+Each current prompt version also accepts the `-bilingual` suffix. Cooking answers provide `messageZh`, preparation tasks provide `textZh`, and organized recipes provide Chinese instructions, start conditions and review notes alongside the English fields. Discovery accepts English, Simplified Chinese and mixed descriptions with exact source excerpts. The same account limits, source validation and deadlines apply. Deploy this compatible backend before distributing the bilingual app.
+
 | Route | Prompt version and response |
 | --- | --- |
 | `POST /v1/ai/askCooking` | `alpha-direct-ask-v1`, a validated answer with `proposedAction: null`. |
@@ -65,6 +67,8 @@ The 2026-11-19 local verification passed 33 backend tests, 134 Android JVM tests
 The Phase 4 verification passed 35 backend tests, 137 Android JVM tests, both Debug APK builds and 13 targeted API 36 emulator cases. The two original catalogue recipes passed an additional end-to-end rerun on the final app build. The loopback tests used a simulated Model Studio HTTP transport.
 
 ### Phase 5 local live verification
+
+To verify the bilingual contracts on Android with the local mock provider, add `--bilingual` to `phase5_ai_smoke.py preflight`. `--recipe-delay 40` also exercises a slow organized recipe response.
 
 Install the Debug and test APKs on the isolated `Group26_Phase1` API 36 emulator as above. From `backend`, run `python -B phase5_ai_smoke.py preflight --adb <adb-path> --device <emulator-serial>` with the same Python dependencies as the backend. This uses mocked provider replies to check the four real UI paths. The runner owns its loopback listener and adb reverse rule.
 

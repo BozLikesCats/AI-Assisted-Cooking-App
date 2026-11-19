@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AI-Assisted Cooking</string>
+    <string name="app_name">AI 烹饪助手</string>
 
     <string name="nav_app_title">@string/app_name</string>
     <string name="nav_browse">浏览</string>

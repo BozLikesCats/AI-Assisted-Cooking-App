@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 data class ChatMessage(val text: String, val fromUser: Boolean = false, val label: String = "LOCAL",
-    val id: String = UUID.randomUUID().toString())
+    val id: String = UUID.randomUUID().toString(), val textZh: String? = null)
 enum class PendingCookingAction { NEXT, PREVIOUS, START_TIMER, FINISH }
 enum class PreviewAcceptance { ACCEPTED, ALREADY_ACCEPTED, REPLACE_REQUIRED, EXPIRED, INVALID }
 enum class CookingVoicePurpose { INPUT, CONFIRMATION }
@@ -330,7 +330,7 @@ class CookingViewModel(
         task.start(request, current, { current() && state.value.inputRevision == editorRevision }) { reply ->
             val answer = AiResponseParser.answer(reply, step.id)
             val text = answer.message + if (answer.proposedAction != null) "\nUse the existing step or timer buttons to confirm any action." else ""
-            mutableState.update { it.copy(messages = (it.messages + ChatMessage(text, label = ai.label)).takeLast(20)) }
+            mutableState.update { it.copy(messages = (it.messages + ChatMessage(text, label = ai.label, textZh = answer.messageZh)).takeLast(20)) }
             if (spokenQuestion) offerSpeech(reply.requestId, text)
         }
     }

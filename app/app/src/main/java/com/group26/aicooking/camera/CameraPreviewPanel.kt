@@ -1,5 +1,7 @@
 package com.group26.aicooking.camera
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,11 +61,11 @@ fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
             expanded = !expanded
         }, Modifier.testTag("camera-toggle").semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
             shape = MaterialTheme.shapes.medium) {
-            Text("Camera preview")
+            Text(stringResource(R.string.ui_camera_preview))
             Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
         }
         if (expanded) {
-            Text("Optional preview only. Captures stay in this session and are not sent to AI.", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.ui_optional_preview_only_captures_stay_in_this_session), style = MaterialTheme.typography.bodySmall)
             if (state.open && view != null) AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(200.dp))
             Text(permissionNotice ?: state.status, Modifier.testTag("camera-status"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -72,19 +74,19 @@ fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
                     val identity = round to currentContext
                     if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open(identity)
                     else { pending = identity; permission.launch(Manifest.permission.CAMERA) }
-                }, Modifier.testTag("camera-open"), enabled = !state.open, shape = MaterialTheme.shapes.medium) { Text("Open camera") }
+                }, Modifier.testTag("camera-open"), enabled = !state.open, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ui_open_camera)) }
                 OutlinedButton(camera::capture, Modifier.testTag("camera-capture"), enabled = state.open && !state.capturing,
-                    shape = MaterialTheme.shapes.medium) { Text("Capture one frame") }
-                TextButton({ round++; pending = null; camera.pause() }, Modifier.testTag("camera-pause"), shape = MaterialTheme.shapes.medium) { Text("Pause camera") }
-                TextButton({ round++; pending = null; camera.close() }, Modifier.testTag("camera-close"), shape = MaterialTheme.shapes.medium) { Text("Close camera") }
+                    shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ui_capture_one_frame)) }
+                TextButton({ round++; pending = null; camera.pause() }, Modifier.testTag("camera-pause"), shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ui_pause_camera)) }
+                TextButton({ round++; pending = null; camera.close() }, Modifier.testTag("camera-close"), shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ui_close_camera)) }
             }
             state.frame?.let { frame ->
                 frame.bitmap?.takeUnless { it.isRecycled }?.let { Image(it.asImageBitmap(), "Temporary captured frame for checking orientation and colour", Modifier.fillMaxWidth().height(200.dp)) }
-                Text("Captured preview · ${frame.width} × ${frame.height}", Modifier.testTag("camera-frame"), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.ui_captured_preview, frame.width, frame.height), Modifier.testTag("camera-frame"), style = MaterialTheme.typography.bodySmall)
                 TextButton({ showDetails = !showDetails }, Modifier.testTag("camera-details-toggle").semantics {
                     stateDescription = if (showDetails) "Expanded" else "Collapsed"
-                }, shape = MaterialTheme.shapes.medium) { Text(if (showDetails) "Hide capture details" else "Capture details") }
-                if (showDetails) Text("Rotation applied ${frame.rotationDegrees}°\nSensor ns: ${frame.sensorTimestampNs}\nReceived elapsed ns: ${frame.receivedElapsedNs}\nWall clock ms: ${frame.wallClockMs}", style = MaterialTheme.typography.bodySmall)
+                }, shape = MaterialTheme.shapes.medium) { Text(stringResource(if (showDetails) R.string.ui_hide_capture_details else R.string.ui_capture_details)) }
+                if (showDetails) Text(stringResource(R.string.ui_rotation_applied_nsensor_ns_nreceived_elapsed_ns_nwa, frame.rotationDegrees, frame.sensorTimestampNs, frame.receivedElapsedNs, frame.wallClockMs), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

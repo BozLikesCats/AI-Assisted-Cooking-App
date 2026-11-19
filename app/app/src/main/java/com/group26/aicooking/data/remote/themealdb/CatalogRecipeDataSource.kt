@@ -27,7 +27,7 @@ class CatalogRecipeDataSource : RecipeDataSource {
     override fun cachedRecipe(id: String): Recipe? = byId[id]
     override suspend fun getRecipe(id: String): Recipe? = withContext(Dispatchers.Default) { byId[id] }
     override suspend fun getRecipes(query: String, category: String): List<Recipe> = withContext(Dispatchers.Default) {
-        byId.values.filter { it.title.contains(query.trim(), true) && (category == "All" || it.category == category) }
+        byId.values.filter { CatalogTranslations.matchesTitle(it.id, it.title, query.trim()) && (category == "All" || it.category == category) }
     }
     override suspend fun getCategories(): List<String> = getRecipes().map { it.category }.distinct().sorted()
     override suspend fun findByName(name: String): List<RecipePreview> = getRecipes(name).map(::preview)

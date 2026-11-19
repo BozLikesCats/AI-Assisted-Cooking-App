@@ -1,5 +1,6 @@
 package com.group26.aicooking.ui.settings
 
+import com.group26.aicooking.R
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -47,10 +48,11 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
     }
     if (onAccount != null) {
         ScreenList("settings-screen") {
+            item { LanguageSelector() }
             item { PrimaryAction(stringResource(com.group26.aicooking.R.string.account_title), onAccount,
                 Modifier.testTag("settings-account")) }
             if (debuggable) item {
-                SecondaryAction("Developer tools", { developerTools = true }, Modifier.testTag("settings-more"))
+                SecondaryAction(stringResource(R.string.settings_developer_tools), { developerTools = true }, Modifier.testTag("settings-more"))
             }
         }
         return
@@ -73,6 +75,7 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
     val focus = LocalFocusManager.current
 
     ScreenList("settings-screen") {
+        item { LanguageSelector() }
         item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -80,10 +83,10 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("AI preparation settings", style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.ui_ai_preparation_settings), style = MaterialTheme.typography.titleLarge)
                             Surface(shape = RoundedCornerShape(8.dp),
                                 color = if (configured && !expired) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
-                                Text(if (expired) "Key expired" else if (configured) "Ready to try" else "Not set up", Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                Text(stringResource(when { expired -> R.string.settings_key_expired; configured -> R.string.settings_ready; else -> R.string.settings_not_set_up }), Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
                                     color = if (configured && !expired) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -91,10 +94,10 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                         if (debuggable) {
                             Box {
                                 IconButton({ toolsMenu = true }, Modifier.testTag("settings-more")) {
-                                    Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(Icons.Default.MoreVert, stringResource(R.string.settings_more_options), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 DropdownMenu(toolsMenu, { toolsMenu = false }) {
-                                    DropdownMenuItem(text = { Text("Developer tools") }, onClick = {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.settings_developer_tools)) }, onClick = {
                                         toolsMenu = false; developerTools = true
                                     })
                                 }
@@ -103,24 +106,24 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                     }
                     if (dependencies != null) {
                         OutlinedTextField(url, { url = it; message = null; hasError = false },
-                            Modifier.fillMaxWidth().testTag("ai-api-base-url"), label = { Text("Beijing API Base URL") },
+                            Modifier.fillMaxWidth().testTag("ai-api-base-url"), label = { Text(stringResource(R.string.settings_base_url_label)) },
                             placeholder = { Text(DEFAULT_MODEL_BASE_URL) }, singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next))
                         OutlinedTextField(model, { model = it; message = null; hasError = false },
-                            Modifier.fillMaxWidth().testTag("ai-model"), label = { Text("Model") }, singleLine = true,
+                            Modifier.fillMaxWidth().testTag("ai-model"), label = { Text(stringResource(R.string.settings_model_label)) }, singleLine = true,
                             shape = RoundedCornerShape(12.dp))
                         OutlinedTextField(credential, { credential = it; message = null; hasError = false },
-                            Modifier.fillMaxWidth().testTag("ai-temporary-key"), label = { Text("Temporary API key (st-)") },
+                            Modifier.fillMaxWidth().testTag("ai-temporary-key"), label = { Text(stringResource(R.string.settings_temporary_key_label)) },
                             visualTransformation = PasswordVisualTransformation(), singleLine = true,
                             shape = RoundedCornerShape(12.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                         OutlinedTextField(expiry, { expiry = it; message = null; hasError = false },
-                            Modifier.fillMaxWidth().testTag("ai-key-expiry"), label = { Text("Key expiry (Unix seconds)") },
-                            supportingText = { Text("Paste expires_at returned when your computer generates the key.") }, singleLine = true,
+                            Modifier.fillMaxWidth().testTag("ai-key-expiry"), label = { Text(stringResource(R.string.settings_key_expiry_label)) },
+                            supportingText = { Text(stringResource(R.string.settings_key_expiry_help)) }, singleLine = true,
                             shape = RoundedCornerShape(12.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        Text("Generate a temporary key on your trusted computer. It lasts up to 30 minutes. Settings stay in this app session only.", style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                        Text(stringResource(R.string.settings_temporary_key_help), style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        PrimaryAction("Save settings", {
+                        PrimaryAction(stringResource(R.string.settings_save), {
                             try {
                                 dependencies.modelSettings.configure(url, model, credential, expiry.trim().toLongOrNull() ?: 0)
                                 val saved = dependencies.modelSettings.state.value
@@ -138,18 +141,18 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                             focus.clearFocus()
                         }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             enabled = configured || credential.isNotEmpty() || expiry.isNotEmpty()) {
-                            Text("Clear settings")
+                            Text(stringResource(R.string.settings_clear))
                         }
                         message?.let {
                             Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                         }
-                        Text("Temporary settings for isolated AI testing.",
+                        Text(stringResource(R.string.ui_temporary_settings_for_isolated_ai_testing),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        Text("AI service is unavailable in this preview.", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.settings_service_unavailable), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -167,14 +170,14 @@ private fun DeveloperToolsScreen(onRegisterSource: ((RecipeSourceInput) -> Unit)
     val detailDecoder = remember { Json { ignoreUnknownKeys = true } }
     BackHandler(onBack = onBack)
     ScreenList("developer-settings-screen") {
-        item { Text("Developer tools", style = MaterialTheme.typography.titleLarge) }
-        item { SecondaryAction("Back to settings", onBack) }
-        item { PrimaryAction("Prototype states", onPrototypeStates) }
+        item { Text(stringResource(R.string.settings_developer_tools), style = MaterialTheme.typography.titleLarge) }
+        item { SecondaryAction(stringResource(R.string.settings_back), onBack) }
+        item { PrimaryAction(stringResource(R.string.nav_prototype_states), onPrototypeStates) }
         if (onRegisterSource != null) {
-            item { OutlinedTextField(sourceUrl, { sourceUrl = it }, Modifier.fillMaxWidth().testTag("source-url"), label = { Text("Detail request source URL") }) }
-            item { OutlinedTextField(version, { version = it }, Modifier.fillMaxWidth().testTag("source-version"), label = { Text("Source version supplied with snapshot") }) }
-            item { OutlinedTextField(detailJson, { detailJson = it }, Modifier.fillMaxWidth().testTag("source-json"), label = { Text("TheMealDB detail response JSON") }, minLines = 2, maxLines = 5) }
-            item { SecondaryAction("Register detail in Browse", {
+            item { OutlinedTextField(sourceUrl, { sourceUrl = it }, Modifier.fillMaxWidth().testTag("source-url"), label = { Text(stringResource(R.string.settings_detail_source_url_label)) }) }
+            item { OutlinedTextField(version, { version = it }, Modifier.fillMaxWidth().testTag("source-version"), label = { Text(stringResource(R.string.settings_source_version_label)) }) }
+            item { OutlinedTextField(detailJson, { detailJson = it }, Modifier.fillMaxWidth().testTag("source-json"), label = { Text(stringResource(R.string.settings_meal_detail_json_label)) }, minLines = 2, maxLines = 5) }
+            item { SecondaryAction(stringResource(R.string.settings_register_detail), {
                 try {
                     require(sourceUrl.startsWith("https://") && version.isNotBlank() && detailJson.length <= 262144)
                     val meal = detailDecoder.decodeFromString<MealDetailResponseDto>(detailJson).meals?.singleOrNull()

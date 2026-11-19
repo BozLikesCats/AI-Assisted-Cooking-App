@@ -21,6 +21,7 @@ data class OriginalStep(
     val durationRange: String? = null,
     val originalQuote: String? = null,
     val durationHint: String? = null,
+    val durationHintZh: String? = null,
 )
 
 data class PrototypeRecipe(
@@ -33,6 +34,7 @@ data class PrototypeRecipe(
     val sourceKey: String = recipe.id,
     val preparationId: String = version,
     val preparationLabel: String = "Local original / fixed sample",
+    val preparationChecksZh: List<String>? = null,
 )
 
 data class StepDraft(

@@ -26,7 +26,7 @@ from model_api import (AI_PATH, DISCOVERY_PATH, MODEL, PREPARATION_PATH, RECIPE_
                        InvalidResponseReason, ModelSettings)
 from offline_ai_smoke import organized_fixture
 from service import Settings, create_app
-from test_model_api import completion, provider_completion
+from test_model_api import provider_completion
 
 ROUTES = (AI_PATH, PREPARATION_PATH, DISCOVERY_PATH, RECIPE_STEPS_PATH)
 RECIPE_ONLY_ROUTES = (RECIPE_STEPS_PATH,)
@@ -126,7 +126,7 @@ def preparation_outcome(instrumentation_output):
     return outcomes[0] if len(outcomes) == 1 else "unavailable"
 
 
-async def preflight_provider(request, *, recipe_delay=0):
+async def preflight_provider(request, *, recipe_delay=0, bilingual=False):
     if (request.method != "POST" or str(request.url) != ENDPOINT
             or request.headers.get("Authorization") != f"Bearer {SYNTHETIC_KEY}"):
         return httpx.Response(400)
@@ -135,13 +135,19 @@ async def preflight_provider(request, *, recipe_delay=0):
         return httpx.Response(400)
     payload = json.loads(body["messages"][1]["content"])
     if payload.get("question") == QUESTION and "350° F" in payload.get("currentInstruction", ""):
-        return httpx.Response(200, json=completion("Preheat the oven to 350°F and use a 9×13-inch baking pan."))
+        answer = {"message": "Preheat the oven to 350°F and use a 9×13-inch baking pan.", "proposedAction": None}
+        if bilingual:
+            answer["messageZh"] = "将烤箱预热至 350°F，使用 9×13 英寸的烤盘。"
+        return httpx.Response(200, json=provider_completion(answer))
     if payload.get("title") == "Teriyaki Chicken Casserole" and "steps" in payload:
         step = payload["steps"][0]
-        return httpx.Response(200, json=provider_completion({"tasks": [{
+        task = {
             "group": "EQUIPMENT", "action": "READY_TOOL", "text": "Set out the baking pan",
             "ingredientIds": [], "sources": [{"stepId": step["id"], "quote": "baking pan"}],
-        }]}))
+        }
+        if bilingual:
+            task["textZh"] = "先准备好烤盘"
+        return httpx.Response(200, json=provider_completion({"tasks": [task]}))
     if payload == {"description": DESCRIPTION}:
         quote = "I have garlic and onions"
         return httpx.Response(200, json=provider_completion({
@@ -152,7 +158,18 @@ async def preflight_provider(request, *, recipe_delay=0):
     if payload.get("title") == "Rigatoni with fennel sausage sauce" and "paragraphs" in payload:
         if recipe_delay:
             await asyncio.sleep(recipe_delay)
-        return organized_fixture(payload)
+        reply = organized_fixture(payload)
+        if not bilingual or reply.status_code != 200:
+            return reply
+        envelope = reply.json()
+        message = envelope["choices"][0]["message"]
+        draft = json.loads(message["content"])
+        for step in draft["steps"]:
+            step["instructionZh"] = "按引文所示的步骤烹调。"
+            step["startConditionZh"] = "达到引文中的开始条件后" if step.get("startCondition") else None
+        draft["checksZh"] = ["请对照原文核对。" for _ in draft["checks"]]
+        message["content"] = json.dumps(draft)
+        return httpx.Response(200, json=envelope)
     return httpx.Response(400)
 
 
@@ -207,12 +224,15 @@ def model_settings(live, *, attempt_limit=len(ROUTES)):
 def run(args, settings, report_file, routes):
     report = {"mode": args.mode, "scope": "recipe_only" if routes == RECIPE_ONLY_ROUTES else "full",
               "requested_model": MODEL, "reserved_attempts": 0, "calls": [], "passed": []}
+    bilingual = getattr(args, "bilingual", False)
+    if bilingual:
+        report["bilingual"] = True
     if args.recipe_delay:
         report["recipe_delay_seconds"] = args.recipe_delay
     with tempfile.TemporaryDirectory(prefix="group26-phase5-") as directory:
         database = Path(directory) / "accounts.sqlite3"
         mailbox = {}
-        transport = httpx.MockTransport(partial(preflight_provider, recipe_delay=args.recipe_delay)) if args.mode == "preflight" else None
+        transport = httpx.MockTransport(partial(preflight_provider, recipe_delay=args.recipe_delay, bilingual=bilingual)) if args.mode == "preflight" else None
         app = create_app(Settings(database, secrets.token_urlsafe(40), model=settings),
                          lambda email, code, _: mailbox.update({email: code}), model_transport=transport)
         seed_account(app, mailbox)
@@ -241,7 +261,8 @@ def run(args, settings, report_file, routes):
                 gate.arm(path)
                 print(f"Starting {operation}", flush=True)
                 result = adb(args, "shell", "am", "instrument", "-w", "-r", "-e", "class",
-                             f"{TEST}#{operation}", "-e", "phase5Port", str(args.port), RUNNER, timeout=130)
+                             f"{TEST}#{operation}", "-e", "phase5Port", str(args.port),
+                             *(("-e", "phase5Bilingual", "true") if bilingual else ()), RUNNER, timeout=130)
                 test_passed = re.search(r"(?m)^OK \(1 test\)\s*$", result) is not None
                 if path == PREPARATION_PATH:
                     outcome = preparation_outcome(result)
@@ -279,6 +300,7 @@ def main():
     parser.add_argument("--port", type=int, default=18028)
     parser.add_argument("--recipe-only", action="store_true", help="Verify recipe steps with one reserved attempt")
     parser.add_argument("--recipe-delay", type=int, default=0, metavar="SECONDS", help="Delay the simulated recipe reply in preflight")
+    parser.add_argument("--bilingual", action="store_true", help="Use the bilingual account AI prompts")
     args = parser.parse_args()
     if not 0 <= args.recipe_delay <= 60 or (args.recipe_delay and args.mode != "preflight"):
         parser.error("--recipe-delay accepts 0 to 60 seconds in preflight mode only")

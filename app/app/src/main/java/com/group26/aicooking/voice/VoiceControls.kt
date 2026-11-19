@@ -1,5 +1,7 @@
 package com.group26.aicooking.voice
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,7 +66,7 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(if (active) stop else start, Modifier.testTag(if (active) "voice-stop" else "voice-listen"),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
-                    Text(if (active) "Stop voice" else "Use voice")
+                    Text(stringResource(if (active) R.string.voice_stop else R.string.voice_use))
                 }
                 VoiceReadMenu(utterances, true) { text ->
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -79,7 +81,7 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
             utterances.forEach { (label, text) -> SecondaryAction(label, {
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { round++; pending = null; voice.speak(text) }
             }, enabled = text.isNotBlank()) }
-            if (!compact) SecondaryAction("Stop voice", stop, Modifier.testTag("voice-stop"))
+            if (!compact) SecondaryAction(stringResource(R.string.voice_stop), stop, Modifier.testTag("voice-stop"))
         }
         if (!compact || permissionNotice != null || showStatus) Text(permissionNotice ?: state.status,
             Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
@@ -93,7 +95,7 @@ fun VoiceReadMenu(utterances: List<Pair<String, String>>, enabled: Boolean, onRe
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton({ expanded = true }, Modifier.testTag("voice-read-menu"), enabled = enabled,
-            shape = MaterialTheme.shapes.medium) { Text("Read aloud") }
+            shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.voice_read_aloud)) }
         DropdownMenu(expanded && enabled, { expanded = false }) {
             utterances.filter { it.second.isNotBlank() }.forEach { (label, text) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; onRead(text) })

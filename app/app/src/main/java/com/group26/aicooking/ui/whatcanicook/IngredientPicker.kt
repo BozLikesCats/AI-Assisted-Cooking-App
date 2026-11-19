@@ -1,5 +1,9 @@
 package com.group26.aicooking.ui.whatcanicook
 
+import com.group26.aicooking.ui.components.catalogLabel
+import com.group26.aicooking.ui.components.appLabel
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +39,8 @@ internal val ingredientChoices = linkedMapOf(
         "sugar", "honey", "ginger", "basil", "parsley", "coriander", "cumin", "paprika"),
 )
 
+internal val selectableIngredients = ingredientChoices.values.flatten()
+
 @Composable
 internal fun IngredientPicker(selected: List<String>, onToggle: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -47,35 +53,36 @@ internal fun IngredientPicker(selected: List<String>, onToggle: (String) -> Unit
         colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, contentColor = colors.primary)) {
         Icon(Icons.Default.Add, null, Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
-        Text("Select ingredients", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.ingredients_select), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
         Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(22.dp))
     }
     if (expanded) {
         var query by rememberSaveable { mutableStateOf("") }
-        val groups = ingredientChoices.mapValues { (_, names) -> names.filter { it.contains(query.trim(), ignoreCase = true) } }
+        val groups = ingredientChoices.mapValues { (_, names) -> names.filter { it.contains(query.trim(), ignoreCase = true) ||
+            com.group26.aicooking.data.remote.themealdb.CatalogTranslations.label(it).contains(query.trim()) } }
             .filterValues { it.isNotEmpty() }
         val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
         AlertDialog(
             onDismissRequest = { expanded = false }, modifier = Modifier.testTag("ingredient-picker-dialog"),
             shape = RoundedCornerShape(24.dp), containerColor = colors.background,
-            title = { Text("Select ingredients", style = MaterialTheme.typography.titleLarge) },
+            title = { Text(stringResource(R.string.ingredients_select), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("ingredient-picker-search"),
-                        label = { Text("Search ingredients") }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                        label = { Text(stringResource(R.string.ingredients_search)) }, singleLine = true, shape = RoundedCornerShape(14.dp),
                         leadingIcon = { Icon(Icons.Default.Search, null) },
                         trailingIcon = if (query.isNotEmpty()) { {
-                            IconButton({ query = "" }) { Icon(Icons.Default.Close, "Clear ingredient search") }
+                            IconButton({ query = "" }) { Icon(Icons.Default.Close, stringResource(R.string.ingredients_clear_search)) }
                         } } else null)
-                    Text("${selected.size} / $MAX_INGREDIENTS selected", Modifier.testTag("ingredient-picker-count"),
+                    Text(stringResource(R.string.ui_selected, selected.size, MAX_INGREDIENTS), Modifier.testTag("ingredient-picker-count"),
                         style = MaterialTheme.typography.bodyMedium, color = colors.primary)
-                    if (groups.isEmpty()) Text("No matching ingredients. You can type your own on the previous screen.",
+                    if (groups.isEmpty()) Text(stringResource(R.string.ingredients_no_picker_match),
                         Modifier.testTag("ingredient-picker-empty"), style = MaterialTheme.typography.bodyMedium)
                     else LazyColumn(Modifier.weight(1f, fill = false).testTag("ingredient-picker-list"),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         groups.forEach { (group, names) ->
                             item(key = group) {
-                                Text(group, Modifier.padding(top = 4.dp).semantics { heading() },
+                                Text(appLabel(group), Modifier.padding(top = 4.dp).semantics { heading() },
                                     style = MaterialTheme.typography.titleSmall, color = colors.primary)
                             }
                             items(names.chunked(columns), key = { it.first() }) { row ->
@@ -85,7 +92,7 @@ internal fun IngredientPicker(selected: List<String>, onToggle: (String) -> Unit
                                         FilterChip(checked, { onToggle(ingredient) },
                                             enabled = checked || selected.size < MAX_INGREDIENTS,
                                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("suggestion-$ingredient"),
-                                            label = { Text(ingredient.replaceFirstChar { it.uppercase() },
+                                            label = { Text(catalogLabel(ingredient).replaceFirstChar { it.uppercase() },
                                                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
                                             leadingIcon = if (checked) { { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) } } else null,
                                             shape = RoundedCornerShape(14.dp),
@@ -102,7 +109,7 @@ internal fun IngredientPicker(selected: List<String>, onToggle: (String) -> Unit
                 }
             },
             confirmButton = {
-                Button({ expanded = false }, Modifier.testTag("ingredient-picker-done")) { Text("Done") }
+                Button({ expanded = false }, Modifier.testTag("ingredient-picker-done")) { Text(stringResource(R.string.action_done)) }
             },
         )
     }

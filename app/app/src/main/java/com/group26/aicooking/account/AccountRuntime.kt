@@ -11,6 +11,8 @@ import com.group26.aicooking.ai.AiRequest
 import com.group26.aicooking.ai.DIRECT_COOKING_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_DISCOVERY_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_STEPS_PROMPT_VERSION
+import com.group26.aicooking.ai.BILINGUAL_PROMPT_SUFFIX
+import com.group26.aicooking.ai.PREPARATION_CHECKLIST_PROMPT_VERSION
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.RecipeSnapshotCodec
 import com.group26.aicooking.data.local.PersonalRecipeCodec
@@ -132,12 +134,14 @@ class AccountRuntime internal constructor(context: Context,
     }
     fun repositories(ownerId: String) = AccountRepositories(database, ownerId) { schedule(); requestSync() }
 
-    internal fun cookingClient(session: AccountSession, otherFeatures: AiGatewayClient): AiGatewayClient =
+    internal fun cookingClient(session: AccountSession, otherFeatures: AiGatewayClient, bilingual: Boolean = false): AiGatewayClient =
         object : AiGatewayClient by otherFeatures {
             override val label = "Account AI"
-            override val cookingPromptVersion = DIRECT_COOKING_PROMPT_VERSION
-            override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION
-            override val recipeStepsPromptVersion = RECIPE_STEPS_PROMPT_VERSION
+            private val suffix = if (bilingual) BILINGUAL_PROMPT_SUFFIX else ""
+            override val cookingPromptVersion = DIRECT_COOKING_PROMPT_VERSION + suffix
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION + suffix
+            override val recipeStepsPromptVersion = RECIPE_STEPS_PROMPT_VERSION + suffix
+            override val checklistPromptVersion = PREPARATION_CHECKLIST_PROMPT_VERSION + suffix
             override fun checkChecklistConfiguration() = Unit
             override suspend fun askCooking(request: AiRequest): AiReply = completeAiAs(session, request)
             override suspend fun prepareChecklist(request: AiRequest): AiReply = completeAiAs(session, request)

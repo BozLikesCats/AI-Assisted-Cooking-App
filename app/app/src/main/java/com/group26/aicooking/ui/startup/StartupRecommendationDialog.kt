@@ -1,5 +1,6 @@
 package com.group26.aicooking.ui.startup
 
+import com.group26.aicooking.ui.components.appLabel
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.group26.aicooking.domain.model.Recipe
-import com.group26.aicooking.domain.model.timeLabel
 import com.group26.aicooking.ui.components.PrimaryAction
 import com.group26.aicooking.ui.components.RecipeImage
 import com.group26.aicooking.R
@@ -76,27 +76,27 @@ fun StartupRecommendationDialog(recipe: Recipe, kind: StartupRecommendationKind,
                 .testTag("startup-recommendation"), shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text(kind.title,
+                        Text(appLabel(kind.title),
                             Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         favoriteControls()
                         IconButton(onDismiss, Modifier.size(48.dp).testTag("startup-recommendation-close")) {
-                            Icon(Icons.Default.Close, "Close recipe suggestion")
+                            Icon(Icons.Default.Close, stringResource(R.string.startup_close_suggestion))
                         }
                     }
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                         .testTag("startup-recommendation-content"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         RecipeImage(recipe, Modifier.fillMaxWidth().height(imageHeight)
                             .clip(RoundedCornerShape(16.dp)))
-                        Text(recipe.title, Modifier.testTag("startup-recommendation-title").semantics { heading() },
+                        Text(com.group26.aicooking.ui.components.recipeTitle(recipe), Modifier.testTag("startup-recommendation-title").semantics { heading() },
                             style = MaterialTheme.typography.headlineSmall)
-                        if (recipe.category.isNotBlank()) Text("Category: ${recipe.category}")
-                        if (recipe.cuisine.isNotBlank()) Text("Cuisine: ${recipe.cuisine}")
-                        Text(recipe.timeLabel(), Modifier.testTag("startup-recommendation-time"),
+                        if (recipe.category.isNotBlank()) Text(stringResource(R.string.startup_category, com.group26.aicooking.ui.components.catalogLabel(recipe.category)))
+                        if (recipe.cuisine.isNotBlank()) Text(stringResource(R.string.startup_cuisine, com.group26.aicooking.ui.components.catalogLabel(recipe.cuisine)))
+                        Text(com.group26.aicooking.ui.components.localRecipeTime(recipe), Modifier.testTag("startup-recommendation-time"),
                             color = MaterialTheme.colorScheme.primary)
                     }
-                    PrimaryAction("View recipe", onOpen, Modifier.testTag("startup-recommendation-open"))
-                    SnackbarHost(snackbar)
+                    PrimaryAction(stringResource(R.string.action_view_recipe), onOpen, Modifier.testTag("startup-recommendation-open"))
+                    com.group26.aicooking.ui.components.LocalizedSnackbarHost(snackbar)
                 }
             }
         }

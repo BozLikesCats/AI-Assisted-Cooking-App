@@ -32,6 +32,7 @@ room {
 }
 
 dependencies {
+    implementation(libs.appcompat)
     implementation(libs.work.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.coil.compose)

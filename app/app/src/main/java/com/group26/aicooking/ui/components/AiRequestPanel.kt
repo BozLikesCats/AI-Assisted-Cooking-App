@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,13 +14,13 @@ import com.group26.aicooking.ai.AiTaskState
 fun AiRequestPanel(state: AiTaskState, onCancel: () -> Unit, onRetry: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.running) {
-            Text("Waiting for AI…", Modifier.testTag("ai-waiting"))
-            SecondaryAction("Cancel AI request", onCancel)
+            Text(stringResource(R.string.review_ai_waiting), Modifier.testTag("ai-waiting"))
+            SecondaryAction(stringResource(R.string.review_ai_cancel), onCancel)
         }
         state.error?.let {
-            Text(it, Modifier.testTag("ai-error"))
-            state.failedInput?.let { input -> Text("Previous question: $input") }
+            Text(appLabel(it), Modifier.testTag("ai-error"))
+            state.failedInput?.let { input -> Text(stringResource(R.string.review_ai_previous_question, input)) }
         }
-        if (state.canRetry) SecondaryAction("Retry this request once", onRetry, Modifier.testTag("ai-retry"))
+        if (state.canRetry) SecondaryAction(stringResource(R.string.review_ai_retry_once), onRetry, Modifier.testTag("ai-retry"))
     }
 }

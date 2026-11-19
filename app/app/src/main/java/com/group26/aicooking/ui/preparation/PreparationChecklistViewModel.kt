@@ -20,6 +20,7 @@ data class PreparationChecklistItem(
     val id: String, val group: ChecklistGroup, val text: String, val amount: String? = null,
     val checked: Boolean = false, val originalSuggestion: String? = null,
     val sources: List<PreparationSourceReference> = emptyList(), val edited: Boolean = false,
+    val textZh: String? = null,
 )
 data class PreparationTaskEditor(val id: String? = null, val group: ChecklistGroup = ChecklistGroup.PREPARATION,
     val text: String = "", val error: String? = null)
@@ -80,7 +81,7 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
         val copy = snapshot.copy(recipe = snapshot.recipe.copy(ingredients = snapshot.recipe.ingredients.map { it.copy() },
             steps = snapshot.recipe.steps.map { it.copy() }), stepSources = snapshot.stepSources.toMap(),
             originalRecipe = snapshot.originalRecipe?.let { it.copy(ingredients = it.ingredients.map { row -> row.copy() }, steps = it.steps.map { row -> row.copy() }) })
-        input = AiRequest(operation = "prepareChecklist", promptVersion = PREPARATION_CHECKLIST_PROMPT_VERSION,
+        input = AiRequest(operation = "prepareChecklist", promptVersion = client.checklistPromptVersion,
             context = AiContext(sourceKey = sourceKey, sourceVersion = copy.sourceVersion, draftRevision = draftRevision, previewId = copy.previewId),
             input = preparationChecklistInput(copy.recipe))
         mutable.value = PreparationChecklistState(snapshot = copy, items = copy.recipe.ingredients.mapIndexedNotNull { index, ingredient ->
@@ -111,7 +112,7 @@ class PreparationChecklistViewModel(private val client: AiGatewayClient, private
             val suggestions = draft.tasks.mapIndexed { index, suggestion ->
                 PreparationChecklistItem("ai:${request.requestId}:$index",
                     if (suggestion.group == PreparationTaskGroup.EQUIPMENT) ChecklistGroup.EQUIPMENT else ChecklistGroup.PREPARATION,
-                    suggestion.text, originalSuggestion = suggestion.text, sources = suggestion.sources.toList())
+                    suggestion.text, originalSuggestion = suggestion.text, sources = suggestion.sources.toList(), textZh = suggestion.textZh)
             }
             mutable.update { it.copy(pendingSuggestions = suggestions, generation = ChecklistGeneration.READY,
                 suggestedCount = suggestions.size, message = null) }

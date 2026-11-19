@@ -1,5 +1,7 @@
 package com.group26.aicooking.voice
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -201,8 +203,8 @@ fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullS
             OutlinedButton({ focus.clearFocus(); if (confirmation) ui.confirm() else ui.listen() },
                 Modifier.heightIn(min = 48.dp).testTag(if (confirmation) "voice-confirm-listen" else "voice-listen"),
                 enabled = if (confirmation) ui.canConfirm else ui.canListen,
-                shape = MaterialTheme.shapes.medium) { Text(if (confirmation) "Confirm by voice" else "Use voice") }
-            if (ui.active) TextButton(ui.stop, Modifier.heightIn(min = 48.dp).testTag("voice-stop")) { Text("Stop voice") }
+                shape = MaterialTheme.shapes.medium) { Text(stringResource(if (confirmation) R.string.voice_confirm else R.string.voice_use)) }
+            if (ui.active) TextButton(ui.stop, Modifier.heightIn(min = 48.dp).testTag("voice-stop")) { Text(stringResource(R.string.voice_stop)) }
         }
         Text(ui.notice ?: ui.state.status, Modifier.testTag(statusTag)
             .semantics { liveRegion = LiveRegionMode.Polite }, maxLines = if (confirmation || fullStatus) Int.MAX_VALUE else 1,

@@ -185,10 +185,14 @@ class AiRequest(Wire):
     timeoutMs: int = Field(default=30_000, gt=0, le=30_000)
     context: AiContext
 
+    @property
+    def bilingual(self) -> bool:
+        return self.promptVersion.endswith("-bilingual")
+
 
 class CookingRequest(AiRequest):
     operation: Literal["askCooking"]
-    promptVersion: Literal["alpha-direct-ask-v1"]
+    promptVersion: Literal["alpha-direct-ask-v1", "alpha-direct-ask-v1-bilingual"]
     input: CookingInput
 
     @model_validator(mode="after")
@@ -201,7 +205,11 @@ class CookingRequest(AiRequest):
         return self
 
     def provider_body(self):
-        return provider_body(self.input.model_dump(), COOKING_PROMPT, 1024)
+        prompt = COOKING_PROMPT
+        if self.bilingual:
+            prompt = prompt.replace("exactly two fields", "exactly three fields")
+            prompt = prompt.replace('and "proposedAction": null', '"messageZh": its Simplified Chinese translation, and "proposedAction": null')
+        return provider_body(self.input.model_dump(), prompt, 2048 if self.bilingual else 1024)
 
 
 class PreparationIngredient(Ingredient):
@@ -225,7 +233,7 @@ class PreparationInput(Wire):
 
 class PreparationRequest(AiRequest):
     operation: Literal["prepareChecklist"]
-    promptVersion: Literal["prep-checklist-v1"]
+    promptVersion: Literal["prep-checklist-v1", "prep-checklist-v1-bilingual"]
     input: PreparationInput
 
     @model_validator(mode="after")
@@ -237,7 +245,10 @@ class PreparationRequest(AiRequest):
 
     def provider_body(self):
         payload = self.input.model_dump() | self.context.model_dump(include={"previewId", "sourceVersion", "draftRevision"})
-        return provider_body(payload, PREPARATION_PROMPT, 4096)
+        prompt = PREPARATION_PROMPT
+        if self.bilingual:
+            prompt = prompt.replace('"ingredientIds" (an array', '"textZh" (the same task in Simplified Chinese, 1-200 characters),\n"ingredientIds" (an array')
+        return provider_body(payload, prompt, 8192 if self.bilingual else 4096)
 
 
 class DiscoveryInput(Wire):
@@ -256,12 +267,16 @@ class DiscoveryContext(AiContext):
 
 class DiscoveryRequest(AiRequest):
     operation: Literal["extractIngredients"]
-    promptVersion: Literal["recipe-discovery-v1"]
+    promptVersion: Literal["recipe-discovery-v1", "recipe-discovery-v1-bilingual"]
     context: DiscoveryContext
     input: DiscoveryInput
 
     def provider_body(self):
-        return provider_body(self.input.model_dump(), DISCOVERY_PROMPT, 2048)
+        prompt = DISCOVERY_PROMPT
+        if self.bilingual:
+            prompt = prompt.replace("English description", "description in English, Simplified Chinese, or both")
+            prompt += "\nCopy Chinese ingredient and cuisine names verbatim as well. Judge availability and exclusions in the input language."
+        return provider_body(self.input.model_dump(), prompt, 2048)
 
 
 class DiscoveryName(Wire):
@@ -313,7 +328,7 @@ class RecipeStepsContext(AiContext):
 
 class RecipeStepsRequest(AiRequest):
     operation: Literal["prepareRecipe"]
-    promptVersion: Literal["recipe-steps-v1"]
+    promptVersion: Literal["recipe-steps-v1", "recipe-steps-v1-bilingual"]
     timeoutMs: int = Field(default=30_000, gt=0, le=60_000)
     context: RecipeStepsContext
     input: RecipeStepsInput
@@ -326,7 +341,14 @@ class RecipeStepsRequest(AiRequest):
 
     def provider_body(self):
         # The numbered lines already contain the entire original text.
-        return provider_body(self.input.model_dump(exclude={"rawText"}), RECIPE_STEPS_PROMPT, 4096)
+        prompt = RECIPE_STEPS_PROMPT
+        if self.bilingual:
+            prompt = prompt.replace('and "checks" (0 to 30 short', ', "checks", and "checksZh" (0 to 30 short')
+            prompt = prompt.replace('and "conditionEvidence".', ', "conditionEvidence", "instructionZh", and "startConditionZh".')
+            prompt += ("\nUse English for instruction and checks. Include the same checks and instructions in Simplified Chinese "
+                       "in checksZh and instructionZh. Translate startCondition into startConditionZh when present, "
+                       "otherwise return null. Preserve all quantities, durations and temperatures in the translations.")
+        return provider_body(self.input.model_dump(exclude={"rawText"}), prompt, 8192 if self.bilingual else 4096)
 
 
 Evidence = Literal["EXPLICIT", "ESTIMATED", "UNKNOWN"]
@@ -346,6 +368,8 @@ class OrganizedRecipeStep(Wire):
     durationEvidence: Evidence = "UNKNOWN"
     startCondition: str | None = None
     conditionEvidence: Evidence = "UNKNOWN"
+    instructionZh: str | None = None
+    startConditionZh: str | None = None
 
     @model_validator(mode="after")
     def verify_time_fields(self):
@@ -361,6 +385,7 @@ class OrganizedRecipeStep(Wire):
 class OrganizedRecipeDraft(Wire):
     steps: list[OrganizedRecipeStep] = Field(min_length=1, max_length=100)
     checks: list[str] = Field(max_length=30)
+    checksZh: list[str] | None = None
 
 
 def provider_body(payload, prompt, max_tokens):
@@ -435,10 +460,19 @@ class ModelStudio:
             raise ModelFailure(502, "AI_UPSTREAM_UNAVAILABLE") from None
 
 
-def cooking_content(content, _):
-    if (not isinstance(content, dict) or set(content) != {"message", "proposedAction"}
+def translated_text(value, limit):
+    return (isinstance(value, str) and re.search(r"[\u3400-\u9fff]", value) is not None
+            and len(value.encode("utf-16-le")) <= 2 * limit)
+
+
+def cooking_content(content, request):
+    fields = {"message", "proposedAction"}
+    if request.bilingual:
+        fields.add("messageZh")
+    if (not isinstance(content, dict) or set(content) != fields
             or not isinstance(content["message"], str) or not content["message"].strip()
-            or len(content["message"].encode("utf-16-le")) > 16_000 or content["proposedAction"] is not None):
+            or len(content["message"].encode("utf-16-le")) > 16_000 or content["proposedAction"] is not None
+            or (request.bilingual and not translated_text(content["messageZh"], 8000))):
         raise ValueError("Invalid cooking answer")
 
 
@@ -453,6 +487,7 @@ class PreparationTask(Wire):
     text: str
     ingredientIds: list[str]
     sources: list[PreparationSource] = Field(min_length=1)
+    textZh: str | None = None
 
 
 class PreparationDraft(Wire):
@@ -466,6 +501,8 @@ def preparation_content(content, request: PreparationRequest):
     for task in draft.tasks:
         ids = set(task.ingredientIds)
         if (not task.text.strip() or len(task.text.encode("utf-16-le")) > 400
+                or (request.bilingual and not translated_text(task.textZh, 200))
+                or (not request.bilingual and "textZh" in task.model_fields_set)
                 or (task.group == "EQUIPMENT") != (task.action == "READY_TOOL")
                 or len(ids) != len(task.ingredientIds) or not ids <= ingredients
                 or (task.group == "PREPARATION" and not ids)
@@ -480,19 +517,38 @@ def discovery_content(content, request: DiscoveryRequest):
     quotes = draft.unapplied + [item.quote for item in names]
     if draft.timeLimit is not None:
         quotes.append(draft.timeLimit.quote)
+    def quoted_name(item):
+        if request.bilingual and re.search(r"[\u3400-\u9fff]", item.name):
+            return item.name in item.quote
+        boundary = r"[a-zA-Z0-9_]" if request.bilingual else r"\w"
+        return re.search(r"(?<!" + boundary + ")" + re.escape(item.name) + r"(?!" + boundary + ")", item.quote, re.IGNORECASE) is not None
+
     if (any(not quote.strip() or quote not in request.input.description for quote in quotes)
             or any(not item.name.strip() or len(item.name.encode("utf-16-le")) > 80
-                   or re.search(r"(?<!\w)" + re.escape(item.name) + r"(?!\w)", item.quote, re.IGNORECASE) is None
+                   or not quoted_name(item)
                    for item in names)):
         raise ValueError("Invalid discovery evidence")
 
 
 def recipe_steps_content(content, request: RecipeStepsRequest):
     draft = OrganizedRecipeDraft.model_validate(content)
+    if request.bilingual:
+        if (draft.checksZh is None or len(draft.checksZh) != len(draft.checks)
+                or any(not translated_text(note, 4000) for note in draft.checksZh)):
+            raise ValueError("Incomplete bilingual recipe checks")
+    elif "checksZh" in draft.model_fields_set:
+        raise ValueError("Unexpected bilingual recipe checks")
     lines = {line.id: (index, line.text) for index, line in enumerate(request.input.paragraphs)}
     instructions = set()
     previous = (-1, -1)
     for step in draft.steps:
+        if request.bilingual:
+            if (not translated_text(step.instructionZh, 4000) or "startConditionZh" not in step.model_fields_set
+                    or ((step.startCondition is None) != (step.startConditionZh is None))
+                    or (step.startConditionZh is not None and not translated_text(step.startConditionZh, 4000))):
+                raise ValueError("Incomplete bilingual recipe step")
+        elif {"instructionZh", "startConditionZh"} & step.model_fields_set:
+            raise ValueError("Unexpected bilingual recipe step")
         instruction = step.instruction.strip()
         quote = step.quote.text
         index, line = lines.get(step.quote.paragraphId, (-1, ""))

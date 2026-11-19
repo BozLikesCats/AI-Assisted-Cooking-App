@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_language">应用语言</string>
+    <string name="app_language_current">应用语言：%1$s</string>
+    <string name="language_show_translation">查看译文</string>
+    <string name="language_view_original">查看原文</string>
+    <string name="browse_time_unknown">总时长未知</string>
+    <string name="chat_you">你</string>
+    <string name="language_step_timing">%1$d 秒 · %2$s</string>
+    <string name="language_review_organized">开始烹饪前，请对照完整原文核对所有步骤。</string>
+    <string name="preparation_checklist_title">备料清单</string>
+    <string name="language_recipe_translation_review">请对照原文核对用量和温度。</string>
+    <string name="language_unrecognized_ingredient">请为「%1$s」选择目录中的食材。</string>
+    <string name="language_localized_cuisine">请为「%1$s」选择目录中的菜系。</string>
+    <string name="language_describe_search">描述现有食材和想找的菜谱</string>
+    <string name="language_discovery_example">我有番茄和鸡蛋，想做一道不超过 20 分钟的意大利菜。</string>
+    <string name="ui_previous_organized_draft">上一份整理草稿</string>
+    <string name="ui_organized_draft">已整理的草稿</string>
+    <string name="ui_review_search_candidates">搜索前核对</string>
+    <string name="ui_matches_this_search">符合本次搜索（%1$d）</string>
+    <string name="ui_timer_finished">计时已结束</string>
+    <string name="ui_step_timer">步骤计时</string>
+    <string name="ui_hide_capture_details">收起拍摄详情</string>
+    <string name="ui_capture_details">拍摄详情</string>
+    <string name="language_time_overlap">预计时长范围跨过所选上限</string>
+    <string name="language_preparation_added">已将建议加入清单。</string>
+    <string name="language_preparation_removed">已移除全部建议。</string>
+    <string name="language_compact_timer">· 计时 %1$02d:%2$02d</string>
+    <string name="language_compact_timer_finished">· 计时已结束，请检查食物</string>
+    <string name="language_review_footer_error">开始前请核对标出的字段。</string>
+    <string name="language_review_footer_ready">仅限本次会话 · 计时需另行启动。</string>
+</resources>

@@ -46,15 +46,15 @@ fun FavoriteButton(id: String, title: String, state: FavoritesUiState, onClick: 
 fun SavedScreen(state: FavoritesUiState, onBrowse: () -> Unit, onOpen: (String) -> Unit,
     onRemove: (String) -> Unit, onRetry: () -> Unit, onSearch: (String) -> Unit) {
     ScreenList("saved-screen") {
-        item { Text("Saved recipes", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
+        item { Text(stringResource(R.string.saved_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
         item { RecipeSearchField(state.query, onSearch) }
         when (state.status) {
-            ContentStatus.LOADING -> item { LoadingState("Loading saved recipes…") }
-            ContentStatus.ERROR -> item { ErrorState("Saved recipes could not be loaded",
-                "Your saved recipes have not been deleted.", onRetry = onRetry) }
+            ContentStatus.LOADING -> item { LoadingState(stringResource(R.string.saved_loading)) }
+            ContentStatus.ERROR -> item { ErrorState(stringResource(R.string.saved_load_failed),
+                stringResource(R.string.saved_load_failed_hint), onRetry = onRetry) }
             ContentStatus.READY -> if (state.recipes.isEmpty()) {
-                item { EmptyState("No saved recipes yet", "Save a recipe to find it here.") }
-                item { PrimaryAction("Browse recipes", onBrowse) }
+                item { EmptyState(stringResource(R.string.saved_empty), stringResource(R.string.saved_empty_hint)) }
+                item { PrimaryAction(stringResource(R.string.personal_browse), onBrowse) }
             } else if (state.visible.isEmpty()) {
                 item { Text(stringResource(R.string.saved_no_results)) }
             }

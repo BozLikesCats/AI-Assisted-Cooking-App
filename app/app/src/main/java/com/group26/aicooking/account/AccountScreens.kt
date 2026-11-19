@@ -49,7 +49,7 @@ class AccountScopeViewModel : ViewModel() {
 fun AccountApp(dependencies: AppDependencies) {
     if (!dependencies.requiresAuthentication) { CookingApp(dependencies); return }
     val context = LocalContext.current
-    val runtime = remember { AccountRuntime.get(context) }
+    val runtime = remember(dependencies) { dependencies.createAccountRuntime(context) }
     AccountContent(dependencies, runtime)
 }
 
@@ -74,7 +74,8 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
             val key = "${session.userId}:${auth.epoch}"
             val owner = remember(key) { holder.owner(key) }
             val repositories = remember(key) { runtime.repositories(session.userId) }
-            val scoped = remember(key, dependencies) { AppDependencies(runtime.cookingClient(session, dependencies.ai), dependencies.modelSettings,
+            val scoped = remember(key, dependencies) { AppDependencies(runtime.cookingClient(session, dependencies.ai,
+                bilingual = dependencies.bilingualAccountAi), dependencies.modelSettings,
                 dependencies.realDevices, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
                 { repositories.preferences }, { repositories.favorites }, dependencies.startupRecommendationEnabled,
                 dependencies.localTimeProvider, { repositories.shopping }, createPersonalRepository = { repositories.personal }) }
@@ -111,6 +112,7 @@ private fun AuthForm(runtime: AccountRuntime, state: AccountState) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
             .padding(24.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+            com.group26.aicooking.ui.components.LanguageSelector()
             Text(title, style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(email, { email = it; challenge = null; code = ""; runtime.clearMessage() },
                 Modifier.fillMaxWidth().testTag("auth-email"), label = { Text(stringResource(R.string.account_email)) },

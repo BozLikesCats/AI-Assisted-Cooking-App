@@ -1,5 +1,8 @@
 package com.group26.aicooking.ui.shopping
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -38,34 +41,36 @@ fun ShoppingScreen(state: ShoppingUiState, model: ShoppingListViewModel, onBrows
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("shopping-screen"),
             contentPadding = PaddingValues(20.dp)) {
-            item { Text("Shopping list", Modifier.padding(bottom = 20.dp), style = MaterialTheme.typography.headlineMedium) }
-            if (state.status == ContentStatus.LOADING) item { LoadingState("Loading shopping list…") }
-            else if (state.status == ContentStatus.ERROR) item { ErrorState("Shopping list could not be loaded", onRetry = model::load) }
+            item { Text(stringResource(R.string.shopping_title), Modifier.padding(bottom = 20.dp), style = MaterialTheme.typography.headlineMedium) }
+            if (state.status == ContentStatus.LOADING) item { LoadingState(stringResource(R.string.shopping_loading)) }
+            else if (state.status == ContentStatus.ERROR) item { ErrorState(stringResource(R.string.shopping_load_failed), onRetry = model::load) }
             else {
-                item { PrimaryAction("Add item", { model.openEditor() }, Modifier.padding(bottom = 12.dp).testTag("shopping-add"), enabled = state.canChange) }
+                item { PrimaryAction(stringResource(R.string.shopping_add_item), { model.openEditor() }, Modifier.padding(bottom = 12.dp).testTag("shopping-add"), enabled = state.canChange) }
                 if (state.items.isEmpty()) item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        EmptyState("Your shopping list is empty", "Add ingredients from a recipe, or add an item here.")
-                        SecondaryAction("Browse recipes", onBrowse)
+                        EmptyState(stringResource(R.string.shopping_empty), stringResource(R.string.shopping_empty_hint))
+                        SecondaryAction(stringResource(R.string.personal_browse), onBrowse)
                     }
                 }
                 else {
                     item {
-                        val share = shoppingShareText(state.items)
+                        val share = shoppingShareForDisplay(state.items)
+                        val shareTitle = stringResource(R.string.shopping_share_title)
                         Column {
-                            SecondaryAction("Share list", {
-                                try { context.startActivity(Intent.createChooser(shoppingShareIntent(share), "Share shopping list")) }
+                            SecondaryAction(stringResource(R.string.shopping_share), {
+                                try { context.startActivity(Intent.createChooser(shoppingShareIntent(share), shareTitle)) }
                                 catch (_: Exception) { model.notice("No app could open the share panel.") }
                             }, Modifier.testTag("shopping-share"), enabled = share.isNotEmpty() && state.canChange)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton({ deletion = ShoppingChange.ClearPurchased }, enabled = state.canChange && state.items.any { it.purchased }) { Text("Clear purchased") }
-                                TextButton({ deletion = ShoppingChange.ClearAll }, enabled = state.canChange) { Text("Clear all") }
+                                TextButton({ deletion = ShoppingChange.ClearPurchased }, enabled = state.canChange && state.items.any { it.purchased }) { Text(stringResource(R.string.shopping_clear_purchased)) }
+                                TextButton({ deletion = ShoppingChange.ClearAll }, enabled = state.canChange) { Text(stringResource(R.string.shopping_clear_all)) }
                             }
                         }
                     }
                     listOf(false, true).forEach { purchased ->
                         val items = state.items.filter { it.purchased == purchased }
-                        item { Text("${if (purchased) "Purchased" else "To buy"} (${items.size})",
+                        item { Text(stringResource(R.string.shopping_section_heading,
+                            stringResource(if (purchased) R.string.shopping_purchased else R.string.shopping_to_buy), items.size),
                             Modifier.padding(top = 24.dp, bottom = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
                         shoppingSections(items).forEachIndexed { index, section ->
                             val sectionKey = "$purchased:${section.id}"
@@ -93,23 +98,59 @@ fun ShoppingScreen(state: ShoppingUiState, model: ShoppingListViewModel, onBrows
             ShoppingChange.ClearPurchased -> "Remove purchased items?"
             else -> "Remove this ingredient and all its requirements?"
         }
-        AlertDialog(onDismissRequest = { deletion = null }, title = { Text(title) },
-            confirmButton = { TextButton({ model.change(command); deletion = null }, enabled = state.canChange) { Text("Remove") } },
-            dismissButton = { TextButton({ deletion = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { deletion = null }, title = { Text(appLabel(title)) },
+            confirmButton = { TextButton({ model.change(command); deletion = null }, enabled = state.canChange) { Text(stringResource(R.string.personal_remove)) } },
+            dismissButton = { TextButton({ deletion = null }) { Text(stringResource(R.string.personal_cancel)) } })
     }
     state.editor?.let { editor ->
-        AlertDialog(onDismissRequest = model::closeEditor, title = { Text(if (editor.isNew) "Add item" else "Edit requirement") },
+        AlertDialog(onDismissRequest = model::closeEditor, title = { Text(stringResource(if (editor.isNew) R.string.shopping_add_item else R.string.shopping_edit_requirement)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!editor.isNew) Text(editor.entry.sourceLabel)
-                OutlinedTextField(editor.name, model::editName, Modifier.fillMaxWidth().testTag("shopping-name"),
-                    label = { Text("Ingredient") }, enabled = !state.busy, singleLine = true)
-                OutlinedTextField(editor.amount, model::editAmount, Modifier.fillMaxWidth().testTag("shopping-amount"),
-                    label = { Text("Amount (optional)") }, enabled = !state.busy)
-                state.editorError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                if (!editor.isNew) Text(shoppingSource(editor.entry))
+                val shownName = if (editor.name == editor.entry.name) shoppingEntryName(editor.entry) else editor.name
+                val shownAmount = if (editor.amount == editor.entry.amount) shoppingEntryAmount(editor.entry) else editor.amount
+                OutlinedTextField(shownName, model::editName, Modifier.fillMaxWidth().testTag("shopping-name"),
+                    label = { Text(stringResource(R.string.personal_ingredient_name)) }, enabled = !state.busy, singleLine = true)
+                OutlinedTextField(shownAmount, model::editAmount, Modifier.fillMaxWidth().testTag("shopping-amount"),
+                    label = { Text(stringResource(R.string.personal_amount)) }, enabled = !state.busy)
+                state.editorError?.let { Text(appLabel(it), color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             } },
-            confirmButton = { TextButton(model::saveEditor, Modifier.testTag("shopping-save"), enabled = state.canChange) { Text(if (state.busy) "Saving…" else "Save") } },
-            dismissButton = { TextButton(model::closeEditor, enabled = !state.busy) { Text("Cancel") } })
+            confirmButton = { TextButton(model::saveEditor, Modifier.testTag("shopping-save"), enabled = state.canChange) { Text(stringResource(if (state.busy) R.string.action_saving else R.string.action_save)) } },
+            dismissButton = { TextButton(model::closeEditor, enabled = !state.busy) { Text(stringResource(R.string.personal_cancel)) } })
     }
+}
+
+@Composable
+private fun shoppingSource(entry: ShoppingEntry): String {
+    val title = entry.recipeTitle ?: return stringResource(R.string.shopping_manual_entry)
+    return if (entry.recipeId?.startsWith("themealdb-") == true) catalogLabel(title) else title
+}
+
+@Composable
+private fun shoppingSectionTitle(section: ShoppingSection): String = when (section.id) {
+    "shared" -> stringResource(R.string.shopping_shared_ingredients)
+    "manual" -> stringResource(R.string.shopping_manual_items)
+    else -> if (section.id.startsWith("recipe:themealdb-")) catalogLabel(section.title) else section.title
+}
+
+@Composable
+private fun shoppingShareForDisplay(items: List<ShoppingItem>): String {
+    if (!chineseUi()) return shoppingShareText(items)
+    val sections = shoppingSections(items.filterNot { it.purchased })
+    if (sections.isEmpty()) return ""
+    val title = stringResource(R.string.shopping_title)
+    return sections.map { section ->
+        val heading = shoppingSectionTitle(section)
+        val products = section.items.map { item ->
+            val itemName = shoppingEntryName(item.entries.first())
+            val summary = catalogLabel(item.amountSummary)
+            val requirements = item.entries.map { entry ->
+                val amount = shoppingEntryAmount(entry).ifBlank { stringResource(R.string.shopping_amount_unspecified) }
+                "  ${shoppingSource(entry)} — $amount"
+            }
+            "$itemName — $summary\n" + requirements.joinToString("\n")
+        }
+        heading + "\n" + products.joinToString("\n")
+    }.joinToString("\n\n", prefix = "$title\n\n")
 }
 
 @Composable
@@ -126,10 +167,10 @@ private fun ShoppingSectionHeader(section: ShoppingSection, purchased: Boolean, 
         Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(section.title, style = MaterialTheme.typography.titleMedium, color = accent)
-                Text("${section.items.size} ${if (section.items.size == 1) "ingredient" else "ingredients"}",
+                Text(shoppingSectionTitle(section), style = MaterialTheme.typography.titleMedium, color = accent)
+                Text(pluralStringResource(R.plurals.shopping_ingredient_count, section.items.size, section.items.size),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (shared) Text("Amounts combined across recipes", style = MaterialTheme.typography.bodySmall,
+                if (shared) Text(stringResource(R.string.shopping_amounts_combined), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -151,11 +192,11 @@ private fun ShoppingIngredientRow(item: ShoppingItem, enabled: Boolean, onPurcha
                     contentDescription = "${item.name}, purchased"
                 }, enabled = enabled)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(item.name, style = MaterialTheme.typography.bodyLarge)
-                    if (stackAmount) Text("Needed: ${item.amountSummary}", Modifier.testTag("shopping-total-${item.key}"),
+                    Text(shoppingEntryName(item.entries.first()), style = MaterialTheme.typography.bodyLarge)
+                    if (stackAmount) Text(stringResource(R.string.shopping_needed_amount, catalogLabel(item.amountSummary)), Modifier.testTag("shopping-total-${item.key}"),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (!stackAmount) Text("Needed: ${item.amountSummary}",
+                if (!stackAmount) Text(stringResource(R.string.shopping_needed_amount, catalogLabel(item.amountSummary)),
                     Modifier.padding(start = 12.dp, end = 4.dp).widthIn(max = amountWidth).testTag("shopping-total-${item.key}"),
                     style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -165,20 +206,20 @@ private fun ShoppingIngredientRow(item: ShoppingItem, enabled: Boolean, onPurcha
             TextButton({ expanded = !expanded }, Modifier.testTag("shopping-expand-${item.key}").semantics {
                 stateDescription = if (expanded) "Expanded" else "Collapsed"
             }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
-                Text(if (expanded) "Hide details" else "Edit / details")
+                Text(stringResource(if (expanded) R.string.shopping_hide_details else R.string.shopping_edit_details))
             }
             if (expanded) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item.entries.forEach { entry ->
                     HorizontalDivider()
-                    Text("${entry.sourceLabel} — ${entry.amountLabel}${if (entry.edited) " · Edited" else ""}")
-                    if (entry.recipeId != null) Text("Original: ${entry.originalName} — ${entry.originalAmount.ifBlank { "Amount not specified" }}",
+                    Text(stringResource(R.string.shopping_entry_summary, shoppingSource(entry), shoppingEntryAmount(entry).ifBlank { stringResource(R.string.shopping_amount_unspecified) }, if (entry.edited) " · " + stringResource(R.string.shopping_edited_suffix).trim().removePrefix("· ") else ""))
+                    if (entry.recipeId != null) Text(stringResource(R.string.shopping_original_entry, entry.originalName, entry.originalAmount.ifBlank { "Amount not specified" }),
                         style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton({ onEdit(entry) }, Modifier.testTag("shopping-edit-${entry.id}"), enabled = enabled) { Text("Edit") }
-                        TextButton({ onDelete(entry.id) }, enabled = enabled) { Text("Remove requirement") }
+                        TextButton({ onEdit(entry) }, Modifier.testTag("shopping-edit-${entry.id}"), enabled = enabled) { Text(stringResource(R.string.action_edit)) }
+                        TextButton({ onDelete(entry.id) }, enabled = enabled) { Text(stringResource(R.string.shopping_remove_requirement)) }
                     }
                 }
-                TextButton(onDeleteGroup, enabled = enabled) { Text("Remove ingredient") }
+                TextButton(onDeleteGroup, enabled = enabled) { Text(stringResource(R.string.shopping_remove_ingredient)) }
             }
         }
     }

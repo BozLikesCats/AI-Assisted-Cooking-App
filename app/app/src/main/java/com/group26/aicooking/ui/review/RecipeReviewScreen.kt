@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.review
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,17 +74,18 @@ fun RecipeReviewScreen(
             ScreenList("review-screen", listState, bottomPadding = if (onOpenOrganization != null) 88.dp else 20.dp) {
                 item(key = "review-header") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("CHECK BEFORE YOU BEGIN", style = MaterialTheme.typography.labelMedium,
+                        Text(stringResource(R.string.review_header), style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary)
-                        Text(state.source?.recipe?.title ?: "Review recipe", Modifier.semantics { heading() },
+                        Text(state.source?.recipe?.let { recipeTitle(it) } ?: stringResource(R.string.nav_recipe_check),
+                            Modifier.semantics { heading() },
                             style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif))
                         val timers = state.steps.count { (it.reminderInput.trim().toIntOrNull() ?: 0) > 0 }
-                        Text("${state.steps.size} steps · $timers ${if (timers == 1) "timer" else "timers"}",
+                        Text(stringResource(R.string.ui_steps, state.steps.size, timers, if (chineseUi()) "项计时" else if (timers == 1) "timer" else "timers"),
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("Check the steps below. Tap Edit to make a change.",
+                        Text(stringResource(R.string.review_check_steps_hint),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        state.source?.preparationNotice?.let { Notice(it) }
-                        state.notice?.let { Text(it, Modifier.testTag("review-notice"), color = MaterialTheme.colorScheme.error) }
+                        state.source?.let { ReviewPreparationNotice(it) }
+                        state.notice?.let { Text(appLabel(it), Modifier.testTag("review-notice"), color = MaterialTheme.colorScheme.error) }
                     }
                 }
                 state.steps.forEachIndexed { index, draft -> item(key = draft.stepId) {
@@ -94,11 +97,11 @@ fun RecipeReviewScreen(
                             editingStep = if (editingStep == draft.stepId) null else draft.stepId
                         }, onInstruction = { onInstruction(draft.stepId, it) },
                         onReminder = { onReminder(draft.stepId, it) }, onCondition = { onCondition(draft.stepId, it) },
-                        onRemove = { focusManager.clearFocus(); onRemove(draft.stepId) })
+                        onRemove = { focusManager.clearFocus(); onRemove(draft.stepId) }, recipeId = state.source?.recipe?.id.orEmpty())
                 } }
-                item { SecondaryAction("Add step", onAdd, Modifier.testTag("add-step")) }
+                item { SecondaryAction(stringResource(R.string.personal_add_step), onAdd, Modifier.testTag("add-step")) }
             }
-            if (onOpenOrganization != null) AiAssistantButton("Open AI recipe organization", {
+            if (onOpenOrganization != null) AiAssistantButton(stringResource(R.string.ui_open_ai_recipe_organization), {
                 focusManager.clearFocus()
                 onOpenOrganization()
             }, Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("review-organize-ai-open"))
@@ -107,8 +110,8 @@ fun RecipeReviewScreen(
             Box(contentAlignment = Alignment.Center) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (state.errors.isNotEmpty()) "Check the highlighted fields before starting."
-                        else "Session only · Timers start separately.",
+                    Text(stringResource(if (state.errors.isNotEmpty()) R.string.language_review_footer_error
+                        else R.string.language_review_footer_ready),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.errors.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     PrimaryAction(if (state.acceptedId == null) startLabel else "Continue cooking",
@@ -123,17 +126,22 @@ fun RecipeReviewScreen(
     val pendingId = state.replacementForId
     val activeId = state.replacementOfId
     if (pendingId != null && activeId != null) ConfirmationDialog(
-        "Replace the current cooking session?", "Starting this edited recipe resets your current progress. Cancel keeps your draft and cooking session.",
-        "Replace & start", { onConfirmReplacement(pendingId, activeId) }, onCancelReplacement)
+        stringResource(R.string.review_replace_session_title), stringResource(R.string.review_replace_session_message),
+        stringResource(R.string.review_replace_start), { onConfirmReplacement(pendingId, activeId) }, onCancelReplacement)
 }
 
 @Composable
 internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, expanded: Boolean,
     focusRequested: Boolean, validationAttempt: Int, onFocused: () -> Unit, onToggle: () -> Unit,
     onInstruction: (String) -> Unit, onReminder: (String) -> Unit, onCondition: (String) -> Unit, onRemove: () -> Unit,
-    showOrigin: Boolean = true) {
+    showOrigin: Boolean = true, recipeId: String = "") {
     val colors = MaterialTheme.colorScheme
     val seconds = draft.reminderInput.trim().toIntOrNull()?.takeIf { it > 0 }
+    val original = draft.original?.step
+    val instruction = if (original != null && original.instruction == draft.instruction)
+        stepInstruction(original, recipeId) else draft.instruction
+    val condition = if (original != null && original.startCondition == draft.condition)
+        stepCondition(original).orEmpty() else draft.condition
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surface,
         border = BorderStroke(1.dp, if (errors != StepErrors()) colors.error else colors.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -143,12 +151,12 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                         Text("${index + 1}", fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer)
                     }
                 }
-                Text("Step ${index + 1}", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ui_step_2, index + 1), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                 TextButton(onToggle, Modifier.testTag("edit-${draft.stepId}")
-                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }) { Text(if (expanded) "Done" else "Edit") }
+                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }) { Text(stringResource(if (expanded) R.string.action_done else R.string.action_edit)) }
             }
             if (expanded) {
-                if (showOrigin && draft.original == null) Text("User added · no original sentence", style = MaterialTheme.typography.bodySmall)
+                if (showOrigin && draft.original == null) Text(stringResource(R.string.review_user_added_step), style = MaterialTheme.typography.bodySmall)
                 val focus = remember { FocusRequester() }
                 val fieldToFocus = when { errors.instruction != null -> "instruction"; errors.reminder != null -> "reminder"; else -> "condition" }
                 LaunchedEffect(focusRequested, validationAttempt) {
@@ -156,23 +164,26 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                 }
                 fun fieldModifier(field: String) = Modifier.fillMaxWidth().testTag("$field-${draft.stepId}")
                     .then(if (fieldToFocus == field) Modifier.focusRequester(focus) else Modifier)
-                OutlinedTextField(draft.instruction, onInstruction, fieldModifier("instruction"),
-                    label = { Text("Instruction") }, minLines = 2, maxLines = 6, isError = errors.instruction != null,
-                    supportingText = errors.instruction?.let { { Text(it) } })
+                OutlinedTextField(instruction, onInstruction, fieldModifier("instruction"),
+                    label = { Text(stringResource(R.string.review_instruction_label)) }, minLines = 2, maxLines = 6, isError = errors.instruction != null,
+                    supportingText = errors.instruction?.let { { Text(appLabel(it)) } })
                 draft.original?.durationRange?.let {
-                    Notice("Original range: $it. Choose a reminder separately; it does not mean cooking is complete.")
+                    Notice(stringResource(R.string.review_original_range, it))
                 }
-                draft.original?.durationHint?.let { Notice(it) }
+                draft.original?.let { originalSource ->
+                    (if (chineseUi()) originalSource.durationHintZh ?: originalSource.durationHint else originalSource.durationHint)
+                        ?.let { Notice(it) }
+                }
                 OutlinedTextField(draft.reminderInput, onReminder, fieldModifier("reminder"),
-                    label = { Text("Timer (seconds)") }, singleLine = true,
+                    label = { Text(stringResource(R.string.review_timer_seconds_label)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = errors.reminder != null,
-                    supportingText = { Text(errors.reminder ?: "Optional · 300 seconds = 5 min. Leave blank for no timer.") })
+                    supportingText = { Text(errors.reminder?.let { appLabel(it) } ?: stringResource(R.string.review_timer_help)) })
                 if (draft.reminderInput.isNotBlank()) {
-                    OutlinedTextField(draft.condition, onCondition, fieldModifier("condition"),
-                        label = { Text("Start when") }, minLines = 2, maxLines = 4, isError = errors.condition != null,
-                        supportingText = { Text(errors.condition ?: "You will confirm this condition before starting the timer.") })
+                    OutlinedTextField(condition, onCondition, fieldModifier("condition"),
+                        label = { Text(stringResource(R.string.review_start_when_label)) }, minLines = 2, maxLines = 4, isError = errors.condition != null,
+                        supportingText = { Text(errors.condition?.let { appLabel(it) } ?: stringResource(R.string.review_start_condition_help)) })
                 }
-            } else Text(draft.instruction.ifBlank { "Add an instruction to this step." },
+            } else Text(instruction.ifBlank { appLabel("Add an instruction to this step.") },
                 Modifier.testTag("step-summary-${draft.stepId}"), style = MaterialTheme.typography.bodyLarge)
             Text(when {
                 seconds != null -> {
@@ -181,19 +192,27 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                         draft.original?.reminderEvidence == Evidence.ESTIMATED -> "Estimated timer"
                         else -> "Timer"
                     }
-                    "$label · ${seconds / 60} min ${seconds % 60} sec"
+                    stringResource(R.string.review_timer_duration, appLabel(label), seconds / 60, seconds % 60)
                 }
-                draft.reminderInput.isNotBlank() -> "Timer needs checking"
-                else -> "No timer"
+                draft.reminderInput.isNotBlank() -> stringResource(R.string.review_timer_needs_checking)
+                else -> stringResource(R.string.review_no_timer)
             }, style = MaterialTheme.typography.labelLarge, color = colors.primary)
-            if (!expanded && seconds != null) Text("Start when: ${draft.condition.ifBlank { "Add a starting condition." }}",
+            if (!expanded && seconds != null) Text(stringResource(R.string.review_start_when, condition.ifBlank { appLabel("Add a starting condition.") }),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             if (expanded) {
                 TextButton(onRemove, Modifier.testTag("delete-${draft.stepId}"),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text("Delete step ${index + 1}") }
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.ui_delete_step, index + 1)) }
             }
         }
     }
+}
+
+@Composable
+private fun ReviewPreparationNotice(candidate: PrototypeRecipe) {
+    val checksZh = candidate.preparationChecksZh
+    if (chineseUi() && checksZh != null) {
+        Notice((listOf(stringResource(R.string.language_review_organized)) + checksZh).joinToString("\n"))
+    } else candidate.preparationNotice?.let { Notice(it) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,17 +231,17 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
         modifier = Modifier.testTag("recipe-organize-sheet"), containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Organize recipe steps", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ui_organize_recipe_steps), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 IconButton(dismiss, Modifier.size(48.dp).testTag("recipe-organize-close")) {
-                    Icon(Icons.Default.Close, "Close recipe organization")
+                    Icon(Icons.Default.Close, stringResource(R.string.ui_close_recipe_organization))
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("organized-recipe-preview"),
                 contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item(key = "organization-controls") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(input.recipe.title, style = MaterialTheme.typography.titleMedium)
-                        if (candidate == null) Text("Create a step-by-step draft from the original recipe.")
+                        Text(recipeTitle(input.recipe), style = MaterialTheme.typography.titleMedium)
+                        if (candidate == null) Text(stringResource(R.string.ui_create_a_step_by_step_draft_from_the_original_recipe))
                         if (aiState.running || aiState.error != null) AiRequestPanel(aiState, review::cancelAi, review::retryAi)
                         if (!aiState.running && !aiState.canRetry) SecondaryAction(
                             if (candidate == null) "Organize steps with AI" else "Organize again",
@@ -231,7 +250,7 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                 }
                 if (candidate != null) {
                     item(key = "organization-result-title") {
-                        Text(if (aiState.running || aiState.error != null) "Previous organized draft" else "Organized draft",
+                        Text(stringResource(if (aiState.running || aiState.error != null) R.string.ui_previous_organized_draft else R.string.ui_organized_draft),
                             Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     }
                     itemsIndexed(candidate.recipe.steps, key = { _, step -> step.id }) { index, step ->
@@ -239,20 +258,21 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("${index + 1}. ${step.instruction}", style = MaterialTheme.typography.titleSmall)
-                                original.originalQuote?.let { Text("From the original: “$it”") }
-                                val timing = step.timerSeconds?.let { "$it seconds · ${step.startCondition}" } ?: original.durationHint
+                                Text("${index + 1}. ${stepInstruction(step, candidate.recipe.id)}", style = MaterialTheme.typography.titleSmall)
+                                original.originalQuote?.let { Text(stringResource(R.string.ui_from_the_original, it)) }
+                                val timing = step.timerSeconds?.let { stringResource(R.string.language_step_timing, it, stepCondition(step).orEmpty()) }
+                                    ?: (if (chineseUi()) original.durationHintZh ?: original.durationHint else original.durationHint)
                                 timing?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             }
                         }
                     }
-                    candidate.preparationNotice?.let { notice -> item(key = "organization-review-note") { Notice(notice) } }
+                    item(key = "organization-review-note") { ReviewPreparationNotice(candidate) }
                 }
             }
             if (candidate != null) {
                 Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
                     Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        PrimaryAction("Use organized draft", {
+                        PrimaryAction(stringResource(R.string.review_use_organized_draft), {
                             if (!review.aiState.value.running && review.state.value.preparedCandidate === candidate) onUse(candidate)
                         }, Modifier.testTag("use-organized-recipe"), enabled = !aiState.running)
                     }
@@ -302,8 +322,8 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
         showOrganization = false
         if (!review.open(it)) requestedDraft = it
     }
-    requestedDraft?.let { target -> ConfirmationDialog("Replace the editable draft?",
-        "The organized candidate replaces your draft. Your accepted cooking snapshot is kept.", "Replace draft",
+    requestedDraft?.let { target -> ConfirmationDialog(stringResource(R.string.review_replace_draft_title),
+        stringResource(R.string.review_replace_draft_message), stringResource(R.string.review_replace_draft),
         { review.open(target, discardConfirmed = true); requestedDraft = null }, { requestedDraft = null }) }
 }
 

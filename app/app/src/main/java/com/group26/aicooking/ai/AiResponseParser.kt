@@ -27,9 +27,10 @@ object AiResponseParser {
     fun discovery(reply: AiReply, description: String): RecipeDiscoveryDraft = checked {
         decode<RecipeDiscoveryDraft>(reply.content).also { draft ->
             validateIngredients(draft.ingredients, description, allowCanonicalNames = false)
-            require(draft.ingredients.all { hasSourceWord(it.name, it.quote) })
+            val bilingual = reply.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)
+            require(draft.ingredients.all { hasSourceWord(it.name, it.quote, bilingual) })
             draft.timeLimit?.let { require(it.minutes in 1..1440 && it.quote.isSourceQuote(description)) }
-            draft.cuisine?.let { require(isSourceName(it.name, it.quote, description) && hasSourceWord(it.name, it.quote)) }
+            draft.cuisine?.let { require(isSourceName(it.name, it.quote, description) && hasSourceWord(it.name, it.quote, bilingual)) }
             require(draft.unapplied.all { it.isSourceQuote(description) })
         }
     }
@@ -47,16 +48,31 @@ object AiResponseParser {
     private fun isSourceName(name: String, quote: String, description: String) =
         name.isNotBlank() && name.length <= 40 && quote.isSourceQuote(description) && quote.contains(name, ignoreCase = true)
 
-    private fun hasSourceWord(name: String, quote: String) =
-        Regex("(?<![\\p{L}\\p{N}_])${Regex.escape(name)}(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE).containsMatchIn(quote)
+    private fun hasSourceWord(name: String, quote: String, bilingual: Boolean): Boolean {
+        if (bilingual && name.any { it in '\u3400'..'\u9fff' }) return name in quote
+        val boundary = if (bilingual) "[a-zA-Z0-9_]" else "[\\p{L}\\p{N}_]"
+        return Regex("(?<!$boundary)${Regex.escape(name)}(?!$boundary)", RegexOption.IGNORE_CASE).containsMatchIn(quote)
+    }
+
+    private fun String?.completeTranslation(limit: Int) =
+        !isNullOrBlank() && length <= limit && any { it in '\u3400'..'\u9fff' }
 
     fun prepared(reply: AiReply, raw: String, ordered: Boolean = false): PreparedRecipeDraft = checked {
         decode<PreparedRecipeDraft>(reply.content).also { draft ->
+            val bilingual = reply.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)
             require(draft.steps.isNotEmpty() && draft.steps.size <= 100 && draft.checks.size <= 30)
+            if (bilingual) require(draft.checksZh?.let { notes ->
+                notes.size == draft.checks.size && notes.all { it.completeTranslation(4000) }
+            } == true)
             require(draft.steps.map { it.instruction.trim() }.distinct().size == draft.steps.size)
             var previousQuote = -1
             draft.steps.forEach { step ->
                 require(step.instruction.isNotBlank() && step.instruction.length <= 4000)
+                if (bilingual) {
+                    require(step.instructionZh.completeTranslation(4000))
+                    require((step.startCondition == null) == (step.startConditionZh == null))
+                    require(step.startConditionZh == null || step.startConditionZh.completeTranslation(4000))
+                }
                 val quoteStart = locateQuote(raw, step.quote).first
                 require(!ordered || quoteStart >= previousQuote)
                 previousQuote = quoteStart
@@ -74,6 +90,9 @@ object AiResponseParser {
     fun answer(reply: AiReply, stepId: String): CookingAnswer = checked {
         decode<CookingAnswer>(reply.content).also { answer ->
             require(answer.message.isNotBlank() && answer.message.length <= 8000)
+            if (reply.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) {
+                require(answer.messageZh.completeTranslation(8000) && answer.proposedAction == null)
+            }
             answer.proposedAction?.let {
                 require(it.type in setOf("NONE", "START_TIMER", "NEXT_STEP", "PREVIOUS_STEP", "REPEAT_STEP", "EXPLAIN_STEP"))
                 require(it.stepId == stepId && it.requiresConfirmation)
@@ -82,7 +101,11 @@ object AiResponseParser {
     }
 
     fun checklist(reply: AiReply, input: JsonObject): PreparationChecklistDraft = checked {
-        decode<PreparationChecklistDraft>(reply.content).validated(input)
+        decode<PreparationChecklistDraft>(reply.content).also { draft ->
+            if (reply.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) {
+                require(draft.tasks.all { it.textZh.completeTranslation(200) })
+            }
+        }.validated(input)
     }
 
     // Serialization may coerce quoted numbers or unquoted strings. The wire contract does not.

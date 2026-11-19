@@ -17,19 +17,22 @@ fun preparedRecipeForReview(source: RecipeSourceInput, draft: PreparedRecipeDraf
                 (!verifyTiming || prepared.hasVerifiableTiming(it))
         }
         val step = Step("$preparationId-step-${index + 1}", prepared.instruction, "", seconds,
-            prepared.startCondition.takeIf { !verifyTiming || seconds != null })
+            prepared.startCondition.takeIf { !verifyTiming || seconds != null },
+            instructionZh = prepared.instructionZh,
+            startConditionZh = prepared.startConditionZh.takeIf { !verifyTiming || seconds != null })
         val range = prepared.minSeconds != null && prepared.minSeconds != prepared.maxSeconds
         val original = OriginalStep(step, "${prepared.quote.paragraphId} · UTF-16 [${quoteRange.first},${quoteRange.last + 1})",
             prepared.instructionEvidence.toUiEvidence(), prepared.durationEvidence.toUiEvidence(), prepared.conditionEvidence.toUiEvidence(),
             if (!verifyTiming && range) "${prepared.minSeconds}–${prepared.maxSeconds} seconds" else null,
             originalQuote = prepared.quote.text,
-            durationHint = if (verifyTiming && seconds == null) prepared.timingHint() else null)
+            durationHint = if (verifyTiming && seconds == null) prepared.timingHint() else null,
+            durationHintZh = if (verifyTiming && seconds == null) prepared.timingHint(chinese = true) else null)
         step.id to original
     }.toMap()
     return PrototypeRecipe(source.recipe.copy(steps = originals.values.map { it.step }), source.version,
         "${source.label}\n$aiLabel\n${source.sourceUrl.orEmpty()}", source.rawText, originals,
         (listOf("$aiLabel · review all steps against the full source. No timer has started.") + draft.checks).joinToString("\n"),
-        source.key, preparationId, aiLabel)
+        source.key, preparationId, aiLabel, preparationChecksZh = draft.checksZh)
 }
 
 private val sourceDuration = Regex(
@@ -60,9 +63,14 @@ private fun PreparedStepDraft.hasVerifiableTiming(seconds: Int): Boolean {
     return duration.groupValues[1].toIntOrNull()?.toLong()?.times(unit) == seconds.toLong()
 }
 
-private fun PreparedStepDraft.timingHint(): String? {
+private fun PreparedStepDraft.timingHint(chinese: Boolean = false): String? {
     val from = minSeconds ?: return null
     val to = maxSeconds ?: return null
+    if (chinese) {
+        val label = if (durationEvidence == ContentEvidence.ESTIMATED) "估计时长" else "待核对时长"
+        val time = if (from == to) "$from 秒" else "$from–$to 秒"
+        return "$label · $time。设置计时前请对照原文。"
+    }
     val label = if (durationEvidence == ContentEvidence.ESTIMATED) "Estimated time" else "Time to check"
     val time = if (from == to) "$from seconds" else "$from–$to seconds"
     return "$label · $time. Check the original before adding a timer."

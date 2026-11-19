@@ -1,6 +1,7 @@
 package com.group26.aicooking
 
 import android.content.Context
+import com.group26.aicooking.account.AccountRuntime
 import com.group26.aicooking.ai.*
 import com.group26.aicooking.camera.*
 import com.group26.aicooking.voice.*
@@ -32,6 +33,8 @@ class AppDependencies(
     val createShoppingRepository: (Context) -> ShoppingListRepository = fixedShoppingFactory(),
     val requiresAuthentication: Boolean = false,
     val createPersonalRepository: (Context) -> PersonalRecipeRepository = fixedPersonalFactory(),
+    val createAccountRuntime: (Context) -> AccountRuntime = { AccountRuntime.get(it) },
+    val bilingualAccountAi: Boolean = realDevices,
 ) {
     companion object {
         fun production(): AppDependencies {
@@ -49,10 +52,13 @@ class AppDependencies(
             startupRecommendationEnabled: Boolean = false,
             localTimeProvider: () -> LocalTime = { LocalTime.now() },
             shopping: ShoppingListRepository = InMemoryShoppingListRepository(),
-            checklist: suspend (AiRequest) -> PreparationChecklistDraft = { PreparationChecklistDraft(emptyList()) }) =
+            checklist: suspend (AiRequest) -> PreparationChecklistDraft = { PreparationChecklistDraft(emptyList()) },
+            accountRuntime: AccountRuntime? = null, bilingualAccountAi: Boolean = false) =
             AppDependencies(FixedAiGatewayClient(checklist), ModelApiSettings(), false,
                 { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes, { preferences }, { favorites },
-                startupRecommendationEnabled, localTimeProvider, { shopping })
+                startupRecommendationEnabled, localTimeProvider, { shopping },
+                requiresAuthentication = accountRuntime != null, createAccountRuntime = { checkNotNull(accountRuntime) },
+                bilingualAccountAi = bilingualAccountAi)
     }
 }
 

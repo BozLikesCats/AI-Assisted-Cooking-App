@@ -1,0 +1,6 @@
+<resources>
+    <string name="startup_no_matches_title">探索更多菜谱</string>
+    <string name="startup_no_matches_message">暂时没有符合当前偏好的菜谱。可以放宽筛选条件，探索更多菜谱。</string>
+    <string name="startup_adjust_preferences">调整偏好</string>
+    <string name="startup_skip">暂不调整</string>
+</resources>

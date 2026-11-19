@@ -3,6 +3,7 @@ package com.group26.aicooking.ui.whatcanicook
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.*
+import com.group26.aicooking.data.remote.themealdb.CatalogTranslations
 import kotlinx.serialization.json.*
 import java.util.UUID
 import com.group26.aicooking.domain.model.*
@@ -94,7 +95,8 @@ sealed interface IngredientsEvent {
 class IngredientsViewModel(private val ai: AiGatewayClient, private val source: RecipeDataSource,
     initialPreferences: UserPreferences = UserPreferences()) : ViewModel() {
     private val mutableState = MutableStateFlow(IngredientsUiState(savedPreferences = initialPreferences,
-        discoveryEnabled = ai.ingredientPromptVersion == RECIPE_DISCOVERY_PROMPT_VERSION, catalogDescription = source.catalogDescription))
+        discoveryEnabled = ai.ingredientPromptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) == RECIPE_DISCOVERY_PROMPT_VERSION,
+        catalogDescription = source.catalogDescription))
     val state = mutableState.asStateFlow()
     fun onPreferencesSaved(preferences: UserPreferences) {
         val before = searchKey()
@@ -390,12 +392,17 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         val current = state.value
         val draft = current.candidates?.takeIf { it.id == id && it.revision == revision && it.inputRevision == current.inputRevision } ?: return
         val before = searchKey()
-        val names = draft.items.map { normalize(it.name) }
+        val names = draft.items.map { localizedIngredientKey(it.name) }
         val merged = (current.ingredients + names).distinct()
         val minutes = draft.timeInput.trim().toIntOrNull()
-        val cuisine = draft.cuisineInput.trim().takeIf(String::isNotEmpty)
+        val cuisine = draft.cuisineInput.trim().takeIf(String::isNotEmpty)?.let {
+            CatalogTranslations.canonicalName(it, PreferenceOptions.cuisines) ?: it
+        }
         val error = when {
             merged.isEmpty() || (!current.discoveryEnabled && names.isEmpty()) -> "Keep at least one ingredient or add one manually."
+            ai.ingredientPromptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX) && names.any { name ->
+                name.any { it in '\u3400'..'\u9fff' }
+            } -> "Choose a matching ingredient for the highlighted wording."
             names.any { it.isBlank() || it.length > 40 } -> "Every candidate must contain 1–40 characters. Nothing was imported."
             merged.size > MAX_INGREDIENTS -> "The combined list exceeds $MAX_INGREDIENTS ingredients. Nothing was imported."
             draft.timeInput.isNotBlank() && (minutes == null || minutes !in 1..1440) -> "Enter a whole number from 1 to 1440 minutes."
@@ -415,8 +422,14 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
 
     private fun normalize(value: String) = value.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
 
+    private fun localizedIngredientKey(value: String): String {
+        val input = normalize(value)
+        if (input.none { it in '\u3400'..'\u9fff' }) return input
+        return CatalogTranslations.canonicalIngredient(input, selectableIngredients)?.let(::normalize) ?: input
+    }
+
     private fun add(value: String) = mutableState.update { state ->
-        val ingredient = normalize(value)
+        val ingredient = localizedIngredientKey(value)
         when {
             ingredient.isBlank() -> state.copy(message = "Enter an ingredient before adding it.")
             ingredient.length > 40 -> state.copy(message = "Use a short ingredient name, up to 40 characters.")

@@ -2,6 +2,7 @@ package com.group26.aicooking.account
 
 import com.group26.aicooking.ai.AI_RESPONSE_LIMIT
 import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
+import com.group26.aicooking.ai.BILINGUAL_PROMPT_SUFFIX
 import com.group26.aicooking.ai.AiFailure
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
@@ -125,9 +126,12 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
                 catch (_: java.nio.charset.CharacterCodingException) { throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.") }
             } ?: throw AiFailure("INVALID_RESPONSE", "The AI reply was empty.")
             AiResponseParser.envelope(raw, request).also {
-                if (request.operation == "askCooking" &&
-                    (it.content.keys != setOf("message", "proposedAction") || it.content["proposedAction"] != JsonNull))
-                    throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.")
+                if (request.operation == "askCooking") {
+                    val fields = if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX))
+                        setOf("message", "messageZh", "proposedAction") else setOf("message", "proposedAction")
+                    if (it.content.keys != fields || it.content["proposedAction"] != JsonNull)
+                        throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.")
+                }
             }
         }
     }

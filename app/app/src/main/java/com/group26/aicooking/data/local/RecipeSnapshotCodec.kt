@@ -6,6 +6,8 @@ import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.RecipeSupport
 import com.group26.aicooking.domain.model.RecipeSourceMetadata
 import com.group26.aicooking.domain.model.SavedRecipe
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -109,6 +111,7 @@ private data class IngredientSnapshot(
     }
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 private data class StepSnapshot(
     val id: String,
@@ -116,11 +119,13 @@ private data class StepSnapshot(
     val explanation: String = "",
     val timerSeconds: Int? = null,
     val startCondition: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val instructionZh: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val startConditionZh: String? = null,
 ) {
-    fun toStep() = Step(id, instruction, explanation, timerSeconds, startCondition)
+    fun toStep() = Step(id, instruction, explanation, timerSeconds, startCondition, instructionZh, startConditionZh)
 
     companion object {
         fun from(step: Step) = StepSnapshot(step.id, step.instruction, step.explanation,
-            step.timerSeconds, step.startCondition)
+            step.timerSeconds, step.startCondition, step.instructionZh, step.startConditionZh)
     }
 }

@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_language">App language</string>
+    <string name="app_language_current">App language: %1$s</string>
+    <string name="language_show_translation">Show translation</string>
+    <string name="language_view_original">View original</string>
+    <string name="browse_time_unknown">Total time unknown</string>
+    <string name="chat_you">YOU</string>
+    <string name="language_step_timing">%1$d seconds · %2$s</string>
+    <string name="language_review_organized">Check all steps against the full source before starting.</string>
+    <string name="preparation_checklist_title">Preparation checklist</string>
+    <string name="language_recipe_translation_review">Check the quantities and temperatures against the original.</string>
+    <string name="language_unrecognized_ingredient">Choose a catalogue ingredient for “%1$s”.</string>
+    <string name="language_localized_cuisine">Choose a catalogue cuisine for “%1$s”.</string>
+    <string name="language_describe_search">Describe what you have and want</string>
+    <string name="language_discovery_example">I have tomatoes and eggs. Italian, within 20 minutes.</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_simplified_chinese" translatable="false">简体中文</string>
+    <string name="ui_previous_organized_draft">Previous organized draft</string>
+    <string name="ui_organized_draft">Organized draft</string>
+    <string name="ui_review_search_candidates">Review before searching</string>
+    <string name="ui_matches_this_search">Matches this search (%1$d)</string>
+    <string name="ui_timer_finished">Timer finished</string>
+    <string name="ui_step_timer">Step timer</string>
+    <string name="ui_hide_capture_details">Hide capture details</string>
+    <string name="ui_capture_details">Capture details</string>
+    <string name="language_time_overlap">the estimated time range crosses the requested limit</string>
+    <string name="language_preparation_added">Suggestions added to the checklist.</string>
+    <string name="language_preparation_removed">All suggestions removed.</string>
+    <string name="language_compact_timer">· Timer %1$02d:%2$02d</string>
+    <string name="language_compact_timer_finished">· Timer finished — check your food</string>
+    <string name="language_review_footer_error">Check the highlighted fields before starting.</string>
+    <string name="language_review_footer_ready">Session only · Timers start separately.</string>
+</resources>

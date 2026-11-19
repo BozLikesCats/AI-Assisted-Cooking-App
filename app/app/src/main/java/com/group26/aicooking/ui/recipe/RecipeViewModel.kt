@@ -68,7 +68,7 @@ data class RecipeUiState(
         .filter { it.isNotBlank() }.distinct()
     val visibleRecipes get() = recipes.filter {
         (category == "All" || it.category == category) &&
-            it.title.contains(query.trim(), ignoreCase = true)
+            com.group26.aicooking.data.remote.themealdb.CatalogTranslations.matchesTitle(it.id, it.title, query.trim())
     }
 }
 
@@ -265,7 +265,7 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
                     ensureCurrent(key)
                     val candidates = recipes.filter {
                         (candidateKey.category == "All" || it.category == candidateKey.category) &&
-                            it.title.contains(candidateKey.name, true)
+                            com.group26.aicooking.data.remote.themealdb.CatalogTranslations.matchesTitle(it.id, it.title, candidateKey.name)
                     }.distinctBy { it.id }.sortedWith(recipeOrder)
                         .map { RecipePreview(it.id, it.title, it.imageUrl, it.category, it.cuisine, it.minutes, it.support) }
                     val selected = candidates.take(state.value.candidateLimit)

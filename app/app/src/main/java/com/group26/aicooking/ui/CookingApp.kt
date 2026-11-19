@@ -68,36 +68,36 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(), containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { LocalFavoriteSnackbarHost.current?.let {
-            SnackbarHost(it, Modifier.padding(bottom = with(LocalDensity.current) { actionFooterHeight.intValue.toDp() }))
+            LocalizedSnackbarHost(it, Modifier.padding(bottom = with(LocalDensity.current) { actionFooterHeight.intValue.toDp() }))
         } },
         topBar = {
             if (!compactCookingInput) TopAppBar(title = { Text(when {
                 root -> stringResource(R.string.app_name)
-                route.startsWith("cooking") -> "Cooking guide"
-                route.startsWith("review") -> "Recipe check"
-                route.startsWith("preparation") -> "Preparation checklist"
-                route.startsWith("shopping/") -> "Shopping list"
-                route.startsWith("recipe/") -> "Recipe details"
+                route.startsWith("cooking") -> stringResource(R.string.nav_cooking_guide)
+                route.startsWith("review") -> stringResource(R.string.nav_recipe_check)
+                route.startsWith("preparation") -> stringResource(R.string.preparation_checklist_title)
+                route.startsWith("shopping/") -> stringResource(R.string.shopping_title)
+                route.startsWith("recipe/") -> stringResource(R.string.nav_recipe_details)
                 route.startsWith("personal") -> stringResource(R.string.personal_title)
-                route == "preferences" -> "Preferences"
-                route == "settings" -> "Settings"
+                route == "preferences" -> stringResource(R.string.nav_preferences)
+                route == "settings" -> stringResource(R.string.nav_settings)
                 route == "account" -> stringResource(com.group26.aicooking.R.string.account_title)
-                else -> "Prototype states"
+                else -> stringResource(R.string.nav_prototype_states)
             }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 expandedHeight = appBarHeight,
                 navigationIcon = {
                     if (root) Image(painterResource(R.drawable.ic_cooking), null,
                         Modifier.padding(start = 20.dp, end = 4.dp).size(32.dp).clip(RoundedCornerShape(10.dp))
                             .testTag("app-brand-icon"))
-                    else IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    else IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
                 },
                 actions = { if (root) {
                     FilledTonalIconButton({ onNavigate("preferences") }, Modifier.testTag("nav-preferences"),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Person, "Preferences") }
+                            contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Person, stringResource(R.string.nav_preferences)) }
                     FilledTonalIconButton({ onNavigate("settings") }, Modifier.testTag("nav-settings"),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Settings, "Settings") }
+                            contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Settings, stringResource(R.string.nav_settings)) }
                     Spacer(Modifier.width(12.dp))
                 }; actions() },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
@@ -105,11 +105,11 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
         bottomBar = { if (root) Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                listOf(Triple("recipes", "Browse", Icons.Default.Search),
-                    Triple("whatcanicook", "Ingredients", Icons.AutoMirrored.Filled.List),
-                    Triple("saved", "Saved", Icons.Default.FavoriteBorder),
+                listOf(Triple("recipes", stringResource(R.string.nav_browse), Icons.Default.Search),
+                    Triple("whatcanicook", stringResource(R.string.nav_ingredients), Icons.AutoMirrored.Filled.List),
+                    Triple("saved", stringResource(R.string.nav_saved), Icons.Default.FavoriteBorder),
                     Triple("personal", stringResource(R.string.personal_title), Icons.Default.Person),
-                    Triple("shopping", "Shopping", Icons.Default.ShoppingCart)).forEach { (destination, label, icon) ->
+                    Triple("shopping", stringResource(R.string.nav_shopping), Icons.Default.ShoppingCart)).forEach { (destination, label, icon) ->
                     NavigationBarItem(route == destination, { onNavigate(destination) },
                         icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontWeight = if (route == destination) FontWeight.SemiBold else FontWeight.Medium) },
@@ -389,15 +389,15 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                 if (fromSaved && detail?.status == ContentStatus.ERROR) {
                     ScreenList("saved-detail-error") {
                         item { ErrorState(detail.errorMessage ?: "Saved recipe could not be opened",
-                            "Try again or return to your saved recipes.", onRetry = { loadDetail(retry = true) }) }
-                        item { SecondaryAction("Back to saved recipes", { navigate("saved") }) }
+                            stringResource(R.string.detail_saved_retry_hint), onRetry = { loadDetail(retry = true) }) }
+                        item { SecondaryAction(stringResource(R.string.detail_back_to_saved), { navigate("saved") }) }
                     }
                 } else RecipeDetailScreen(input?.recipe, detail == null || detail.status == ContentStatus.LOADING, source = input?.reviewSource(),
                     loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { loadDetail(retry = true) },
                     preferenceIssues = detail?.preferenceIssues.orEmpty(),
                     selectedFlavors = preferenceState.saved.flavors,
                     shoppingControls = { recipe ->
-                        SecondaryAction("Add to shopping list", { shopping.add(shoppingEntries(recipe)) },
+                        SecondaryAction(stringResource(R.string.personal_add_shopping), { shopping.add(shoppingEntries(recipe)) },
                             Modifier.testTag("detail-add-shopping"), enabled = shoppingState.canChange && recipe.ingredients.any { it.name.isNotBlank() })
                     },
                      onOpenOrganization = eligibleSource?.let { { showOrganization = true } },
@@ -478,8 +478,8 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
             }, favoriteControls = { favoriteControls(recipe) }, snackbar = snackbar)
         }
     }
-    requestedDraft?.let { target -> ConfirmationDialog("Discard the previous recipe draft?",
-        "Opening a different recipe replaces the editable draft. Your accepted cooking demo is kept.", "Discard & open", {
+    requestedDraft?.let { target -> ConfirmationDialog(stringResource(R.string.ui_discard_the_previous_recipe_draft),
+        stringResource(R.string.ui_opening_a_different_recipe_replaces_the_editable_dra), stringResource(R.string.ui_discard_open), {
             if (reviewInput(target.sourceKey) != null) {
                 review.open(target, discardConfirmed = true)
                 navigate("review/${target.sourceKey}")
@@ -497,7 +497,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
 @Composable
 fun ExpiredPreviewScreen(onBrowse: () -> Unit) {
     ScreenList("expired-preview") {
-        item { EmptyState("This demo is no longer available", "In-memory drafts and demos cannot be restored after the process ends. Choose a recipe and check it again.") }
-        item { PrimaryAction("Choose a recipe again", onBrowse) }
+        item { EmptyState(stringResource(R.string.ui_this_demo_is_no_longer_available), stringResource(R.string.ui_in_memory_drafts_and_demos_cannot_be_restored_after)) }
+        item { PrimaryAction(stringResource(R.string.ui_choose_a_recipe_again), onBrowse) }
     }
 }

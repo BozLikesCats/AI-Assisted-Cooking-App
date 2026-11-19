@@ -1,5 +1,7 @@
 package com.group26.aicooking.ai
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
@@ -8,6 +10,7 @@ const val AI_PROMPT_VERSION = "w6-text-v1"
 const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
 const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v1"
 internal const val RECIPE_STEPS_TIMEOUT_MS = 60_000L
+internal const val BILINGUAL_PROMPT_SUFFIX = "-bilingual"
 const val AI_RESPONSE_LIMIT = 262_144L
 
 @Serializable
@@ -59,6 +62,7 @@ data class AiReply(
 )
 @Serializable data class SourceQuote(val paragraphId: String, val text: String)
 @Serializable enum class ContentEvidence { EXPLICIT, ESTIMATED, UNKNOWN }
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable data class PreparedStepDraft(
     val instruction: String,
     val quote: SourceQuote,
@@ -68,10 +72,16 @@ data class AiReply(
     val durationEvidence: ContentEvidence = ContentEvidence.UNKNOWN,
     val startCondition: String? = null,
     val conditionEvidence: ContentEvidence = ContentEvidence.UNKNOWN,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val instructionZh: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val startConditionZh: String? = null,
 )
-@Serializable data class PreparedRecipeDraft(val steps: List<PreparedStepDraft>, val checks: List<String>)
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable data class PreparedRecipeDraft(val steps: List<PreparedStepDraft>, val checks: List<String>,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val checksZh: List<String>? = null)
 @Serializable data class ProposedAction(val type: String, val stepId: String, val requiresConfirmation: Boolean)
-@Serializable data class CookingAnswer(val message: String, val proposedAction: ProposedAction? = null)
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable data class CookingAnswer(val message: String, val proposedAction: ProposedAction? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val messageZh: String? = null)
 
 class AiFailure(val code: String, override val message: String, val retryable: Boolean = false) : java.io.IOException(message)
 
@@ -80,6 +90,7 @@ interface AiGatewayClient {
     val cookingPromptVersion: String get() = "alpha-ask-v1"
     val ingredientPromptVersion: String get() = AI_PROMPT_VERSION
     val recipeStepsPromptVersion: String get() = AI_PROMPT_VERSION
+    val checklistPromptVersion: String get() = PREPARATION_CHECKLIST_PROMPT_VERSION
     fun checkChecklistConfiguration() = Unit
     suspend fun extractIngredients(request: AiRequest): AiReply
     suspend fun prepareRecipe(request: AiRequest): AiReply

@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.prototype
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -58,7 +60,7 @@ val prototypeScenarios = listOf(
 fun PrototypeGalleryScreen(onScenario: (String) -> Unit) {
     ScreenList("prototype-gallery") {
         item { DemoBanner() }
-        item { PageHeading("Independent samples", "Prototype states", "Each scenario has separate temporary state. Your main draft and accepted demo are kept.") }
+        item { PageHeading(stringResource(R.string.ui_independent_samples), stringResource(R.string.nav_prototype_states), stringResource(R.string.ui_each_scenario_has_separate_temporary_state_your_main)) }
         prototypeScenarios.forEach { scenario -> item(key = scenario.id) {
             Column {
                 SecondaryAction(scenario.title, { onScenario(scenario.id) }, Modifier.testTag("scenario-${scenario.id}"))
@@ -124,7 +126,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
     }
     NavHost(nav, startDestination = "entry", modifier = Modifier.fillMaxSize().testTag("isolated-scenario")) {
         composable("entry") {
-            LoadingState("Opening isolated sample…")
+            LoadingState(stringResource(R.string.ui_opening_isolated_sample))
             LaunchedEffect(Unit) {
                 review.open(source)
                 if (scenario.page == "recipes") { recipes.onEvent(RecipeEvent.Search("tomato")); recipes.onEvent(RecipeEvent.PreviewError) }
@@ -197,7 +199,7 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
         composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(onPrototypeStates = onExit) } }
         composable("components") { AppPage("prototype", back, ::navigate) { PrototypeComponentsScreen(scenarioId) } }
     }
-    requestedRecipeId?.let { id -> ConfirmationDialog("Discard this sample draft?", "The current sample Cooking snapshot is kept.", "Discard & open", {
+    requestedRecipeId?.let { id -> ConfirmationDialog(stringResource(R.string.ui_discard_this_sample_draft), stringResource(R.string.ui_the_current_sample_cooking_snapshot_is_kept), stringResource(R.string.ui_discard_open), {
         review.open(metadata(id), discardConfirmed = true); requestedRecipeId = null; navigate("review/$id")
     }, { requestedRecipeId = null }) }
 }

@@ -35,7 +35,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     val aiState = task.state
     fun enterPage() = task.enterPage()
     val attempts = task.attempts
-    private val accountRecipeSteps = ai.recipeStepsPromptVersion == RECIPE_STEPS_PROMPT_VERSION
+    private val accountRecipeSteps = ai.recipeStepsPromptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) == RECIPE_STEPS_PROMPT_VERSION
     private var preparationSourceKey: String? = null
     fun cancelAi() = task.invalidate("Preparation cancelled. Your draft is kept.")
     fun dismissPreparation(sourceKey: String) {
@@ -136,7 +136,9 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
             Step(draft.stepId, draft.instruction.trim(),
                 if (draft.instructionOrigin == ValueOrigin.ORIGINAL) draft.original?.step?.explanation.orEmpty()
                 else "No preset explanation is available for this edited instruction. Repeat reads your current instruction.",
-                seconds, if (seconds == null) null else draft.condition.trim())
+                seconds, if (seconds == null) null else draft.condition.trim(),
+                instructionZh = draft.original?.step?.takeIf { it.instruction == draft.instruction.trim() }?.instructionZh,
+                startConditionZh = draft.original?.step?.takeIf { seconds != null && it.startCondition == draft.condition.trim() }?.startConditionZh)
         }
         val original = sourceInput?.takeIf { it.key == source.sourceKey }
         val pending = ReviewedRecipePreview(UUID.randomUUID().toString(),

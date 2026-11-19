@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -38,9 +40,9 @@ fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
     val focus = LocalFocusManager.current
     OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().testTag("recipe-search")
         .semantics { contentDescription = "Search recipes" },
-        placeholder = { Text("Search recipes") }, singleLine = true,
+        placeholder = { Text(stringResource(R.string.browse_search_hint)) }, singleLine = true,
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        trailingIcon = { if (query.isNotEmpty()) IconButton({ onQueryChange("") }) { Icon(Icons.Default.Close, "Clear search") } },
+        trailingIcon = { if (query.isNotEmpty()) IconButton({ onQueryChange("") }) { Icon(Icons.Default.Close, stringResource(R.string.browse_clear_search)) } },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         colors = OutlinedTextFieldDefaults.colors(
@@ -59,7 +61,7 @@ fun IngredientTag(ingredient: String, onRemove: () -> Unit) {
             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
             selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer),
         border = null,
-        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove $ingredient", modifier = Modifier.size(18.dp)) })
+        trailingIcon = { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.ui_remove, ingredient), modifier = Modifier.size(18.dp)) })
 }
 
 @Composable
@@ -77,7 +79,7 @@ fun StepCard(instruction: String, stepKey: String) {
     Surface(Modifier.fillMaxWidth().heightIn(max = 320.dp).testTag("step-card"),
         shape = MaterialTheme.shapes.extraLarge, color = colors.primaryContainer) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("YOUR CURRENT STEP", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+            Text(stringResource(R.string.ui_your_current_step), style = MaterialTheme.typography.labelSmall, color = colors.primary)
             Box(Modifier.weight(1f, fill = false).fillMaxWidth().then(if (scroll.maxValue > 0) Modifier.nestedScroll(scrollBoundary) else Modifier)) {
                 Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(end = 12.dp).testTag("step-instruction-scroll")) {
                     Text(instruction, Modifier.testTag("step-instruction"),
@@ -96,7 +98,7 @@ fun StepCard(instruction: String, stepKey: String) {
                         size = Size(width, thumb), cornerRadius = radius)
                 }
             }
-            Text("Take your time. You decide when to move on.", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.ui_take_your_time_you_decide_when_to_move_on), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -107,10 +109,10 @@ fun TimerStatusCard(seconds: Int, status: String, finished: Boolean = false, act
     Surface(shape = MaterialTheme.shapes.large,
         color = if (finished) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (finished) "Timer finished" else "Step timer", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(if (finished) R.string.ui_timer_finished else R.string.ui_step_timer), style = MaterialTheme.typography.titleMedium)
             Text("%02d:%02d".format(seconds / 60, seconds % 60), Modifier.testTag("timer-remaining"), style = MaterialTheme.typography.headlineMedium)
-            Text(status, Modifier.testTag("timer-status"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Check here for reminders. No background alerts; resets if Android closes the app.", style = MaterialTheme.typography.bodySmall)
+            Text(appLabel(status), Modifier.testTag("timer-status"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.ui_check_here_for_reminders_no_background_alerts_resets), style = MaterialTheme.typography.bodySmall)
             actions()
         }
     }
@@ -123,7 +125,7 @@ fun ChatBubble(text: String, fromUser: Boolean, assistantLabel: String = "PRESET
             color = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (fromUser) "YOU" else assistantLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(if (fromUser) stringResource(R.string.chat_you) else appLabel(assistantLabel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text(text)
             }
         }

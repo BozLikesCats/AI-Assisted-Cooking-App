@@ -9,7 +9,6 @@ import com.group26.aicooking.domain.repository.FavoriteRepository
 import com.group26.aicooking.ui.recipe.ContentStatus
 import com.group26.aicooking.ui.recipe.RecipeDetailUiState
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
-import com.group26.aicooking.ui.components.matchesRecipeSearch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -27,7 +26,9 @@ data class FavoritesUiState(
     val message: FavoriteMessage? = null,
     val query: String = "",
 ) {
-    val visible get() = recipes.filter { matchesRecipeSearch(query, it.recipe.title) }
+    val visible get() = recipes.filter {
+        com.group26.aicooking.data.remote.themealdb.CatalogTranslations.matchesTitle(it.recipe.id, it.recipe.title, query.trim())
+    }
     fun isFavorite(id: String) = recipes.any { it.recipe.id == id }
     fun canChange(id: String) = status == ContentStatus.READY && id !in busyIds
 }

@@ -1,5 +1,7 @@
 package com.group26.aicooking.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.group26.aicooking.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,34 +21,34 @@ fun RecipeSourceMenu(source: PrototypeRecipe, rawSourceTags: String? = null, sho
     var showSource by rememberSaveable(source.sourceKey, source.version) { mutableStateOf(false) }
     Box {
         IconButton({ menuOpen = true }, Modifier.testTag("recipe-more-options")) {
-            Icon(Icons.Default.MoreVert, "More options")
+            Icon(Icons.Default.MoreVert, stringResource(R.string.settings_more_options))
         }
         DropdownMenu(menuOpen, { menuOpen = false }) {
-            DropdownMenuItem(text = { Text("Recipe source") }, modifier = Modifier.testTag("recipe-source-menu-item"),
+            DropdownMenuItem(text = { Text(stringResource(R.string.detail_recipe_source)) }, modifier = Modifier.testTag("recipe-source-menu-item"),
                 onClick = { menuOpen = false; showSource = true })
         }
     }
     if (showSource) AlertDialog(
         modifier = Modifier.testTag("recipe-source-dialog"),
         onDismissRequest = { showSource = false },
-        title = { Text("Recipe source") },
+        title = { Text(stringResource(R.string.detail_recipe_source)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("recipe-source-content"),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RecipeDataSources(source.recipe)
-                Text("${source.source}\nVersion: ${source.version}", Modifier.testTag("detail-source"),
+                Text(stringResource(R.string.detail_source_version, appLabel(source.source), source.version), Modifier.testTag("detail-source"),
                     style = MaterialTheme.typography.bodySmall)
                 rawSourceTags?.takeIf { it.isNotBlank() }?.let {
-                    Text("Source tags (not reviewed for dietary filtering): $it", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.detail_source_tags, it), style = MaterialTheme.typography.bodySmall)
                 }
                 if (showOriginalText) {
-                    Text(source.preparationLabel, style = MaterialTheme.typography.labelLarge)
+                    Text(appLabel(source.preparationLabel), style = MaterialTheme.typography.labelLarge)
                     Text(source.rawText, Modifier.testTag("review-original"))
                 }
             }
         },
         confirmButton = {
-            TextButton({ showSource = false }, Modifier.testTag("recipe-source-close")) { Text("Close") }
+            TextButton({ showSource = false }, Modifier.testTag("recipe-source-close")) { Text(stringResource(R.string.action_close)) }
         },
     )
 }

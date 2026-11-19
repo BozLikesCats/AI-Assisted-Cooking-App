@@ -1,6 +1,8 @@
 package com.group26.aicooking.ai
 
 import com.group26.aicooking.domain.model.Recipe
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -9,12 +11,14 @@ const val PREPARATION_CHECKLIST_PROMPT_VERSION = "prep-checklist-v1"
 @Serializable enum class PreparationTaskGroup { PREPARATION, EQUIPMENT }
 @Serializable enum class PreparationAction { WASH, PEEL, CUT, GRATE, MEASURE, READY_TOOL }
 @Serializable data class PreparationSourceReference(val stepId: String, val quote: String)
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable data class PreparationSuggestion(
     val group: PreparationTaskGroup,
     val action: PreparationAction,
     val text: String,
     val ingredientIds: List<String>,
     val sources: List<PreparationSourceReference>,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val textZh: String? = null,
 )
 @Serializable data class PreparationChecklistDraft(val tasks: List<PreparationSuggestion>)
 

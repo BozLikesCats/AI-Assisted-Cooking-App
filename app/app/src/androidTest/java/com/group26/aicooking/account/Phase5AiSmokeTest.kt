@@ -1,15 +1,18 @@
 package com.group26.aicooking.account
 
 import android.os.Bundle
-import androidx.compose.runtime.mutableStateOf
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.os.LocaleListCompat
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.AppDependencyProvider
+import com.group26.aicooking.MainActivity
 import com.group26.aicooking.closeCookingChat
 import com.group26.aicooking.openCookingChat
 import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
@@ -17,16 +20,46 @@ import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
 import com.group26.aicooking.openRecipeDetails
 import com.group26.aicooking.startFromPreparationIfPresent
-import com.group26.aicooking.ui.theme.CookingTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import java.util.UUID
 
 @OptIn(ExperimentalTestApi::class)
 class Phase5AiSmokeTest {
-    @get:Rule val compose = createComposeRule()
+    private val compose = createAndroidComposeRule<MainActivity>()
+    private val bilingual = InstrumentationRegistry.getArguments().getString("phase5Bilingual") == "true"
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val name = "phase5-smoke-${UUID.randomUUID()}"
+    private lateinit var db: AppDatabase
+    private lateinit var runtime: AccountRuntime
+    private lateinit var dependencies: AppDependencies
+
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
+        private lateinit var previous: AppDependencies
+
+        override fun before() {
+            val port = InstrumentationRegistry.getArguments().getString("phase5Port")?.toIntOrNull()
+            require(port != null && port in 1..65535) { "Use the isolated Phase 5 runner" }
+            previous = AppDependencyProvider.current()
+            db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+            runtime = AccountRuntime(context, AccountApi("http://127.0.0.1:$port/"), db, SessionVault(context, name), {})
+            dependencies = AppDependencies.fixed(recipes = CatalogRecipeDataSource(), accountRuntime = runtime,
+                bilingualAccountAi = bilingual)
+            AppDependencyProvider.installForTests(dependencies)
+        }
+
+        override fun after() {
+            runtime.close()
+            runBlocking { db.withTransaction { } }
+            db.close()
+            context.deleteSharedPreferences(name)
+            AppDependencyProvider.installForTests(previous)
+        }
+    }).around(compose)
 
     @Test fun askCooking() = withAccount {
         openCasserolePreparation()
@@ -47,10 +80,44 @@ class Phase5AiSmokeTest {
             }
         }
         awaitNode("cooking-chat-list", expectedAnswer and hasAnySibling(hasText("Account AI")), useUnmergedTree = true)
+        if (bilingual) {
+            compose.closeCookingChat()
+            switchLanguageAndResumeCooking(chinese = true)
+            compose.openCookingChat()
+            val chineseAnswer = SemanticsMatcher("the same answer has a Chinese rendering and the source temperature") { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                    it.text.any { character -> character in '\u3400'..'\u9fff' } && it.text.contains("350")
+                }
+            }
+            awaitNode("cooking-chat-list", chineseAnswer and hasAnySibling(hasText("账号 AI")), useUnmergedTree = true)
+            compose.closeCookingChat()
+            switchLanguageAndResumeCooking(chinese = false)
+            compose.openCookingChat()
+            awaitNode("cooking-chat-list", expectedAnswer and hasAnySibling(hasText("Account AI")), useUnmergedTree = true)
+        }
         compose.closeCookingChat()
         scroll("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals(*initialStep.map { it.text }.toTypedArray())
         compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
+    }
+
+    private fun switchLanguageAndResumeCooking(chinese: Boolean) {
+        val back = hasContentDescription("Back") or hasContentDescription("返回")
+        repeat(4) {
+            if (compose.onAllNodesWithTag("nav-settings").fetchSemanticsNodes().isEmpty()) {
+                compose.onNode(back).performClick()
+            }
+        }
+        compose.onNodeWithTag("nav-settings").performClick()
+        compose.onNodeWithTag("app-language").performClick()
+        compose.onNodeWithTag(if (chinese) "app-language-zh-CN" else "app-language-en").performClick()
+        val selected = hasText(if (chinese) "应用语言：简体中文" else "App language: English")
+        compose.waitUntilAtLeastOneExists(selected, 12_000)
+        compose.onNode(back).performClick()
+        val resume = hasText(if (chinese) "继续做饭" else "Continue cooking")
+        awaitNode("recipes-screen", resume)
+        compose.onNode(resume).performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("step-counter"), 10_000)
     }
 
     @Test fun prepareChecklist() {
@@ -143,16 +210,7 @@ class Phase5AiSmokeTest {
     }
 
     private fun withAccount(test: () -> Unit) {
-        val port = InstrumentationRegistry.getArguments().getString("phase5Port")?.toIntOrNull()
-        require(port != null && port in 1..65535) { "Use the isolated Phase 5 runner" }
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        val name = "phase5-smoke-${UUID.randomUUID()}"
-        val runtime = AccountRuntime(context, AccountApi("http://127.0.0.1:$port/"), db, SessionVault(context, name), {})
-        val dependencies = AppDependencies.fixed(recipes = CatalogRecipeDataSource())
-        val shown = mutableStateOf(true)
         try {
-            compose.setContent { if (shown.value) CookingTheme { AccountContent(dependencies, runtime) } }
             compose.waitUntilAtLeastOneExists(hasTestTag("auth-email"), 10_000)
             compose.onNodeWithTag("auth-email").performTextInput("phase5@example.com")
             compose.onNodeWithTag("auth-password").performTextInput("phase five fixture")
@@ -161,12 +219,10 @@ class Phase5AiSmokeTest {
             assertFalse(dependencies.modelSettings.state.value.configured)
             test()
         } finally {
-            compose.runOnIdle { shown.value = false }
+            compose.runOnIdle {
+                if (bilingual) AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+            }
             compose.waitForIdle()
-            runtime.close()
-            runBlocking { db.withTransaction { } }
-            db.close()
-            context.deleteSharedPreferences(name)
         }
     }
 

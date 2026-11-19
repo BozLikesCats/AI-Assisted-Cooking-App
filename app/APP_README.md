@@ -24,6 +24,10 @@ Persistence was checked with a full Android Studio restart on 2026-11-18, withou
 
 ## Current behaviour
 
+Use **App language** on the signed-out screen or in Settings to select English or Simplified Chinese. The selection is device-wide for this app and survives sign-out and restart. The bundled catalogue can be viewed and searched in either language, including when offline. User-authored text is displayed as entered. Use **View original** to check recipe wording, quantities or temperatures against the source. Catalogue translations were generated offline and spot-checked. Steps with automatically detected discrepancies show a source-check notice.
+
+The bilingual account AI version requires the compatible account backend described below. Responses carry both display languages in the same request. Switching languages renders the stored response again. The microphone and speech playback still use the existing English configuration.
+
 - Production entry requires an email account. Registration verifies an email code; login, password reset, logout and switching accounts are available. A previously logged-in device can work offline until its session expires. The [account backend](../backend/README.md) must be deployed/configured before real registration and login work; local synthetic tests do not establish live availability.
 - Settings → Account & sync shows the current email, pending operations, last successful sync and retry controls. Preferences, original favorite snapshots and Shopping are isolated by account and synchronized. Offline writes stay queued under their original owner after logout; the last new operation received by the server wins per record. Old local data is imported only after explicit confirmation and an initial account sync, once for one account.
 - Sign out / switch account is one action that returns to the login page. Foreground synchronization still runs every 30 seconds; concurrent requests are coalesced, and background jobs with no pending writes or revocations make no HTTP requests.

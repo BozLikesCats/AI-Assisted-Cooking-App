@@ -1,5 +1,6 @@
 package com.group26.aicooking.ui.components
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -42,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.group26.aicooking.domain.model.Recipe
-import com.group26.aicooking.domain.model.timeLabel
 import com.group26.aicooking.R
 import coil3.compose.AsyncImage
 import kotlin.math.cos
@@ -84,7 +84,7 @@ fun AiAssistantButton(description: String, onClick: () -> Unit, modifier: Modifi
 fun PageHeading(eyebrow: String, title: String, description: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text(title, style = MaterialTheme.typography.headlineLarge)
+        Text(appLabel(title), style = MaterialTheme.typography.headlineLarge)
         description?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
@@ -92,7 +92,7 @@ fun PageHeading(eyebrow: String, title: String, description: String? = null) {
 @Composable
 fun DemoBanner(text: String = "Sample data") {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
-        Text(text, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+        Text(appLabel(text), modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -100,7 +100,7 @@ fun DemoBanner(text: String = "Sample data") {
 @Composable
 fun Notice(text: String, modifier: Modifier = Modifier) {
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-        Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(appLabel(text), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -134,8 +134,8 @@ fun EmptyState(title: String, message: String) {
     Surface(Modifier.fillMaxWidth().testTag("empty-state"), shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(appLabel(title), style = MaterialTheme.typography.titleMedium)
+            Text(appLabel(message), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -211,9 +211,10 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifie
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ExpandableRecipeImage(recipe, Modifier.fillMaxWidth().height(156.dp))
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("${recipe.category.uppercase()}  ·  ${recipe.timeLabel()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(recipe.title, Modifier.testTag("recipe-card-title-${recipe.id}"), style = MaterialTheme.typography.titleLarge)
-                Text(recipe.cuisine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${catalogLabel(recipe.category).uppercase()}  ·  ${localRecipeTime(recipe)}",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(recipeTitle(recipe), Modifier.testTag("recipe-card-title-${recipe.id}"), style = MaterialTheme.typography.titleLarge)
+                Text(catalogLabel(recipe.cuisine), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -226,10 +227,10 @@ fun ConfirmationDialog(title: String, description: String, confirmLabel: String,
         properties = androidx.compose.ui.window.DialogProperties(decorFitsSystemWindows = false),
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Text(appLabel(title), style = MaterialTheme.typography.headlineSmall)
                 Text(description)
             }
         },
         confirmButton = { TextButton(onConfirm) { Text(confirmLabel, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.personal_cancel)) } })
 }

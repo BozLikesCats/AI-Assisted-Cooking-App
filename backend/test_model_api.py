@@ -131,6 +131,53 @@ class ModelApiTest(unittest.TestCase):
     def organize(self, headers, payload=None):
         return self.client.post(RECIPE_STEPS_PATH, headers=headers, json=recipe_steps() if payload is None else payload)
 
+    def test_bilingual_cooking_and_discovery_keep_one_provider_attempt_each(self):
+        payload = question(promptVersion="alpha-direct-ask-v1-bilingual")
+        payload["input"]["question"] = "我应该先做什么？"
+        cooking = {"message": "Toast the bread first.", "messageZh": "先烤面包。", "proposedAction": None}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(cooking))
+        reply = self.ask(self.a, payload)
+        self.assertEqual(200, reply.status_code, reply.text)
+        self.assertEqual(cooking, reply.json()["content"])
+        self.assertEqual(1, len(self.requests))
+        self.assertIn("messageZh", json.loads(self.requests[0].content)["messages"][0]["content"])
+
+        description = "我有番茄和鸡蛋，想做一道不超过20分钟的意大利菜。"
+        result = {
+            "ingredients": [{"name": "番茄", "quote": "我有番茄和鸡蛋"}, {"name": "鸡蛋", "quote": "我有番茄和鸡蛋"}],
+            "timeLimit": {"minutes": 20, "inclusive": True, "quote": "不超过20分钟"},
+            "cuisine": {"name": "意大利菜", "quote": "的意大利菜"},
+            "unapplied": [],
+        }
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(result))
+        reply = self.discover(self.a, discovery(promptVersion="recipe-discovery-v1-bilingual",
+                                                 input={"description": description}))
+        self.assertEqual(200, reply.status_code, reply.text)
+        self.assertEqual(result, reply.json()["content"])
+        self.assertEqual(2, len(self.requests))
+
+    def test_bilingual_checklist_and_steps_require_complete_localized_content(self):
+        checklist = {"tasks": [{"group": "PREPARATION", "action": "CUT",
+            "text": "Dice three onions.", "textZh": "将三个洋葱切丁。", "ingredientIds": ["ingredient:0"],
+            "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}]}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(checklist))
+        reply = self.prepare(self.a, preparation(promptVersion="prep-checklist-v1-bilingual"))
+        self.assertEqual(200, reply.status_code, reply.text)
+        self.assertEqual(checklist, reply.json()["content"])
+
+        draft = {"steps": [
+            RECIPE_DRAFT["steps"][0] | {"instructionZh": "将洋葱切片。", "startConditionZh": None},
+            RECIPE_DRAFT["steps"][1] | {"instructionZh": "锅热后烹煮洋葱两分钟。", "startConditionZh": "锅热后"},
+        ], "checks": [], "checksZh": []}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(draft))
+        reply = self.organize(self.b, recipe_steps(promptVersion="recipe-steps-v1-bilingual"))
+        self.assertEqual(200, reply.status_code, reply.text)
+        self.assertEqual(draft, reply.json()["content"])
+        draft["steps"][1].pop("startConditionZh")
+        reply = self.organize(self.b, recipe_steps(promptVersion="recipe-steps-v1-bilingual"))
+        self.assertEqual(502, reply.status_code, reply.text)
+        self.assertEqual("AI_INVALID_RESPONSE", reply.json()["detail"])
+
     def test_recipe_steps_cross_route_quota_quote_normalization_and_request_identity(self):
         self.assertEqual(401, self.organize({}).status_code)
         invalid = recipe_steps()
