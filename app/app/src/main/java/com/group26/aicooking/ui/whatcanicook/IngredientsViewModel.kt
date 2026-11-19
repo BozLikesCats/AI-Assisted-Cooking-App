@@ -23,6 +23,8 @@ import java.util.Locale
 
 const val MAX_INGREDIENTS = 12
 
+enum class IngredientSearchOrigin { MANUAL, DISCOVERY }
+
 data class IngredientsUiState(
     val input: String = "",
     val ingredients: List<String> = emptyList(),
@@ -48,6 +50,7 @@ data class IngredientsUiState(
     val batchError: String? = null,
     val dataCoverage: RecipeDataCoverage = RecipeDataCoverage(),
     val catalogDescription: String? = null,
+    val searchOrigin: IngredientSearchOrigin = IngredientSearchOrigin.MANUAL,
 ) {
     val candidateLimit get() = if (catalogDescription == null) 60 else Int.MAX_VALUE
     val pendingCount get() = (minOf(totalCandidateCount, candidateLimit) - evaluatedCount).coerceAtLeast(0)
@@ -162,7 +165,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         return if (shuffled == recipes) recipes.drop(1) + recipes.first() else shuffled
     }
 
-    private fun find(refresh: Boolean = false) {
+    private fun find(origin: IngredientSearchOrigin, refresh: Boolean = false) {
+        mutableState.update { it.copy(searchOrigin = origin) }
         if (searchJob?.isActive == true) return
         if (state.value.ingredients.isEmpty()) {
             invalidateResults("Add at least one ingredient first."); return
@@ -276,6 +280,9 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     val attempts = task.attempts
     fun cancelAi() = task.invalidate("Extraction cancelled. Your description and list are kept.")
     fun retryAi() = task.retry()
+    fun dismissDiscovery() {
+        if (task.state.value.running) cancelAi()
+    }
     fun onAiConfigurationChanged() = task.invalidate()
 
     fun leaveDiscovery() {
@@ -341,12 +348,12 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             IngredientsEvent.Add -> add(mutableState.value.input)
             is IngredientsEvent.AddSuggestion -> add(event.value)
             is IngredientsEvent.Remove -> mutableState.update { it.copy(ingredients = it.ingredients - event.value, message = null) }
-            IngredientsEvent.Find -> find()
-            IngredientsEvent.Refresh -> find(refresh = true)
+            IngredientsEvent.Find -> find(IngredientSearchOrigin.MANUAL)
+            IngredientsEvent.Refresh -> find(state.value.searchOrigin, refresh = true)
             IngredientsEvent.Shuffle -> shuffleResults()
             IngredientsEvent.ContinueChecking -> continueChecking()
             IngredientsEvent.Retry -> if (searchJob?.isActive != true) {
-                if (state.value.batchError != null) continueChecking() else find(refresh = true)
+                if (state.value.batchError != null) continueChecking() else find(state.value.searchOrigin, refresh = true)
             }
         }
         if (before != searchKey()) invalidateResults(if (state.value.ingredients.isEmpty()) "Add at least one ingredient first." else null)
@@ -403,7 +410,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         mutableState.value = current.copy(ingredients = merged, candidates = null, message = null,
             searchConditions = IngredientSearchConditions(minutes, draft.inclusive, cuisine))
         if (before != searchKey()) invalidateResults()
-        if (current.discoveryEnabled) find()
+        if (current.discoveryEnabled) find(IngredientSearchOrigin.DISCOVERY)
     }
 
     private fun normalize(value: String) = value.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)

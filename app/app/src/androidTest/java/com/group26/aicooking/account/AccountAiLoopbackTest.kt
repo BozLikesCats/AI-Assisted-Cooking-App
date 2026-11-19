@@ -75,11 +75,15 @@ class AccountAiLoopbackTest {
             assertEquals(0, discoveryCalls.get())
             confirmDiscovery()
             assertEquals(1, discoveryCalls.get())
-            awaitText("ingredients-screen", "At most 20 min")
+            awaitText("ingredient-discovery-list", "At most 20 min")
             completeDiscovery("demo-mushroom-pasta", "demo-tomato-soup")
             compose.onNodeWithContentDescription("Back").performClick()
+            scroll("ingredient-discovery-list", hasTestTag("recipe-card-demo-mushroom-pasta"))
+            compose.onNodeWithTag("ingredient-discovery-close").performClick()
+            compose.onNodeWithTag("ingredient-discovery-list").assertDoesNotExist()
             scroll("ingredients-screen", hasTestTag("ingredient-search-conditions"))
             compose.onNodeWithTag("ingredient-search-conditions").assertIsDisplayed()
+            compose.onNodeWithTag("recipe-card-demo-mushroom-pasta").assertDoesNotExist()
             compose.onNodeWithTag("nav-recipes").performClick()
             compose.onNodeWithTag("nav-whatcanicook").performClick()
             compose.onNodeWithTag("ingredient-search-conditions").assertDoesNotExist()
@@ -108,15 +112,16 @@ class AccountAiLoopbackTest {
             compose.onNodeWithTag("nav-whatcanicook").performClick()
             compose.toggleIngredientSuggestion("chicken")
             openDiscovery(enter = false)
-            scroll("ingredients-screen", hasTestTag("voice-listen"))
+            scroll("ingredient-discovery-list", hasTestTag("voice-listen"))
             compose.onNodeWithTag("voice-listen").performClick()
-            scroll("ingredients-screen", hasTestTag("ingredient-description"))
+            scroll("ingredient-discovery-list", hasTestTag("ingredient-description"))
             compose.onNodeWithTag("ingredient-description").assertTextContains("tomato and garlic")
             assertEquals(1, discoveryCalls.get())
             confirmDiscovery()
             assertEquals(2, discoveryCalls.get())
             completeDiscovery("demo-lemon-chicken", "demo-mushroom-pasta")
             compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithTag("ingredient-discovery-close").performClick()
             val personal = personalSoup()
             runBlocking {
                 val owner = checkNotNull(runtime.state.value.session).userId
@@ -245,27 +250,27 @@ class AccountAiLoopbackTest {
 
     private fun openDiscovery(enter: Boolean = true) {
         if (enter) compose.onNodeWithTag("nav-whatcanicook").performClick()
-        scroll("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
-        compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
-        scroll("ingredients-screen", hasTestTag("ingredient-description"))
+        compose.onNodeWithTag("ingredient-assistant-toggle").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        scroll("ingredient-discovery-list", hasTestTag("ingredient-description"))
     }
 
     private fun confirmDiscovery() {
-        scroll("ingredients-screen", hasTestTag("extract-ingredients"))
+        scroll("ingredient-discovery-list", hasTestTag("extract-ingredients"))
         compose.onNodeWithTag("extract-ingredients").performClick()
-        awaitText("ingredients-screen", "Confirm and find recipes")
+        awaitText("ingredient-discovery-list", "Confirm and find recipes")
         compose.onNodeWithTag("confirm-candidates").performClick()
     }
 
     private fun completeDiscovery(recipeId: String, excludedId: String) {
         val card = "recipe-card-$recipeId"
-        compose.waitUntil(15_000) { runCatching { scroll("ingredients-screen", hasTestTag(card)) }.isSuccess }
-        scroll("ingredients-screen", hasTestTag("available-ingredients-$recipeId"))
+        compose.waitUntil(15_000) { runCatching { scroll("ingredient-discovery-list", hasTestTag(card)) }.isSuccess }
+        scroll("ingredient-discovery-list", hasTestTag("available-ingredients-$recipeId"))
         compose.onNodeWithTag("available-ingredients-$recipeId").assertIsDisplayed()
-        scroll("ingredients-screen", hasTestTag("missing-ingredients-$recipeId"))
+        scroll("ingredient-discovery-list", hasTestTag("missing-ingredients-$recipeId"))
         compose.onNodeWithTag("missing-ingredients-$recipeId").assertIsDisplayed()
         compose.onNodeWithTag("recipe-card-$excludedId").assertDoesNotExist()
-        scroll("ingredients-screen", hasTestTag(card))
+        scroll("ingredient-discovery-list", hasTestTag(card))
         compose.openRecipeDetails(card)
     }
 

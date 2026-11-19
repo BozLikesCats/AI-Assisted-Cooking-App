@@ -89,24 +89,24 @@ class Phase5AiSmokeTest {
 
     @Test fun extractIngredients() = withAccount {
         compose.onNodeWithTag("nav-whatcanicook").performClick()
-        scroll("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
-        compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
-        scroll("ingredients-screen", hasTestTag("ingredient-description"))
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        val sheet = "ingredient-discovery-list"
+        scroll(sheet, hasTestTag("ingredient-description"))
         compose.onNodeWithTag("ingredient-description")
             .performTextInput("I have garlic and onions. Find an Italian dish I can make within 60 minutes.")
-        scroll("ingredients-screen", hasTestTag("extract-ingredients"))
+        scroll(sheet, hasTestTag("extract-ingredients"))
         compose.onNodeWithTag("extract-ingredients").performClick()
-        awaitNode("ingredients-screen", ingredientCandidate("garlic"))
-        awaitNode("ingredients-screen", ingredientCandidate("onions"))
-        scroll("ingredients-screen", hasTestTag("ingredient-draft-time"))
+        awaitNode(sheet, ingredientCandidate("garlic"))
+        awaitNode(sheet, ingredientCandidate("onions"))
+        scroll(sheet, hasTestTag("ingredient-draft-time"))
         compose.onNodeWithTag("ingredient-draft-time").assertTextContains("60")
-        scroll("ingredients-screen", hasTestTag("ingredient-draft-cuisine"))
+        scroll(sheet, hasTestTag("ingredient-draft-cuisine"))
         compose.onNodeWithTag("ingredient-draft-cuisine").assertTextContains("Italian", ignoreCase = true)
-        scroll("ingredients-screen", hasTestTag("confirm-candidates"))
+        scroll(sheet, hasTestTag("confirm-candidates"))
         compose.onNodeWithTag("confirm-candidates").performClick()
-        awaitNode("ingredients-screen", hasTestTag("ingredient-search-conditions") and hasText("At most 60 min", substring = true))
+        awaitNode(sheet, hasTestTag("ingredient-discovery-conditions") and hasText("At most 60 min", substring = true))
         val recipe = "recipe-card-themealdb-52837"
-        awaitNode("ingredients-screen", hasTestTag(recipe))
+        awaitNode(sheet, hasTestTag(recipe))
         compose.openRecipeDetails(recipe)
     }
 

@@ -312,6 +312,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                 AppPage("whatcanicook", back, ::navigate) {
                 WhatCanICookScreen(ingredientState, ingredients::onEvent,
                     aiTask = ingredientAi, onCancelAi = ingredients::cancelAi, onRetryAi = ingredients::retryAi,
+                    onDismissDiscovery = ingredients::dismissDiscovery,
                     voiceControls = { VoiceControls(dependencies, { "ingredients-${ingredients.state.value.inputRevision}" },
                         { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true) },
                     onPreferences = { navigate("preferences") },

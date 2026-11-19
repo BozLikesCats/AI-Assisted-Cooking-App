@@ -19,7 +19,7 @@ class IngredientsRecommendationStateTest {
     private val dispatcher = StandardTestDispatcher()
     @Before fun setup() { Dispatchers.setMain(dispatcher) }
     @After fun teardown() { Dispatchers.resetMain() }
-    private class Source(size: Int = 65) : RecipeDataSource {
+    private class Source(size: Int = 65, override val catalogDescription: String? = null) : RecipeDataSource {
         var catalog = (1..size).map { Recipe("pantry-$it", "Candidate ${it.toString().padStart(3, '0')}",
             category = "Vegetarian", cuisine = if (it % 2 == 0) "British" else "Italian", minutes = 20,
             ingredients = listOf(Ingredient("Tomato"), Ingredient("Salt")), rawInstructions = "Prepare $it.\nServe the meal.") }
@@ -155,6 +155,12 @@ class IngredientsRecommendationStateTest {
         assertEquals("Edited description", vm.state.value.description)
         vm.submitDescription()
         runCurrent()
+        vm.dismissDiscovery()
+        advanceUntilIdle()
+        assertNull(vm.state.value.candidates)
+        assertEquals("I have tomato. Italian, within twenty minutes.", vm.state.value.description)
+        vm.submitDescription()
+        runCurrent()
         release()
         vm.leaveDiscovery()
         advanceUntilIdle()
@@ -163,6 +169,27 @@ class IngredientsRecommendationStateTest {
         vm.onEvent(IngredientsEvent.Find)
         advanceUntilIdle()
         assertEquals("pantry-1", vm.state.value.results!!.single().recipe.id)
+    }
+
+    @Test fun discoveryChecksTheWholeCatalogueAndManualSearchCanReuseThoseResults() = runTest(dispatcher) {
+        val source = Source(catalogDescription = "Test catalogue").apply {
+            catalog = catalog.map { it.copy(cuisine = "Italian") }
+        }
+        val vm = discoveryModel(source, UserPreferences())
+        vm.submitDescription()
+        advanceUntilIdle()
+        vm.confirmDraft()
+        advanceUntilIdle()
+        val discovery = vm.state.value
+        assertEquals(IngredientSearchOrigin.DISCOVERY, discovery.searchOrigin)
+        assertEquals(65, discovery.results?.size)
+        assertEquals(0, discovery.pendingCount)
+        val calls = source.calls.toList()
+        vm.onEvent(IngredientsEvent.Find)
+        advanceUntilIdle()
+        assertEquals(IngredientSearchOrigin.MANUAL, vm.state.value.searchOrigin)
+        assertEquals(discovery.results, vm.state.value.results)
+        assertEquals(calls, source.calls)
     }
 
     @Test fun shuffleKeepsMatchesCountsConditionsAndCachedDetailsWithoutSourceRequests() = runTest(dispatcher) {
