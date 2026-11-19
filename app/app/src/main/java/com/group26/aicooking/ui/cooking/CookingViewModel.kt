@@ -22,7 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-data class ChatMessage(val text: String, val fromUser: Boolean = false, val label: String = "LOCAL")
+data class ChatMessage(val text: String, val fromUser: Boolean = false, val label: String = "LOCAL",
+    val id: String = UUID.randomUUID().toString())
 enum class PendingCookingAction { NEXT, PREVIOUS, START_TIMER, FINISH }
 enum class PreviewAcceptance { ACCEPTED, ALREADY_ACCEPTED, REPLACE_REQUIRED, EXPIRED, INVALID }
 enum class CookingVoicePurpose { INPUT, CONFIRMATION }
@@ -121,6 +122,9 @@ class CookingViewModel(
     }
     val attempts = task.attempts
     fun cancelAi() { stopVoice(); task.invalidate("Question cancelled. Your current input is kept.") }
+    fun dismissChat() {
+        if (task.state.value.running) cancelAi() else stopVoice()
+    }
     fun retryAi() { if (aiState.value.canRetry) { stopVoice(); task.retry() } }
     fun onAiConfigurationChanged() { stopVoice(); task.invalidate() }
     fun onCookingVisible() = timers.refresh()

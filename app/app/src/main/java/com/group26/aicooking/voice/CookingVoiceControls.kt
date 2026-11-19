@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -33,7 +34,7 @@ class CookingVoiceUi(val state: VoiceState, val notice: String?, val active: Boo
 
 @Composable
 fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencies,
-    hasPermission: (() -> Boolean)? = null): CookingVoiceUi {
+    hasPermission: (() -> Boolean)? = null, onQuestionSubmitted: () -> Unit = {}): CookingVoiceUi {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var voice by remember(dependencies, lifecycle) { mutableStateOf<VoiceController?>(null) }
@@ -48,6 +49,7 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
     var notice by remember { mutableStateOf<String?>(null) }
     var release by remember { mutableStateOf<(() -> Unit)?>(null) }
     var confirmationSpeech by remember { mutableStateOf(false) }
+    val showQuestion by rememberUpdatedState(onQuestionSubmitted)
 
     fun resumed() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
     fun permitted() = hasPermission?.invoke() ?: (!dependencies.realDevices ||
@@ -71,7 +73,10 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
                 val result = cooking.submitVoiceTranscript(round, text)
                 syncStop()
                 notice = when (result) {
-                    VoiceSubmission.QUESTION -> "Voice question submitted. Your typed draft is kept."
+                    VoiceSubmission.QUESTION -> {
+                        showQuestion()
+                        "Voice question submitted. Your typed draft is kept."
+                    }
                     VoiceSubmission.COMMAND -> "Voice command received."
                     VoiceSubmission.CONFIRMATION -> "Voice confirmation received."
                     VoiceSubmission.REJECTED -> null
@@ -169,10 +174,12 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
 }
 
 @Composable
-fun CookingVoiceControls(ui: CookingVoiceUi, utterances: List<Pair<String, String>>, rejectedTranscript: String?) {
+fun CookingVoiceControls(ui: CookingVoiceUi, utterances: List<Pair<String, String>>, rejectedTranscript: String?,
+    showStatus: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        VoiceReadMenu(utterances, ui.canRead, ui.read)
-        Text(ui.notice ?: ui.state.status, Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
+        if (utterances.any { it.second.isNotBlank() }) VoiceReadMenu(utterances, ui.canRead, ui.read)
+        if (showStatus) Text(ui.notice ?: ui.state.status,
+            Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!rejectedTranscript.isNullOrBlank()) SelectionContainer {
             Text(rejectedTranscript, Modifier.testTag("voice-transcript"), style = MaterialTheme.typography.bodyMedium)
@@ -182,17 +189,23 @@ fun CookingVoiceControls(ui: CookingVoiceUi, utterances: List<Pair<String, Strin
 
 /** 同一页面音频控制器对应固定入口或当前弹窗，不在列表内重建。 */
 @Composable
-fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false) {
+fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullStatus: Boolean = false) {
+    val focus = LocalFocusManager.current
+    val statusTag = when {
+        confirmation -> "voice-confirm-status"
+        fullStatus -> "voice-status"
+        else -> "voice-summary"
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(if (confirmation) ui.confirm else ui.listen,
+            OutlinedButton({ focus.clearFocus(); if (confirmation) ui.confirm() else ui.listen() },
                 Modifier.heightIn(min = 48.dp).testTag(if (confirmation) "voice-confirm-listen" else "voice-listen"),
                 enabled = if (confirmation) ui.canConfirm else ui.canListen,
                 shape = MaterialTheme.shapes.medium) { Text(if (confirmation) "Confirm by voice" else "Use voice") }
             if (ui.active) TextButton(ui.stop, Modifier.heightIn(min = 48.dp).testTag("voice-stop")) { Text("Stop voice") }
         }
-        Text(ui.notice ?: ui.state.status, Modifier.testTag(if (confirmation) "voice-confirm-status" else "voice-summary")
-            .semantics { liveRegion = LiveRegionMode.Polite }, maxLines = if (confirmation) Int.MAX_VALUE else 1,
+        Text(ui.notice ?: ui.state.status, Modifier.testTag(statusTag)
+            .semantics { liveRegion = LiveRegionMode.Polite }, maxLines = if (confirmation || fullStatus) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
     }
 }

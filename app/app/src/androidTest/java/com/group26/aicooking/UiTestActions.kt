@@ -60,6 +60,18 @@ internal fun ComposeTestRule.toggleIngredientSuggestion(ingredient: String) {
     onNodeWithTag("ingredient-picker-done").performClick()
 }
 
+internal fun ComposeTestRule.openCookingChat() {
+    if (onAllNodes(hasTestTag("cooking-ai-sheet")).fetchSemanticsNodes().isEmpty()) {
+        onNodeWithTag("cooking-ai-open").assertIsDisplayed().performClick()
+    }
+    onNodeWithTag("cooking-question").assertIsDisplayed()
+}
+
+internal fun ComposeTestRule.closeCookingChat() {
+    onNodeWithTag("cooking-ai-close").performClick()
+    onNodeWithTag("cooking-ai-sheet").assertDoesNotExist()
+}
+
 internal fun AndroidComposeTestRule<*, *>.hideKeyboard() {
     runOnUiThread {
         activity.getSystemService(InputMethodManager::class.java)

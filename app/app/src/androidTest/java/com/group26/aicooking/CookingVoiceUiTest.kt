@@ -59,6 +59,7 @@ class CookingVoiceUiTest {
     private val scripts = ConcurrentLinkedQueue<Script>()
     private val gates = mutableListOf<CountDownLatch>()
     private val calls = CopyOnWriteArrayList<Call>()
+    private val inputs = CopyOnWriteArrayList<JsonObject>()
     private val spoken = CopyOnWriteArrayList<String>()
     private val voices = CopyOnWriteArrayList<ControlledVoice>()
     private val listens = AtomicInteger()
@@ -72,6 +73,7 @@ class CookingVoiceUiTest {
         val input = AiResponseParser.json.parseToJsonElement(messages[1].jsonObject.getValue("content").jsonPrimitive.content).jsonObject
         if ("draftRevision" in input && "question" !in input) return@addInterceptor emptyChecklistResponse(chain)
         val script = scripts.poll() ?: run { unexpected.incrementAndGet(); throw IOException("Unscripted synthetic HTTP request") }
+        inputs += input
         calls += chain.call()
         if (script.gate != null && !script.gate.await(30, TimeUnit.SECONDS)) throw IOException("Synthetic response gate timeout")
         val body = buildJsonObject {
@@ -162,15 +164,15 @@ class CookingVoiceUiTest {
         compose.waitUntil(5000) { spoken.size == 1 }
     }
     private fun draft(text: String) {
-        compose.scrollToNode("cooking-screen", hasTestTag("cooking-question"))
-        compose.onNodeWithTag("cooking-question").performClick()
-        compose.waitForIdle()
+        compose.openCookingChat()
         compose.onNodeWithTag("cooking-question").performTextReplacement(text)
         compose.runOnIdle { assertEquals("Draft input must reach the ViewModel", text, vm.state.value.question) }
-        compose.hideKeyboard()
-        compose.runOnIdle { assertEquals("Dismissing the IME must keep the draft", text, vm.state.value.question) }
     }
     private fun ask(): (String) -> Unit {
+        if (compose.onAllNodesWithTag("cooking-ai-sheet").fetchSemanticsNodes().isNotEmpty() &&
+            !compose.onNodeWithTag("voice-listen").isDisplayed()) {
+            compose.scrollToNode("cooking-chat-list", hasTestTag("voice-listen"))
+        }
         compose.onNodeWithTag("voice-listen").performClick()
         compose.waitUntil(5000) { vm.voiceState.value.round != null && voice.state.value.listening }
         return checkNotNull(voice.result)
@@ -197,19 +199,24 @@ class CookingVoiceUiTest {
     }
 
     @Test fun speechSubmitsOncePreservesDraftAndOnlyVoiceAnswersAutoSpeak() {
-        show(); draft("Keep my typed draft"); enqueue(); ask()
+        show(); draft("Keep my typed draft"); compose.closeCookingChat()
+        assertEquals(0, calls.size)
+        enqueue(); ask()
         compose.runOnUiThread { voice.final("Synthetic spoken question", duplicate = true) }
         settled(); compose.waitUntil(5000) { spoken.size == 2 }
         assertEquals(1, calls.size); assertEquals("Keep my typed draft", vm.state.value.question)
         assertEquals("Synthetic voice answer", spoken.last())
+        compose.onNodeWithTag("cooking-ai-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("cooking-question").assertTextContains("Keep my typed draft")
         compose.runOnUiThread { voice.finish() }; compose.waitForIdle(); assertEquals(1, listens.get())
         enqueue(text = "Synthetic typed answer")
-        compose.scrollToNode("cooking-screen", hasContentDescription("Send"))
         compose.onNodeWithContentDescription("Send").performClick(); settled()
+        val history = inputs[1].getValue("history").jsonArray.map { it.jsonObject.getValue("text").jsonPrimitive.content }
+        assertEquals(listOf("Synthetic spoken question", "Synthetic voice answer"), history)
         enqueue(text = "Synthetic explanation")
-        compose.scrollToNode("cooking-screen", hasText("Explain step")); compose.onNodeWithText("Explain step").performClick(); settled()
+        compose.scrollToNode("cooking-chat-list", hasText("Explain step")); compose.onNodeWithText("Explain step").performClick(); settled()
         assertEquals(3, calls.size); assertEquals(2, spoken.size)
-        compose.scrollToNode("cooking-screen", hasText("Synthetic explanation")); capture("voice-and-text")
+        compose.scrollToNode("cooking-chat-list", hasText("Synthetic explanation")); capture("voice-and-text")
     }
 
     @Test fun automaticStepsSurviveScrollingAndDoNotReplayAfterReturnOrRotation() {
@@ -249,12 +256,11 @@ class CookingVoiceUiTest {
         assertEquals("SERVICE", vm.attempts.value.last().outcome)
         assertTrue(vm.aiState.value.toString(), vm.aiState.value.canRetry)
         val interrupted = ask()
-        compose.waitForIdle(); compose.onNodeWithTag("cooking-screen").performScrollToIndex(0)
-        compose.scrollToNode("cooking-screen", hasTestTag("ai-retry")); compose.onNodeWithTag("ai-retry").performClick(); settled()
+        compose.waitForIdle(); compose.onNodeWithTag("cooking-chat-list").performScrollToIndex(0)
+        compose.scrollToNode("cooking-chat-list", hasTestTag("ai-retry")); compose.onNodeWithTag("ai-retry").performClick(); settled()
         compose.waitUntil(5000) { spoken.size == 2 }
         compose.runOnUiThread { interrupted("Late transcript after manual retry") }
         assertEquals(2, calls.size); assertFalse(vm.aiState.value.canRetry)
-        compose.scrollToNode("cooking-screen", hasTestTag("voice-status"))
         compose.onNodeWithTag("voice-status").assertTextContains("too long", substring = true)
         assertEquals(5000, vm.state.value.messages.last().text.length)
         compose.waitForIdle(); assertEquals(2, spoken.size); assertEquals(2, listens.get()); capture("tts-fallback")
@@ -270,7 +276,10 @@ class CookingVoiceUiTest {
         compose.runOnUiThread { settings.configure(DEFAULT_MODEL_BASE_URL, DEFAULT_MODEL_NAME, "st-synthetic-new", System.currentTimeMillis() / 1000 + 1200) }
         compose.waitForIdle(); val nextGate = checkNotNull(enqueue(delayed = true)); ask()
         compose.runOnUiThread { voice.final("Old step question") }; compose.waitUntil(5000) { calls.size == 2 }
-        next(); nextGate.countDown(); settled(); compose.waitUntil(5000) { spoken.size == 2 }
+        compose.closeCookingChat(); nextGate.countDown(); settled()
+        assertTrue(calls.last().isCanceled())
+        assertFalse(vm.state.value.messages.any { it.text == "Synthetic voice answer" })
+        next(); compose.waitUntil(5000) { spoken.size == 2 }
         assertEquals(vm.state.value.step!!.instruction, spoken.last())
         assertFalse(vm.state.value.messages.any { it.text == "Synthetic voice answer" })
     }
@@ -296,7 +305,7 @@ class CookingVoiceUiTest {
     @Test fun invalidTranscriptsStayVisibleWithoutReplacingTheDraftOrSendingHttp() {
         show(false); draft("Preserved draft"); ask(); compose.runOnUiThread { voice.final(" ") }; settled()
         val text = "x".repeat(1001); ask(); compose.runOnUiThread { voice.final(text) }; settled()
-        compose.scrollToNode("cooking-screen", hasTestTag("voice-transcript")); compose.onNodeWithTag("voice-transcript").assertTextEquals(text)
+        compose.scrollToNode("cooking-chat-list", hasTestTag("voice-transcript")); compose.onNodeWithTag("voice-transcript").assertTextEquals(text)
         assertEquals("Preserved draft", vm.state.value.question); assertEquals(0, calls.size)
         ask(); compose.runOnUiThread { voice.final("Unconfigured spoken question") }; settled()
         assertEquals("NOT_CONFIGURED", vm.attempts.value.last().outcome); assertEquals(0, calls.size)
@@ -342,15 +351,17 @@ class CookingVoiceUiTest {
         assertEquals(1, listens.get())
         compose.runOnUiThread { voice.failNextSpeech = true; voice.final("Playback failure question") }
         settled(); compose.waitUntil(5000) { spoken.size == 2 }
-        compose.scrollToNode("cooking-screen", hasTestTag("voice-status"))
         compose.onNodeWithTag("voice-status").assertTextContains("playback failed", substring = true)
         compose.runOnUiThread { duplicate("Repeated final callback") }
         assertEquals(1, calls.size); assertEquals("Synthetic voice answer", vm.state.value.messages.last().text)
         val gate = checkNotNull(enqueue(text = "Answer during confirmation", delayed = true)); ask()
         compose.runOnUiThread { voice.final("Confirmation question") }; compose.waitUntil(5000) { calls.size == 2 }
         compose.onNodeWithTag("voice-listen").assertIsNotEnabled()
+        compose.scrollToNode("cooking-chat-list", hasText("Read aloud"))
         compose.onNodeWithText("Read aloud").assertIsNotEnabled()
-        compose.onNodeWithTag("complete-step").performClick(); assertTrue(vm.aiState.value.running)
+        compose.runOnUiThread { vm.onEvent(CookingEvent.Next) }
+        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        assertTrue(vm.aiState.value.running)
         gate.countDown(); settled(); assertEquals("Answer during confirmation", vm.state.value.messages.last().text)
         compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
         compose.waitForIdle(); assertEquals(2, spoken.size)
@@ -376,6 +387,7 @@ class CookingVoiceUiTest {
         compose.waitUntil(5000) { spoken.size == 2 }
         assertEquals(0, vm.state.value.stepIndex); assertEquals("Keep draft", vm.state.value.question)
         assertEquals(1, listens.get()); assertEquals(0, calls.size)
+        compose.onNodeWithTag("cooking-ai-sheet").assertDoesNotExist()
         compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
         capture("command-confirmation")
         val oldCompletion = checkNotNull(voice.completion)
@@ -466,29 +478,38 @@ class CookingVoiceUiTest {
         assertNull(vm.state.value.pending); assertEquals(0, calls.size)
     }
 
-    @Test fun fixedVoiceEntryAndStepButtonsRemainReachableWithKeyboard() {
+    @Test fun chatComposerAndCloseRemainReachableWithKeyboard() {
         show(false)
         setHardwareKeyboardIme(true)
-        compose.scrollToNode("cooking-screen", hasTestTag("cooking-question"))
+        compose.openCookingChat()
         compose.onNodeWithTag("cooking-question").performClick().performTextInput("Keep typing")
-        compose.waitUntil(5000) {
-            androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
-                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val serviceInfo = automation.serviceInfo
+        val initialFlags = serviceInfo.flags
+        serviceInfo.flags = initialFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        automation.serviceInfo = serviceInfo
+        try {
+            compose.waitUntil(5000) { automation.windows.any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD } }
+        } finally {
+            serviceInfo.flags = initialFlags
+            automation.serviceInfo = serviceInfo
         }
-        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5_000)
+        automation.waitForIdle(500, 5_000)
         compose.waitForIdle()
-        capture("fixed-entry-keyboard")
-        listOf("voice-listen", "complete-step").forEach { tag ->
-            val node = compose.onNodeWithTag(tag).assertIsDisplayed()
+        capture("cooking-chat-keyboard")
+        listOf("cooking-ai-send", "cooking-ai-close").forEach { tag ->
+            val node = compose.onNodeWithTag(tag)
+            node.assertIsDisplayed()
             val full = node.getUnclippedBoundsInRoot()
             val visible = node.fetchSemanticsNode().boundsInRoot
-            // DpRect subtraction can turn an exact 48 dp / 126 px target into 47.999985 dp at 420 dpi.
-            assertTrue("$tag must retain its touch target and readable label: full=$full visible=$visible density=${compose.activity.resources.displayMetrics.density}", (full.bottom - full.top).value + 0.01f >=
-                if (tag == "complete-step") 56f else 48f)
+            assertTrue("$tag touch target: $full", (full.bottom - full.top).value + 0.01f >= 48f)
             assertEquals("$tag must remain fully visible above the IME", (full.bottom - full.top).value *
                 compose.activity.resources.displayMetrics.density, visible.height, 1f)
         }
-        compose.hideKeyboard()
+        compose.closeCookingChat()
+        compose.onNodeWithTag("complete-step").assertIsDisplayed()
+        assertEquals("Keep typing", vm.state.value.question)
+        compose.openCookingChat()
         ask(); compose.runOnUiThread { voice.final("I am done") }
         compose.waitUntil(5000) { spoken.size == 2 }
         compose.onNodeWithTag("voice-confirm-listen").performScrollTo().assertIsDisplayed()

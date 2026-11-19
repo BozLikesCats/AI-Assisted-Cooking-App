@@ -10,6 +10,8 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.closeCookingChat
+import com.group26.aicooking.openCookingChat
 import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
@@ -31,7 +33,8 @@ class Phase5AiSmokeTest {
         compose.startFromPreparationIfPresent()
         compose.waitUntilAtLeastOneExists(hasTestTag("step-counter"), 10_000)
         val initialStep = compose.onNodeWithTag("step-counter").fetchSemanticsNode().config[SemanticsProperties.Text]
-        scroll("cooking-screen", hasTestTag("cooking-question"))
+        compose.onNodeWithTag("cooking-question").assertDoesNotExist()
+        compose.openCookingChat()
         compose.onNodeWithTag("cooking-question")
             .performTextInput("What oven temperature and pan size does this step specify?")
         compose.onNodeWithContentDescription("Send").performClick()
@@ -43,7 +46,8 @@ class Phase5AiSmokeTest {
                     it.text.contains("pan", ignoreCase = true)
             }
         }
-        awaitNode("cooking-screen", expectedAnswer and hasAnySibling(hasText("Account AI")), useUnmergedTree = true)
+        awaitNode("cooking-chat-list", expectedAnswer and hasAnySibling(hasText("Account AI")), useUnmergedTree = true)
+        compose.closeCookingChat()
         scroll("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals(*initialStep.map { it.text }.toTypedArray())
         compose.onNodeWithTag("timer-remaining").assertDoesNotExist()

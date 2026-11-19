@@ -9,6 +9,8 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.closeCookingChat
+import com.group26.aicooking.openCookingChat
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
 import com.group26.aicooking.domain.model.Ingredient
@@ -99,6 +101,7 @@ class AccountAiLoopbackTest {
 
             ask("What should I check?")
             awaitCookingText("Your daily AI limit has been reached.")
+            compose.closeCookingChat()
             compose.onNodeWithTag("complete-step").performClick()
             compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
             scroll("cooking-screen", hasTestTag("step-counter"))
@@ -137,6 +140,7 @@ class AccountAiLoopbackTest {
             compose.onNodeWithText("Offline model:", substring = true).assertDoesNotExist()
             ask("Please explain this step.")
             awaitCookingText("Offline model: Dice three onions.")
+            compose.closeCookingChat()
             assertFalse(dependencies.modelSettings.state.value.configured)
             scroll("cooking-screen", hasTestTag("step-counter"))
             compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 1")
@@ -195,6 +199,7 @@ class AccountAiLoopbackTest {
             compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
             ask("What do I do first?")
             awaitCookingText("Offline model: $revised")
+            compose.closeCookingChat()
             assertFalse(dependencies.modelSettings.state.value.configured)
 
             repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
@@ -327,12 +332,12 @@ class AccountAiLoopbackTest {
     }
 
     private fun ask(question: String) {
-        scroll("cooking-screen", hasTestTag("cooking-question"))
+        compose.openCookingChat()
         compose.onNodeWithTag("cooking-question").performTextInput(question)
         compose.onNodeWithContentDescription("Send").performClick()
     }
 
-    private fun awaitCookingText(text: String) = awaitText("cooking-screen", text)
+    private fun awaitCookingText(text: String) = awaitText("cooking-chat-list", text)
 
     private fun awaitText(screen: String, text: String) {
         val answer = hasText(text, substring = true)
@@ -348,6 +353,7 @@ class AccountAiLoopbackTest {
     }
 
     private fun assertFirstStep() {
+        compose.closeCookingChat()
         scroll("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
         compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
