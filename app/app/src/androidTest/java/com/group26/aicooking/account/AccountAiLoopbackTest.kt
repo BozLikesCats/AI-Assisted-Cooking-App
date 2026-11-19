@@ -188,9 +188,7 @@ class AccountAiLoopbackTest {
             compose.onAllNodes(instructions).onFirst().performTextReplacement(revised)
             compose.onNodeWithTag("confirm-review").performClick()
             compose.waitUntilAtLeastOneExists(hasTestTag("preparation-start"), 10_000)
-            scroll("preparation-screen", hasTestTag("preparation-generate"))
-            compose.onNodeWithTag("preparation-generate").performClick()
-            awaitText("preparation-screen", "Set out the baking pan")
+            generatePreparation("Set out the baking pan")
             compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
             startCooking()
             compose.onNodeWithTag("step-instruction").assertTextEquals(revised)
@@ -296,13 +294,23 @@ class AccountAiLoopbackTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("preparation-start"), 10_000)
     }
 
-    private fun generatePreparation(text: String, calls: AtomicInteger, previousCalls: Int) {
-        compose.waitForIdle()
-        assertEquals(previousCalls, calls.get())
-        scroll("preparation-screen", hasTestTag("preparation-generate"))
+    private fun generatePreparation(text: String, calls: AtomicInteger? = null, previousCalls: Int = 0) {
+        val sheet = "preparation-suggestions-list"
+        compose.onNodeWithTag("preparation-generate").assertDoesNotExist()
+        compose.onNodeWithTag("preparation-ai-open").performClick()
+        scroll(sheet, hasTestTag("preparation-generate"))
+        calls?.let { assertEquals(previousCalls, it.get()) }
         compose.onNodeWithTag("preparation-generate").assertIsEnabled().performClick()
+        awaitText(sheet, text)
+        compose.onNodeWithTag("preparation-ai-close").performClick()
+        compose.onNodeWithTag(sheet).assertDoesNotExist()
+        compose.onNodeWithText(text, substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("preparation-ai-open").performClick()
+        awaitText(sheet, text)
+        compose.onNodeWithTag("preparation-apply-suggestions").performClick()
+        compose.onNodeWithTag(sheet).assertDoesNotExist()
         awaitText("preparation-screen", text)
-        assertEquals(previousCalls + 1, calls.get())
+        calls?.let { assertEquals(previousCalls + 1, it.get()) }
     }
 
     private fun startCooking() {

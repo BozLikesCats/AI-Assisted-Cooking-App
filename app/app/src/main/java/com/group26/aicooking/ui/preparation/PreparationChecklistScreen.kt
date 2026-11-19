@@ -2,12 +2,14 @@ package com.group26.aicooking.ui.preparation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,9 +66,11 @@ fun PreparationChecklistRoute(model: PreparationChecklistViewModel, review: Reci
 private fun PreparationChecklistScreen(state: PreparationChecklistState, model: PreparationChecklistViewModel,
     handoffNotice: String?, onSettings: (() -> Unit)?, shoppingState: ShoppingUiState, onReloadShopping: () -> Unit,
     onAddMissing: () -> Unit, onStart: (Boolean) -> Unit) {
+    val previewId = state.previewId
+    var showSuggestions by rememberSaveable(previewId) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            ScreenList("preparation-screen") {
+            ScreenList("preparation-screen", bottomPadding = if (state.canChange) 88.dp else 20.dp) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(state.snapshot?.recipe?.title.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
@@ -76,27 +80,7 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                         Text("Check your ingredients and tasks before cooking. Timers start separately.", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                item {
-                    Column(Modifier.testTag("preparation-generation"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when (state.generation) {
-                            ChecklistGeneration.GENERATING -> {
-                                LinearProgressIndicator(Modifier.fillMaxWidth())
-                                Text("Generating preparation suggestions…")
-                            }
-                            ChecklistGeneration.READY -> Text(if (state.suggestedCount == 0) "No additional preparation tasks found"
-                                else "Review AI suggestions and their sources. You can edit or remove them.")
-                            else -> state.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                        if (state.canGenerate) TextButton(model::generate, Modifier.testTag("preparation-generate")) {
-                            Text(if (state.attempts == 0) "Generate suggestions" else "Try once more")
-                        }
-                        if (state.generation == ChecklistGeneration.UNAVAILABLE && onSettings != null)
-                            TextButton(onSettings, Modifier.testTag("preparation-settings")) { Text("Open Settings") }
-                        if (state.generation == ChecklistGeneration.FAILED && !state.canGenerate)
-                            Text("You can finish this checklist manually.", style = MaterialTheme.typography.bodySmall)
-                        handoffNotice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                }
+                handoffNotice?.let { notice -> item { Text(notice, color = MaterialTheme.colorScheme.error) } }
                 ChecklistGroup.entries.forEach { group ->
                     val items = state.items.filter { it.group == group }
                     if (items.isNotEmpty()) {
@@ -133,11 +117,14 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                             }
                         }
                         items.forEach { item -> item(key = item.id) {
-                            PreparationItem(item, state, { model.toggle(item.id) }, { model.openEditor(item.id) }, { model.delete(item.id) })
+                            PreparationItem(item, state, { model.openEditor(item.id) }, { model.delete(item.id) },
+                                onToggle = { model.toggle(item.id) })
                         } }
                     }
                 }
             }
+            if (state.canChange) AiAssistantButton("Open AI preparation suggestions", { showSuggestions = true },
+                Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("preparation-ai-open"))
         }
         ActionFooter {
             Box(contentAlignment = Alignment.Center) {
@@ -189,6 +176,15 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
             }
         }, confirmButton = { TextButton({ onStart(true) }, Modifier.testTag("preparation-start-anyway")) { Text("Start anyway") } },
         dismissButton = { TextButton(model::dismissStart) { Text("Keep preparing") } })
+    if (showSuggestions && previewId != null && state.canChange) {
+        val dismiss = {
+            model.dismissSuggestions(previewId)
+            showSuggestions = false
+        }
+        PreparationSuggestionsSheet(state, model, dismiss, onSettings) {
+            if (model.addSuggestions(previewId)) showSuggestions = false
+        }
+    }
     state.editor?.let { editor ->
         AlertDialog(onDismissRequest = model::closeEditor, title = { Text(if (editor.id == null) "Add task" else "Edit task") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -204,18 +200,97 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model: PreparationChecklistViewModel,
+    onDismiss: () -> Unit, onSettings: (() -> Unit)?, onAdd: () -> Unit) {
+    val suggestions = state.pendingSuggestions.orEmpty()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier.testTag("preparation-ai-sheet"),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("AI preparation suggestions", Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+                IconButton(onDismiss, Modifier.testTag("preparation-ai-close")) {
+                    Icon(Icons.Default.Close, "Close preparation suggestions")
+                }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("preparation-suggestions-list"),
+                contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Column(Modifier.testTag("preparation-generation")
+                        .semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (state.generation) {
+                            ChecklistGeneration.NOT_STARTED -> Text("Generate preparation tasks and equipment suggestions from this reviewed recipe.")
+                            ChecklistGeneration.GENERATING -> {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text("Generating preparation suggestions…")
+                            }
+                            ChecklistGeneration.READY -> Text(when {
+                                state.suggestedCount == 0 -> "No additional preparation tasks found"
+                                state.pendingSuggestions == null -> "Suggestions added to the checklist."
+                                suggestions.isEmpty() -> "All suggestions removed."
+                                else -> "Review AI suggestions and their sources. You can edit or remove them."
+                            })
+                            else -> state.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                        if (state.canGenerate) PrimaryAction(
+                            if (state.attempts == 0) "Generate suggestions" else "Try once more",
+                            model::generate, Modifier.testTag("preparation-generate"))
+                        if (state.generation == ChecklistGeneration.UNAVAILABLE && onSettings != null) {
+                            TextButton({ onDismiss(); onSettings() }, Modifier.testTag("preparation-settings")) {
+                                Text("Open Settings")
+                            }
+                        }
+                        if (state.generation in setOf(ChecklistGeneration.FAILED, ChecklistGeneration.CANCELLED) &&
+                            !state.canGenerate) Text("You can finish this checklist manually.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                listOf(ChecklistGroup.PREPARATION, ChecklistGroup.EQUIPMENT).forEach { group ->
+                    val items = suggestions.filter { it.group == group }
+                    if (items.isNotEmpty()) {
+                        item(key = group.name) {
+                            Text(group.label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                        }
+                        items.forEach { item -> item(key = item.id) {
+                            PreparationItem(item, state, { model.openEditor(item.id) }, { model.delete(item.id) })
+                        } }
+                    }
+                }
+            }
+            if (suggestions.isNotEmpty()) {
+                Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
+                    Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                        val label = if (suggestions.size == 1) "Add 1 suggestion" else "Add ${suggestions.size} suggestions"
+                        PrimaryAction(label, onAdd, Modifier.testTag("preparation-apply-suggestions"), enabled = state.canChange)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PreparationItem(item: PreparationChecklistItem, state: PreparationChecklistState,
-    onToggle: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    onEdit: () -> Unit, onDelete: () -> Unit, onToggle: (() -> Unit)? = null) {
     var sourceExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
     Surface(shape = MaterialTheme.shapes.large, tonalElevation = 1.dp) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth().testTag("preparation-check-${item.id}")
+            val row = if (onToggle == null) Modifier else Modifier.testTag("preparation-check-${item.id}")
                 .toggleable(item.checked, enabled = state.canChange, role = Role.Checkbox, onValueChange = { onToggle() })
-                .semantics { stateDescription = if (item.checked) "Ready" else "Not ready" }.padding(vertical = 8.dp),
+                .semantics { stateDescription = if (item.checked) "Ready" else "Not ready" }
+            Row(row.fillMaxWidth().padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(item.checked, null, enabled = state.canChange)
-                Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onToggle != null) {
+                    Checkbox(item.checked, null, enabled = state.canChange)
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(item.text, style = MaterialTheme.typography.bodyLarge)
                     item.amount?.let { Text(it.ifBlank { "Amount not specified" }, style = MaterialTheme.typography.bodyMedium) }
                 }

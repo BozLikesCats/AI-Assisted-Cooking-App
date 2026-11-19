@@ -93,7 +93,10 @@ class PreparationDirectIntegrationTest {
         vm.open(snapshot(), "source-key", 3); vm.generate()
         gate.countDown(); settled(vm)
         assertEquals(ChecklistGeneration.READY, vm.state.value.generation)
-        assertEquals(3, vm.state.value.items.size); assertTrue(vm.state.value.items.first().checked)
+        assertEquals(2, vm.state.value.items.size); assertTrue(vm.state.value.items.first().checked)
+        assertEquals(1, vm.state.value.pendingSuggestions?.size)
+        assertTrue(vm.addSuggestions("submission"))
+        assertEquals(3, vm.state.value.items.size)
         assertEquals(1, calls.size)
         val wire = wires.single()
         assertEquals(4096, wire.getValue("max_tokens").jsonPrimitive.int)
@@ -152,13 +155,15 @@ class PreparationDirectIntegrationTest {
             respond = { response(it, envelope(bad)) }
             val vm = model(); vm.open(snapshot("invalid-${sequence}"), "key", 0); vm.generate(); settled(vm)
             assertEquals(ChecklistGeneration.FAILED, vm.state.value.generation); assertEquals(1, vm.state.value.items.size)
+            assertNull(vm.state.value.pendingSuggestions)
             assertTrue(vm.attempts.value.single().outcome in setOf("INVALID_RESPONSE", "INVALID_JSON", "INVALID_CONTENT"))
         }
         for (tasks in listOf(emptyList(), listOf(task, task.copy(text = "  FINELY  CHOP THE ONION  ")))) {
             respond = { response(it, envelope(content(tasks))) }
             val vm = model(); vm.open(snapshot("valid-${sequence}"), "key", 0); vm.generate(); settled(vm)
             assertEquals(ChecklistGeneration.READY, vm.state.value.generation)
-            assertEquals(if (tasks.isEmpty()) 1 else 2, vm.state.value.items.size)
+            assertEquals(1, vm.state.value.items.size)
+            assertEquals(if (tasks.isEmpty()) 0 else 1, vm.state.value.pendingSuggestions?.size)
         }
         respond = { response(it, envelope(valid, "length")) }
         failure("INVALID_RESPONSE") { client.prepareChecklist(request()) }

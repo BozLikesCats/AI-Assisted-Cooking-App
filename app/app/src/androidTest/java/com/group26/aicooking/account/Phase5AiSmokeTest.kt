@@ -54,19 +54,31 @@ class Phase5AiSmokeTest {
         try {
             withAccount {
                 openCasserolePreparation()
-                scroll("preparation-screen", hasTestTag("preparation-generate"))
+                compose.onNodeWithTag("preparation-ai-open").performClick()
+                val sheet = "preparation-suggestions-list"
+                scroll(sheet, hasTestTag("preparation-generate"))
                 compose.onNodeWithTag("preparation-generate").performClick()
                 val generation = hasTestTag("preparation-generation")
                 val empty = hasText("No additional preparation tasks found")
                 val ready = hasText("Review AI suggestions and their sources. You can edit or remove them.")
                 val failed = hasText("Try once more") or hasText("You can finish this checklist manually.")
-                awaitNode("preparation-screen", generation and hasAnyDescendant(empty or ready or failed))
+                awaitNode(sheet, generation and hasAnyDescendant(empty or ready or failed))
                 if (compose.onAllNodes(generation and hasAnyDescendant(empty)).fetchSemanticsNodes().isNotEmpty()) {
                     outcome = "empty_suggestions"
                     throw AssertionError("Preparation completed with no additional suggestions to verify.")
                 }
                 compose.onNode(generation and hasAnyDescendant(ready)).assertExists()
-                verifyPreparationSource()
+                val itemId = verifyPreparationSource(sheet)
+                val edit = "preparation-edit-$itemId"
+                scroll(sheet, hasTestTag(edit))
+                compose.onNodeWithTag(edit).performClick()
+                val edited = "Set out the baking pan before cooking."
+                compose.onNodeWithTag("preparation-task-text").performTextReplacement(edited)
+                compose.onNodeWithTag("preparation-save").performClick()
+                awaitNode(sheet, hasText(edited))
+                compose.onNodeWithTag("preparation-apply-suggestions").performClick()
+                compose.onNodeWithTag(sheet).assertDoesNotExist()
+                awaitNode("preparation-screen", hasTestTag("preparation-check-$itemId") and hasText(edited))
             }
             outcome = "suggestions_verified"
         } finally {
@@ -76,15 +88,15 @@ class Phase5AiSmokeTest {
         }
     }
 
-    private fun verifyPreparationSource() {
+    private fun verifyPreparationSource(sheet: String): String {
         val source = tagWithPrefix("preparation-source-")
-        awaitNode("preparation-screen", source, first = true)
+        awaitNode(sheet, source, first = true)
         val firstTag = compose.onAllNodes(source).onFirst().fetchSemanticsNode().config[SemanticsProperties.TestTag]
         compose.onNodeWithTag(firstTag).performClick()
-        awaitNode("preparation-screen", SemanticsMatcher("preparation suggestion quotes a reviewed step") {
+        awaitNode(sheet, SemanticsMatcher("preparation suggestion quotes a reviewed step") {
             it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> Regex("^Step [1-9]\\d*: .+").containsMatchIn(text.text) }
         }, first = true)
-        compose.onNodeWithTag("preparation-edit-${firstTag.removePrefix("preparation-source-")}").assertExists()
+        return firstTag.removePrefix("preparation-source-")
     }
 
     @Test fun extractIngredients() = withAccount {

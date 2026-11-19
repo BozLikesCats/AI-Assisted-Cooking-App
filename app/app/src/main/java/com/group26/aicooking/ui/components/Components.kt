@@ -2,6 +2,7 @@ package com.group26.aicooking.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.timeLabel
 import com.group26.aicooking.R
@@ -56,15 +59,24 @@ fun ActionFooter(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun ScreenList(tag: String, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
+fun ScreenList(tag: String, state: LazyListState = rememberLazyListState(), bottomPadding: Dp = 20.dp,
+    content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag(tag),
             state = state,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+            contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             content = content,
         )
+    }
+}
+
+@Composable
+fun AiAssistantButton(description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FloatingActionButton(onClick, modifier.size(56.dp), shape = CircleShape,
+        containerColor = MaterialTheme.colorScheme.primaryContainer) {
+        Image(painterResource(R.drawable.ic_cooking), description, Modifier.fillMaxSize().clip(CircleShape))
     }
 }
 

@@ -53,12 +53,23 @@ class PreparationChecklistTest {
         assertEquals(1, calls)
         vm.toggle("ingredient:0")
         vm.openEditor(); vm.editText("Set out a towel"); vm.editGroup(ChecklistGroup.EQUIPMENT); vm.saveEditor()
-        gate.complete(PreparationChecklistDraft(listOf(suggestion())))
+        val tool = PreparationSuggestion(PreparationTaskGroup.EQUIPMENT, PreparationAction.READY_TOOL,
+            "Set out a knife", emptyList(), listOf(PreparationSourceReference("s1", "Use a knife.")))
+        gate.complete(PreparationChecklistDraft(listOf(suggestion(), tool)))
         assertEquals(ChecklistGeneration.READY, vm.state.value.generation)
         assertTrue(vm.state.value.items.first().checked)
         assertTrue(vm.state.value.items.any { it.text == "Set out a towel" })
-        val item = vm.state.value.items.last()
-        vm.toggle(item.id); vm.openEditor(item.id); vm.editText("Finely chop the onion"); vm.saveEditor()
+        assertEquals(4, vm.state.value.items.size)
+        val pending = checkNotNull(vm.state.value.pendingSuggestions)
+        assertEquals(2, pending.size)
+        vm.openEditor(pending.first().id); vm.editText("Finely chop the onion"); vm.saveEditor()
+        vm.delete(pending.last().id)
+        vm.dismissSuggestions(source.previewId)
+        assertEquals("Finely chop the onion", vm.state.value.pendingSuggestions?.single()?.text)
+        assertFalse(vm.addSuggestions("different-preview"))
+        assertTrue(vm.addSuggestions(source.previewId))
+        assertFalse(vm.addSuggestions(source.previewId))
+        assertNull(vm.state.value.pendingSuggestions)
         val edited = vm.state.value.items.last()
         assertFalse(edited.checked); assertTrue(edited.edited)
         assertEquals("Chop the onion", edited.originalSuggestion); assertEquals(suggestion().sources, edited.sources)
@@ -107,12 +118,38 @@ class PreparationChecklistTest {
         vm.open(snapshot("new"), "key", 1); vm.generate()
         gates[0].complete(PreparationChecklistDraft(listOf(suggestion())))
         assertEquals(0, vm.state.value.ready); assertEquals(3, vm.state.value.items.size)
+        assertNull(vm.state.value.pendingSuggestions)
         vm.onAiConfigurationChanged(1); gates[1].complete(PreparationChecklistDraft(listOf(suggestion())))
         assertEquals(ChecklistGeneration.CANCELLED, vm.state.value.generation); assertEquals(3, vm.state.value.items.size)
         vm.generate(); assertEquals(3, gates.size)
         gates[2].complete(PreparationChecklistDraft(emptyList()))
         assertEquals(ChecklistGeneration.READY, vm.state.value.generation); assertEquals(2, vm.state.value.attempts)
+        assertEquals(emptyList<PreparationChecklistItem>(), vm.state.value.pendingSuggestions)
+        assertFalse(vm.addSuggestions("new"))
         vm.clearIfDifferent(null); assertNull(vm.state.value.snapshot)
+    }
+
+    @Test fun closingDuringGenerationDiscardsLateResultAndRetryCanBeReviewed() = runTest {
+        val gates = mutableListOf<CompletableDeferred<PreparationChecklistDraft>>()
+        val vm = model(FixedAiGatewayClient { withContext(NonCancellable) {
+            CompletableDeferred<PreparationChecklistDraft>().also(gates::add).await()
+        } })
+        val source = snapshot()
+        vm.open(source, "key", 0); vm.generate()
+        vm.dismissSuggestions(source.previewId)
+        assertEquals(ChecklistGeneration.CANCELLED, vm.state.value.generation)
+        assertEquals(1, vm.state.value.attempts)
+        assertTrue(vm.state.value.canGenerate)
+        gates.first().complete(PreparationChecklistDraft(listOf(suggestion())))
+        assertNull(vm.state.value.pendingSuggestions)
+        vm.generate()
+        gates.last().complete(PreparationChecklistDraft(listOf(suggestion())))
+        vm.delete(checkNotNull(vm.state.value.pendingSuggestions).single().id)
+        assertEquals(1, vm.state.value.suggestedCount)
+        assertEquals(emptyList<PreparationChecklistItem>(), vm.state.value.pendingSuggestions)
+        assertFalse(vm.addSuggestions(source.previewId))
+        assertFalse(vm.state.value.canGenerate)
+        assertEquals(3, vm.state.value.items.size)
     }
 
     @Test fun startWarnsAndStopsLateResultsButAllReadyCanStartDirectly() = runTest {
@@ -125,8 +162,10 @@ class PreparationChecklistTest {
         gate.complete(PreparationChecklistDraft(listOf(suggestion())))
         assertEquals(3, vm.state.value.items.size)
         vm.handoffCancelled(); vm.generate()
+        assertEquals(1, vm.state.value.pendingSuggestions?.size)
         vm.state.value.items.forEach { vm.toggle(it.id) }
         assertTrue(vm.beginStart()); vm.handoffAccepted(); assertFalse(vm.state.value.canChange)
+        assertNull(vm.state.value.pendingSuggestions)
     }
 
     @Test fun terminalAccountErrorsStillAllowManualPreparationAndStarting() {

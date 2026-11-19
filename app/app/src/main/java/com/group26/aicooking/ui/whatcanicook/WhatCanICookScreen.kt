@@ -1,12 +1,10 @@
 package com.group26.aicooking.ui.whatcanicook
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,11 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -34,7 +30,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.group26.aicooking.R
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.ui.recipe.description
 import com.group26.aicooking.ui.components.*
@@ -151,19 +146,15 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
             }
         }
         if (state.discoveryEnabled) {
-            FloatingActionButton(
+            AiAssistantButton(
+                description = "Find recipes with AI",
                 onClick = {
                     focus.clearFocus()
                     showAssistant = true
                 },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(56.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
                     .testTag("ingredient-discovery-open"),
-                shape = CircleShape,
-                containerColor = colors.primaryContainer,
-            ) {
-                Image(painterResource(R.drawable.ic_cooking), "Find recipes with AI",
-                    Modifier.fillMaxSize().clip(CircleShape))
-            }
+            )
             if (showAssistant) {
                 var confirmingRevision by remember { mutableStateOf<Long?>(null) }
                 val dismiss = {
