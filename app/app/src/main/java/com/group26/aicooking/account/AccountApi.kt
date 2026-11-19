@@ -62,7 +62,9 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     private val wire = retrofit.create(AccountWireApi::class.java)
     private val aiWire by lazy {
         // A one-shot AI request uses a fresh idle connection pool separate from account sync.
-        val aiHttp = http.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).apply {
+        val aiHttp = http.newBuilder().apply {
+            connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+            readTimeout(http.callTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
             interceptors().add(0, Interceptor { chain ->
                 val response = chain.proceed(chain.request())
                 try {

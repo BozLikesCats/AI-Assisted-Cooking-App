@@ -1,5 +1,6 @@
 package com.group26.aicooking.account
 
+import android.os.Bundle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -47,10 +48,34 @@ class Phase5AiSmokeTest {
         compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
     }
 
-    @Test fun prepareChecklist() = withAccount {
-        openCasserolePreparation()
-        scroll("preparation-screen", hasTestTag("preparation-generate"))
-        compose.onNodeWithTag("preparation-generate").performClick()
+    @Test fun prepareChecklist() {
+        var outcome = "app_failure"
+        try {
+            withAccount {
+                openCasserolePreparation()
+                scroll("preparation-screen", hasTestTag("preparation-generate"))
+                compose.onNodeWithTag("preparation-generate").performClick()
+                val generation = hasTestTag("preparation-generation")
+                val empty = hasText("No additional preparation tasks found")
+                val ready = hasText("Review AI suggestions and their sources. You can edit or remove them.")
+                val failed = hasText("Try once more") or hasText("You can finish this checklist manually.")
+                awaitNode("preparation-screen", generation and hasAnyDescendant(empty or ready or failed))
+                if (compose.onAllNodes(generation and hasAnyDescendant(empty)).fetchSemanticsNodes().isNotEmpty()) {
+                    outcome = "empty_suggestions"
+                    throw AssertionError("Preparation completed with no additional suggestions to verify.")
+                }
+                compose.onNode(generation and hasAnyDescendant(ready)).assertExists()
+                verifyPreparationSource()
+            }
+            outcome = "suggestions_verified"
+        } finally {
+            InstrumentationRegistry.getInstrumentation().addResults(Bundle().apply {
+                putString("phase5PreparationOutcome", outcome)
+            })
+        }
+    }
+
+    private fun verifyPreparationSource() {
         val source = tagWithPrefix("preparation-source-")
         awaitNode("preparation-screen", source, first = true)
         val firstTag = compose.onAllNodes(source).onFirst().fetchSemanticsNode().config[SemanticsProperties.TestTag]
@@ -70,9 +95,8 @@ class Phase5AiSmokeTest {
             .performTextInput("I have garlic and onions. Find an Italian dish I can make within 60 minutes.")
         scroll("ingredients-screen", hasTestTag("extract-ingredients"))
         compose.onNodeWithTag("extract-ingredients").performClick()
-        val candidate = tagWithPrefix("ingredient-candidate-")
-        awaitNode("ingredients-screen", candidate and hasText("garlic", ignoreCase = true, substring = true))
-        awaitNode("ingredients-screen", candidate and hasText("onion", ignoreCase = true, substring = true))
+        awaitNode("ingredients-screen", ingredientCandidate("garlic"))
+        awaitNode("ingredients-screen", ingredientCandidate("onions"))
         scroll("ingredients-screen", hasTestTag("ingredient-draft-time"))
         compose.onNodeWithTag("ingredient-draft-time").assertTextContains("60")
         scroll("ingredients-screen", hasTestTag("ingredient-draft-cuisine"))
@@ -156,6 +180,13 @@ class Phase5AiSmokeTest {
         }
         if (first) compose.onAllNodes(target, useUnmergedTree).onFirst().assertExists()
         else compose.onNode(target, useUnmergedTree).assertExists()
+    }
+
+    private fun ingredientCandidate(name: String): SemanticsMatcher {
+        val input = SemanticsMatcher("editable text equals $name") { node ->
+            node.config.getOrNull(SemanticsProperties.EditableText)?.text.equals(name, ignoreCase = true)
+        }
+        return tagWithPrefix("ingredient-candidate-") and input
     }
 
     private fun tagWithPrefix(prefix: String) = SemanticsMatcher("tag starts with $prefix") {

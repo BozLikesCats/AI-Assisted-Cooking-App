@@ -1,6 +1,7 @@
 """Model Studio transport and the account AI wire contracts."""
 import asyncio
 from dataclasses import dataclass, field
+from enum import StrEnum
 import json
 import re
 from typing import Literal
@@ -368,11 +369,19 @@ def provider_body(payload, prompt, max_tokens):
     return data
 
 
+class InvalidResponseReason(StrEnum):
+    OUTPUT_TRUNCATED = "output_truncated"
+    INVALID_FORMAT = "invalid_format"
+    INVALID_SOURCE = "invalid_source"
+    RESPONSE_TOO_LARGE = "response_too_large"
+
+
 class ModelFailure(Exception):
-    def __init__(self, status, code):
+    def __init__(self, status, code, invalid_response_reason: InvalidResponseReason | None = None):
         super().__init__(code)
         self.status = status
         self.code = code
+        self.invalid_response_reason = invalid_response_reason
 
 
 class ModelStudio:
@@ -397,7 +406,7 @@ class ModelStudio:
                     result = bytearray()
                     async for chunk in response.aiter_bytes(8192):
                         if len(result) + len(chunk) > AI_REQUEST_LIMIT:
-                            raise ModelFailure(502, "AI_INVALID_RESPONSE")
+                            raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.RESPONSE_TOO_LARGE)
                         result.extend(chunk)
                     if response.status_code == 403:
                         try:
@@ -477,9 +486,10 @@ def recipe_steps_content(content, request: RecipeStepsRequest):
         index, line = lines.get(step.quote.paragraphId, (-1, ""))
         offset = line.find(quote)
         position = (index, offset)
-        if (not instruction or len(instruction.encode("utf-16-le")) > 8000 or instruction in instructions
-                or not quote.strip() or offset < 0 or line.find(quote, offset + 1) >= 0 or position < previous):
-            raise ValueError("Invalid or out-of-order recipe step evidence")
+        if not instruction or len(instruction.encode("utf-16-le")) > 8000 or instruction in instructions:
+            raise ValueError("Invalid recipe step instruction")
+        if not quote.strip() or offset < 0 or line.find(quote, offset + 1) >= 0 or position < previous:
+            raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_SOURCE)
         previous = position
         instructions.add(instruction)
 
@@ -487,10 +497,13 @@ def recipe_steps_content(content, request: RecipeStepsRequest):
 def model_reply(data: bytes, request: AiRequest, validate_content):
     try:
         root = json.loads(data.decode("utf-8"))
-        model = root["model"]
         choice, = root["choices"]
+        finish_reason = choice["finish_reason"]
+        if finish_reason == "length":
+            raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.OUTPUT_TRUNCATED)
+        model = root["model"]
         message = choice["message"]
-        if (not isinstance(model, str) or not model.strip() or choice["finish_reason"] != "stop"
+        if (not isinstance(model, str) or not model.strip() or finish_reason != "stop"
                 or message.get("refusal") is not None or message.get("function_call") is not None
                 or message.get("tool_calls") not in (None, [])):
             raise ValueError("Unexpected completion")
@@ -508,4 +521,4 @@ def model_reply(data: bytes, request: AiRequest, validate_content):
             "model": model, "finishReason": "stop", "content": content, "usage": usage,
         }
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        raise ModelFailure(502, "AI_INVALID_RESPONSE") from None
+        raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_FORMAT) from None

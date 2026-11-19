@@ -368,7 +368,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     def health():
         return {"status": "ok", "service": "accounts", "mailConfigured": bool(settings.smtp_user and settings.smtp_password and settings.smtp_from)}
 
-    async def run_ai(body, user, validate_content):
+    async def run_ai(body, user, validate_content, *, request: Request | None = None):
         model = app.state.model
         if model is None:
             raise HTTPException(503, "AI_DISABLED")
@@ -382,6 +382,8 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             return reply
         except ModelFailure as error:
             outcome = error.code
+            if request is not None and error.invalid_response_reason is not None:
+                request.state.ai_invalid_response_reason = error.invalid_response_reason
             raise HTTPException(error.status, error.code) from None
         except HTTPException as error:
             outcome = error.detail
@@ -403,8 +405,8 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
         return await run_ai(body, user, discovery_content)
 
     @app.post(RECIPE_STEPS_PATH)
-    async def prepare_recipe(body: RecipeStepsRequest, user=Depends(identity)):
-        return await run_ai(body, user, recipe_steps_content)
+    async def prepare_recipe(body: RecipeStepsRequest, request: Request, user=Depends(identity)):
+        return await run_ai(body, user, recipe_steps_content, request=request)
 
     @app.post("/v1/auth/code")
     def request_code(body: CodeInput, request: Request):

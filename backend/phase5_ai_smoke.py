@@ -20,12 +20,14 @@ from fastapi.testclient import TestClient
 import httpx
 import uvicorn
 
-from model_api import AI_PATH, DISCOVERY_PATH, MODEL, PREPARATION_PATH, RECIPE_STEPS_PATH, ModelSettings
+from model_api import (AI_PATH, DISCOVERY_PATH, MODEL, PREPARATION_PATH, RECIPE_STEPS_PATH,
+                       InvalidResponseReason, ModelSettings)
 from offline_ai_smoke import organized_fixture
 from service import Settings, create_app
 from test_model_api import completion, provider_completion
 
 ROUTES = (AI_PATH, PREPARATION_PATH, DISCOVERY_PATH, RECIPE_STEPS_PATH)
+RECIPE_ONLY_ROUTES = (RECIPE_STEPS_PATH,)
 EMAIL = "phase5@example.com"
 PASSWORD = "phase five fixture"
 QUESTION = "What oven temperature and pan size does this step specify?"
@@ -38,8 +40,9 @@ SYNTHETIC_KEY = "phase-five-preflight"
 
 class OrderedCalls:
     """A test-only gate. Claim a slot before the request reaches the account routes."""
-    def __init__(self, app):
+    def __init__(self, app, routes=ROUTES):
         self.app = app
+        self.routes = routes
         self.lock = Lock()
         self.records = []
         self.armed = False
@@ -48,7 +51,7 @@ class OrderedCalls:
     def arm(self, path):
         with self.lock:
             position = len(self.records)
-            if (self.stopped or self.armed or position >= len(ROUTES) or path != ROUTES[position]
+            if (self.stopped or self.armed or position >= len(self.routes) or path != self.routes[position]
                     or (self.records and self.records[-1]["status"] != 200)):
                 raise RuntimeError("The test call cannot be armed")
             self.armed = True
@@ -59,8 +62,8 @@ class OrderedCalls:
             return await self.app(scope, receive, send)
         with self.lock:
             position = len(self.records)
-            allowed = (self.armed and not self.stopped and position < len(ROUTES)
-                       and path == ROUTES[position] and scope["method"] == "POST")
+            allowed = (self.armed and not self.stopped and position < len(self.routes)
+                       and path == self.routes[position] and scope["method"] == "POST")
             if allowed:
                 self.armed = False
                 record = {"operation": path.rsplit("/", 1)[-1], "status": None}
@@ -82,6 +85,10 @@ class OrderedCalls:
                 body.extend(message.get("body", b""))
                 if not message.get("more_body", False):
                     record.update(response_metadata(body))
+                    reason = scope.get("state", {}).get("ai_invalid_response_reason")
+                    if (path == RECIPE_STEPS_PATH and record.get("detail") == "AI_INVALID_RESPONSE"
+                            and isinstance(reason, InvalidResponseReason)):
+                        record["invalidResponseReason"] = reason.value
                     record["elapsedMs"] = int((time.monotonic() - started) * 1000)
             await send(message)
 
@@ -109,6 +116,14 @@ def response_metadata(body):
     return safe
 
 
+def preparation_outcome(instrumentation_output):
+    outcomes = re.findall(
+        r"(?m)^INSTRUMENTATION_RESULT: phase5PreparationOutcome=(suggestions_verified|empty_suggestions|app_failure)[ \t]*$",
+        instrumentation_output,
+    )
+    return outcomes[0] if len(outcomes) == 1 else "unavailable"
+
+
 def preflight_provider(request):
     if (request.method != "POST" or str(request.url) != ENDPOINT
             or request.headers.get("Authorization") != f"Bearer {SYNTHETIC_KEY}"):
@@ -126,8 +141,9 @@ def preflight_provider(request):
             "ingredientIds": [], "sources": [{"stepId": step["id"], "quote": "baking pan"}],
         }]}))
     if payload == {"description": DESCRIPTION}:
+        quote = "I have garlic and onions"
         return httpx.Response(200, json=provider_completion({
-            "ingredients": [{"name": "garlic", "quote": "garlic"}, {"name": "onions", "quote": "onions"}],
+            "ingredients": [{"name": name, "quote": quote} for name in ("garlic", "onions")],
             "timeLimit": {"minutes": 60, "inclusive": True, "quote": "within 60 minutes"},
             "cuisine": {"name": "Italian", "quote": "Italian"}, "unapplied": [],
         }))
@@ -163,9 +179,9 @@ def verify_device(args):
         raise RuntimeError("The test emulator already has a reverse rule for this port")
 
 
-def model_settings(live):
+def model_settings(live, *, attempt_limit=len(ROUTES)):
     if not live:
-        return ModelSettings(ENDPOINT, SYNTHETIC_KEY, 4, 4)
+        return ModelSettings(ENDPOINT, SYNTHETIC_KEY, attempt_limit, attempt_limit)
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         raise RuntimeError("Live mode requires the owner's interactive terminal for hidden input")
     print(f"Confirm active Beijing {MODEL} free quota, validity and effective free-quota-only protection.")
@@ -177,15 +193,16 @@ def model_settings(live):
         key = getpass("Beijing API Key (hidden): ").strip()
     settings = ModelSettings.environment({
         "AI_ENABLED": "true", "DASHSCOPE_BASE_URL": base, "DASHSCOPE_API_KEY": key,
-        "AI_DAILY_LIMIT_PER_USER": "4", "AI_DAILY_LIMIT_GLOBAL": "4",
+        "AI_DAILY_LIMIT_PER_USER": str(attempt_limit), "AI_DAILY_LIMIT_GLOBAL": str(attempt_limit),
     })
     if settings is None:
         raise RuntimeError("Invalid Beijing endpoint or credential configuration")
     return settings
 
 
-def run(args, settings, report_file):
-    report = {"mode": args.mode, "requested_model": MODEL, "reserved_attempts": 0, "calls": [], "passed": []}
+def run(args, settings, report_file, routes):
+    report = {"mode": args.mode, "scope": "recipe_only" if routes == RECIPE_ONLY_ROUTES else "full",
+              "requested_model": MODEL, "reserved_attempts": 0, "calls": [], "passed": []}
     with tempfile.TemporaryDirectory(prefix="group26-phase5-") as directory:
         database = Path(directory) / "accounts.sqlite3"
         mailbox = {}
@@ -193,7 +210,7 @@ def run(args, settings, report_file):
         app = create_app(Settings(database, secrets.token_urlsafe(40), model=settings),
                          lambda email, code, _: mailbox.update({email: code}), model_transport=transport)
         seed_account(app, mailbox)
-        gate = OrderedCalls(app)
+        gate = OrderedCalls(app, routes)
         report["calls"] = gate.records
         server = uvicorn.Server(uvicorn.Config(gate, host="127.0.0.1", port=args.port,
                                                access_log=False, timeout_keep_alive=60, lifespan="on"))
@@ -213,15 +230,21 @@ def run(args, settings, report_file):
                     raise RuntimeError("Local account health check failed")
             adb(args, "reverse", f"tcp:{args.port}", f"tcp:{args.port}")
             reversed_port = True
-            for path in ROUTES:
+            for path in routes:
                 operation = path.rsplit("/", 1)[-1]
                 gate.arm(path)
                 print(f"Starting {operation}", flush=True)
                 result = adb(args, "shell", "am", "instrument", "-w", "-r", "-e", "class",
                              f"{TEST}#{operation}", "-e", "phase5Port", str(args.port), RUNNER, timeout=130)
+                test_passed = re.search(r"(?m)^OK \(1 test\)\s*$", result) is not None
+                if path == PREPARATION_PATH:
+                    outcome = preparation_outcome(result)
+                    report["preparation_outcome"] = outcome
+                    print(f"Preparation Android result: {outcome}", flush=True)
+                    test_passed = test_passed and outcome == "suggestions_verified"
                 if (gate.stopped or len(gate.records) != len(report["passed"]) + 1
                         or gate.records[-1]["status"] != 200 or "requestId" not in gate.records[-1]
-                        or not re.search(r"(?m)^OK \(1 test\)\s*$", result)):
+                        or not test_passed):
                     if args.mode == "preflight":
                         print(result)
                     raise RuntimeError(f"{operation} did not pass; stopping")
@@ -238,8 +261,8 @@ def run(args, settings, report_file):
             print(f"Sanitized report: {report_file}", flush=True)
             if reversed_port:
                 adb(args, "reverse", "--remove", f"tcp:{args.port}")
-    if len(report["passed"]) != 4 or report["reserved_attempts"] != 4:
-        raise RuntimeError("The four-call result did not reconcile")
+    if len(report["passed"]) != len(routes) or report["reserved_attempts"] != len(routes):
+        raise RuntimeError(f"Expected {len(routes)} verified calls and the same number of reserved attempts")
 
 
 def main():
@@ -248,19 +271,29 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--device", required=True)
     parser.add_argument("--port", type=int, default=18028)
+    parser.add_argument("--recipe-only", action="store_true", help="Verify recipe steps with one reserved attempt")
     args = parser.parse_args()
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    verify_device(args)
+    routes = RECIPE_ONLY_ROUTES if args.recipe_only else ROUTES
+    live = args.mode == "live"
     build = Path(__file__).resolve().parent / "build"
-    build.mkdir(exist_ok=True)
-    settings = model_settings(args.mode == "live")
-    if args.mode == "live":
-        directory = build / "phase5-live"
-        directory.mkdir()
-    else:
-        directory = Path(tempfile.mkdtemp(prefix="phase5-preflight-", dir=build))
+    live_directory = build / ("phase5-live-recipe" if args.recipe_only else "phase5-live")
+    existing_run = f"A live run is already recorded at {live_directory}"
     try:
-        run(args, settings, directory / "summary.json")
+        if live and live_directory.exists():
+            raise RuntimeError(existing_run)
+        verify_device(args)
+        build.mkdir(exist_ok=True)
+        settings = model_settings(live, attempt_limit=len(routes))
+        if live:
+            directory = live_directory
+            try:
+                directory.mkdir()
+            except FileExistsError:
+                raise RuntimeError(existing_run) from None
+        else:
+            directory = Path(tempfile.mkdtemp(prefix="phase5-preflight-", dir=build))
+        run(args, settings, directory / "summary.json", routes)
     except (RuntimeError, subprocess.SubprocessError) as error:
         # Keep the live console free of app output, request text and provider bodies.
         raise SystemExit(str(error)) from None
