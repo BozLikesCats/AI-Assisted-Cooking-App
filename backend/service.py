@@ -332,7 +332,10 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     def reserve_ai(user, request_id, model_settings):
         with store.transaction() as db:
             still_authenticated(db, user)
-            now = int(clock())
+            now = clock()
+            if model_settings.expired(now):
+                raise HTTPException(503, "AI_DISABLED")
+            now = int(now)
             day = (now + BEIJING_OFFSET) // DAY_SECONDS * DAY_SECONDS - BEIJING_OFFSET
             db.execute("DELETE FROM ai_attempts WHERE started<=?", (now - 2 * DAY_SECONDS,))
             if db.execute("SELECT 1 FROM ai_attempts WHERE user_id=? AND request_id=?",
@@ -347,6 +350,15 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
                     raise HTTPException(429, error, headers={"Retry-After": str(day + DAY_SECONDS - now)})
                 db.execute("INSERT OR REPLACE INTO limits VALUES(?,?,?)", (bucket, day, count + 1))
             db.execute("INSERT INTO ai_attempts VALUES(?,?,?)", (user["id"], request_id.lower(), now))
+            return now, day
+
+    def release_ai(user, request_id, started, day):
+        with store.transaction() as db:
+            deleted = db.execute("DELETE FROM ai_attempts WHERE user_id=? AND request_id=? AND started=?",
+                                 (user["id"], request_id.lower(), started)).rowcount
+            if deleted:
+                db.execute("UPDATE limits SET count=count-1 WHERE bucket IN (?, ?) AND start=?",
+                           ("ai:user:" + user["id"], "ai:project", day))
 
     def session(db, user):
         token = secrets.token_urlsafe(32)
@@ -376,7 +388,11 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
         outcome, usage = "FAILED", None
         try:
             data = body.provider_body()
-            await run_in_threadpool(reserve_ai, user, body.requestId, model.settings)
+            reserved_at, day = await run_in_threadpool(reserve_ai, user, body.requestId, model.settings)
+            # The cutoff can pass between committing the reservation and starting the provider call.
+            if model.settings.expired(clock()):
+                await run_in_threadpool(release_ai, user, body.requestId, reserved_at, day)
+                raise HTTPException(503, "AI_DISABLED")
             reply = model_reply(await model.complete(data, body.timeoutMs / 1000), body, validate_content)
             outcome, usage = "OK", reply["usage"]
             return reply

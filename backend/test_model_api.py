@@ -1,9 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import replace
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 
 from fastapi.testclient import TestClient
@@ -423,13 +425,82 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual(200, self.client.get("/v1/auth/me", headers=self.a).status_code)
         self.assertEqual([], self.requests)
 
+    def test_all_ai_routes_stop_at_cutoff_without_consuming_attempts(self):
+        cutoff = self.now + 1
+        model = replace(self.settings.model, cutoff_at=cutoff, user_limit=5, project_limit=5)
+        self.client = self.start_client(replace(self.settings, model=model))
+        routes = (
+            (self.ask, {"message": "Toast the bread first.", "proposedAction": None}),
+            (self.prepare, {"tasks": []}),
+            (self.discover, DISCOVERY_RESULT),
+            (self.organize, RECIPE_DRAFT),
+        )
+        self.now = cutoff - 0.001
+        for post, content in routes:
+            with self.subTest(route=post.__name__, now=self.now):
+                self.provider = lambda _, content=content: httpx.Response(200, json=provider_completion(content))
+                response = post(self.a)
+                self.assertEqual(200, response.status_code, response.text)
+
+        for now in (cutoff, cutoff + 86400):
+            self.now = now
+            for post, _ in routes:
+                with self.subTest(route=post.__name__, now=now):
+                    response = post(self.a)
+                    self.assertEqual((503, {"detail": "AI_DISABLED"}), (response.status_code, response.json()))
+                    self.assertEqual(401, post({}).status_code)
+        self.assertEqual(200, self.client.get("/v1/auth/me", headers=self.a).status_code)
+        self.assertEqual(200, self.client.get("/v1/sync/pull", headers=self.a).status_code)
+        self.assertEqual(4, len(self.requests))
+        with self.client.app.state.store.transaction() as db:
+            self.assertEqual(4, db.execute("SELECT COUNT(*) FROM ai_attempts").fetchone()[0])
+            counts = [row[0] for row in db.execute("SELECT count FROM limits WHERE bucket LIKE 'ai:%'")]
+            self.assertEqual([4, 4], counts)
+
+    def test_cutoff_between_reservation_and_dispatch_releases_only_unsent_attempt(self):
+        cutoff = self.now + 1
+        model = replace(self.settings.model, cutoff_at=cutoff)
+        self.client = self.start_client(replace(self.settings, model=model))
+        self.assertEqual(200, self.ask(self.a).status_code)
+        store = self.client.app.state.store
+        transaction = store.transaction
+
+        @contextmanager
+        def cross_cutoff_after_write():
+            with transaction() as db:
+                yield db
+                changed = db.total_changes > 0
+            if changed:
+                self.now = cutoff
+
+        payload = question()
+        with patch.object(store, "transaction", cross_cutoff_after_write):
+            response = self.ask(self.a, payload)
+        self.assertEqual((503, {"detail": "AI_DISABLED"}), (response.status_code, response.json()))
+        self.assertEqual(1, len(self.requests))
+        with transaction() as db:
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM ai_attempts").fetchone()[0])
+            counts = [row[0] for row in db.execute("SELECT count FROM limits WHERE bucket LIKE 'ai:%'")]
+            self.assertEqual([1, 1], counts)
+        self.client = self.start_client(replace(self.settings, model=replace(model, cutoff_at=cutoff + 1)))
+        self.assertEqual(200, self.ask(self.a, payload).status_code)
+        self.assertEqual("AI_USER_LIMIT", self.ask(self.a).json()["detail"])
+
     def test_model_environment_is_disabled_by_default_and_rejects_bad_values(self):
-        valid = {
+        base = {
             "AI_ENABLED": "true", "DASHSCOPE_BASE_URL": "https://workspace-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/",
             "DASHSCOPE_API_KEY": "fixture-model-key", "AI_DAILY_LIMIT_PER_USER": "2", "AI_DAILY_LIMIT_GLOBAL": "3",
         }
+        valid = base | {"AI_CUTOFF_AT": "2026-12-31T23:59:00+08:00"}
         self.assertIsNone(ModelSettings.environment({}))
-        self.assertIsNotNone(ModelSettings.environment(valid))
+        self.assertEqual(1_798_732_740, ModelSettings.environment(valid).cutoff_at)
+        self.assertIsNone(ModelSettings.environment(base))
         for field, value in [("AI_ENABLED", "false"), ("AI_DAILY_LIMIT_PER_USER", "0"), ("DASHSCOPE_API_KEY", ""),
                              ("DASHSCOPE_BASE_URL", "https://example.invalid/compatible-mode/v1/")]:
             self.assertIsNone(ModelSettings.environment(valid | {field: value}))
+        for overrides in ({}, {"AI_CUTOFF_AT": ""}, {"AI_CUTOFF_AT": "2026-12-31T23:59:00"},
+                          {"AI_CUTOFF_AT": "2026-12-31T15:59:00Z"}, {"AI_CUTOFF_AT": "2026-02-30T23:59:00+08:00"}):
+            with self.subTest(overrides=overrides), patch.dict("os.environ", base | overrides | {
+                "ACCOUNT_DB": str(self.settings.database), "ACCOUNT_CODE_SECRET": self.settings.code_secret,
+            }, clear=True):
+                self.assertIsNone(Settings.environment().model)

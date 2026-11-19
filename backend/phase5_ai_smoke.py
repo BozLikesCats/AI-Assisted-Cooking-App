@@ -194,7 +194,7 @@ def model_settings(live, *, attempt_limit=len(ROUTES)):
     settings = ModelSettings.environment({
         "AI_ENABLED": "true", "DASHSCOPE_BASE_URL": base, "DASHSCOPE_API_KEY": key,
         "AI_DAILY_LIMIT_PER_USER": str(attempt_limit), "AI_DAILY_LIMIT_GLOBAL": str(attempt_limit),
-    })
+    }, require_cutoff=False)
     if settings is None:
         raise RuntimeError("Invalid Beijing endpoint or credential configuration")
     return settings

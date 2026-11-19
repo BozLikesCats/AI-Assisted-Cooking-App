@@ -1,6 +1,7 @@
 """Model Studio transport and the account AI wire contracts."""
 import asyncio
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 import json
 import re
@@ -82,12 +83,22 @@ class ModelSettings:
     key: str = field(repr=False)
     user_limit: int
     project_limit: int
+    cutoff_at: float | None = None
+
+    def expired(self, now: float) -> bool:
+        return self.cutoff_at is not None and now >= self.cutoff_at
 
     @classmethod
-    def environment(cls, env):
+    def environment(cls, env, *, require_cutoff=True):
         if env.get("AI_ENABLED", "false").strip().lower() != "true":
             return None
         try:
+            cutoff = env.get("AI_CUTOFF_AT", "").strip()
+            cutoff_at = None
+            if cutoff or require_cutoff:
+                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+08:00", cutoff):
+                    return None
+                cutoff_at = datetime.fromisoformat(cutoff).timestamp()
             url = urlsplit(env.get("DASHSCOPE_BASE_URL", "").strip())
             host = url.hostname or ""
             key = env.get("DASHSCOPE_API_KEY", "").strip()
@@ -105,7 +116,7 @@ class ModelSettings:
                 return None
         except ValueError:
             return None
-        return cls(f"https://{host}/compatible-mode/v1/chat/completions", key, user_limit, project_limit)
+        return cls(f"https://{host}/compatible-mode/v1/chat/completions", key, user_limit, project_limit, cutoff_at)
 
 
 class Wire(BaseModel):
