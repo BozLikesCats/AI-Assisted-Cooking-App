@@ -169,27 +169,26 @@ class AccountAiLoopbackTest {
             compose.setContent { if (shown.value) CookingTheme { AccountContent(dependencies, runtime) } }
             login("steps-alice@example.com", "recipe-search")
             openCatalogueRecipe("Teriyaki Chicken Casserole", "52772")
-            requestOrganizedDraft()
             compose.onNodeWithTag("start-cooking").performClick()
             compose.openRecipeSource()
             val original = runBlocking { checkNotNull(recipes.getRecipe("themealdb-52772")?.rawInstructions) }
             compose.onNodeWithTag("review-original").assertTextEquals(original)
             compose.onNodeWithTag("recipe-source-close").performClick()
             awaitText("review-screen", "Preheat oven to 350° F. Spray a 9x13-inch baking pan")
-            scroll("review-screen", hasTestTag("review-tools-toggle"))
-            compose.onNodeWithTag("review-tools-toggle").performClick()
-            scroll("review-screen", hasTestTag("review-organized-draft"))
-            compose.onNodeWithTag("review-organized-draft").performClick()
+            val manual = "Keep this change until a replacement is confirmed."
+            replaceFirstReviewInstruction(manual)
+            requestOrganizedDraft("review-organize-ai-open")
             compose.onNodeWithTag("organized-recipe-preview").assertIsDisplayed()
             compose.onAllNodesWithText("From the original", substring = true).onFirst().assertExists()
             compose.onNodeWithTag("use-organized-recipe").performClick()
+            compose.onNodeWithText("Replace the editable draft?").assertIsDisplayed()
+            compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
+            awaitText("review-screen", manual)
+            compose.onNodeWithTag("review-organize-ai-open").performClick()
+            compose.onNodeWithTag("use-organized-recipe").performClick()
+            compose.onNodeWithText("Replace draft").performClick()
             awaitText("review-screen", "Preheat the oven to 350° F and spray the baking pan.")
-            val edits = tagStartingWith("edit-")
-            scroll("review-screen", edits)
-            compose.onAllNodes(edits).onFirst().performClick()
-            val instructions = tagStartingWith("instruction-")
-            scroll("review-screen", instructions)
-            compose.onAllNodes(instructions).onFirst().performTextReplacement(revised)
+            replaceFirstReviewInstruction(revised)
             compose.onNodeWithTag("confirm-review").performClick()
             compose.waitUntilAtLeastOneExists(hasTestTag("preparation-start"), 10_000)
             generatePreparation("Set out the baking pan")
@@ -206,9 +205,7 @@ class AccountAiLoopbackTest {
             signOut()
             login("steps-bob@example.com", "recipe-search")
             openCatalogueRecipe("Rigatoni with fennel sausage sauce", "52783")
-            requestOrganizedDraft()
-            scroll("recipe-detail-screen", hasTestTag("detail-review-organized-draft"))
-            compose.onNodeWithTag("detail-review-organized-draft").performClick()
+            requestOrganizedDraft("detail-organize-ai-open")
             compose.onNodeWithTag("organized-recipe-preview").performScrollToNode(hasText("720–840 seconds", substring = true))
             compose.onNodeWithText("720–840 seconds", substring = true).assertIsDisplayed()
             compose.onNodeWithTag("use-organized-recipe").performClick()
@@ -231,12 +228,19 @@ class AccountAiLoopbackTest {
         compose.openRecipeDetails(tag)
     }
 
-    private fun requestOrganizedDraft() {
-        scroll("recipe-detail-screen", hasTestTag("detail-preparation-toggle"))
-        compose.onNodeWithTag("detail-preparation-toggle").performClick()
-        scroll("recipe-detail-screen", hasTestTag("detail-organize-steps"))
-        compose.onNodeWithTag("detail-organize-steps").performClick()
-        awaitText("recipe-detail-screen", "Organized steps are ready to review.")
+    private fun requestOrganizedDraft(entry: String) {
+        compose.onNodeWithTag(entry).performClick()
+        compose.onNodeWithTag("organize-recipe-steps").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("use-organized-recipe"), 15_000)
+    }
+
+    private fun replaceFirstReviewInstruction(value: String) {
+        val edits = tagStartingWith("edit-")
+        scroll("review-screen", edits)
+        compose.onAllNodes(edits).onFirst().performClick()
+        val instructions = tagStartingWith("instruction-")
+        scroll("review-screen", instructions)
+        compose.onAllNodes(instructions).onFirst().performTextReplacement(value)
     }
 
     private fun tagStartingWith(prefix: String) = SemanticsMatcher("test tag starts with $prefix") {

@@ -300,12 +300,14 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     preparing: Boolean = false, onFinishPreparing: () -> Unit = {},
     preparationControls: (@Composable () -> Unit)? = null,
     shoppingControls: (@Composable (Recipe) -> Unit)? = null,
-    preferenceIssues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(), onStart: (Recipe) -> Unit) {
+    preferenceIssues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(),
+    onOpenOrganization: (() -> Unit)? = null, onStart: (Recipe) -> Unit) {
     val largeText = LocalDensity.current.fontScale > 1.3f
     val ready = !loading && !loadFailed && recipe != null
+    val organize = onOpenOrganization.takeIf { ready }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            ScreenList("recipe-detail-screen") {
+            ScreenList("recipe-detail-screen", bottomPadding = if (organize != null) 88.dp else 20.dp) {
                 if (loading) item { LoadingState("Loading recipe…") }
                 else if (loadFailed) item { ErrorState("Recipe could not be loaded", "Check your connection and try again.", onRetry = onRetry) }
                 else if (recipe == null) item { EmptyState("Recipe unavailable", "Return to Browse and choose another recipe.") }
@@ -380,6 +382,8 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                     if (preparationControls != null) item(key = "detail-preparation") { preparationControls() }
                 }
             }
+            if (organize != null) AiAssistantButton("Open AI recipe organization", organize,
+                Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("detail-organize-ai-open"))
         }
         if (ready) ActionFooter {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

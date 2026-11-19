@@ -38,6 +38,9 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     private val accountRecipeSteps = ai.recipeStepsPromptVersion == RECIPE_STEPS_PROMPT_VERSION
     private var preparationSourceKey: String? = null
     fun cancelAi() = task.invalidate("Preparation cancelled. Your draft is kept.")
+    fun dismissPreparation(sourceKey: String) {
+        if (sourceKey == preparationSourceKey && task.state.value.running) cancelAi()
+    }
     fun retryAi() = task.retry()
     fun onAiConfigurationChanged() = task.invalidate()
 

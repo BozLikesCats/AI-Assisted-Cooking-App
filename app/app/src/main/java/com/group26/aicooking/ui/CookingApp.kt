@@ -11,8 +11,6 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,10 +22,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -236,7 +230,6 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
     val reviewState by review.state.collectAsStateWithLifecycle()
     LaunchedEffect(reviewState.pending?.previewId) { preparation.clearIfDifferent(reviewState.pending?.previewId) }
     val ingredientAi by ingredients.aiState.collectAsStateWithLifecycle()
-    val preparationAi by review.aiState.collectAsStateWithLifecycle()
     var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
     var requestedPersonal by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun navigate(destination: String) {
@@ -384,6 +377,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                 AiPageOperations(review::enterPage)
                 val detail = (if (fromSaved) savedDetail else recipeDetail).takeIf { it.recipeId == recipeId }
                 val input = detail?.source
+                val eligibleSource = detail?.takeIf { it.status == ContentStatus.READY }?.source?.takeIf(review::canPrepare)
                 LaunchedEffect(input?.key) { review.activatePreparationSource(input) }
                 AppPage("recipe/details", back, ::navigate, actions = {
                     if (detail?.status == ContentStatus.READY && input != null) {
@@ -391,11 +385,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                         RecipeSourceMenu(input.reviewSource(), input.rawTags)
                     }
                 }) {
-                val prepared = reviewState.preparedCandidate?.takeIf {
-                    input != null && it.sourceKey == input.key && it.version == input.version
-                }
-                var previewDraft by remember(prepared) { mutableStateOf(false) }
-                var showPreparation by rememberSaveable(input?.key) { mutableStateOf(false) }
+                 var showOrganization by rememberSaveable(eligibleSource?.key) { mutableStateOf(false) }
                 if (fromSaved && detail?.status == ContentStatus.ERROR) {
                     ScreenList("saved-detail-error") {
                         item { ErrorState(detail.errorMessage ?: "Saved recipe could not be opened",
@@ -410,40 +400,15 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
                         SecondaryAction("Add to shopping list", { shopping.add(shoppingEntries(recipe)) },
                             Modifier.testTag("detail-add-shopping"), enabled = shoppingState.canChange && recipe.ingredients.any { it.name.isNotBlank() })
                     },
+                     onOpenOrganization = eligibleSource?.let { { showOrganization = true } },
                     preparationControls = {
-                        if (input != null) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SecondaryAction(stringResource(R.string.personal_create), { openPersonal(input) })
-                                if (review.canPrepare(input)) {
-                                    TextButton({ showPreparation = !showPreparation }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                        .testTag("detail-preparation-toggle").semantics { stateDescription = if (showPreparation) "Expanded" else "Collapsed" },
-                                        shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                                        Text("Optional: organize with AI", Modifier.weight(1f))
-                                        Icon(if (showPreparation) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
-                                    }
-                                    if (showPreparation) {
-                                        Text("Create a step-by-step draft from the original text, then check it before cooking.",
-                                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        SecondaryAction("Organize steps with AI", { review.prepare(input) },
-                                            Modifier.testTag("detail-organize-steps"), enabled = !preparationAi.running)
-                                    }
-                                    if (preparationAi.running || preparationAi.error != null)
-                                        AiRequestPanel(preparationAi, review::cancelAi, review::retryAi)
-                                    if (prepared != null) {
-                                        Text("Organized steps are ready to review.",
-                                            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary)
-                                        SecondaryAction("Review organized draft", { previewDraft = true },
-                                            Modifier.testTag("detail-review-organized-draft"))
-                                    }
-                                }
-                            }
-                        }
+                         if (input != null) SecondaryAction(stringResource(R.string.personal_create), { openPersonal(input) })
                     }) {
                     input?.let { openReview(it.reviewSource()) }
                 }
-                if (previewDraft && prepared != null) OrganizedRecipeDraftDialog(prepared, { previewDraft = false }) {
-                    previewDraft = false
-                    openReview(prepared)
+                 if (showOrganization && eligibleSource != null) RecipeOrganizationSheet(eligibleSource, review, { showOrganization = false }) {
+                     showOrganization = false
+                     openReview(it)
                 }
                 }
             }

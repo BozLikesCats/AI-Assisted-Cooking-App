@@ -123,4 +123,33 @@ class RecipeStepsReviewTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test fun dismissingTheOrganizerKeepsTheCompletedDraftAndRejectsLateRegeneration() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val original = source()
+            var nextText = "Wash the onion."
+            val model = RecipeReviewViewModel(client {
+                val text = nextText
+                withContext(NonCancellable) { delay(500) }
+                PreparedRecipeDraft(listOf(quoted(text, "p0001", "Wash the onion.")), emptyList())
+            })
+            model.prepare(original)
+            advanceUntilIdle()
+            val completed = checkNotNull(model.state.value.preparedCandidate)
+            model.dismissPreparation(original.key)
+            assertSame(completed, model.state.value.preparedCandidate)
+            nextText = "Wash the onion again."
+            model.prepare(original)
+            runCurrent()
+            model.dismissPreparation(source("A different recipe version.").key)
+            assertTrue(model.aiState.value.running)
+            model.dismissPreparation(original.key)
+            assertFalse(model.aiState.value.running)
+            advanceUntilIdle()
+            assertSame(completed, model.state.value.preparedCandidate)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }

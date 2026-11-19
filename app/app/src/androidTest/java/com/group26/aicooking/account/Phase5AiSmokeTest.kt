@@ -128,17 +128,16 @@ class Phase5AiSmokeTest {
 
     @Test fun prepareRecipe() = withAccount {
         openCatalogueRecipe("Rigatoni with fennel sausage sauce", "52783")
-        scroll("recipe-detail-screen", hasTestTag("detail-preparation-toggle"))
-        compose.onNodeWithTag("detail-preparation-toggle").performClick()
-        scroll("recipe-detail-screen", hasTestTag("detail-organize-steps"))
-        compose.onNodeWithTag("detail-organize-steps").performClick()
-        awaitNode("recipe-detail-screen", hasTestTag("detail-review-organized-draft"), timeoutMs = RECIPE_STEPS_TIMEOUT_MS + 5_000)
-        compose.onNodeWithTag("detail-review-organized-draft").performClick()
+        compose.onNodeWithTag("detail-organize-ai-open").performClick()
+        compose.onNodeWithTag("use-organized-recipe").assertDoesNotExist()
+        compose.onNodeWithTag("organize-recipe-steps").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("use-organized-recipe"), RECIPE_STEPS_TIMEOUT_MS + 5_000)
         val range = hasText("720–840 seconds", substring = true)
         compose.onNodeWithTag("organized-recipe-preview").performScrollToNode(range)
         compose.onNode(range).assertIsDisplayed()
         compose.onAllNodesWithText("From the original", substring = true).onFirst().assertExists()
         compose.onNodeWithTag("use-organized-recipe").performClick()
+        compose.onNodeWithTag("recipe-organize-sheet").assertDoesNotExist()
         compose.onNodeWithTag("review-screen").assertExists()
         compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
     }
