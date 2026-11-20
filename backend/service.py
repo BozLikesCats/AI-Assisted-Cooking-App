@@ -403,8 +403,13 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             return reply
         except ModelFailure as error:
             outcome = error.code
-            if request is not None and error.invalid_response_reason is not None:
-                request.state.ai_invalid_response_reason = error.invalid_response_reason
+            reason = error.invalid_response_reason
+            if reason is not None:
+                if request is not None:
+                    request.state.ai_invalid_response_reason = reason
+                if body.operation == "prepareChecklist":
+                    AI_LOG.info("ai validation request_id=%s operation=%s reason=%s",
+                                body.requestId, body.operation, reason.value)
             raise HTTPException(error.status, error.code) from None
         except HTTPException as error:
             outcome = error.detail

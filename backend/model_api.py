@@ -9,7 +9,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 AI_REQUEST_LIMIT = 256 * 1024
 AI_PATH = "/v1/ai/askCooking"
@@ -409,6 +409,7 @@ def provider_body(payload, prompt, max_tokens):
 class InvalidResponseReason(StrEnum):
     OUTPUT_TRUNCATED = "output_truncated"
     INVALID_FORMAT = "invalid_format"
+    INVALID_TRANSLATION = "invalid_translation"
     INVALID_SOURCE = "invalid_source"
     RESPONSE_TOO_LARGE = "response_too_large"
 
@@ -495,20 +496,28 @@ class PreparationDraft(Wire):
 
 
 def preparation_content(content, request: PreparationRequest):
-    draft = PreparationDraft.model_validate(content)
+    try:
+        draft = PreparationDraft.model_validate(content)
+    except ValidationError as error:
+        issues = error.errors(include_input=False, include_context=False, include_url=False)
+        if all(issue["loc"][-1:] == ("textZh",) for issue in issues):
+            raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION) from None
+        raise
     ingredients = {row.id for row in request.input.ingredients}
     steps = {row.id: row.instruction for row in request.input.steps}
     for task in draft.tasks:
+        if ((request.bilingual and not translated_text(task.textZh, 200))
+                or (not request.bilingual and "textZh" in task.model_fields_set)):
+            raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION)
         ids = set(task.ingredientIds)
         if (not task.text.strip() or len(task.text.encode("utf-16-le")) > 400
-                or (request.bilingual and not translated_text(task.textZh, 200))
-                or (not request.bilingual and "textZh" in task.model_fields_set)
                 or (task.group == "EQUIPMENT") != (task.action == "READY_TOOL")
                 or len(ids) != len(task.ingredientIds) or not ids <= ingredients
-                or (task.group == "PREPARATION" and not ids)
-                or any(not source.quote.strip() or source.quote not in steps.get(source.stepId, "")
-                       for source in task.sources)):
+                or (task.group == "PREPARATION" and not ids)):
             raise ValueError("Invalid preparation suggestion")
+        if any(not source.quote.strip() or source.quote not in steps.get(source.stepId, "")
+               for source in task.sources):
+            raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_SOURCE)
 
 
 def discovery_content(content, request: DiscoveryRequest):

@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 import httpx
 
 from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, ModelSettings, ModelStudio
-from service import Settings, create_app
+from service import AI_LOG, Settings, create_app
 
 
 def question(**overrides):
@@ -387,6 +387,37 @@ class ModelApiTest(unittest.TestCase):
         self.provider = timeout
         self.assertEqual(504, self.prepare(self.a).status_code)
         self.assertEqual(len(bad_tasks) + 2, len(self.requests))
+
+    def test_preparation_logs_invalid_reply_reason_without_provider_content(self):
+        task = {"group": "PREPARATION", "action": "CUT", "text": "Dice three onions",
+                "ingredientIds": ["ingredient:0"], "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}
+        translated = task | {"textZh": "将三个洋葱切丁。"}
+        private_quote = "An unmatched quote from the provider"
+        wrong_source = translated | {"sources": [{"stepId": "cut", "quote": private_quote}]}
+        truncated = provider_completion({"tasks": [translated]})
+        truncated["choices"][0]["finish_reason"] = "length"
+        cases = [
+            ("invalid_format", provider_completion({"tasks": [translated | {"action": "HEAT"}]})),
+            ("invalid_translation", provider_completion({"tasks": [task]})),
+            ("invalid_translation", provider_completion({"tasks": [task | {"textZh": ["将洋葱切丁。"]}]})),
+            ("invalid_source", provider_completion({"tasks": [wrong_source]})),
+            ("output_truncated", truncated),
+        ]
+        model = replace(self.settings.model, user_limit=len(cases), project_limit=len(cases))
+        self.client = self.start_client(replace(self.settings, model=model))
+        for reason, provider_body in cases:
+            with self.subTest(reason=reason):
+                self.provider = lambda _, body=provider_body: httpx.Response(200, json=body)
+                payload = preparation(promptVersion="prep-checklist-v1-bilingual")
+                with self.assertLogs(AI_LOG, level="INFO") as captured:
+                    reply = self.prepare(self.a, payload)
+                self.assertEqual((502, {"detail": "AI_INVALID_RESPONSE"}), (reply.status_code, reply.json()))
+                self.assertEqual(
+                    f"ai validation request_id={payload['requestId']} operation=prepareChecklist reason={reason}",
+                    captured.records[0].getMessage(),
+                )
+                self.assertNotIn(private_quote, "\n".join(captured.output))
+        self.assertEqual(len(cases), len(self.requests))
 
     def test_cooking_and_preparation_share_duplicates_and_both_limits(self):
         self.provider = lambda request: httpx.Response(200, json=completion() if json.loads(request.content)["max_tokens"] == 1024
