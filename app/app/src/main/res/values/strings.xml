@@ -240,7 +240,6 @@
     <string name="review_recipe_invalid">The recipe could not be accepted. Check the steps and reminder conditions.</string>
     <string name="review_ai_waiting">Waiting for AI…</string>
     <string name="review_ai_cancel">Cancel AI request</string>
-    <string name="review_ai_previous_question">Previous question: %1$s</string>
     <string name="review_ai_retry_once">Retry this request once</string>
     <plurals name="review_step_count">
         <item quantity="one">%d step</item>

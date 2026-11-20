@@ -239,7 +239,6 @@
     <string name="review_recipe_invalid">无法接受这份食谱。请检查步骤和计时开始条件。</string>
     <string name="review_ai_waiting">正在等待 AI…</string>
     <string name="review_ai_cancel">取消 AI 请求</string>
-    <string name="review_ai_previous_question">上一个问题：%1$s</string>
     <string name="review_ai_retry_once">再试一次此请求</string>
     <plurals name="review_step_count">
         <item quantity="other">%d 步</item>

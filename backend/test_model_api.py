@@ -156,6 +156,28 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual(result, reply.json()["content"])
         self.assertEqual(2, len(self.requests))
 
+    def test_cooking_session_memory_uses_current_state_and_filters_unquoted_notes(self):
+        payload = question(promptVersion="cooking-session-v2-bilingual")
+        payload["input"].update({
+            "question": "I only have a small pot. Can I cook it now?",
+            "currentStepNumber": 1,
+            "userNotes": [{"quote": "I only have a small pot", "stepId": "first"}],
+            "earlierUserTurns": [{"text": "I only have a small pot", "stepId": "first"}],
+            "recentActions": [{"type": "STEP_CONFIRMED", "stepId": "first"}],
+        })
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({
+            "message": "Use smaller batches.", "messageZh": "分批烹煮。", "proposedAction": None,
+            "memoryQuotes": ["I only have a small pot", "I have an oven"],
+        }))
+        reply = self.ask(self.a, payload)
+        self.assertEqual(200, reply.status_code, reply.text)
+        self.assertEqual(["I only have a small pot"], reply.json()["content"]["memoryQuotes"])
+        provider_body = json.loads(self.requests[0].content)
+        self.assertIn("memoryQuotes", provider_body["messages"][0]["content"])
+        self.assertEqual(1, json.loads(provider_body["messages"][1]["content"])["currentStepNumber"])
+        payload["input"]["currentStepNumber"] = 2
+        self.assertEqual(422, self.ask(self.a, payload).status_code)
+
     def test_bilingual_checklist_and_steps_require_complete_localized_content(self):
         checklist = {"tasks": [{"group": "PREPARATION", "action": "CUT",
             "text": "Dice three onions.", "textZh": "将三个洋葱切丁。", "ingredientIds": ["ingredient:0"],

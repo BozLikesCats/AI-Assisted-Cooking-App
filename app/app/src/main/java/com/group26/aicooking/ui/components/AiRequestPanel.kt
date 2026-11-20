@@ -19,7 +19,6 @@ fun AiRequestPanel(state: AiTaskState, onCancel: () -> Unit, onRetry: () -> Unit
         }
         state.error?.let {
             Text(appLabel(it), Modifier.testTag("ai-error"))
-            state.failedInput?.let { input -> Text(stringResource(R.string.review_ai_previous_question, input)) }
         }
         if (state.canRetry) SecondaryAction(stringResource(R.string.review_ai_retry_once), onRetry, Modifier.testTag("ai-retry"))
     }

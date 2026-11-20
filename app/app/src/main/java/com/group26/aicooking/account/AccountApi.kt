@@ -3,6 +3,8 @@ package com.group26.aicooking.account
 import com.group26.aicooking.ai.AI_RESPONSE_LIMIT
 import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
 import com.group26.aicooking.ai.BILINGUAL_PROMPT_SUFFIX
+import com.group26.aicooking.ai.COOKING_SESSION_PROMPT_VERSION
+import com.group26.aicooking.ai.DIRECT_COOKING_PROMPT_VERSION
 import com.group26.aicooking.ai.AiFailure
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
@@ -56,6 +58,7 @@ internal interface AccountWireApi {
 }
 
 class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHttpClient()) {
+    @Volatile private var legacyCookingOnly = false
     private val http = client.newBuilder()
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(30, TimeUnit.SECONDS).build()
@@ -104,6 +107,9 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     suspend fun post(path: String, body: JsonObject = buildJsonObject {}, token: String? = null) =
         decode(wire.post("v1/$path", token?.let { "Bearer $it" }, body))
     internal suspend fun completeAi(token: String, request: AiRequest): AiReply {
+        if (legacyCookingOnly && request.operation == "askCooking" &&
+            request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION))
+            return completeLegacyCooking(token, request)
         val bytes = AiResponseParser.json.encodeToString(AiRequest.serializer(), request).toByteArray()
         if (bytes.size > AI_RESPONSE_LIMIT) throw AiFailure("REQUEST_TOO_LARGE", "The AI request exceeds 256 KiB.")
         val body = object : RequestBody() {
@@ -119,7 +125,14 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
             "prepareRecipe" -> recipeStepsWire.prepareRecipe("Bearer $token", body)
             else -> throw AiFailure("OPERATION_NOT_AVAILABLE", "This AI feature is unavailable.")
         }
-        if (!response.isSuccessful) decode(response)
+        if (!response.isSuccessful) {
+            if (response.code() == 422 && request.operation == "askCooking" &&
+                request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION)) {
+                response.errorBody()?.close()
+                return completeLegacyCooking(token, request).also { legacyCookingOnly = true }
+            }
+            decode(response)
+        }
         return withContext(Dispatchers.IO) {
             val raw = response.body()?.use {
                 try { it.bytes().decodeToString(throwOnInvalidSequence = true) }
@@ -127,18 +140,71 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
             } ?: throw AiFailure("INVALID_RESPONSE", "The AI reply was empty.")
             AiResponseParser.envelope(raw, request).also {
                 if (request.operation == "askCooking") {
-                    val fields = if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX))
-                        setOf("message", "messageZh", "proposedAction") else setOf("message", "proposedAction")
+                    val fields = mutableSetOf("message", "proposedAction")
+                    if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) fields += "messageZh"
+                    if (request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION)) fields += "memoryQuotes"
                     if (it.content.keys != fields || it.content["proposedAction"] != JsonNull)
                         throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.")
                 }
             }
         }
     }
+
+    private suspend fun completeLegacyCooking(token: String, request: AiRequest): AiReply {
+        val legacy = request.copy(promptVersion = DIRECT_COOKING_PROMPT_VERSION +
+            if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) BILINGUAL_PROMPT_SUFFIX else "",
+            input = legacyCookingInput(request.input))
+        val reply = completeAi(token, legacy)
+        return reply.copy(promptVersion = request.promptVersion, content = buildJsonObject {
+            reply.content.forEach { (key, value) -> put(key, value) }
+            putJsonArray("memoryQuotes") { }
+        })
+    }
     suspend fun push(token: String, request: PushRequest): PushResponse = accountJson.decodeFromJsonElement(
         post("sync/push", accountJson.encodeToJsonElement(request).jsonObject, token))
     suspend fun pull(token: String, cursor: Long): PullResponse = accountJson.decodeFromJsonElement(
         decode(wire.get("v1/sync/pull", "Bearer $token", cursor, 2)))
+}
+
+internal fun legacyCookingInput(input: JsonObject): JsonObject {
+    val recent = input.getValue("history").jsonArray
+    val recentTexts = recent.map { it.jsonObject.getValue("text").jsonPrimitive.content }.toSet()
+    val older = mutableListOf<String>()
+    fun add(text: String) {
+        if (text.isNotBlank() && recentTexts.none { it.contains(text) } && text !in older && older.size < 3) older += text
+    }
+    input["userNotes"]?.jsonArray?.asReversed()?.forEach { add(it.jsonObject.getValue("quote").jsonPrimitive.content) }
+    input["earlierUserTurns"]?.jsonArray?.asReversed()?.forEach { add(it.jsonObject.getValue("text").jsonPrimitive.content) }
+    val originalQuestion = input.getValue("question").jsonPrimitive.content
+    val statements = (input["userNotes"]?.jsonArray.orEmpty().asReversed().map {
+        it.jsonObject.getValue("quote").jsonPrimitive.content
+    } + recent.asReversed().mapNotNull {
+        it.jsonObject.takeIf { row -> row.getValue("role") == JsonPrimitive("user") }
+            ?.getValue("text")?.jsonPrimitive?.content
+    } + input["earlierUserTurns"]?.jsonArray.orEmpty().asReversed().map {
+        it.jsonObject.getValue("text").jsonPrimitive.content
+    }).distinct().filter { it.isNotBlank() && it != originalQuestion }
+    val contextPrefix = "Earlier user statements in this cooking session: "
+    val questionPrefix = "\nUse relevant user-stated availability and constraints. Answer directly without reciting them. Current question: "
+    val contextBudget = minOf(400, 1000 - originalQuestion.length - contextPrefix.length - questionPrefix.length)
+    val selected = mutableListOf<String>()
+    for (statement in statements) {
+        val candidate = JsonArray((selected + statement).map(::JsonPrimitive)).toString()
+        if (candidate.length > contextBudget || selected.size == 3) continue
+        selected += statement
+    }
+    val contextualQuestion = if (selected.isEmpty()) originalQuestion else
+        contextPrefix + JsonArray(selected.asReversed().map(::JsonPrimitive)) + questionPrefix + originalQuestion
+    return buildJsonObject {
+        input.forEach { (key, value) ->
+            if (key !in setOf("question", "history", "currentStepNumber", "userNotes", "earlierUserTurns", "recentActions")) put(key, value)
+        }
+        put("question", contextualQuestion)
+        putJsonArray("history") {
+            older.asReversed().forEach { text -> add(buildJsonObject { put("role", "user"); put("text", text) }) }
+            recent.takeLast(6 - older.size).forEach { add(it) }
+        }
+    }
 }
 
 private fun InputStream.readLimited(limit: Int): ByteArray {

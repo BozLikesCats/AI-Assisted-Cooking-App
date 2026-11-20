@@ -8,7 +8,7 @@ import com.group26.aicooking.ai.AiFailure
 import com.group26.aicooking.ai.AiGatewayClient
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
-import com.group26.aicooking.ai.DIRECT_COOKING_PROMPT_VERSION
+import com.group26.aicooking.ai.COOKING_SESSION_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_DISCOVERY_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_STEPS_PROMPT_VERSION
 import com.group26.aicooking.ai.BILINGUAL_PROMPT_SUFFIX
@@ -138,7 +138,7 @@ class AccountRuntime internal constructor(context: Context,
         object : AiGatewayClient by otherFeatures {
             override val label = "Account AI"
             private val suffix = if (bilingual) BILINGUAL_PROMPT_SUFFIX else ""
-            override val cookingPromptVersion = DIRECT_COOKING_PROMPT_VERSION + suffix
+            override val cookingPromptVersion = COOKING_SESSION_PROMPT_VERSION + suffix
             override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION + suffix
             override val recipeStepsPromptVersion = RECIPE_STEPS_PROMPT_VERSION + suffix
             override val checklistPromptVersion = PREPARATION_CHECKLIST_PROMPT_VERSION + suffix
