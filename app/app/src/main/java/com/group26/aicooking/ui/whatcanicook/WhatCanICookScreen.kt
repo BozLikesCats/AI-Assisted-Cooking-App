@@ -79,7 +79,8 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                 Surface(shape = RoundedCornerShape(20.dp), color = colors.surface,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(stringResource(R.string.ingredients_your_list), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.preparation_group_count, stringResource(R.string.ingredients_your_list), state.ingredients.size),
+                            Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                         if (state.ingredients.isEmpty()) Text(stringResource(R.string.ingredients_none_added), style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant)
                         else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -407,47 +408,51 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
             else Notice(stringResource(R.string.ui_no_valid_explanation_for_this_candidate_and_source_v), Modifier.testTag("explanation-fallback"))
         }
         RecipeCard(recipe, { onRecipe(recipe) })
-        if (match != null && match.availableIngredients.isNotEmpty())
-            Text(stringResource(R.string.ui_you_have, match.availableIngredients.map { catalogLabel(it) }.joinToString()), Modifier.testTag("available-ingredients-${preview.id}"),
-                style = MaterialTheme.typography.bodyMedium)
-        if (match != null && match.missingIngredients.isNotEmpty()) {
+        if (match != null) {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = colors.surface,
                 border = BorderStroke(1.dp, colors.outlineVariant)) {
-                Column {
-                    Surface({ expanded = !expanded }, Modifier.fillMaxWidth().testTag("missing-ingredients-${preview.id}")
-                        .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }, color = colors.surface) {
-                        Row(Modifier.heightIn(min = 56.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(stringResource(R.string.ui_missing_ingredients), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold, color = colors.primary)
-                            Surface(shape = RoundedCornerShape(10.dp), color = colors.surfaceVariant) {
-                                Text(match.missingIngredients.size.toString(), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                            }
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val detailState = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.ingredient_match_available, match.matchedIngredientCount),
+                            Modifier.padding(start = 4.dp).testTag("available-ingredients-${preview.id}"),
+                            style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                        FilledTonalButton({ expanded = !expanded }, Modifier.heightIn(min = 48.dp)
+                            .testTag("missing-ingredients-${preview.id}").semantics { stateDescription = detailState },
+                            shape = IngredientLabelShape, contentPadding = PaddingValues(horizontal = 12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer,
+                                contentColor = colors.onPrimaryContainer)) {
+                            Text(stringResource(R.string.ingredient_match_missing, match.missingIngredientCount))
+                            Spacer(Modifier.width(6.dp))
                             Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                null, tint = colors.primary)
+                                null, Modifier.size(18.dp))
                         }
                     }
                     if (expanded) {
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-                        FlowRow(Modifier.fillMaxWidth().padding(16.dp).testTag("missing-list-${preview.id}")
-                            .semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            match.missingIngredients.forEach { ingredient ->
-                                Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryContainer) {
-                                    Text(catalogLabel(ingredient), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer)
+                        HorizontalDivider(color = colors.outlineVariant)
+                        if (match.availableIngredients.isNotEmpty()) Text(
+                            stringResource(R.string.ui_you_have, match.availableIngredients.map { catalogLabel(it) }.joinToString()),
+                            style = MaterialTheme.typography.bodyMedium)
+                        if (match.missingIngredients.isNotEmpty()) {
+                            Text(stringResource(R.string.ui_missing_ingredients), style = MaterialTheme.typography.labelLarge)
+                            FlowRow(Modifier.fillMaxWidth().testTag("missing-list-${preview.id}").semantics(mergeDescendants = true) {},
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                match.missingIngredients.forEach { ingredient ->
+                                    Surface(shape = IngredientLabelShape, color = colors.surfaceVariant, contentColor = colors.onSurfaceVariant) {
+                                        Text(catalogLabel(ingredient), Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.bodyMedium)
+                                    }
                                 }
                             }
                         }
                     }
+                    if (onAddMissing != null && match.missingIngredients.isNotEmpty()) {
+                        SecondaryAction(stringResource(R.string.preparation_add_missing_ingredients), { onAddMissing(preview.id) },
+                            Modifier.testTag("add-missing-${preview.id}"), enabled = shoppingEnabled)
+                    }
                 }
             }
-        }
-        if (onAddMissing != null && match != null) {
-            if (match.missingIngredients.isEmpty()) Text(stringResource(R.string.ui_all_ingredients_available))
-            else SecondaryAction(stringResource(R.string.preparation_add_missing_ingredients), { onAddMissing(preview.id) },
-                Modifier.testTag("add-missing-${preview.id}"), enabled = shoppingEnabled)
         }
         if (issues.isNotEmpty()) Notice(stringResource(R.string.browse_missing_information, issues.map { it.description() }.joinToString("; ")), Modifier.testTag("ingredient-issues-${preview.id}"))
     }

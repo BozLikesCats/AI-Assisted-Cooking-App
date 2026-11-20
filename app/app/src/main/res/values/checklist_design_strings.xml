@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="ingredient_match_available">%1$d on hand</string>
+    <string name="ingredient_match_missing" tools:ignore="PluralsCandidate">%1$d missing</string>
+    <string name="shopping_progress" tools:ignore="PluralsCandidate">%1$d of %2$d purchased</string>
+    <string name="checklist_ready">Ready</string>
+    <string name="checklist_not_ready">Not ready</string>
+</resources>

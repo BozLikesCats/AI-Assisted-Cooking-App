@@ -343,7 +343,7 @@ class CookingVoiceUiTest {
         compose.runOnIdle { assertEquals(previousFinishes + 1, voice.recognitionFinishes) }
     }
     private fun settled() = compose.waitUntil(10_000) { !vm.aiState.value.running && vm.attempts.value.lastOrNull()?.outcome != "STARTED" }
-    private fun next() { compose.onNodeWithTag("complete-step").performClick(); compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick() }
+    private fun next() { compose.onNodeWithTag("complete-step").performClick(); compose.onNodeWithTag("cooking-confirm-action").performClick() }
     private fun capture(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val run = InstrumentationRegistry.getArguments().getString("runId") ?: "stage5-offline"
@@ -394,7 +394,7 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("complete-step").performClick(); compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
         assertEquals(1, spoken.size); next(); compose.waitUntil(5000) { spoken.size == 2 }
         compose.onNodeWithContentDescription("Previous step").performClick()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick(); compose.waitUntil(5000) { spoken.size == 3 }
+        compose.onNodeWithTag("cooking-confirm-action").performClick(); compose.waitUntil(5000) { spoken.size == 3 }
         compose.onNodeWithContentDescription("Back").performClick(); compose.confirmReviewAndStart()
         compose.waitForIdle(); assertEquals(3, spoken.size)
         compose.activityRule.scenario.recreate()
@@ -655,7 +655,7 @@ class CookingVoiceUiTest {
         compose.openCookingChat()
         compose.runOnUiThread { vm.onEvent(CookingEvent.Next) }
         compose.onNodeWithTag("voice-confirm-listen").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("cooking-confirm-action").assertIsDisplayed()
         compose.onNodeWithText("Cancel", useUnmergedTree = true).assertIsDisplayed()
         capture("fixed-entry-dialog")
         compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()

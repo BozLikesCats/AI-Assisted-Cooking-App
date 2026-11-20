@@ -135,6 +135,9 @@ class PersonalRecipesUiTest {
         compose.onNodeWithTag("preparation-screen").assertExists()
         compose.scrollToNode("preparation-screen", hasTestTag("preparation-check-ingredient:0"))
         compose.onNodeWithText("3").assertExists()
+        val preparationCheck = compose.onNodeWithTag("preparation-check-ingredient:0")
+        preparationCheck.assertIsOff().performClick()
+        preparationCheck.assertIsOn().performClick()
         compose.onNodeWithTag("preparation-add").performClick()
         compose.onNodeWithTag("preparation-task-text").performTextInput("Set out a bowl temporarily")
         compose.onNodeWithTag("preparation-save").performClick()
@@ -149,6 +152,19 @@ class PersonalRecipesUiTest {
         val shopping = runBlocking { dependencies.createShoppingRepository(compose.activity).observe().first() }
         assertEquals("3", shopping.single().entries.single().amount)
         assertEquals(saved.id, shopping.single().entries.single().recipeId)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("View shopping").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("View shopping").performClick()
+        val shoppingCheck = "shopping-check-${shopping.single().key}"
+        compose.scrollToNode("shopping-screen", hasTestTag(shoppingCheck))
+        compose.onNodeWithTag(shoppingCheck).assertIsOff().performClick()
+        compose.waitUntil(5_000) { runBlocking {
+            dependencies.createShoppingRepository(compose.activity).observe().first().single().purchased
+        } }
+        compose.scrollToNode("shopping-screen", hasTestTag(shoppingCheck))
+        compose.onNodeWithTag(shoppingCheck).assertIsOn()
+        compose.scrollToNode("shopping-screen", hasTestTag("shopping-progress"))
+        compose.onNodeWithTag("shopping-progress").assertTextEquals("1 of 1 purchased")
+        compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(saved, runBlocking { repository.get(saved.id) })
         compose.startFromPreparationIfPresent()
         compose.scrollToNode("cooking-screen", hasTestTag("step-instruction"))

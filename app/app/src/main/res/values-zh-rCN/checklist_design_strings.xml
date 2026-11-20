@@ -1,0 +1,7 @@
+<resources>
+    <string name="ingredient_match_available">已有 %1$d 项</string>
+    <string name="ingredient_match_missing">缺 %1$d 项</string>
+    <string name="shopping_progress">已购买 %1$d 项，共 %2$d 项</string>
+    <string name="checklist_ready">已准备</string>
+    <string name="checklist_not_ready">待准备</string>
+</resources>

@@ -74,7 +74,7 @@ fun RecipeInformationCard(recipe: Recipe, selectedFlavors: Set<String> = emptySe
                 val columns = if (maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f) 1 else 2
                 FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = columns,
                     horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    InformationValue(stringResource(R.string.detail_cooking_time), time?.removePrefix("Estimated: "), "detail-time", Modifier.weight(1f))
+                    InformationValue(stringResource(R.string.detail_cooking_time), time, "detail-time", Modifier.weight(1f))
                     InformationValue(stringResource(R.string.detail_cuisine), catalogLabel(recipe.cuisine).takeIf { it.isNotBlank() }, "detail-cuisine", Modifier.weight(1f))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.detail_flavor), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
@@ -98,7 +98,7 @@ fun RecipeInformationCard(recipe: Recipe, selectedFlavors: Set<String> = emptySe
             }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.detail_main_ingredients), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                Text(mainIngredients.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "Not available",
+                Text(mainIngredients.map { catalogLabel(it) }.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: stringResource(R.string.detail_not_available),
                     Modifier.testTag("detail-main-ingredients"), style = MaterialTheme.typography.bodyLarge)
             }
             HorizontalDivider(color = colors.outlineVariant)
@@ -130,7 +130,7 @@ fun RecipeInformationCard(recipe: Recipe, selectedFlavors: Set<String> = emptySe
 }
 
 @Composable
-private fun DifficultyBadge(difficulty: RecipeDifficulty) {
+fun DifficultyBadge(difficulty: RecipeDifficulty, compact: Boolean = false) {
     val (background, foreground) = when (difficulty) {
         RecipeDifficulty.BEGINNER -> Color(0xFFE2F3D5) to Color(0xFF295521)
         RecipeDifficulty.EASY -> Color(0xFF2E7D32) to Color.White
@@ -138,8 +138,11 @@ private fun DifficultyBadge(difficulty: RecipeDifficulty) {
         RecipeDifficulty.HARD -> Color(0xFFC62828) to Color.White
     }
     Surface(shape = RoundedCornerShape(12.dp), color = background, contentColor = foreground) {
-        Text(appLabel(difficulty.label), Modifier.padding(horizontal = 10.dp, vertical = 8.dp).testTag("detail-difficulty"),
-            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Text(if (compact) stringResource(R.string.recipe_card_difficulty, appLabel(difficulty.label)) else appLabel(difficulty.label),
+            Modifier.padding(horizontal = 10.dp, vertical = if (compact) 5.dp else 8.dp)
+                .testTag(if (compact) "recipe-card-difficulty" else "detail-difficulty"),
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold)
     }
 }
 

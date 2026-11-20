@@ -163,6 +163,22 @@ class PrototypeUiTest {
     @Test fun detailKeepsReviewVisibleAndAiOptional() {
         waitForRecipes()
         scrollTo("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+        compose.onNodeWithTag("recipe-card-demo-tomato-soup").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        compose.onNodeWithTag("recipe-preview-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-preview-open").assertIsDisplayed()
+        capture("home-recipe-preview")
+        compose.onNode(hasTestTag("recipe-image-button-demo-tomato-soup") and
+            hasAnyAncestor(hasTestTag("recipe-preview-sheet"))).performClick()
+        compose.onNodeWithTag("recipe-image-viewer-demo-tomato-soup").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-image-zoom-in").performClick()
+        compose.onNodeWithTag("recipe-image-close").performClick()
+        compose.onNodeWithTag("recipe-preview-content").performScrollToNode(hasTestTag("recipe-preview-expand"))
+        compose.onNodeWithTag("recipe-preview-expand").performClick()
+        compose.onNodeWithTag("recipe-preview-content").performScrollToNode(hasTestTag("recipe-information"))
+        compose.onNodeWithTag("recipe-information").assertExists()
+        compose.onNodeWithTag("recipe-preview-open").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-preview-close").performClick()
         compose.openRecipeDetails("recipe-card-demo-tomato-soup")
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         val recipes = ViewModelProvider(compose.activity)[RecipeViewModel::class.java]
@@ -508,9 +524,12 @@ class PrototypeUiTest {
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
         compose.onNodeWithTag("complete-step").assertIsDisplayed()
         compose.onNodeWithTag("complete-step").performClick()
+        compose.onNodeWithTag("cooking-confirm-action").assertTextEquals("Go to step 2")
+        compose.onNodeWithTag("cooking-confirm-step-preview").assertTextEquals("Add the tomatoes and stock. Bring to a gentle simmer.")
+        capture("cooking-next-confirmation")
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithTag("complete-step").performClick()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         scrollTo("cooking-screen", hasTestTag("timer-status"))
         compose.onNodeWithTag("timer-status").assertTextEquals("Waiting for your confirmation")
         scrollTo("cooking-screen", hasText("Confirm timer condition"))
@@ -521,6 +540,30 @@ class PrototypeUiTest {
         compose.onNodeWithText("Cancel timer").performClick()
         compose.onNodeWithTag("timer-status").assertTextEquals("Cancelled · restart uses the full duration")
         scrollTo("cooking-screen", hasTestTag("step-counter"))
+        compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
+
+        repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
+        scrollTo("recipes-screen", hasTestTag("recipe-search"))
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        scrollTo("recipes-screen", hasTestTag("browse-resume-open"))
+        compose.onNodeWithTag("browse-resume-open").assertTextContains("Garden tomato soup")
+        scrollTo("recipes-screen", hasTestTag("browse-recommend-another"))
+        compose.onNodeWithTag("browse-recommend-another").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("browse-recommendation-sheet-open").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("browse-recommendation-sheet-close").performClick()
+        scrollTo("recipes-screen", hasTestTag("startup-recommendation-open"))
+        val coverFavorite = hasAnyAncestor(hasTestTag("startup-recommendation")) and hasTestTagPrefix("favorite-")
+        compose.onNode(coverFavorite).assertHasClickAction()
+        compose.onNodeWithTag("startup-recommendation-close").assertHasClickAction()
+        capture("browse-resume")
+        compose.onNodeWithTag("startup-recommendation-open").performClick()
+        compose.onNodeWithTag("recipe-detail-screen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        scrollTo("recipes-screen", hasTestTag("startup-recommendation-close"))
+        compose.onNodeWithTag("startup-recommendation-close").performClick()
+        compose.onNodeWithTag("startup-recommendation").assertDoesNotExist()
+        scrollTo("recipes-screen", hasTestTag("browse-resume-open"))
+        compose.onNodeWithTag("browse-resume-open").performClick()
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
     }
 
@@ -779,10 +822,12 @@ class PrototypeUiTest {
         compose.hideKeyboard()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("nav-recipes").performClick()
-        compose.onNodeWithTag("recipe-search").performTextInput("zzzz-no-recipe")
+        scrollTo("recipes-screen", hasTestTag("recipe-search"))
+        val search = compose.onNodeWithTag("recipe-search")
+        search.performClick().performTextReplacement("zzzz-no-recipe")
+        search.assertTextContains("zzzz-no-recipe")
         compose.hideKeyboard()
-        scrollTo("recipes-screen", hasTestTag("empty-state"))
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("empty-state").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("No recipes found").assertIsDisplayed()
         capture("09-empty-state")
         openScenario("browse-failure")
@@ -952,7 +997,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
         capture("cooking-focused-step")
         compose.onNodeWithTag("complete-step").performClick()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         compose.openCookingChat()
         compose.onNodeWithTag("cooking-question").performClick().performTextInput("How do I check this step?")
         compose.onNodeWithContentDescription("Send").assertIsDisplayed()
@@ -1172,7 +1217,7 @@ class PrototypeUiTest {
         capture("sample-visual-denied")
         visualScroll(hasTestTag("visual-close")); compose.onNodeWithTag("visual-close").performClick()
         compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
-        compose.onNodeWithText("Confirm").performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         scrollTo("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
     }
@@ -1280,7 +1325,7 @@ class PrototypeUiTest {
     @Test fun isolatedVisualSamplesKeepMainCookingAndCameraSeparate() {
         openSoupReview(); confirmReview()
         compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         scrollTo("cooking-screen", hasText("Confirm timer condition")); compose.onNodeWithText("Confirm timer condition").performClick()
         compose.onNodeWithText("Start timer").performClick()
         compose.openCookingChat()
@@ -1343,11 +1388,11 @@ class PrototypeUiTest {
         visualScroll(hasTestTag("visual-check")); compose.onNodeWithTag("visual-check").performClick()
         visualScroll(hasTestTag("visual-status")); compose.onNodeWithTag("visual-status").assertTextEquals("Sample observation")
         compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         visualScroll(hasTestTag("visual-status")); compose.onNodeWithTag("visual-status").assertTextEquals("Observation paused")
         compose.onAllNodesWithTag("observation-identity").assertCountEquals(0)
         compose.onNodeWithContentDescription("Previous step").assertIsDisplayed(); compose.onNodeWithContentDescription("Previous step").performClick()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         visualScroll(hasTestTag("visual-status")); compose.onNodeWithTag("visual-status").assertTextEquals("Observation paused")
         compose.onAllNodesWithTag("observation-identity").assertCountEquals(0)
     }
@@ -1390,7 +1435,7 @@ class PrototypeUiTest {
         capture("19-range-only")
         confirmReview()
         compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         compose.onAllNodesWithTag("timer-status").assertCountEquals(0)
         repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
         scrollTo("prototype-gallery", hasTestTag("scenario-review-empty")); compose.onNodeWithTag("scenario-review-empty").performClick()
@@ -1503,7 +1548,7 @@ class PrototypeUiTest {
         openAndCaptureCamera()
         repeat(3) {
             compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
-            compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+            compose.onNodeWithTag("cooking-confirm-action").performClick()
         }
         scrollTo("cooking-screen", hasText("Your cooking session is complete."))
         compose.onNodeWithText("Your cooking session is complete.").assertIsDisplayed()
@@ -1549,7 +1594,7 @@ class PrototypeUiTest {
         cameraScroll(hasTestTag("camera-pause")); compose.onNodeWithTag("camera-pause").assertIsDisplayed()
         capture("layout-visual-controls")
         compose.onNodeWithTag("complete-step").assertIsDisplayed(); compose.onNodeWithTag("complete-step").performClick()
-        compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         scrollTo("cooking-screen", hasText("Confirm timer condition")); compose.onNodeWithText("Confirm timer condition").assertIsDisplayed()
         capture("layout-timer-action")
         compose.onNodeWithText("Confirm timer condition").performClick()

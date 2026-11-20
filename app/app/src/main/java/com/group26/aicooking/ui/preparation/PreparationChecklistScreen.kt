@@ -3,6 +3,7 @@ package com.group26.aicooking.ui.preparation
 import androidx.compose.ui.res.stringResource
 import com.group26.aicooking.R
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.ui.components.*
@@ -75,10 +77,10 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
             ScreenList("preparation-screen", bottomPadding = if (state.canChange) 88.dp else 20.dp) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(state.snapshot?.recipe?.title.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                        Text(stringResource(R.string.ui_of_ready, state.ready, state.items.size), Modifier.testTag("preparation-progress")
-                            .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary)
+                        Text(state.snapshot?.recipe?.let { recipeTitle(it) }.orEmpty(), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineMedium)
+                        ChecklistProgress(stringResource(R.string.ui_of_ready, state.ready, state.items.size), state.ready, state.items.size,
+                            Modifier.testTag("preparation-progress").semantics { liveRegion = LiveRegionMode.Polite })
                         Text(stringResource(R.string.preparation_intro), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -284,29 +286,37 @@ private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model:
 private fun PreparationItem(item: PreparationChecklistItem, state: PreparationChecklistState,
     onEdit: () -> Unit, onDelete: () -> Unit, onToggle: (() -> Unit)? = null) {
     var sourceExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
-    Surface(shape = MaterialTheme.shapes.large, tonalElevation = 1.dp) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(if (item.checked) colors.primaryContainer else colors.surface,
+        label = "Preparation item background")
+    val readiness = stringResource(if (item.checked) R.string.checklist_ready else R.string.checklist_not_ready)
+    val text = when {
+        item.group == ChecklistGroup.INGREDIENTS -> catalogLabel(item.text)
+        chineseUi() && !item.edited -> item.textZh ?: item.text
+        else -> item.text
+    }
+    val amount = item.amount?.let { catalogLabel(it).ifBlank { stringResource(R.string.shopping_amount_unspecified) } }
+    Surface(shape = MaterialTheme.shapes.medium, color = background, contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, if (item.checked) colors.outline else colors.outlineVariant)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val row = if (onToggle == null) Modifier else Modifier.testTag("preparation-check-${item.id}")
                 .toggleable(item.checked, enabled = state.canChange, role = Role.Checkbox, onValueChange = { onToggle() })
-                .semantics { stateDescription = if (item.checked) "Ready" else "Not ready" }
-            Row(row.fillMaxWidth().padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (onToggle != null) {
-                    Checkbox(item.checked, null, enabled = state.canChange)
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val text = when {
-                        item.group == ChecklistGroup.INGREDIENTS -> catalogLabel(item.text)
-                        chineseUi() && !item.edited -> item.textZh ?: item.text
-                        else -> item.text
+                .semantics { stateDescription = readiness }
+            BoxWithConstraints(row.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                val stackAmount = maxWidth < 288.dp || LocalDensity.current.fontScale > 1.3f
+                val amountWidth = maxWidth * .4f
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (onToggle != null) ChecklistCheckbox(item.checked, enabled = state.canChange)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(text, style = MaterialTheme.typography.bodyLarge)
+                        if (stackAmount && amount != null) Text(amount, style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant)
                     }
-                    Text(text, style = MaterialTheme.typography.bodyLarge)
-                    item.amount?.let { Text(catalogLabel(it).ifBlank { stringResource(R.string.shopping_amount_unspecified) },
-                        style = MaterialTheme.typography.bodyMedium) }
+                    if (!stackAmount && amount != null) Text(amount, Modifier.widthIn(max = amountWidth),
+                        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, color = colors.onSurfaceVariant)
                 }
             }
-            if (item.group != ChecklistGroup.INGREDIENTS) {
+            if (item.group != ChecklistGroup.INGREDIENTS) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
                 Text(stringResource(when { item.originalSuggestion == null -> R.string.preparation_added_by_you; item.edited -> R.string.preparation_ai_suggested_edited; else -> R.string.preparation_ai_suggested }),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

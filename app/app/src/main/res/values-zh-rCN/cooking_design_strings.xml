@@ -1,0 +1,7 @@
+<resources>
+    <string name="cooking_steps_remaining">还剩 %1$d 步</string>
+    <string name="cooking_go_to_step">进入第 %1$d 步</string>
+    <string name="cooking_return_to_step">返回第 %1$d 步</string>
+    <string name="cooking_ask_assistant">问问 AI</string>
+    <string name="cooking_step_to_next">完成，下一步</string>
+</resources>

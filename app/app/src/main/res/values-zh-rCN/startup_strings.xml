@@ -1,4 +1,12 @@
 <resources>
+    <string name="browse_cover_today">今日推荐</string>
+    <string name="browse_find_by_ingredients">用食材找菜</string>
+    <string name="browse_another_pick">换个推荐</string>
+    <string name="browse_get_recommendation">推荐一道菜</string>
+    <string name="browse_recommendation_title">菜谱推荐</string>
+    <string name="browse_recommendation_loading">正在推荐菜谱…</string>
+    <string name="browse_no_alternative_recommendation">暂时没有其他符合你偏好的菜谱。</string>
+    <string name="browse_recommendation_failed">暂时无法加载推荐，请重试。</string>
     <string name="startup_no_matches_title">探索更多菜谱</string>
     <string name="startup_no_matches_message">暂时没有符合当前偏好的菜谱。可以放宽筛选条件，探索更多菜谱。</string>
     <string name="startup_adjust_preferences">调整偏好</string>

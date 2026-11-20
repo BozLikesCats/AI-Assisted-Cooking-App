@@ -27,8 +27,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -156,7 +154,6 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         return
     }
     val startupState by startup.state.collectAsStateWithLifecycle()
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     LifecycleResumeEffect(startup, preferenceState.saved) {
         startup.load(preferenceState.saved)
         onPauseOrDispose { }
@@ -283,9 +280,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
             shopping.dismissMessage(message.id)
         }
     }
-    val showStartup = lifecycleState == Lifecycle.State.RESUMED &&
-        startupState.status in setOf(StartupRecommendationStatus.READY, StartupRecommendationStatus.NO_MATCH)
-    CompositionLocalProvider(LocalFavoriteSnackbarHost provides snackbar.takeUnless { showStartup }) {
+    CompositionLocalProvider(LocalFavoriteSnackbarHost provides snackbar) {
         NavHost(nav, startDestination = "recipes", modifier = Modifier.fillMaxSize()) {
             composable("recipes") {
                 LifecycleResumeEffect(Unit) {
@@ -293,8 +288,12 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     onPauseOrDispose { recipes.onBrowseHidden() }
                 }
                 AppPage("recipes", back, ::navigate) {
+                val activeCooking = cookingState.takeUnless { it.completed }
                 RecipeScreen(recipeState, recipes::onEvent,
-                    currentPreviewId = cookingState.previewId, onResume = { navigate("cooking/$it") },
+                    recommendation = startupState, onDismissRecommendation = { startup.dismiss() },
+                    onRecommend = { startup.recommendAnother(preferences.state.value.saved) },
+                    cookingRecipe = activeCooking?.recipe,
+                    onResume = activeCooking?.previewId?.let { id -> { navigate("cooking/$id") } },
                     onIngredients = { navigate("whatcanicook") },
                     onPreferences = { navigate("preferences") },
                     favoriteControls = favoriteControls,
@@ -469,16 +468,6 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }
-        }
-    }
-    if (showStartup) {
-        if (startupState.status == StartupRecommendationStatus.NO_MATCH) NoStartupMatchesDialog(
-            onDismiss = { startup.dismiss() },
-            onAdjust = { startup.dismiss(); navigate("preferences") })
-        startupState.recipe?.let { recipe ->
-            StartupRecommendationDialog(recipe, startupState.kind, { startup.dismiss() }, {
-                startup.dismiss()?.let { navigate("recipe/${it.id}") }
-            }, favoriteControls = { favoriteControls(recipe) }, snackbar = snackbar)
         }
     }
     requestedDraft?.let { target -> ConfirmationDialog(stringResource(R.string.ui_discard_the_previous_recipe_draft),

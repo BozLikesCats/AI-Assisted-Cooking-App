@@ -1,0 +1,4 @@
+<resources>
+    <string name="recipe_card_difficulty">%1$s · estimated</string>
+    <string name="recipe_preview_more">Nutrition &amp; recipe sources ↓</string>
+</resources>

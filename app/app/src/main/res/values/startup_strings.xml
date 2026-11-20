@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="browse_cover_today">Today’s pick</string>
+    <string name="browse_find_by_ingredients">Find by ingredients</string>
+    <string name="browse_another_pick">Another pick</string>
+    <string name="browse_get_recommendation">Recommend a recipe</string>
+    <string name="browse_recommendation_title">Recipe recommendation</string>
+    <string name="browse_recommendation_loading">Finding a recipe…</string>
+    <string name="browse_no_alternative_recommendation">No other recipes match your preferences right now.</string>
+    <string name="browse_recommendation_failed">Couldn’t load a recommendation. Try again.</string>
     <string name="startup_no_matches_title">More dishes to discover</string>
     <string name="startup_no_matches_message">No recipes match your current preferences just yet. Try broader choices to discover more dishes.</string>
     <string name="startup_adjust_preferences">Adjust preferences</string>

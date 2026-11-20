@@ -13,6 +13,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// Product direction: pale yellow remains the app's primary visual identity.
+// Feature screens should use these theme colors for their surfaces and actions.
 private val Palette = lightColorScheme(
     // Keep text accents readable; pale yellow fills use primaryContainer.
     primary = Color(0xFF756021), onPrimary = Color.White,

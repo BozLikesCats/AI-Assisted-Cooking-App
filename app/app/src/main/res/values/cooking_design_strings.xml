@@ -1,0 +1,7 @@
+<resources>
+    <string name="cooking_steps_remaining">%1$d to go</string>
+    <string name="cooking_go_to_step">Go to step %1$d</string>
+    <string name="cooking_return_to_step">Return to step %1$d</string>
+    <string name="cooking_ask_assistant">Ask AI</string>
+    <string name="cooking_step_to_next">Done · next step</string>
+</resources>

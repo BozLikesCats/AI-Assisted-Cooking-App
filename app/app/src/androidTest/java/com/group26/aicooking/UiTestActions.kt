@@ -32,9 +32,15 @@ internal fun ComposeTestRule.startFromPreparationIfPresent() {
     }
 }
 
-/** Open the full recipe through the card's semantic click action. */
+/** Follow either a collection preview or an ingredient result into the full recipe. */
 internal fun ComposeTestRule.openRecipeDetails(cardTag: String) {
     onNodeWithTag(cardTag).performSemanticsAction(SemanticsActions.OnClick) { it() }
+    waitUntil(10_000) {
+        onAllNodes(hasTestTag("recipe-preview-open")).fetchSemanticsNodes().isNotEmpty() ||
+            onAllNodes(hasTestTag("recipe-detail-screen")).fetchSemanticsNodes().isNotEmpty()
+    }
+    if (onAllNodes(hasTestTag("recipe-preview-open")).fetchSemanticsNodes().isNotEmpty())
+        onNodeWithTag("recipe-preview-open").assertIsDisplayed().performClick()
     waitUntil(10_000) {
         onAllNodes(hasTestTag("recipe-detail-screen")).fetchSemanticsNodes().isNotEmpty()
     }

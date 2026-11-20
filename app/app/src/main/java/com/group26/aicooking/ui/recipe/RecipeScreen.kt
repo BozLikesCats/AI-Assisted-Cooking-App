@@ -3,7 +3,6 @@ package com.group26.aicooking.ui.recipe
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,7 +10,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -20,13 +18,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -34,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.group26.aicooking.R
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.PreferenceIssue
@@ -43,6 +38,8 @@ import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.preferences.unappliedDescription
 import com.group26.aicooking.ui.prototype.PrototypeFixtures
 import com.group26.aicooking.ui.prototype.PrototypeRecipe
+import com.group26.aicooking.ui.startup.StartupRecommendationState
+import com.group26.aicooking.ui.startup.StartupRecommendationStatus
 
 @Composable
 internal fun PreferenceIssue.description(): String {
@@ -68,13 +65,23 @@ internal fun PreferenceIssue.description(): String {
 
 @Composable
 fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
-    currentPreviewId: String? = null, onResume: (String) -> Unit = {}, onIngredients: () -> Unit,
+    recommendation: StartupRecommendationState? = null, onDismissRecommendation: () -> Unit = {},
+    onRecommend: (() -> Unit)? = null,
+    cookingRecipe: Recipe? = null, onResume: (() -> Unit)? = null, onIngredients: () -> Unit,
     onPreferences: () -> Unit = {},
     favoriteControls: @Composable (Recipe) -> Unit = {},
     onRecipe: (Recipe) -> Unit) {
     val searchFiltered = state.query.isNotBlank() || state.category != "All"
     val filtered = searchFiltered || state.hasPreferenceFilters
     val unappliedPreferences = state.savedPreferences.unappliedDescription()
+    var showRecommendation by rememberSaveable { mutableStateOf(false) }
+    val canRecommend = recommendation?.status != StartupRecommendationStatus.LOADING
+    val requestRecommendation = onRecommend?.let { request ->
+        {
+            showRecommendation = true
+            request()
+        }
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("recipes-screen").semantics {
             stateDescription = when (state.status) {
@@ -85,14 +92,43 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
         },
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (!filtered) item(key = "ingredients") { IngredientsShortcut(onIngredients) }
-            currentPreviewId?.let { id -> item(key = "resume") {
-                SecondaryAction(stringResource(R.string.browse_continue_cooking), { onResume(id) })
-            } }
             item(key = "search") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RecipeSearchField(state.query) { onEvent(RecipeEvent.Search(it)) }
-                    RecipeCategoryFilter(state.categories, state.category) { onEvent(RecipeEvent.SelectCategory(it)) }
+                RecipeSearchField(state.query) { onEvent(RecipeEvent.Search(it)) }
+            }
+            if (cookingRecipe != null && onResume != null) item(key = "resume") {
+                BrowseResumeCooking(cookingRecipe, onResume)
+            }
+            if (!searchFiltered) item(key = "cover") {
+                val suggestedRecipe = recommendation?.recipe
+                when {
+                    recommendation != null && suggestedRecipe != null -> BrowseCover(
+                        label = recommendationLabel(recommendation.kind),
+                        recipe = suggestedRecipe, action = stringResource(R.string.action_view_recipe),
+                        onOpen = { onRecipe(suggestedRecipe) }, onDismiss = onDismissRecommendation,
+                        modifier = Modifier.testTag("startup-recommendation"), actionTag = "startup-recommendation-open",
+                        favorite = { favoriteControls(suggestedRecipe) },
+                        onRecommend = requestRecommendation, canRecommend = canRecommend,
+                    )
+                    recommendation?.status == StartupRecommendationStatus.NO_MATCH -> BrowseNoRecommendation(
+                        onAdjust = { onDismissRecommendation(); onPreferences() }, onDismiss = onDismissRecommendation,
+                        onRecommend = requestRecommendation,
+                    )
+                    else -> BrowseCover(label = stringResource(R.string.nav_ingredients),
+                        onRecommend = requestRecommendation, canRecommend = canRecommend)
+                }
+            }
+            item(key = "browse-tools") {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val onCategory: (String) -> Unit = { onEvent(RecipeEvent.SelectCategory(it)) }
+                    if (maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BrowseIngredientsAction(onIngredients, Modifier.fillMaxWidth())
+                            RecipeCategoryFilter(state.categories, state.category, Modifier.fillMaxWidth(), onCategory)
+                        }
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BrowseIngredientsAction(onIngredients, Modifier.weight(1f))
+                        RecipeCategoryFilter(state.categories, state.category, Modifier.weight(1f), onCategory)
+                    }
                 }
             }
             if (state.hasPreferenceFilters || unappliedPreferences != null) item(key = "preferences") {
@@ -113,8 +149,14 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
             }
             item(key = "collection-heading") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(when { state.evaluationActive -> R.string.browse_recipes_for_you; state.hasCuisineSelection -> R.string.browse_cuisine_results; filtered -> R.string.browse_search_results; else -> R.string.browse_recipe_collection }),
-                        Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(when { state.evaluationActive -> R.string.browse_recipes_for_you; state.hasCuisineSelection -> R.string.browse_cuisine_results; filtered -> R.string.browse_search_results; else -> R.string.browse_recipe_collection }),
+                            Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        if (state.status == ContentStatus.READY && !state.evaluationActive) {
+                            Text(stringResource(R.string.ui_recipes, state.visibleRecipes.size), Modifier.testTag("recipe-count"),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     if (searchFiltered) TextButton({
                         onEvent(RecipeEvent.ClearFilters)
                     }, Modifier.testTag("clear-recipe-filters")) { Text(stringResource(R.string.browse_clear_search)) }
@@ -129,10 +171,6 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                 ContentStatus.LOADING -> item { LoadingState(stringResource(R.string.browse_loading_recipes)) }
                 ContentStatus.ERROR -> item { ErrorState(message = state.errorMessage ?: "Check your connection and try again.") { onEvent(RecipeEvent.Retry) } }
                 ContentStatus.READY -> {
-                    if (!state.evaluationActive) item {
-                        Text(stringResource(R.string.ui_recipes, state.visibleRecipes.size), Modifier.testTag("recipe-count"),
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
-                    }
                     if (state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())
                         item { EmptyState(stringResource(R.string.browse_no_supported_cuisines), stringResource(R.string.browse_change_unsupported_cuisines, state.unsupportedCuisines.map { catalogLabel(it) }.joinToString())) }
                     else if (state.evaluationActive && state.totalCandidateCount == 0)
@@ -176,30 +214,35 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
             }
         }
     }
+    if (showRecommendation && recommendation != null && onRecommend != null) {
+        BrowseRecommendationSheet(recommendation, onClose = { showRecommendation = false }, onRecommend = onRecommend,
+            onOpen = { recipe -> showRecommendation = false; onRecipe(recipe) },
+            onAdjust = { showRecommendation = false; onPreferences() })
+    }
 }
 
 @Composable
-private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: String, onSelect: (String) -> Unit) {
+private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: String, modifier: Modifier, onSelect: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
     val filtered = selectedCategory != "All"
     OutlinedButton({ focus.clearFocus(); expanded = true },
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("recipe-category-filter")
+        modifier.heightIn(min = 52.dp).testTag("recipe-category-filter")
             .semantics { stateDescription = "Selected category: $selectedCategory" },
         shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         border = BorderStroke(1.dp, if (filtered) colors.primary else colors.outlineVariant),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = if (filtered) colors.primaryContainer else colors.surface,
             contentColor = colors.primary)) {
-        Icon(painterResource(R.drawable.ic_filter), null, Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
+        Icon(painterResource(R.drawable.ic_filter), null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
         Text(if (filtered) catalogLabel(selectedCategory) else stringResource(R.string.browse_all_categories), Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(12.dp))
-        Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(22.dp))
+            style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp))
     }
     if (expanded) AlertDialog(
         onDismissRequest = { expanded = false },
@@ -236,72 +279,6 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
         confirmButton = {
             TextButton({ expanded = false }, Modifier.testTag("close-category-dialog")) { Text(stringResource(R.string.action_close)) }
         })
-}
-
-@Composable
-private fun IngredientsShortcut(onClick: () -> Unit) {
-    Card(onClick, Modifier.fillMaxWidth().testTag("home-ingredients"), shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.browse_ingredients_shortcut_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
-                    fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.5).sp))
-                Image(painterResource(R.drawable.ic_cooking), null,
-                    Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).testTag("home-app-icon"))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.browse_choose_ingredients), Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.labelLarge)
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-@Composable
-fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(),
-    trailingAction: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    val fontScale = LocalDensity.current.fontScale
-    Card(onClick, Modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
-        .semantics { onClick(label = "Open ${recipe.title}", action = null) },
-        shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        BoxWithConstraints(Modifier.padding(12.dp)) {
-            if (maxWidth < 300.dp || fontScale > 1.2f) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExpandableRecipeImage(recipe, Modifier.fillMaxWidth().height(120.dp))
-                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe, issues, selectedFlavors) }
-                        trailingAction?.invoke()
-                    }
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    ExpandableRecipeImage(recipe, Modifier.size(100.dp))
-                    Column(Modifier.weight(1f)) { CollectionRecipeInfo(recipe, issues, selectedFlavors) }
-                    trailingAction?.invoke()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CollectionRecipeInfo(recipe: Recipe, issues: List<PreferenceIssue>, selectedFlavors: Set<String>) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (recipe.category.isNotBlank()) Text(catalogLabel(recipe.category), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text(recipeTitle(recipe), Modifier.testTag("recipe-card-title-${recipe.id}"),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp))
-        val metadata = listOf(catalogLabel(recipe.cuisine), localRecipeTime(recipe)).filter(String::isNotBlank).joinToString(" · ")
-        if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        RecipeFacts(recipe, selectedFlavors)
-        if (issues.isNotEmpty()) Text(stringResource(R.string.browse_missing_information, issues.map { it.description() }.joinToString("; ")),
-            Modifier.testTag("recipe-issues-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
-    }
 }
 
 @Composable

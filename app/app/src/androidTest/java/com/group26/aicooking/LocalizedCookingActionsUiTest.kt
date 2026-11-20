@@ -46,7 +46,7 @@ class LocalizedCookingActionsUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun englishShowsAndRunsIngredientAndCookingActions() = exerciseActions(Locale.ENGLISH,
-        Labels("Confirm and find recipes", "Add to ingredients", "Complete step", "Finish cooking", "Confirm",
+        Labels("Confirm and find recipes", "Add to ingredients", "Done · next step", "Finish cooking", "Go to step 2",
             "Have you finished the final step?", "Your step changes only after you confirm.",
             "Say yes or confirm to continue, or no or cancel to stay.",
             "Saved conditions: Cuisines: Italian; Time: 10–30 min; Dietary choices: Vegetarian; Flavor: Salty; Difficulty: Beginner",
@@ -57,7 +57,7 @@ class LocalizedCookingActionsUiTest {
             "User set · User added · no original sentence"))
 
     @Test fun chineseShowsAndRunsIngredientAndCookingActions() = exerciseActions(Locale.SIMPLIFIED_CHINESE,
-        Labels("确认并查找菜谱", "添加到食材列表", "完成这一步", "完成烹饪", "确认",
+        Labels("确认并查找菜谱", "添加到食材列表", "完成，下一步", "完成烹饪", "进入第 2 步",
             "最后一步已经完成了吗？", "确认后才会切换步骤。", "说“确认”继续，说“取消”留在当前步骤。",
             "已保存的条件：菜系：意大利菜；耗时：10–30 分钟；饮食偏好：素食；口味：咸；难度：入门",
             "本次搜索 · 意大利菜 · 最多 30 分钟", "大蒜", "请修改本次搜索条件，或换一种描述再试。",
@@ -138,7 +138,11 @@ class LocalizedCookingActionsUiTest {
             compose.scrollToNode("ingredient-discovery-list", hasText(labels.unapplied))
             compose.onNodeWithText(labels.unapplied).assertIsDisplayed()
             compose.scrollToNode("ingredient-discovery-list", hasTestTag("missing-ingredients-offline-match"))
-            compose.onNodeWithTag("missing-ingredients-offline-match").performClick()
+            val chinese = locale.language == Locale.CHINESE.language
+            compose.onNodeWithTag("available-ingredients-offline-match")
+                .assertTextEquals(if (chinese) "已有 1 项" else "1 on hand")
+            compose.onNodeWithTag("missing-ingredients-offline-match")
+                .assertTextEquals(if (chinese) "缺 1 项" else "1 missing").performClick()
             compose.scrollToNode("ingredient-discovery-list", hasTestTag("missing-list-offline-match"))
             compose.onNodeWithTag("missing-list-offline-match").assertTextContains(labels.missingIngredient)
             compose.runOnIdle { discoveryResults.value = emptyList() }
@@ -171,12 +175,12 @@ class LocalizedCookingActionsUiTest {
             compose.scrollToNode("cooking-screen", hasTestTag("cooking-source"))
             compose.onNodeWithTag("cooking-source").assertTextEquals(labels.addedStepSource)
             compose.onNodeWithTag("complete-step").assertTextEquals(labels.completeStep).performClick()
-            compose.onNodeWithText(labels.confirm, useUnmergedTree = true).performClick()
+            compose.onNodeWithTag("cooking-confirm-action").assertTextEquals(labels.confirm).performClick()
             compose.onNodeWithTag("complete-step").assertTextEquals(labels.finishCooking).performClick()
             compose.onNodeWithText(labels.finalQuestion).assertIsDisplayed()
             compose.onNodeWithText(labels.confirmationHint).assertIsDisplayed()
             compose.onNodeWithText(labels.voiceConfirmationHint).assertIsDisplayed()
-            compose.onNodeWithText(labels.confirm, useUnmergedTree = true).performClick()
+            compose.onNodeWithTag("cooking-confirm-action").assertTextEquals(labels.finishCooking).performClick()
             compose.runOnIdle { assertTrue(cooking.state.value.completed) }
         } finally {
             compose.runOnIdle {

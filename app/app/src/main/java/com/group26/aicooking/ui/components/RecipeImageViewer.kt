@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -33,10 +34,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
-fun ExpandableRecipeImage(recipe: Recipe, modifier: Modifier = Modifier) {
+fun ExpandableRecipeImage(recipe: Recipe, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(20.dp)) {
     var open by remember(recipe.id) { mutableStateOf(false) }
-    Box(modifier.clip(RoundedCornerShape(20.dp))
-        .clickable(role = Role.Button, onClickLabel = "View image of ${recipe.title}") { open = true }
+    val openLabel = stringResource(R.string.detail_view_image, recipeTitle(recipe))
+    Box(modifier.clip(shape)
+        .clickable(role = Role.Button, onClickLabel = openLabel) { open = true }
         .testTag("recipe-image-button-${recipe.id}")) {
         RecipeImage(recipe, Modifier.matchParentSize())
     }

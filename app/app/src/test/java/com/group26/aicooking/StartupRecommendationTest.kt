@@ -80,6 +80,30 @@ class StartupRecommendationTest {
         } finally { store.clear() }
     }
 
+    @Test fun manualRecommendationUsesTheCurrentTimeAndKeepsTheOnlyEligibleRecipe() = runTest {
+        var time = LocalTime.of(7, 0)
+        var recipes = listOf(breakfast, dinner, dinner.copy(id = "other", cuisine = "Chinese"))
+        val source = object : RecipeDataSource {
+            override suspend fun getRecipes(query: String, category: String) = recipes
+        }
+        val store = ViewModelStore()
+        val vm = StartupRecommendationViewModel(source, now = { time }).also { store.put("startup", it) }
+        val preferences = UserPreferences(cuisines = setOf("Italian"))
+        try {
+            vm.load(preferences)
+            assertEquals(breakfast, withTimeout(5_000) { vm.state.first { it.status == StartupRecommendationStatus.READY } }.recipe)
+            time = LocalTime.NOON
+            vm.recommendAnother(preferences)
+            val next = withTimeout(5_000) { vm.state.first { it.status == StartupRecommendationStatus.READY } }
+            assertEquals(dinner, next.recipe)
+            assertEquals(StartupRecommendationKind.GENERAL, next.kind)
+            recipes = recipes.drop(1)
+            vm.recommendAnother(preferences)
+            val only = withTimeout(5_000) { vm.state.first { it.status == StartupRecommendationStatus.NO_ALTERNATIVE } }
+            assertEquals(dinner, only.recipe)
+        } finally { store.clear() }
+    }
+
     @Test fun changedSavedPreferencesCancelStaleSelectionAndLoadFailuresAreNotNoMatches() = runTest {
         val gate = CompletableDeferred<Unit>()
         var reads = 0
