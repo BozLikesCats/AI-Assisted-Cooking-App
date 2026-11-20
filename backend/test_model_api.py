@@ -428,11 +428,27 @@ class ModelApiTest(unittest.TestCase):
                 "ingredientIds": ["ingredient:0"], "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}
         translated = task | {"textZh": "将三个洋葱切丁。"}
         private_quote = "An unmatched quote from the provider"
+        unknown_field = "private_provider_supplied_field"
+        private_content = "Unparseable private task content"
+        invalid_json = provider_completion({"tasks": []})
+        invalid_json["choices"][0]["message"]["content"] = private_content
+        invalid_usage = provider_completion({"tasks": [translated]}) | {"usage": {"prompt_tokens": True}}
         wrong_source = translated | {"sources": [{"stepId": "cut", "quote": private_quote}]}
         truncated = provider_completion({"tasks": [translated]})
         truncated["choices"][0]["finish_reason"] = "length"
         cases = [
-            ("invalid_format", provider_completion({"tasks": [translated | {"action": "HEAT"}]})),
+            ("invalid_format stage=provider_envelope", {"choices": []}),
+            ("invalid_format stage=content_json", invalid_json),
+            ("invalid_format stage=content_schema field=tasks[2].action",
+             provider_completion({"tasks": [translated, translated, translated | {"action": "HEAT"}]})),
+            ("invalid_format stage=content_schema field=tasks[0].sources[0].quote", provider_completion({
+                "tasks": [translated | {"sources": [{"stepId": "cut", "quote": 1}]}],
+            })),
+            ("invalid_format stage=content_schema field=tasks[0]",
+             provider_completion({"tasks": [translated | {unknown_field: private_content}]})),
+            ("invalid_format stage=content_schema field=tasks[0].ingredientIds",
+             provider_completion({"tasks": [translated | {"ingredientIds": ["wrong-id"]}]})),
+            ("invalid_format stage=usage field=usage.prompt_tokens", invalid_usage),
             ("invalid_translation", provider_completion({"tasks": [task]})),
             ("invalid_translation", provider_completion({"tasks": [task | {"textZh": ["将洋葱切丁。"]}]})),
             ("invalid_source", provider_completion({"tasks": [wrong_source]})),
@@ -451,7 +467,9 @@ class ModelApiTest(unittest.TestCase):
                     f"ai validation request_id={payload['requestId']} operation=prepareChecklist reason={reason}",
                     captured.records[0].getMessage(),
                 )
-                self.assertNotIn(private_quote, "\n".join(captured.output))
+                logged = "\n".join(captured.output)
+                for private_value in (private_quote, unknown_field, private_content):
+                    self.assertNotIn(private_value, logged)
         self.assertEqual(len(cases), len(self.requests))
 
     def test_cooking_and_preparation_share_duplicates_and_both_limits(self):

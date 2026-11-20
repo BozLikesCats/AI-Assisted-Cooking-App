@@ -414,12 +414,22 @@ class InvalidResponseReason(StrEnum):
     RESPONSE_TOO_LARGE = "response_too_large"
 
 
+class ResponseFormatStage(StrEnum):
+    PROVIDER_ENVELOPE = "provider_envelope"
+    CONTENT_JSON = "content_json"
+    CONTENT_SCHEMA = "content_schema"
+    USAGE = "usage"
+
+
 class ModelFailure(Exception):
-    def __init__(self, status, code, invalid_response_reason: InvalidResponseReason | None = None):
+    def __init__(self, status, code, invalid_response_reason: InvalidResponseReason | None = None, *,
+                 format_stage: ResponseFormatStage | None = None, format_field: str | None = None):
         super().__init__(code)
         self.status = status
         self.code = code
         self.invalid_response_reason = invalid_response_reason
+        self.format_stage = format_stage
+        self.format_field = format_field
 
 
 class ModelStudio:
@@ -513,27 +523,53 @@ def preparation_source_follows_cooking(instruction: str, quote: str) -> bool:
     )
 
 
+def preparation_format_field(location: tuple[str | int, ...]) -> str | None:
+    if not location or location[0] != "tasks":
+        return None
+    if len(location) < 2 or not isinstance(location[1], int):
+        return "tasks"
+    path = f"tasks[{location[1]}]"
+    # Validation locations can contain extra keys supplied by the provider.
+    if len(location) < 3 or location[2] not in PreparationTask.model_fields:
+        return path
+    path += f".{location[2]}"
+    if location[2] == "sources" and len(location) > 3 and isinstance(location[3], int):
+        path += f"[{location[3]}]"
+        if len(location) > 4 and location[4] in PreparationSource.model_fields:
+            path += f".{location[4]}"
+    return path
+
+
+def preparation_format_failure(field_name: str | None) -> ModelFailure:
+    return ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_FORMAT,
+                        format_stage=ResponseFormatStage.CONTENT_SCHEMA, format_field=field_name)
+
+
 def preparation_content(content, request: PreparationRequest):
     try:
         draft = PreparationDraft.model_validate(content)
     except ValidationError as error:
         issues = error.errors(include_input=False, include_context=False, include_url=False)
-        if all(issue["loc"][-1:] == ("textZh",) for issue in issues):
+        fields = [preparation_format_field(issue["loc"]) for issue in issues]
+        if fields and all(path and path.endswith(".textZh") for path in fields):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION) from None
-        raise
+        raise preparation_format_failure(fields[0] if fields else None) from None
     ingredients = {row.id for row in request.input.ingredients}
     steps = {row.id: row.instruction for row in request.input.steps}
     kept = []
-    for task in draft.tasks:
+    for index, task in enumerate(draft.tasks):
+        path = f"tasks[{index}]"
         if ((request.bilingual and not translated_text(task.textZh, 200))
                 or (not request.bilingual and "textZh" in task.model_fields_set)):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION)
+        if not task.text.strip() or len(task.text.encode("utf-16-le")) > 400:
+            raise preparation_format_failure(f"{path}.text")
+        if (task.group == "EQUIPMENT") != (task.action == "READY_TOOL"):
+            raise preparation_format_failure(f"{path}.action")
         ids = set(task.ingredientIds)
-        if (not task.text.strip() or len(task.text.encode("utf-16-le")) > 400
-                or (task.group == "EQUIPMENT") != (task.action == "READY_TOOL")
-                or len(ids) != len(task.ingredientIds) or not ids <= ingredients
+        if (len(ids) != len(task.ingredientIds) or not ids <= ingredients
                 or (task.group == "PREPARATION" and not ids)):
-            raise ValueError("Invalid preparation suggestion")
+            raise preparation_format_failure(f"{path}.ingredientIds")
         if any(not source.quote.strip() or source.quote not in steps.get(source.stepId, "")
                for source in task.sources):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_SOURCE)
@@ -597,6 +633,8 @@ def recipe_steps_content(content, request: RecipeStepsRequest):
 
 
 def model_reply(data: bytes, request: AiRequest, validate_content):
+    format_stage = ResponseFormatStage.PROVIDER_ENVELOPE
+    format_field = None
     try:
         root = json.loads(data.decode("utf-8"))
         choice, = root["choices"]
@@ -610,19 +648,27 @@ def model_reply(data: bytes, request: AiRequest, validate_content):
                 or message.get("tool_calls") not in (None, [])):
             raise ValueError("Unexpected completion")
         model.encode("utf-8")
+        format_stage = ResponseFormatStage.CONTENT_JSON
         content = json.loads(message["content"])
+        format_stage = ResponseFormatStage.CONTENT_SCHEMA
         validated_content = validate_content(content, request)
         if validated_content is not None:
             content = validated_content
+        format_stage = ResponseFormatStage.USAGE
         usage = root.get("usage")
         if usage is not None:
             if not isinstance(usage, dict):
+                format_field = "usage"
                 raise ValueError("Invalid usage")
+            for key in ("prompt_tokens", "completion_tokens"):
+                value = usage.get(key)
+                if value is not None and (type(value) is not int or not 0 <= value < 2**63):
+                    format_field = f"usage.{key}"
+                    raise ValueError("Invalid usage")
             usage = {"inputTokens": usage.get("prompt_tokens"), "outputTokens": usage.get("completion_tokens")}
-            if any(value is not None and (type(value) is not int or not 0 <= value < 2**63) for value in usage.values()):
-                raise ValueError("Invalid usage")
         return request.model_dump(include={"schemaVersion", "requestId", "operation", "promptVersion", "context"}) | {
             "model": model, "finishReason": "stop", "content": content, "usage": usage,
         }
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_FORMAT) from None
+        raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_FORMAT,
+                           format_stage=format_stage, format_field=format_field) from None
