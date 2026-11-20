@@ -37,6 +37,7 @@
     <string name="status_no_matching_recipes">没有匹配的菜谱</string>
     <string name="status_not_specified">未说明</string>
     <string name="status_the_ai_returned_an_invalid_reply">AI 返回的内容未通过校验。</string>
+    <string name="status_ai_provider_auth_rejected">模型服务拒绝了服务器凭据，请联系应用管理员。</string>
     <string name="status_the_ai_request_timed_out">AI 请求超时。</string>
     <string name="status_could_not_reach_the_ai_service">无法连接 AI 服务。</string>
     <string name="status_your_session_expired_sign_in_again">会话已过期，请重新登录。</string>

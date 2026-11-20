@@ -34,6 +34,7 @@ DUMMY_HASH = PASSWORDS.hash("A dummy password for timing parity")
 SESSION_SECONDS = 30 * 24 * 3600
 DAY_SECONDS = 24 * 3600
 BEIJING_OFFSET = 8 * 3600
+AI_STATUS_PATH = "/v1/ai/status"
 AI_LOG = logging.getLogger("uvicorn.error.group26.ai")
 
 
@@ -275,6 +276,8 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     async def lifespan(app):
         model = ModelStudio(settings.model, model_transport) if settings.model is not None else None
         app.state.model = model
+        # ponytail: Keep the result for this service process so a restart or new credentials require fresh evidence.
+        app.state.ai_verification = None
         try:
             yield
         finally:
@@ -283,6 +286,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
 
     app = FastAPI(title="Group 26 accounts", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.model = None
+    app.state.ai_verification = None
     app.state.store = store
 
     @app.exception_handler(RequestValidationError)
@@ -380,12 +384,24 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     def health():
         return {"status": "ok", "service": "accounts", "mailConfigured": bool(settings.smtp_user and settings.smtp_password and settings.smtp_from)}
 
+    @app.get(AI_STATUS_PATH, dependencies=[Depends(identity)])
+    def ai_status():
+        model = app.state.model
+        if model is None:
+            configuration = "UNAVAILABLE"
+        elif model.settings.expired(clock()):
+            configuration = "EXPIRED"
+        else:
+            configuration = "CONFIGURED"
+        return {"configuration": configuration, "verification": app.state.ai_verification}
+
     async def run_ai(body, user, validate_content, *, request: Request | None = None):
         model = app.state.model
         if model is None:
             raise HTTPException(503, "AI_DISABLED")
         started = time.monotonic()
         outcome, usage = "FAILED", None
+        attempted_model = False
         try:
             data = body.provider_body()
             reserved_at, day = await run_in_threadpool(reserve_ai, user, body.requestId, model.settings)
@@ -398,11 +414,15 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             if body.operation == "prepareRecipe" and client_timeout > 30:
                 # Leave time for the backend response to reach the app.
                 upstream_timeout = min(45, client_timeout - 5)
+            attempted_model = True
             reply = model_reply(await model.complete(data, upstream_timeout), body, validate_content)
             outcome, usage = "OK", reply["usage"]
+            app.state.ai_verification = {"succeeded": True, "checkedAt": int(clock())}
             return reply
         except ModelFailure as error:
             outcome = error.code
+            if attempted_model:
+                app.state.ai_verification = {"succeeded": False, "checkedAt": int(clock()), "errorCode": error.code}
             reason = error.invalid_response_reason
             if reason is not None:
                 if request is not None:

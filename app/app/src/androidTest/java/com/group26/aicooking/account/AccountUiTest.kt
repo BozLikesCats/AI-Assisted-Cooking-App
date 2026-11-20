@@ -30,6 +30,7 @@ class AccountUiTest {
     private val loginCalls = AtomicInteger()
     private val registerCalls = AtomicInteger()
     private val showContent = mutableStateOf(true)
+    @Volatile private var aiStatus = AccountAiStatus(AccountAiConfiguration.CONFIGURED, null)
 
     @Before fun setup() {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
@@ -52,6 +53,15 @@ class AccountUiTest {
                         System.currentTimeMillis() / 1000 + 86400)).toString()
                 }
                 "/v1/auth/me" -> "{\"userId\":\"test-user\"}"
+                "/v1/ai/status" -> {
+                    check(request.method == "GET" && request.header("Authorization") == "Bearer fixture-token")
+                    accountJson.encodeToJsonElement(AccountAiStatus.serializer(), aiStatus).toString()
+                }
+                "/v1/ai/extractIngredients" -> {
+                    status = 502
+                    aiStatus = aiStatus.copy(verification = AccountAiVerification(false, 1_800_000_001, AI_PROVIDER_AUTH_REJECTED))
+                    """{"detail":"$AI_PROVIDER_AUTH_REJECTED"}"""
+                }
                 "/v1/sync/pull" -> "{\"changes\":[],\"cursor\":0,\"hasMore\":false}"
                 else -> error("Unexpected fixture route")
             }
@@ -120,5 +130,47 @@ class AccountUiTest {
         compose.waitUntil(10_000) { runtime.state.value.session == null && !runtime.state.value.busy }
         compose.onNodeWithTag("auth-email").assertExists()
         compose.onNodeWithTag("account-email").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun accountSettingsSeparatesConfigurationFromVerificationAndCanRefresh() {
+        compose.onNodeWithTag("auth-email").performTextInput("cook@example.com")
+        compose.onNodeWithTag("auth-password").performTextInput("a valid fixture password")
+        compose.onNodeWithTag("auth-submit").performScrollTo().performClick()
+        compose.waitUntil(10_000) { runtime.state.value.session != null && !runtime.state.value.busy }
+        compose.onNodeWithTag("nav-settings").performClick()
+
+        fun awaitVerification(outcome: Int) {
+            val message = context.getString(R.string.settings_account_ai_verification, context.getString(outcome))
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty() }
+        }
+        awaitVerification(R.string.settings_account_ai_unverified)
+        val configured = context.getString(R.string.settings_account_ai_configuration,
+            context.getString(R.string.settings_account_ai_configured))
+        compose.onNodeWithText(configured).assertIsDisplayed()
+
+        aiStatus = aiStatus.copy(verification = AccountAiVerification(true, 1_800_000_000))
+        compose.onNodeWithTag("account-ai-status-refresh").performScrollTo().performClick()
+        awaitVerification(R.string.settings_account_ai_success)
+        compose.onNodeWithTag("ai-temporary-key").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        val discovery = compose.onNodeWithTag("ingredient-discovery-list")
+        discovery.performScrollToNode(hasTestTag("ingredient-description"))
+        compose.onNodeWithTag("ingredient-description").performTextInput("I have tomatoes.")
+        discovery.performScrollToNode(hasTestTag("extract-ingredients"))
+        compose.onNodeWithTag("extract-ingredients").performClick()
+        val rejected = context.getString(R.string.status_ai_provider_auth_rejected)
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("ai-error").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("ai-error").assertTextEquals(rejected)
+        compose.onNodeWithTag("ai-retry").assertDoesNotExist()
+        assertNotNull(runtime.state.value.session)
+
+        compose.onNodeWithTag("ingredient-discovery-close").performClick()
+        compose.onNodeWithTag("nav-settings").performClick()
+        awaitVerification(R.string.settings_account_ai_failed)
+        compose.onNodeWithText(rejected).assertIsDisplayed()
     }
 }

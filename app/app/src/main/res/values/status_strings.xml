@@ -37,6 +37,7 @@
     <string name="status_no_matching_recipes">No matching recipes</string>
     <string name="status_not_specified">Not specified</string>
     <string name="status_the_ai_returned_an_invalid_reply">The AI returned an invalid reply.</string>
+    <string name="status_ai_provider_auth_rejected">The model service rejected the server credentials. Contact the app administrator.</string>
     <string name="status_the_ai_request_timed_out">The AI request timed out.</string>
     <string name="status_could_not_reach_the_ai_service">Could not reach the AI service.</string>
     <string name="status_your_session_expired_sign_in_again">Your session expired. Sign in again.</string>

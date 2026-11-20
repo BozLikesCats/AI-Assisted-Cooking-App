@@ -32,6 +32,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
 const val ACCOUNT_BASE_URL = "https://bind.bestpresentapp.cn/group26-account/"
+internal const val AI_PROVIDER_AUTH_REJECTED = "AI_PROVIDER_AUTH_REJECTED"
 
 @Serializable
 class AccountSession(val userId: String, val email: String, val token: String, val expiresAt: Long) {
@@ -39,6 +40,9 @@ class AccountSession(val userId: String, val email: String, val token: String, v
     fun expired() = expiresAt <= System.currentTimeMillis() / 1000
 }
 @Serializable data class CodeReply(val challengeId: String, val retryAfterSeconds: Int)
+@Serializable enum class AccountAiConfiguration { CONFIGURED, EXPIRED, UNAVAILABLE }
+@Serializable data class AccountAiVerification(val succeeded: Boolean, val checkedAt: Long, val errorCode: String? = null)
+@Serializable data class AccountAiStatus(val configuration: AccountAiConfiguration, val verification: AccountAiVerification?)
 class AccountFailure(val code: String, val status: Int = 0, val operationId: String? = null, val recordId: String? = null) : IOException(code)
 
 internal interface AccountWireApi {
@@ -106,6 +110,10 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     }
     suspend fun post(path: String, body: JsonObject = buildJsonObject {}, token: String? = null) =
         decode(wire.post("v1/$path", token?.let { "Bearer $it" }, body))
+
+    internal suspend fun aiStatus(token: String): AccountAiStatus = accountJson.decodeFromJsonElement(
+        AccountAiStatus.serializer(), decode(wire.get("v1/ai/status", "Bearer $token")))
+
     internal suspend fun completeAi(token: String, request: AiRequest): AiReply {
         if (legacyCookingOnly && request.operation == "askCooking" &&
             request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION))

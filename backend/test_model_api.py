@@ -131,6 +131,36 @@ class ModelApiTest(unittest.TestCase):
     def organize(self, headers, payload=None):
         return self.client.post(RECIPE_STEPS_PATH, headers=headers, json=recipe_steps() if payload is None else payload)
 
+    def test_ai_status_distinguishes_configuration_and_model_verification_without_a_call(self):
+        path = "/v1/ai/status"
+        self.assertEqual(401, self.client.get(path).status_code)
+        initial = self.client.get(path, headers=self.a)
+        self.assertEqual("no-store", initial.headers["cache-control"])
+        self.assertEqual({"configuration": "CONFIGURED", "verification": None}, initial.json())
+        self.assertEqual([], self.requests)
+
+        self.assertEqual(200, self.ask(self.a).status_code)
+        self.assertEqual({"succeeded": True, "checkedAt": self.now},
+                         self.client.get(path, headers=self.a).json()["verification"])
+
+        self.now += 1
+        self.provider = lambda _: httpx.Response(401)
+        rejected = self.ask(self.a)
+        self.assertEqual((502, {"detail": "AI_PROVIDER_AUTH_REJECTED"}), (rejected.status_code, rejected.json()))
+        failed = {"succeeded": False, "checkedAt": self.now, "errorCode": "AI_PROVIDER_AUTH_REJECTED"}
+        self.assertEqual(failed, self.client.get(path, headers=self.b).json()["verification"])
+
+        self.now += 1
+        self.assertEqual(429, self.ask(self.a).status_code)
+        self.assertEqual(failed, self.client.get(path, headers=self.a).json()["verification"])
+        self.assertEqual(2, len(self.requests))
+
+        expired = self.start_client(replace(self.settings, model=replace(self.settings.model, cutoff_at=self.now)))
+        self.assertEqual({"configuration": "EXPIRED", "verification": None}, expired.get(path, headers=self.a).json())
+        disabled = self.start_client(replace(self.settings, model=None))
+        self.assertEqual({"configuration": "UNAVAILABLE", "verification": None}, disabled.get(path, headers=self.a).json())
+        self.assertEqual(2, len(self.requests))
+
     def test_extended_cooking_actions_validate_targets_and_timer_states(self):
         payload = question(promptVersion="cooking-session-v4")
         payload["input"].update({
@@ -679,7 +709,8 @@ class ModelApiTest(unittest.TestCase):
         cases = [
             (httpx.Response(429), 429, "AI_PROVIDER_LIMIT"),
             (httpx.Response(403, json={"code": "AllocationQuota.FreeTierOnly"}), 429, "AI_PROVIDER_LIMIT"),
-            (httpx.Response(401, content=b"private provider detail"), 502, "AI_PROVIDER_REJECTED"),
+            (httpx.Response(401, content=b"private provider detail"), 502, "AI_PROVIDER_AUTH_REJECTED"),
+            (httpx.Response(403, json={"code": "AccessDenied", "message": "private provider detail"}), 502, "AI_PROVIDER_REJECTED"),
             (httpx.Response(307, headers={"Location": "https://example.invalid/other"}), 502, "AI_PROVIDER_REJECTED"),
             (httpx.Response(503, headers={"Retry-After": "0"}), 502, "AI_UPSTREAM_UNAVAILABLE"),
             (httpx.Response(200, content=b"not a completion"), 502, "AI_INVALID_RESPONSE"),

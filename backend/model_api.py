@@ -576,6 +576,8 @@ class ModelStudio:
             async with asyncio.timeout(timeout_seconds):
                 async with self.client.stream("POST", self.settings.endpoint, content=data, timeout=None,
                         headers={"Authorization": f"Bearer {self.settings.key}", "Content-Type": "application/json"}) as response:
+                    if response.status_code == 401:
+                        raise ModelFailure(502, "AI_PROVIDER_AUTH_REJECTED")
                     if response.status_code == 429:
                         raise ModelFailure(429, "AI_PROVIDER_LIMIT")
                     if response.status_code >= 500:

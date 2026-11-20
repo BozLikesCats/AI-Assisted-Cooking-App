@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.group26.aicooking.R
+import com.group26.aicooking.account.AI_PROVIDER_AUTH_REJECTED_MESSAGE
 
 /** Localize stable display labels still carried by the legacy screen state. */
 @Composable
@@ -246,6 +247,7 @@ private val statusResources = mapOf(
     "That ingredient is already in your list." to R.string.ingredients_duplicate,
     "The AI request timed out." to R.string.status_the_ai_request_timed_out,
     "The AI returned an invalid reply." to R.string.status_the_ai_returned_an_invalid_reply,
+    AI_PROVIDER_AUTH_REJECTED_MESSAGE to R.string.status_ai_provider_auth_rejected,
     "The accepted demo has expired. Edit your draft and start a new one." to R.string.review_demo_expired,
     "The recipe could not be accepted. Check the steps and reminder conditions." to R.string.review_recipe_invalid,
     "The reminder has ended. Check the food and confirm when ready; the current step is unchanged." to R.string.cooking_timer_finished_notice,

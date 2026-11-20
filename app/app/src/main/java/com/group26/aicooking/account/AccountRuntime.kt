@@ -134,6 +134,19 @@ class AccountRuntime internal constructor(context: Context,
     }
     fun repositories(ownerId: String) = AccountRepositories(database, ownerId) { schedule(); requestSync() }
 
+    internal suspend fun aiStatus(session: AccountSession): AccountAiStatus {
+        requireCurrentSession(session)
+        try {
+            return api.aiStatus(session.token).also { requireCurrentSession(session) }
+        } catch (error: AccountFailure) {
+            requireCurrentSession(session)
+            if (error.status == 401 && error.code == "SESSION_INVALID") {
+                withContext(Dispatchers.Main.immediate) { expire(session) }
+            }
+            throw error
+        }
+    }
+
     internal fun cookingClient(session: AccountSession, otherFeatures: AiGatewayClient, bilingual: Boolean = false): AiGatewayClient =
         object : AiGatewayClient by otherFeatures {
             override val label = "Account AI"
@@ -149,19 +162,20 @@ class AccountRuntime internal constructor(context: Context,
             override suspend fun prepareRecipe(request: AiRequest): AiReply = completeAiAs(session, request)
         }
 
+    private fun requireCurrentSession(session: AccountSession) {
+        if (state.value.session?.token != session.token) throw CancellationException("Account changed")
+    }
+
     private suspend fun completeAiAs(session: AccountSession, request: AiRequest): AiReply {
-        fun ensureCurrent() {
-            if (state.value.session?.token != session.token) throw CancellationException("Account changed")
-        }
-        ensureCurrent()
+        requireCurrentSession(session)
         if (session.expired()) {
             withContext(Dispatchers.Main.immediate) { expire(session) }
             throw AiFailure("SESSION_INVALID", "Your session expired. Sign in again.")
         }
         try {
-            return api.completeAi(session.token, request).also { ensureCurrent() }
+            return api.completeAi(session.token, request).also { requireCurrentSession(session) }
         } catch (error: AccountFailure) {
-            ensureCurrent()
+            requireCurrentSession(session)
             if (error.status == 401 && error.code == "SESSION_INVALID") {
                 withContext(Dispatchers.Main.immediate) { expire(session) }
                 throw AiFailure("SESSION_INVALID", "Your session expired. Sign in again.")
@@ -178,7 +192,7 @@ class AccountRuntime internal constructor(context: Context,
                 throw AiFailure("AI_UNAVAILABLE", "AI step organization is unavailable. Continue reviewing the original steps.")
             throw accountAiFailure(error)
         } catch (error: IOException) {
-            ensureCurrent()
+            requireCurrentSession(session)
             if (error is AiFailure) throw error
             val timedOut = error is java.io.InterruptedIOException
             throw AiFailure(if (timedOut) "AI_TIMEOUT" else "NETWORK",
@@ -324,7 +338,10 @@ class AccountRuntime internal constructor(context: Context,
     internal fun close() { scope.cancel() }
 }
 
+internal const val AI_PROVIDER_AUTH_REJECTED_MESSAGE = "The model service rejected the server credentials. Contact the app administrator."
+
 private fun accountAiFailure(error: AccountFailure): AiFailure = when (error.code) {
+    AI_PROVIDER_AUTH_REJECTED -> AiFailure(error.code, AI_PROVIDER_AUTH_REJECTED_MESSAGE)
     "AI_USER_LIMIT" -> AiFailure(error.code, "Your daily AI limit has been reached.")
     "AI_PROJECT_LIMIT", "AI_PROVIDER_LIMIT" -> AiFailure(error.code, "The shared AI limit has been reached.")
     "AI_DUPLICATE_REQUEST" -> AiFailure(error.code, "This AI request was already submitted.")

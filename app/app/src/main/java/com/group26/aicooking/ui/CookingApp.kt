@@ -34,6 +34,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.R
+import com.group26.aicooking.account.AccountAiStatus
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.voice.VoiceControls
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -136,7 +137,8 @@ fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
 }
 
 @Composable
-fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean) -> Unit)? = null) {
+fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> AccountAiStatus)? = null,
+    accountPage: (@Composable (Boolean) -> Unit)? = null) {
     val nav = rememberNavController()
     // Main-flow instances share the supplied account scope, outside navigation entries.
     val context = LocalContext.current.applicationContext
@@ -357,6 +359,7 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
             } }
             composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(dependencies = dependencies,
                 onAccount = if (accountPage != null) ({ navigate("account") }) else null,
+                loadAiStatus = loadAiStatus,
                 onRegisterSource = recipes::registerSource) { navigate("prototype") } } }
             composable("account") { AppPage("account", back, ::navigate) {
                 accountPage?.invoke(preferenceState.hasChanges || reviewState.dirty || personalState.editor?.dirty == true ||

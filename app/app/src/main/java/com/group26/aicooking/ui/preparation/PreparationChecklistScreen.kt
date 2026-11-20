@@ -242,7 +242,7 @@ private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model:
                                 suggestions.isEmpty() -> stringResource(R.string.language_preparation_removed)
                                 else -> stringResource(R.string.preparation_review_suggestions)
                             })
-                            else -> state.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            else -> state.message?.let { Text(appLabel(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                         if (state.canGenerate) PrimaryAction(
                             if (state.attempts == 0) "Generate suggestions" else "Try once more",

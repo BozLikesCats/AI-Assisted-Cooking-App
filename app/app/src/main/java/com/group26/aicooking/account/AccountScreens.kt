@@ -79,9 +79,11 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
                 dependencies.realDevices, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
                 { repositories.preferences }, { repositories.favorites }, dependencies.startupRecommendationEnabled,
                 dependencies.localTimeProvider, { repositories.shopping }, createPersonalRepository = { repositories.personal }) }
+            val loadAiStatus = remember(runtime, session) { suspend { runtime.aiStatus(session) } }
             key(key) {
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                    CookingApp(scoped, accountPage = { hasDrafts -> AccountPanel(runtime, repositories, hasDrafts) })
+                    CookingApp(scoped, loadAiStatus = loadAiStatus,
+                        accountPage = { hasDrafts -> AccountPanel(runtime, repositories, hasDrafts) })
                     LegacyImportPrompt(runtime, repositories)
                 }
             }

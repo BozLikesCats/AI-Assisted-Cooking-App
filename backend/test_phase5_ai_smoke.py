@@ -11,7 +11,7 @@ import httpx
 from model_api import AI_REQUEST_LIMIT, RECIPE_STEPS_PATH
 from phase5_ai_smoke import (EMAIL, PASSWORD, RECIPE_ONLY_ROUTES, ROUTES, OrderedCalls, main, model_settings,
                              preparation_outcome, seed_account)
-from service import Settings, create_app
+from service import AI_STATUS_PATH, Settings, create_app
 from test_model_api import RECIPE_DRAFT, organized_step, provider_completion, recipe_steps
 
 
@@ -127,6 +127,13 @@ class OrderedCallsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(409, (await self.client.post(ROUTES[1])).status_code)
         self.assertEqual(409, (await self.client.post(ROUTES[0])).status_code)
         self.assertEqual([], self.forwarded)
+
+    async def test_status_read_keeps_the_model_call_armed(self):
+        self.gate.arm(ROUTES[0])
+        self.assertEqual(200, (await self.client.get(AI_STATUS_PATH)).status_code)
+        self.assertEqual([], self.gate.records)
+        self.assertEqual(200, (await self.client.post(ROUTES[0])).status_code)
+        self.assertEqual([AI_STATUS_PATH, ROUTES[0]], self.forwarded)
 
     async def test_recipe_only_gate_forwards_only_one_recipe_request(self):
         gate = OrderedCalls(self.gate.app, RECIPE_ONLY_ROUTES)

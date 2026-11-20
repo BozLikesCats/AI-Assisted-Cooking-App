@@ -25,7 +25,7 @@ import uvicorn
 from model_api import (AI_PATH, DISCOVERY_PATH, MODEL, PREPARATION_PATH, RECIPE_STEPS_PATH,
                        InvalidResponseReason, ModelSettings)
 from offline_ai_smoke import organized_fixture
-from service import Settings, create_app
+from service import AI_STATUS_PATH, Settings, create_app
 from test_model_api import provider_completion
 
 ROUTES = (AI_PATH, PREPARATION_PATH, DISCOVERY_PATH, RECIPE_STEPS_PATH)
@@ -60,7 +60,8 @@ class OrderedCalls:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "").rstrip("/")
-        if scope["type"] != "http" or not path.startswith("/v1/ai/"):
+        if (scope["type"] != "http" or not path.startswith("/v1/ai/")
+                or (path == AI_STATUS_PATH and scope["method"] == "GET")):
             return await self.app(scope, receive, send)
         with self.lock:
             position = len(self.records)

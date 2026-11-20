@@ -2,6 +2,7 @@ package com.group26.aicooking.ui.settings
 
 import com.group26.aicooking.R
 import android.content.pm.ApplicationInfo
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -28,17 +29,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.account.AI_PROVIDER_AUTH_REJECTED
+import com.group26.aicooking.account.AccountAiConfiguration
+import com.group26.aicooking.account.AccountAiStatus
+import com.group26.aicooking.account.AccountFailure
 import com.group26.aicooking.ai.DEFAULT_MODEL_BASE_URL
 import com.group26.aicooking.ai.DEFAULT_MODEL_NAME
 import com.group26.aicooking.data.remote.themealdb.MealDetailResponseDto
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((RecipeSourceInput) -> Unit)? = null,
-    onAccount: (() -> Unit)? = null,
+    onAccount: (() -> Unit)? = null, loadAiStatus: (suspend () -> AccountAiStatus)? = null,
     onPrototypeStates: () -> Unit) {
     var developerTools by remember { mutableStateOf(false) }
     val debuggable = LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -49,6 +55,7 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
     if (onAccount != null) {
         ScreenList("settings-screen") {
             item { LanguageSelector() }
+            if (loadAiStatus != null) item { AccountAiStatusCard(loadAiStatus) }
             item { PrimaryAction(stringResource(com.group26.aicooking.R.string.account_title), onAccount,
                 Modifier.testTag("settings-account")) }
             if (debuggable) item {
@@ -156,6 +163,63 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AccountAiStatusCard(loadAiStatus: suspend () -> AccountAiStatus) {
+    var refresh by remember { mutableIntStateOf(0) }
+    val result by produceState<Result<AccountAiStatus>?>(null, loadAiStatus, refresh) {
+        value = null
+        value = try {
+            Result.success(loadAiStatus())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+    OutlinedCard(Modifier.fillMaxWidth().testTag("account-ai-status")) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.settings_account_ai_title), style = MaterialTheme.typography.titleLarge)
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val status = result?.getOrNull()
+                when {
+                    result == null -> Text(stringResource(R.string.settings_account_ai_loading))
+                    status == null -> {
+                        val error = result?.exceptionOrNull() as? AccountFailure
+                        val message = if (error?.status == 404) R.string.settings_account_ai_unsupported
+                            else R.string.settings_account_ai_load_error
+                        Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+                    }
+                    else -> {
+                        val configuration = when (status.configuration) {
+                            AccountAiConfiguration.CONFIGURED -> R.string.settings_account_ai_configured
+                            AccountAiConfiguration.EXPIRED -> R.string.settings_account_ai_expired
+                            AccountAiConfiguration.UNAVAILABLE -> R.string.settings_account_ai_unavailable
+                        }
+                        Text(stringResource(R.string.settings_account_ai_configuration, stringResource(configuration)))
+                        val verification = status.verification
+                        val outcome = when (verification?.succeeded) {
+                            true -> R.string.settings_account_ai_success
+                            false -> R.string.settings_account_ai_failed
+                            null -> R.string.settings_account_ai_unverified
+                        }
+                        Text(stringResource(R.string.settings_account_ai_verification, stringResource(outcome)))
+                        if (verification != null) {
+                            if (!verification.succeeded && verification.errorCode == AI_PROVIDER_AUTH_REJECTED) {
+                                Text(stringResource(R.string.status_ai_provider_auth_rejected), color = MaterialTheme.colorScheme.error)
+                            }
+                            Text(DateFormat.format("yyyy-MM-dd HH:mm", verification.checkedAt * 1000L).toString(),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            SecondaryAction(stringResource(R.string.settings_account_ai_refresh), { refresh++ },
+                Modifier.testTag("account-ai-status-refresh"), enabled = result != null)
         }
     }
 }
