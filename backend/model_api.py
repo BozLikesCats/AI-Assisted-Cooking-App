@@ -495,6 +495,24 @@ class PreparationDraft(Wire):
     tasks: list[PreparationTask] = Field(max_length=30)
 
 
+POST_COOKING_CLAUSE = re.compile(
+    r"(?:^|(?<=[.!?;]))[ \t]*(?:"
+    r"(?:remove|take)\b[^.!?;\r\n]*?\bfrom\s+(?:the\s+)?(?:oven|heat)\b\s*,?\s*(?:and|then)\b"
+    r"|after\s+(?:baking|cooking|frying|roasting|grilling|boiling|steaming)\s*,"
+    r")[^.!?;\r\n]*[.!?;]?",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def preparation_source_follows_cooking(instruction: str, quote: str) -> bool:
+    ranges = [clause.span() for clause in POST_COOKING_CLAUSE.finditer(instruction)]
+    # A repeated quotation may also describe work that can be done before cooking.
+    return bool(ranges) and all(
+        any(start <= match.start() and match.end() <= end for start, end in ranges)
+        for match in re.finditer(re.escape(quote.strip()), instruction)
+    )
+
+
 def preparation_content(content, request: PreparationRequest):
     try:
         draft = PreparationDraft.model_validate(content)
@@ -505,6 +523,7 @@ def preparation_content(content, request: PreparationRequest):
         raise
     ingredients = {row.id for row in request.input.ingredients}
     steps = {row.id: row.instruction for row in request.input.steps}
+    kept = []
     for task in draft.tasks:
         if ((request.bilingual and not translated_text(task.textZh, 200))
                 or (not request.bilingual and "textZh" in task.model_fields_set)):
@@ -518,6 +537,12 @@ def preparation_content(content, request: PreparationRequest):
         if any(not source.quote.strip() or source.quote not in steps.get(source.stepId, "")
                for source in task.sources):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_SOURCE)
+        if task.group == "PREPARATION" and all(
+            preparation_source_follows_cooking(steps[source.stepId], source.quote) for source in task.sources
+        ):
+            continue
+        kept.append(task.model_dump(exclude_unset=True))
+    return {"tasks": kept}
 
 
 def discovery_content(content, request: DiscoveryRequest):
@@ -586,7 +611,9 @@ def model_reply(data: bytes, request: AiRequest, validate_content):
             raise ValueError("Unexpected completion")
         model.encode("utf-8")
         content = json.loads(message["content"])
-        validate_content(content, request)
+        validated_content = validate_content(content, request)
+        if validated_content is not None:
+            content = validated_content
         usage = root.get("usage")
         if usage is not None:
             if not isinstance(usage, dict):

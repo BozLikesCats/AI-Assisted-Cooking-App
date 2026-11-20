@@ -388,6 +388,41 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual(504, self.prepare(self.a).status_code)
         self.assertEqual(len(bad_tasks) + 2, len(self.requests))
 
+    def test_preparation_filters_post_cooking_tasks_and_keeps_valid_suggestions(self):
+        sauce = "Combine soy sauce, ½ cup water, brown sugar, ginger and garlic in a small saucepan and cover."
+        portion = "Pour one cup of the sauce over top of chicken."
+        shred = "shred chicken in the dish using two forks."
+        bake = f"{portion} Place chicken in oven and bake 35 minutes or until cooked through. Remove from oven and {shred}"
+        payload = preparation(promptVersion="prep-checklist-v1-bilingual", input={
+            "title": "Teriyaki Chicken Casserole",
+            "ingredients": [
+                {"id": "sauce", "name": "Soy sauce", "amount": "½ cup"},
+                {"id": "chicken", "name": "Chicken breasts", "amount": "4"},
+            ],
+            "steps": [{"id": "sauce-step", "instruction": sauce}, {"id": "bake-step", "instruction": bake},
+                      {"id": "slice-step", "instruction": "After baking, slice the chicken."}],
+        })
+        measure = {"group": "PREPARATION", "action": "MEASURE", "text": "Measure the soy sauce.",
+                   "textZh": "量好酱油。", "ingredientIds": ["sauce"],
+                   "sources": [{"stepId": "sauce-step", "quote": sauce}]}
+        measure_portion = measure | {"text": "Measure one cup of the sauce.", "textZh": "量出一杯酱汁。",
+                                     "sources": [{"stepId": "bake-step", "quote": portion}]}
+        post_cooking = {"group": "PREPARATION", "action": "CUT",
+                        "text": "Shred chicken breasts using two forks after baking (pre-cut if needed for even cooking).",
+                        "textZh": "烤熟后用两把叉子将鸡胸肉撕开。", "ingredientIds": ["chicken"],
+                        "sources": [{"stepId": "bake-step", "quote": shred}]}
+        forks = {"group": "EQUIPMENT", "action": "READY_TOOL", "text": "Set out two forks.",
+                 "textZh": "备好两把叉子。", "ingredientIds": [], "sources": post_cooking["sources"]}
+        slice_after = post_cooking | {"text": "Slice the chicken.", "textZh": "将鸡肉切片。",
+                                     "sources": [{"stepId": "slice-step", "quote": "slice the chicken."}]}
+        for supplied, expected in [([measure, post_cooking, measure_portion, forks], [measure, measure_portion, forks]),
+                                   ([post_cooking, slice_after], [])]:
+            self.provider = lambda _, tasks=supplied: httpx.Response(200, json=provider_completion({"tasks": tasks}))
+            result = self.prepare(self.a, payload | {"requestId": str(uuid.uuid4())})
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual({"tasks": expected}, result.json()["content"])
+        self.assertEqual(2, len(self.requests))
+
     def test_preparation_logs_invalid_reply_reason_without_provider_content(self):
         task = {"group": "PREPARATION", "action": "CUT", "text": "Dice three onions",
                 "ingredientIds": ["ingredient:0"], "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}
