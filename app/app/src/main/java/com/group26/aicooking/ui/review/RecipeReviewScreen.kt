@@ -45,7 +45,7 @@ fun RecipeReviewScreen(
     onConfirmReplacement: (String, String) -> Unit,
     onCancelReplacement: () -> Unit,
     onOpenOrganization: (() -> Unit)? = null,
-    startLabel: String = "Confirm & start",
+    startLabel: String = stringResource(R.string.review_confirm_start),
     savePersonal: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
@@ -114,7 +114,7 @@ fun RecipeReviewScreen(
                         else R.string.language_review_footer_ready),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.errors.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                    PrimaryAction(if (state.acceptedId == null) startLabel else "Continue cooking",
+                    PrimaryAction(if (state.acceptedId == null) startLabel else stringResource(R.string.browse_continue_cooking),
                         { focusManager.clearFocus(); onStart() }, Modifier.testTag("confirm-review"), minHeight = 56.dp)
                     savePersonal?.let { save -> TextButton(save, Modifier.testTag("review-save-personal")) {
                         Text(androidx.compose.ui.res.stringResource(com.group26.aicooking.R.string.personal_save_review))
@@ -316,7 +316,8 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
         if (review.state.value.replacementForId == id && review.state.value.replacementOfId == activeId) submit(id, activeId)
     }, { review.cancelReplacement() },
         onOpenOrganization = eligibleSource?.let { { showOrganization = true } },
-        startLabel = if (onPreparationRequested == null) "Confirm & start" else "Continue to preparation",
+        startLabel = stringResource(if (onPreparationRequested == null) R.string.review_confirm_start
+            else R.string.review_continue_preparation),
         savePersonal = onSavePersonal?.let { save -> { review.beginSubmission(sourceInput, forPersonal = true)?.let(save); Unit } })
     if (showOrganization && eligibleSource != null) RecipeOrganizationSheet(eligibleSource, review, { showOrganization = false }) {
         showOrganization = false

@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ui.components.PageOperations
+import com.group26.aicooking.ui.components.appLabel
 import com.group26.aicooking.ui.cooking.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -180,7 +181,7 @@ fun CookingVoiceControls(ui: CookingVoiceUi, utterances: List<Pair<String, Strin
     showStatus: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (utterances.any { it.second.isNotBlank() }) VoiceReadMenu(utterances, ui.canRead, ui.read)
-        if (showStatus) Text(ui.notice ?: ui.state.status,
+        if (showStatus) Text(appLabel(ui.notice ?: ui.state.status),
             Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!rejectedTranscript.isNullOrBlank()) SelectionContainer {
@@ -206,7 +207,7 @@ fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullS
                 shape = MaterialTheme.shapes.medium) { Text(stringResource(if (confirmation) R.string.voice_confirm else R.string.voice_use)) }
             if (ui.active) TextButton(ui.stop, Modifier.heightIn(min = 48.dp).testTag("voice-stop")) { Text(stringResource(R.string.voice_stop)) }
         }
-        Text(ui.notice ?: ui.state.status, Modifier.testTag(statusTag)
+        Text(appLabel(ui.notice ?: ui.state.status), Modifier.testTag(statusTag)
             .semantics { liveRegion = LiveRegionMode.Polite }, maxLines = if (confirmation || fullStatus) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
     }

@@ -256,7 +256,7 @@ private fun LazyListScope.ingredientAssistantItems(
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant,
                     unfocusedContainerColor = colors.surface, focusedContainerColor = colors.surface))
             voiceControls?.invoke()
-            PrimaryAction(if (state.discoveryEnabled) "Review search conditions" else "Extract ingredients",
+            PrimaryAction(stringResource(if (state.discoveryEnabled) R.string.ingredients_review_search_conditions else R.string.ingredients_extract),
                 { focus.clearFocus(); onEvent(IngredientsEvent.Extract) },
                 Modifier.testTag("extract-ingredients"), enabled = state.description.isNotBlank() && !aiTask.running)
             if (aiTask.running || aiTask.error != null || aiTask.canRetry) AiRequestPanel(aiTask, onCancelAi, onRetryAi)

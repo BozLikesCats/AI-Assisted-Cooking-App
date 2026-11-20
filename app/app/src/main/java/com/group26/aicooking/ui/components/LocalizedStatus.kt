@@ -274,6 +274,7 @@ private val statusResources = mapOf(
     "Very hard" to R.string.status_very_hard,
     "View" to R.string.shopping_view,
     "View source" to R.string.preparation_view_source,
+    "Voice stopped" to R.string.voice_stopped_status,
     "Voice stopped. Tap Use voice when ready." to R.string.voice_stopped,
     "Waiting for your confirmation" to R.string.cooking_timer_waiting,
     "You are already at the first step." to R.string.cooking_first_step_notice,

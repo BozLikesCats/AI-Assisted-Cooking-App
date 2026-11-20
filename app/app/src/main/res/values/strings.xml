@@ -315,6 +315,7 @@
     <string name="ingredients_describe_english">Describe what you have (English)</string>
     <string name="ingredients_description_example">e.g. I have tomatoes, garlic and two eggs</string>
     <string name="ingredients_extract">Extract ingredients</string>
+    <string name="ingredients_review_search_conditions">Review search conditions</string>
     <string name="ingredients_review_candidates">Review before adding</string>
     <string name="ingredients_candidate_label">Ingredient %1$d</string>
     <string name="ingredients_candidate_source">From: “%1$s”</string>
@@ -581,6 +582,7 @@
     <string name="voice_processing">Processing speech…</string>
     <string name="voice_recognized">Speech recognized</string>
     <string name="voice_stopped">Voice stopped. Tap Use voice when ready.</string>
+    <string name="voice_stopped_status">Voice stopped</string>
 
     <string name="startup_breakfast_suggestion">Breakfast suggestion</string>
     <string name="startup_dessert_suggestion">Dessert suggestion</string>

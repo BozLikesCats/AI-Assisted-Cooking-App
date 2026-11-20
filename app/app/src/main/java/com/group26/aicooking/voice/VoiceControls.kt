@@ -75,7 +75,7 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
                 }
             }
         } else {
-            SecondaryAction(if (compact && active) "Stop voice" else "Use voice", {
+            SecondaryAction(stringResource(if (compact && active) R.string.voice_stop else R.string.voice_use), {
                 if (compact && active) stop() else start()
             }, Modifier.testTag(if (compact && active) "voice-stop" else "voice-listen"))
             utterances.forEach { (label, text) -> SecondaryAction(label, {
@@ -83,7 +83,7 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
             }, enabled = text.isNotBlank()) }
             if (!compact) SecondaryAction(stringResource(R.string.voice_stop), stop, Modifier.testTag("voice-stop"))
         }
-        if (!compact || permissionNotice != null || showStatus) Text(permissionNotice ?: state.status,
+        if (!compact || permissionNotice != null || showStatus) Text(appLabel(permissionNotice ?: state.status),
             Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

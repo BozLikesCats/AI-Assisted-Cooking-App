@@ -312,6 +312,7 @@
     <string name="ingredients_describe_english">用英语描述你现有的食材</string>
     <string name="ingredients_description_example">例如：I have tomatoes, garlic and two eggs</string>
     <string name="ingredients_extract">提取食材</string>
+    <string name="ingredients_review_search_conditions">核对搜索条件</string>
     <string name="ingredients_review_candidates">添加前请核对</string>
     <string name="ingredients_candidate_label">食材 %1$d</string>
     <string name="ingredients_candidate_source">来源：“%1$s”</string>
@@ -576,6 +577,7 @@
     <string name="voice_processing">正在处理语音…</string>
     <string name="voice_recognized">语音已识别</string>
     <string name="voice_stopped">语音已停止。准备好后点击“使用语音”。</string>
+    <string name="voice_stopped_status">语音已停止</string>
 
     <string name="startup_breakfast_suggestion">早餐推荐</string>
     <string name="startup_dessert_suggestion">甜点推荐</string>
