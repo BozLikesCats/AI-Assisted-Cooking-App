@@ -89,7 +89,7 @@ object AiResponseParser {
 
     fun answer(reply: AiReply, stepId: String, question: String? = null): CookingAnswer = checked {
         reply.content["proposedAction"]?.takeUnless { it == JsonNull }?.let {
-            require(it.jsonObject.keys == setOf("type", "stepId", "quote", "durationSeconds"))
+            require(it.jsonObject.keys == setOf("type", "stepId", "quote", "durationSeconds", "targetStepNumber"))
         }
         decode<CookingAnswer>(reply.content).also { answer ->
             require(answer.message.isNotBlank() && answer.message.length <= 8000)
@@ -99,11 +99,14 @@ object AiResponseParser {
             answer.proposedAction?.let {
                 require(reply.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION) ||
                     reply.promptVersion == DIRECT_COOKING_PROMPT_VERSION)
-                require(it.type in setOf("START_TIMER", "CANCEL_TIMER", "NEXT_STEP", "PREVIOUS_STEP", "FINISH_COOKING"))
+                require(it.type in setOf("START_TIMER", "PAUSE_TIMER", "RESUME_TIMER", "CANCEL_TIMER",
+                    "NEXT_STEP", "PREVIOUS_STEP", "GO_TO_STEP", "RESTART_RECIPE", "FINISH_COOKING", "END_COOKING"))
                 require(it.stepId == stepId && question != null && it.quote.isNotBlank() &&
                     it.quote.length <= 200 && it.quote in question)
                 require(if (it.type == "START_TIMER") it.durationSeconds == null || it.durationSeconds in 1..14_400
                     else it.durationSeconds == null)
+                require(if (it.type == "GO_TO_STEP") it.targetStepNumber?.let { number -> number in 1..100 } == true
+                    else it.targetStepNumber == null)
             }
         }
     }
@@ -124,7 +127,7 @@ object AiResponseParser {
             is JsonPrimitive -> if (value != JsonNull) {
                 when (field) {
                     "schemaVersion", "inputRevision", "draftRevision", "contextGeneration", "minSeconds", "maxSeconds",
-                    "inputTokens", "outputTokens", "minutes", "durationSeconds" -> require(!value.isString && value.longOrNull != null)
+                    "inputTokens", "outputTokens", "minutes", "durationSeconds", "targetStepNumber" -> require(!value.isString && value.longOrNull != null)
                     "inclusive" -> require(!value.isString && value.booleanOrNull != null)
                     else -> require(value.isString)
                 }

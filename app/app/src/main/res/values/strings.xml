@@ -536,6 +536,9 @@
     <string name="cooking_start_timer">Start timer</string>
     <string name="cooking_confirm_timer_condition">Confirm timer condition</string>
     <string name="cooking_cancel_timer">Cancel timer</string>
+    <string name="cooking_pause_timer">Pause timer</string>
+    <string name="cooking_resume_timer">Resume timer</string>
+    <string name="cooking_timer_paused">Paused · resume with the remaining time</string>
     <string name="cooking_restart_timer">Restart timer</string>
     <string name="cooking_timer_waiting">Waiting for your confirmation</string>
     <string name="cooking_timer_counting">Counting down</string>

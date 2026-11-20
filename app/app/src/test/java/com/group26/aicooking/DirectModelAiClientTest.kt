@@ -38,8 +38,13 @@ class DirectModelAiClientTest {
             put("timerStatus", status); put("timerRemainingSeconds", remaining?.let(::JsonPrimitive) ?: JsonNull)
             put("currentStepId", fixture.context.stepId!!)
             putJsonArray("allowedActions") {
-                add(if (status == "ACTIVE") "CANCEL_TIMER" else "START_TIMER")
+                when (status) {
+                    "ACTIVE" -> { add("PAUSE_TIMER"); add("CANCEL_TIMER") }
+                    "PAUSED" -> { add("RESUME_TIMER"); add("CANCEL_TIMER") }
+                    else -> add("START_TIMER")
+                }
                 add("FINISH_COOKING")
+                add("GO_TO_STEP"); add("RESTART_RECIPE"); add("END_COOKING")
             }
         })
     }
@@ -284,13 +289,14 @@ class DirectModelAiClientTest {
         val request = original.copy(input = buildJsonObject {
             original.input.forEach { (key, value) -> put(key, value) }
             put("question", "Start a five minute timer")
-            putJsonArray("allowedActions") { add("START_TIMER"); add("FINISH_COOKING") }
+            putJsonArray("allowedActions") { add("START_TIMER"); add("FINISH_COOKING"); add("GO_TO_STEP"); add("RESTART_RECIPE"); add("END_COOKING") }
         })
         fun action(quote: String = "Start a five minute timer", seconds: Int = 300, step: String = "alpha-fixture-step") =
             buildJsonObject {
                 put("message", "The timer can start.")
                 putJsonObject("proposedAction") {
                     put("type", "START_TIMER"); put("stepId", step); put("quote", quote); put("durationSeconds", seconds)
+                    put("targetStepNumber", JsonNull)
                 }
             }
         val reply = directCookingReply(response(action()), request)

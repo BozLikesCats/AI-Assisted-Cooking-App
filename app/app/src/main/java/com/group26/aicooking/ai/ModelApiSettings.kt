@@ -7,7 +7,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 const val DEFAULT_MODEL_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/"
 const val DEFAULT_MODEL_NAME = "qwen3.8-flash"
 const val LEGACY_COOKING_PROMPT_VERSION = "alpha-direct-ask-v1"
-const val DIRECT_COOKING_PROMPT_VERSION = "alpha-direct-ask-v2"
+const val DIRECT_COOKING_PROMPT_VERSION = "alpha-direct-ask-v3"
 
 /** 临时凭据只驻留进程内存；普通字符串输出始终隐藏密钥。 */
 class ModelApiConfiguration(

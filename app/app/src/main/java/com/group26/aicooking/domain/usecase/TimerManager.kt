@@ -49,7 +49,7 @@ class TimerManager(
         val job: Job
         synchronized(lock) {
             if (!scope.isActive) return TimerStartResult.ScopeInactive
-            mutableState.value?.takeIf { it.status == TimerStatus.RUNNING }?.let {
+            mutableState.value?.takeIf { it.status == TimerStatus.RUNNING || it.status == TimerStatus.PAUSED }?.let {
                 return TimerStartResult.AlreadyRunning(it)
             }
 
@@ -82,21 +82,50 @@ class TimerManager(
         synchronized(lock) { activeTimer?.refresh?.trySend(Unit) }
     }
 
-    fun cancel(timerId: String): Boolean {
+    fun pause(timerId: String): Boolean {
         val job: Job
         synchronized(lock) {
             val active = activeTimer ?: return false
             val timer = mutableState.value ?: return false
             if (active.timerId != timerId || timer.status != TimerStatus.RUNNING) return false
-
             job = active.job
             activeTimer = null
-            mutableState.value = timer.copy(
-                remainingSeconds = remainingSeconds(active.deadlineMillis),
-                status = TimerStatus.CANCELLED,
-            )
+            mutableState.value = timer.copy(remainingSeconds = remainingSeconds(active.deadlineMillis), status = TimerStatus.PAUSED)
         }
         job.cancel()
+        return true
+    }
+
+    fun resume(timerId: String, onFinished: suspend (Timer) -> Unit): Boolean {
+        val job: Job
+        synchronized(lock) {
+            val timer = mutableState.value ?: return false
+            if (!scope.isActive || activeTimer != null || timer.timerId != timerId || timer.status != TimerStatus.PAUSED ||
+                timer.remainingSeconds <= 0) return false
+            val deadline = Math.addExact(nowMillis(), timer.remainingSeconds.toLong() * 1000L)
+            val refresh = Channel<Unit>(Channel.CONFLATED)
+            job = scope.launch(start = CoroutineStart.LAZY) { countDown(timerId, refresh, onFinished) }
+            val active = ActiveTimer(timerId, deadline, job, refresh)
+            activeTimer = active
+            mutableState.value = timer.copy(status = TimerStatus.RUNNING)
+            job.invokeOnCompletion { handleJobCompletion(active) }
+        }
+        job.start()
+        return true
+    }
+
+    fun cancel(timerId: String): Boolean {
+        val job: Job?
+        synchronized(lock) {
+            val timer = mutableState.value ?: return false
+            if (timer.timerId != timerId) return false
+            val active = activeTimer
+            if (timer.status != TimerStatus.RUNNING && timer.status != TimerStatus.PAUSED) return false
+            job = active?.job
+            activeTimer = null
+            mutableState.value = timer.copy(remainingSeconds = 0, status = TimerStatus.CANCELLED)
+        }
+        job?.cancel()
         return true
     }
 

@@ -68,6 +68,7 @@ data class CookingUiState(
     val confirmationDescription get() = if (pending == PendingCookingAction.START_TIMER)
         step?.startCondition.orEmpty() + " The countdown starts after you confirm."
         else if (timer?.status == TimerStatus.RUNNING) "Continuing will cancel the active timer."
+        else if (timer?.status == TimerStatus.PAUSED) "Continuing will cancel the paused timer."
         else "Your step changes only after you confirm."
     val confirmationPrompt get() = "$confirmationTitle $confirmationDescription Say yes or confirm to continue, or no or cancel to stay."
 }
@@ -80,6 +81,8 @@ sealed interface CookingEvent {
     data object Next : CookingEvent
     data object Previous : CookingEvent
     data object StartTimer : CookingEvent
+    data object PauseTimer : CookingEvent
+    data object ResumeTimer : CookingEvent
     data object CancelTimer : CookingEvent
     data object Confirm : CookingEvent
     data object Dismiss : CookingEvent
@@ -288,7 +291,7 @@ class CookingViewModel(
     }
 
     private fun cancelCurrentTimer() { state.value.timer?.let {
-        if (it.status == TimerStatus.RUNNING) memory?.action("TIMER_CANCELLED", it.stepId)
+        if (it.status == TimerStatus.RUNNING || it.status == TimerStatus.PAUSED) memory?.action("TIMER_CANCELLED", it.stepId)
         timers.cancel(it.timerId)
     } }
 
@@ -338,10 +341,12 @@ class CookingViewModel(
                 mutableState.update { it.copy(messages = (it.messages + ChatMessage(text)).takeLast(20)) }
                 if (spokenQuestion) offerSpeech(reply.requestId, text)
             } else {
-                sessionMemory.answer(answer.message, step.id)
-                mutableState.update { it.copy(messages = (it.messages + ChatMessage(answer.message,
-                    label = ai.label, textZh = answer.messageZh)).takeLast(20)) }
-                if (spokenQuestion && (action == null || action.type in setOf("START_TIMER", "CANCEL_TIMER")))
+                if (action?.type != "RESTART_RECIPE") {
+                    sessionMemory.answer(answer.message, step.id)
+                    mutableState.update { it.copy(messages = (it.messages + ChatMessage(answer.message,
+                        label = ai.label, textZh = answer.messageZh)).takeLast(20)) }
+                }
+                if (spokenQuestion && (action == null || action.type in setOf("START_TIMER", "PAUSE_TIMER", "RESUME_TIMER", "CANCEL_TIMER")))
                     offerSpeech(reply.requestId, answer.message)
             }
         }
@@ -355,9 +360,34 @@ class CookingViewModel(
             "PREVIOUS_STEP" -> executeAction(current, PendingCookingAction.PREVIOUS)
             "FINISH_COOKING" -> if (current.isLastStep) executeAction(current, PendingCookingAction.FINISH) else false
             "START_TIMER" -> executeAction(current, PendingCookingAction.START_TIMER, action.durationSeconds)
-            "CANCEL_TIMER" -> if (current.timer?.status == TimerStatus.RUNNING) {
+            "CANCEL_TIMER" -> if (current.timer?.status == TimerStatus.RUNNING || current.timer?.status == TimerStatus.PAUSED) {
                 onEvent(CookingEvent.CancelTimer); true
             } else false
+            "PAUSE_TIMER" -> current.timer?.takeIf { it.status == TimerStatus.RUNNING }?.let {
+                val paused = timers.pause(it.timerId)
+                if (paused) { memory?.action("TIMER_PAUSED", it.stepId); timers.state.value?.let(::publishTimer) }
+                paused
+            } ?: false
+            "RESUME_TIMER" -> current.timer?.takeIf { it.status == TimerStatus.PAUSED }?.let {
+                val resumed = timers.resume(it.timerId, ::publishTimer)
+                if (resumed) { memory?.action("TIMER_RESUMED", it.stepId); timers.state.value?.let(::publishTimer) }
+                resumed
+            } ?: false
+            "GO_TO_STEP" -> action.targetStepNumber?.let { number ->
+                if (number !in 1..(current.recipe?.steps?.size ?: 0) || number - 1 == current.stepIndex) false else {
+                    cancelCurrentTimer()
+                    memory?.action("STEP_CHANGED", current.step!!.id)
+                    changeContext(current.copy(stepIndex = number - 1, timer = null, messages = emptyList(), question = "", notice = null))
+                    true
+                }
+            } ?: false
+            "RESTART_RECIPE" -> if (current.preview != null) { onEvent(CookingEvent.Restart); true } else false
+            "END_COOKING" -> {
+                cancelCurrentTimer()
+                memory = null
+                changeContext(current.copy(completed = true, timer = null))
+                true
+            }
             else -> false
         }
     }
@@ -409,7 +439,13 @@ class CookingViewModel(
                 mutableState.value = current.copy(pending = PendingCookingAction.PREVIOUS, confirmationId = UUID.randomUUID().toString(), notice = null)
             CookingEvent.StartTimer -> if (canStartTimer(current) && current.pending == null)
                 mutableState.value = current.copy(pending = PendingCookingAction.START_TIMER, confirmationId = UUID.randomUUID().toString())
-            CookingEvent.CancelTimer -> if (current.timer?.status == TimerStatus.RUNNING) {
+            CookingEvent.PauseTimer -> current.timer?.takeIf { it.status == TimerStatus.RUNNING }?.let {
+                if (timers.pause(it.timerId)) { memory?.action("TIMER_PAUSED", it.stepId); timers.state.value?.let(::publishTimer) }
+            }
+            CookingEvent.ResumeTimer -> current.timer?.takeIf { it.status == TimerStatus.PAUSED }?.let {
+                if (timers.resume(it.timerId, ::publishTimer)) { memory?.action("TIMER_RESUMED", it.stepId); timers.state.value?.let(::publishTimer) }
+            }
+            CookingEvent.CancelTimer -> if (current.timer?.status == TimerStatus.RUNNING || current.timer?.status == TimerStatus.PAUSED) {
                 cancelCurrentTimer()
                 timers.state.value?.let(::publishTimer)
                 mutableState.update { it.copy(pending = null, confirmationId = null) }
@@ -429,6 +465,7 @@ class CookingViewModel(
 
     private fun canStartTimer(current: CookingUiState, durationSeconds: Int? = null) =
         current.sessionId != null && !current.completed && current.timer?.status != TimerStatus.RUNNING &&
+            current.timer?.status != TimerStatus.PAUSED &&
             (if (durationSeconds != null) durationSeconds in 1..14_400 else
                 (current.step?.timerSeconds ?: current.timer?.durationSeconds ?: 0) > 0 &&
                     (!current.step?.startCondition.isNullOrBlank() || current.timer != null))

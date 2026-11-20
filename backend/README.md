@@ -28,7 +28,7 @@ Each current prompt version also accepts the `-bilingual` suffix. Cooking answer
 
 | Route | Prompt version and response |
 | --- | --- |
-| `POST /v1/ai/askCooking` | Legacy `alpha-direct-ask-v1` and `cooking-session-v2` remain answer-only; `cooking-session-v3` can return one validated step or timer action. |
+| `POST /v1/ai/askCooking` | Legacy `alpha-direct-ask-v1` and `cooking-session-v2` remain answer-only; `cooking-session-v3` keeps its original step and timer actions. `cooking-session-v4` also supports pause/resume/cancel timer, jump to a numbered step, restart the recipe, and end the session. |
 | `POST /v1/ai/prepareChecklist` | `prep-checklist-v1`, `{"tasks": [...]}` derived from the reviewed title, ingredient amounts and steps. An empty task array is valid. Every suggestion must pass action, ingredient ID and exact step-quote checks. |
 | `POST /v1/ai/extractIngredients` | `recipe-discovery-v1`. The input is `{"description":"..."}`, up to 1,000 characters, with `context.inputRevision` captured by Android. The reply contains `ingredients` (name and exact quote), optional `timeLimit` (minutes, inclusive, quote), optional `cuisine` (name and quote), and `unapplied` (quotes for conditions the search could not apply). Optional fields are returned as `null` when absent. |
 | `POST /v1/ai/prepareRecipe` | `recipe-steps-v1`. Send the original `title`, `rawText` (up to 20,000 UTF-16 units), numbered `paragraphs` and `ingredients`. The context identifies the original source and draft revision. Returns `steps` and `checks`. Every step has a uniquely locatable quote in source order. |

@@ -250,12 +250,20 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
             TimerStatusCard(state.timer?.remainingSeconds ?: step.timerSeconds!!, when (state.timer?.status) {
                 null -> stringResource(R.string.cooking_timer_waiting)
                 TimerStatus.RUNNING -> stringResource(R.string.cooking_timer_counting)
+                TimerStatus.PAUSED -> stringResource(R.string.cooking_timer_paused)
                 TimerStatus.CANCELLED -> stringResource(R.string.cooking_timer_cancelled)
                 TimerStatus.FINISHED -> stringResource(R.string.cooking_timer_reached)
             }, finished = state.timer?.status == TimerStatus.FINISHED) {
                 when (state.timer?.status) {
                     null -> PrimaryAction(stringResource(R.string.cooking_confirm_timer_condition), { onEvent(CookingEvent.StartTimer) }, minHeight = 56.dp)
-                    TimerStatus.RUNNING -> SecondaryAction(stringResource(R.string.cooking_cancel_timer), { onEvent(CookingEvent.CancelTimer) })
+                    TimerStatus.RUNNING -> {
+                        SecondaryAction(stringResource(R.string.cooking_pause_timer), { onEvent(CookingEvent.PauseTimer) })
+                        SecondaryAction(stringResource(R.string.cooking_cancel_timer), { onEvent(CookingEvent.CancelTimer) })
+                    }
+                    TimerStatus.PAUSED -> {
+                        PrimaryAction(stringResource(R.string.cooking_resume_timer), { onEvent(CookingEvent.ResumeTimer) })
+                        SecondaryAction(stringResource(R.string.cooking_cancel_timer), { onEvent(CookingEvent.CancelTimer) })
+                    }
                     TimerStatus.CANCELLED -> PrimaryAction(stringResource(R.string.cooking_restart_timer), { onEvent(CookingEvent.StartTimer) })
                     TimerStatus.FINISHED -> {
                         Text(stringResource(R.string.cooking_timer_not_completion))

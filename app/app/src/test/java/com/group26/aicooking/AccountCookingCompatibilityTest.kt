@@ -27,7 +27,7 @@ class AccountCookingCompatibilityTest {
                     put("message", "We can continue."); put("messageZh", "可以继续下一步。")
                     putJsonObject("proposedAction") {
                         put("type", "NEXT_STEP"); put("stepId", "first")
-                        put("quote", "next step"); put("durationSeconds", JsonNull)
+                        put("quote", "next step"); put("durationSeconds", JsonNull); put("targetStepNumber", JsonNull)
                     }
                     putJsonArray("memoryQuotes") { }
                 }))

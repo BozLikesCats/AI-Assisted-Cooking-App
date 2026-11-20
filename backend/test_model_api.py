@@ -12,7 +12,7 @@ import uuid
 from fastapi.testclient import TestClient
 import httpx
 
-from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, ModelSettings, ModelStudio
+from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, CookingRequest, cooking_content, ModelSettings, ModelStudio
 from service import AI_LOG, Settings, create_app
 
 
@@ -130,6 +130,43 @@ class ModelApiTest(unittest.TestCase):
 
     def organize(self, headers, payload=None):
         return self.client.post(RECIPE_STEPS_PATH, headers=headers, json=recipe_steps() if payload is None else payload)
+
+    def test_extended_cooking_actions_validate_targets_and_timer_states(self):
+        payload = question(promptVersion="cooking-session-v4")
+        payload["input"].update({
+            "question": "Go to step two", "steps": [
+                {"id": "first", "instruction": "Toast the bread."},
+                {"id": "second", "instruction": "Serve the bread."}],
+            "currentStepNumber": 1, "currentStepId": "first",
+            "allowedActions": ["START_TIMER", "NEXT_STEP", "GO_TO_STEP", "RESTART_RECIPE", "END_COOKING"],
+        })
+        request = CookingRequest.model_validate(payload)
+        action = {"type": "GO_TO_STEP", "stepId": "first", "quote": "Go to step two",
+                  "durationSeconds": None, "targetStepNumber": 2}
+        self.assertEqual(action, cooking_content({"message": "Moving to step two.",
+            "proposedAction": action, "memoryQuotes": []}, request)["proposedAction"])
+        for invalid in (action | {"targetStepNumber": 3}, action | {"targetStepNumber": 1},
+                        action | {"targetStepNumber": True}, action | {"durationSeconds": 3},
+                        action | {"quote": "an earlier request"}):
+            with self.assertRaises(ValueError):
+                cooking_content({"message": "No change.", "proposedAction": invalid,
+                                 "memoryQuotes": []}, request)
+        payload["input"].update({"question": "Pause the timer", "timerStatus": "ACTIVE",
+            "timerSeconds": 300, "timerRemainingSeconds": 200,
+            "startCondition": "Started at the user's request.",
+            "allowedActions": ["PAUSE_TIMER", "CANCEL_TIMER", "NEXT_STEP", "GO_TO_STEP",
+                               "RESTART_RECIPE", "END_COOKING"]})
+        active = CookingRequest.model_validate(payload)
+        pause = action | {"type": "PAUSE_TIMER", "quote": "Pause the timer", "targetStepNumber": None}
+        self.assertEqual(pause, cooking_content({"message": "Pausing.", "proposedAction": pause,
+            "memoryQuotes": []}, active)["proposedAction"])
+        payload["input"].update({"question": "Resume the timer", "timerStatus": "PAUSED",
+            "allowedActions": ["RESUME_TIMER", "CANCEL_TIMER", "NEXT_STEP", "GO_TO_STEP",
+                               "RESTART_RECIPE", "END_COOKING"]})
+        paused = CookingRequest.model_validate(payload)
+        resume = pause | {"type": "RESUME_TIMER", "quote": "Resume the timer"}
+        self.assertEqual(resume, cooking_content({"message": "Resuming.", "proposedAction": resume,
+            "memoryQuotes": []}, paused)["proposedAction"])
 
     def test_bilingual_cooking_and_discovery_keep_one_provider_attempt_each(self):
         payload = question(promptVersion="alpha-direct-ask-v1-bilingual")

@@ -531,6 +531,9 @@
     <string name="cooking_start_timer">开始计时</string>
     <string name="cooking_confirm_timer_condition">确认计时开始条件</string>
     <string name="cooking_cancel_timer">取消计时</string>
+    <string name="cooking_pause_timer">暂停计时</string>
+    <string name="cooking_resume_timer">继续计时</string>
+    <string name="cooking_timer_paused">已暂停 · 继续时使用剩余时间</string>
     <string name="cooking_restart_timer">重新计时</string>
     <string name="cooking_timer_waiting">等待你确认</string>
     <string name="cooking_timer_counting">正在倒计时</string>

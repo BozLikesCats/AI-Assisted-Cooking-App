@@ -17,7 +17,7 @@ object CookingPromptBuilder {
             put("currentInstruction", step.instruction)
             put("timerStatus", when (timer?.status) {
                 null -> "WAITING"; TimerStatus.RUNNING -> "ACTIVE"
-                TimerStatus.FINISHED -> "FINISHED"; TimerStatus.CANCELLED -> "CANCELLED"
+                TimerStatus.PAUSED -> "PAUSED"; TimerStatus.FINISHED -> "FINISHED"; TimerStatus.CANCELLED -> "CANCELLED"
             })
             put("timerIsDemonstration", false)
             put("timerRemainingSeconds", timer?.remainingSeconds?.let(::JsonPrimitive) ?: JsonNull)
@@ -27,9 +27,16 @@ object CookingPromptBuilder {
             if (withActions) {
                 put("currentStepId", step.id)
                 putJsonArray("allowedActions") {
-                    add("START_TIMER".takeIf { timer?.status != TimerStatus.RUNNING } ?: "CANCEL_TIMER")
+                    when (timer?.status) {
+                        TimerStatus.RUNNING -> { add("PAUSE_TIMER"); add("CANCEL_TIMER") }
+                        TimerStatus.PAUSED -> { add("RESUME_TIMER"); add("CANCEL_TIMER") }
+                        else -> add("START_TIMER")
+                    }
                     if (stepIndex > 0) add("PREVIOUS_STEP")
                     add(if (stepIndex == recipe.steps.lastIndex) "FINISH_COOKING" else "NEXT_STEP")
+                    add("GO_TO_STEP")
+                    add("RESTART_RECIPE")
+                    add("END_COOKING")
                 }
             }
             putJsonArray("ingredients") { recipe.ingredients.forEach {

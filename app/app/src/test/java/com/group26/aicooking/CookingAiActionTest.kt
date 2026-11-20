@@ -40,6 +40,11 @@ class CookingAiActionTest {
                 "start a five minute timer" -> "START_TIMER"
                 "restart timer" -> "START_TIMER"
                 "stop the timer" -> "CANCEL_TIMER"
+                "pause the timer" -> "PAUSE_TIMER"
+                "resume the timer" -> "RESUME_TIMER"
+                "go to step two" -> "GO_TO_STEP"
+                "restart the recipe" -> "RESTART_RECIPE"
+                "end cooking" -> "END_COOKING"
                 else -> null
             }
             return AiReply(1, request.requestId, request.operation, request.promptVersion, request.context,
@@ -50,6 +55,7 @@ class CookingAiActionTest {
                         put("stepId", request.context.stepId!!)
                         put("quote", question)
                         put("durationSeconds", if (question == "start a five minute timer") JsonPrimitive(300) else JsonNull)
+                        put("targetStepNumber", if (type == "GO_TO_STEP") JsonPrimitive(2) else JsonNull)
                     }
                     putJsonArray("memoryQuotes") { }
                 })
@@ -108,6 +114,40 @@ class CookingAiActionTest {
         ask(vm, "restart timer"); runCurrent()
         assertEquals(300, vm.state.value.timer!!.durationSeconds)
         assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
+    }
+
+    @Test fun pauseResumeAndCancelHaveDifferentTimerEffects() = runTest(dispatcher) {
+        val vm = cooking()
+        ask(vm, "start a five minute timer"); runCurrent()
+        advanceTimeBy(1000); runCurrent()
+        ask(vm, "pause the timer"); runCurrent()
+        assertEquals(TimerStatus.PAUSED, vm.state.value.timer!!.status)
+        val remaining = vm.state.value.timer!!.remainingSeconds
+        advanceTimeBy(5000); runCurrent()
+        assertEquals(remaining, vm.state.value.timer!!.remainingSeconds)
+        ask(vm, "resume the timer"); runCurrent()
+        assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
+        assertEquals(remaining, vm.state.value.timer!!.remainingSeconds)
+        ask(vm, "stop the timer"); runCurrent()
+        assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
+        assertEquals(0, vm.state.value.timer!!.remainingSeconds)
+        ask(vm, "resume the timer"); runCurrent()
+        assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
+    }
+
+    @Test fun goToStepRestartAndEndChangeTheActiveSession() = runTest(dispatcher) {
+        val vm = cooking()
+        val firstSession = vm.state.value.sessionId
+        ask(vm, "go to step two"); runCurrent()
+        assertEquals(1, vm.state.value.stepIndex)
+        assertEquals(firstSession, vm.state.value.sessionId)
+        ask(vm, "restart the recipe"); runCurrent()
+        assertEquals(0, vm.state.value.stepIndex)
+        assertNotEquals(firstSession, vm.state.value.sessionId)
+        assertTrue(vm.state.value.messages.isEmpty())
+        ask(vm, "end cooking"); runCurrent()
+        assertTrue(vm.state.value.completed)
+        assertNull(vm.state.value.timer)
     }
 
     @Test fun lateAiInstructionCannotChangeANewerStep() = runTest(dispatcher) {

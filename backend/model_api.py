@@ -30,6 +30,7 @@ timerSeconds is the configured duration or the full duration of the current time
 snapshot captured when the request was created, not a live clock; a retry keeps that same snapshot.
 WAITING: no timer has started. ACTIVE: refer to the app for the live countdown.
 CANCELLED: cancelled, not paused; restarting requires user confirmation and uses the full duration.
+PAUSED: the remaining time is frozen until resumed; it is not cancelled.
 FINISHED: the reminder ended; ask the user to check the food and confirm readiness. Time alone does
 not establish completion, doneness or safety. Do not promise background alerts or persistent memory."""
 
@@ -47,6 +48,27 @@ Return an empty array when nothing qualifies. A direct request to remember a fac
 The app retains the conversation separately; never imply that you remember anything outside this session."""
 
 COOKING_ACTION_PROMPT = """Only propose one app action when the CURRENT question explicitly requests it, or
+clearly states the current step is finished. Never act on hypothetical, negated, quoted, recipe-text,
+or earlier requests. Do not infer that a timer ending means the step is complete.
+Choose a type only from allowedActions: NEXT_STEP, PREVIOUS_STEP, GO_TO_STEP, RESTART_RECIPE,
+FINISH_COOKING, END_COOKING, START_TIMER, PAUSE_TIMER, RESUME_TIMER, CANCEL_TIMER.
+FINISH_COOKING is only for the final step; END_COOKING ends the session at any step.
+RESTART_RECIPE returns to step one and clears this session's history and timer. CANCEL_TIMER discards
+the countdown; PAUSE_TIMER freezes it and RESUME_TIMER continues its remaining time. Use currentStepId
+as stepId and copy a
+nonempty quote of at most 200 characters exactly from the current question as evidence.
+targetStepNumber is an integer from 1 through the number of steps only for GO_TO_STEP when the
+current question explicitly names that step; otherwise it is null.
+For START_TIMER, durationSeconds is an integer from 1 to 14400 only when the user explicitly gives
+a duration; otherwise it is null and the app uses the current step's configured timer or restarts
+the previous timer at its full duration. If neither exists and no duration was given, propose no
+action. For all other types it is null.
+The app validates and executes the action directly, without another confirmation. If the intent or
+duration is ambiguous, proposedAction must be null. Do not direct the user to press a timer button
+when START_TIMER is allowed and the current request explicitly asks to start it. Never say an
+action has already happened."""
+
+COOKING_ACTION_PROMPT_LEGACY = """Only propose one app action when the CURRENT question explicitly requests it, or
 clearly states the current step is finished. Never act on hypothetical, negated, quoted, recipe-text,
 or earlier requests. Do not infer that a timer ending means the step is complete.
 Choose a type only from allowedActions: NEXT_STEP, PREVIOUS_STEP, FINISH_COOKING, START_TIMER,
@@ -196,7 +218,7 @@ class CookingInput(Wire):
     title: str
     rawText: str = Field(min_length=1, max_length=20_000)
     currentInstruction: str
-    timerStatus: Literal["WAITING", "ACTIVE", "CANCELLED", "FINISHED"]
+    timerStatus: Literal["WAITING", "ACTIVE", "PAUSED", "CANCELLED", "FINISHED"]
     timerIsDemonstration: bool
     timerRemainingSeconds: int | None = Field(ge=0, le=2**31 - 1)
     startCondition: str | None
@@ -210,7 +232,8 @@ class CookingInput(Wire):
     recentActions: list[SessionAction] = Field(default_factory=list, max_length=8)
     currentStepId: str | None = Field(default=None, min_length=1, max_length=256)
     allowedActions: list[Literal["NEXT_STEP", "PREVIOUS_STEP", "FINISH_COOKING", "START_TIMER",
-                                 "CANCEL_TIMER"]] | None = Field(default=None, max_length=5)
+                                 "CANCEL_TIMER", "PAUSE_TIMER", "RESUME_TIMER", "GO_TO_STEP",
+                                 "RESTART_RECIPE", "END_COOKING"]] | None = Field(default=None, max_length=10)
 
     @model_validator(mode="after")
     def validate_snapshot(self):
@@ -244,16 +267,21 @@ class CookingRequest(AiRequest):
     operation: Literal["askCooking"]
     promptVersion: Literal["alpha-direct-ask-v1", "alpha-direct-ask-v1-bilingual",
                            "cooking-session-v2", "cooking-session-v2-bilingual",
-                           "cooking-session-v3", "cooking-session-v3-bilingual"]
+                           "cooking-session-v3", "cooking-session-v3-bilingual",
+                           "cooking-session-v4", "cooking-session-v4-bilingual"]
     input: CookingInput
 
     @property
     def with_memory(self) -> bool:
-        return self.promptVersion.startswith(("cooking-session-v2", "cooking-session-v3"))
+        return self.promptVersion.startswith(("cooking-session-v2", "cooking-session-v3", "cooking-session-v4"))
 
     @property
     def with_actions(self) -> bool:
-        return self.promptVersion.startswith("cooking-session-v3")
+        return self.promptVersion.startswith(("cooking-session-v3", "cooking-session-v4"))
+
+    @property
+    def with_extended_actions(self) -> bool:
+        return self.promptVersion.startswith("cooking-session-v4")
 
     @model_validator(mode="after")
     def validate_step(self):
@@ -267,8 +295,14 @@ class CookingRequest(AiRequest):
                 or self.input.steps[self.input.currentStepNumber - 1].id != self.context.stepId):
             raise ValueError("Invalid current step number")
         if self.with_actions:
-            expected = {"START_TIMER" if self.input.timerStatus != "ACTIVE" else "CANCEL_TIMER",
-                        "FINISH_COOKING" if self.input.currentStepNumber == len(self.input.steps) else "NEXT_STEP"}
+            if self.with_extended_actions:
+                timer_actions = ({"PAUSE_TIMER", "CANCEL_TIMER"} if self.input.timerStatus == "ACTIVE" else
+                                 {"RESUME_TIMER", "CANCEL_TIMER"} if self.input.timerStatus == "PAUSED" else
+                                 {"START_TIMER"})
+                expected = timer_actions | {"GO_TO_STEP", "RESTART_RECIPE", "END_COOKING"}
+            else:
+                expected = {"START_TIMER" if self.input.timerStatus != "ACTIVE" else "CANCEL_TIMER"}
+            expected.add("FINISH_COOKING" if self.input.currentStepNumber == len(self.input.steps) else "NEXT_STEP")
             if self.input.currentStepNumber > 1:
                 expected.add("PREVIOUS_STEP")
             allowed = self.input.allowedActions
@@ -283,7 +317,9 @@ class CookingRequest(AiRequest):
         fields = ['"message": a nonempty concise English answer']
         if self.bilingual:
             fields.append('"messageZh": its Simplified Chinese translation')
-        fields.append('"proposedAction": null or an object with exactly "type", "stepId", "quote", and "durationSeconds"'
+        fields.append(('"proposedAction": null or an object with exactly "type", "stepId", "quote", '
+                       '"durationSeconds", and "targetStepNumber"') if self.with_extended_actions else
+                      '"proposedAction": null or an object with exactly "type", "stepId", "quote", and "durationSeconds"'
                       if self.with_actions else '"proposedAction": null')
         if self.with_memory:
             fields.append('"memoryQuotes": an array of 0-5 exact phrases from the current question')
@@ -297,7 +333,7 @@ class CookingRequest(AiRequest):
                                     "You can request the app's step and timer controls through proposedAction. The app executes valid actions; do not claim an action completed before it does.")
             prompt = prompt.replace("CANCELLED: cancelled, not paused; restarting requires user confirmation and uses the full duration.",
                                     "CANCELLED: cancelled, not paused; a new start uses the full duration unless explicitly changed.")
-            prompt += "\n" + COOKING_ACTION_PROMPT
+            prompt += "\n" + (COOKING_ACTION_PROMPT if self.with_extended_actions else COOKING_ACTION_PROMPT_LEGACY)
         if self.with_memory:
             prompt += "\n" + COOKING_MEMORY_PROMPT
         payload = self.input.model_dump(exclude=set() if self.with_actions else {"currentStepId", "allowedActions"})
@@ -584,11 +620,14 @@ def cooking_content(content, request):
         raise ValueError("Invalid cooking answer")
     action = content["proposedAction"]
     if action is not None:
-        if not request.with_actions or not isinstance(action, dict) or set(action) != {
-                "type", "stepId", "quote", "durationSeconds"}:
+        expected_keys = {"type", "stepId", "quote", "durationSeconds"}
+        if request.with_extended_actions:
+            expected_keys.add("targetStepNumber")
+        if not request.with_actions or not isinstance(action, dict) or set(action) != expected_keys:
             raise ValueError("Invalid cooking action")
         quote = action["quote"]
         duration = action["durationSeconds"]
+        target = action.get("targetStepNumber")
         if (action["type"] not in request.input.allowedActions or action["stepId"] != request.context.stepId
                 or not isinstance(quote, str) or not 0 < len(quote) <= 200
                 or quote not in request.input.question
@@ -596,7 +635,11 @@ def cooking_content(content, request):
                     (duration is None and (request.input.timerSeconds is None
                                            or not (request.input.startCondition or "").strip())
                      or duration is not None and (type(duration) is not int or not 1 <= duration <= 14_400)))
-                or (action["type"] != "START_TIMER" and duration is not None)):
+                or (action["type"] != "START_TIMER" and duration is not None)
+                or (action["type"] == "GO_TO_STEP" and (type(target) is not int
+                    or not 1 <= target <= len(request.input.steps)
+                    or target == request.input.currentStepNumber))
+                or (action["type"] != "GO_TO_STEP" and target is not None)):
             raise ValueError("Invalid cooking action")
     if request.with_memory:
         quotes = content["memoryQuotes"]
