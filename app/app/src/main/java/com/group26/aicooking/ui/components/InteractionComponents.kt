@@ -54,14 +54,15 @@ fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
 
 @Composable
 fun IngredientTag(ingredient: String, onRemove: () -> Unit) {
-    InputChip(true, onRemove, label = { Text(ingredient) },
+    val name = catalogLabel(ingredient)
+    InputChip(true, onRemove, label = { Text(name) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("ingredient-$ingredient"),
         shape = MaterialTheme.shapes.medium,
         colors = InputChipDefaults.inputChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
             selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer),
         border = null,
-        trailingIcon = { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.ui_remove, ingredient), modifier = Modifier.size(18.dp)) })
+        trailingIcon = { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.ui_remove, name), modifier = Modifier.size(18.dp)) })
 }
 
 @Composable

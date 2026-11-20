@@ -9,7 +9,6 @@ import java.util.UUID
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.usecase.*
-import com.group26.aicooking.ui.preferences.unappliedDescriptions
 import com.group26.aicooking.ui.recipe.AssessedRecipeDetail
 import com.group26.aicooking.data.remote.themealdb.VerifiedRecipeData
 import kotlinx.coroutines.Job
@@ -26,11 +25,16 @@ const val MAX_INGREDIENTS = 12
 
 enum class IngredientSearchOrigin { MANUAL, DISCOVERY }
 
+sealed interface IngredientMessage {
+    data class Text(val value: String) : IngredientMessage
+    data class CuisineConflict(val cuisine: String, val supportedByCatalogue: Boolean) : IngredientMessage
+}
+
 data class IngredientsUiState(
     val input: String = "",
     val ingredients: List<String> = emptyList(),
     val results: List<MissingIngredientMatch>? = null,
-    val message: String? = null,
+    val message: IngredientMessage? = null,
     val description: String = "",
     val inputRevision: Long = 0,
     val candidates: IngredientCandidateDraft? = null,
@@ -55,12 +59,10 @@ data class IngredientsUiState(
 ) {
     val candidateLimit get() = if (catalogDescription == null) 60 else Int.MAX_VALUE
     val pendingCount get() = (minOf(totalCandidateCount, candidateLimit) - evaluatedCount).coerceAtLeast(0)
-    val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
 }
 
 data class IngredientSearchConditions(val minutes: Int? = null, val inclusive: Boolean = true, val cuisine: String? = null) {
     val lastAllowedMinute get() = minutes?.let { if (inclusive) it else it - 1 }
-    val timeLabel get() = minutes?.let { if (inclusive) "At most $it min" else "Under $it min" }
     val active get() = minutes != null || cuisine != null
 }
 
@@ -101,7 +103,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     fun onPreferencesSaved(preferences: UserPreferences) {
         val before = searchKey()
         mutableState.update { it.copy(savedPreferences = preferences) }
-        if (before != searchKey()) invalidateResults("Preferences changed. Your ingredients are kept. Tap Find recipes to apply.")
+        if (before != searchKey()) invalidateResults(IngredientMessage.Text("Preferences changed. Your ingredients are kept. Tap Find recipes to apply."))
     }
     private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>, val requestedCuisine: String?)
     private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
@@ -124,7 +126,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         if (key != searchKey()) throw CancellationException("Ingredients or preferences changed")
     }
 
-    private fun invalidateResults(message: String? = null) {
+    private fun invalidateResults(message: IngredientMessage? = null) {
         searchJob?.cancel()
         completedKey = null
         if (pool?.key != searchKey().candidates) { pool = null; details.clear() }
@@ -171,12 +173,12 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         mutableState.update { it.copy(searchOrigin = origin) }
         if (searchJob?.isActive == true) return
         if (state.value.ingredients.isEmpty()) {
-            invalidateResults("Add at least one ingredient first."); return
+            invalidateResults(IngredientMessage.Text("Add at least one ingredient first.")); return
         }
         val key = searchKey()
         val earliest = preferenceTimeRange(key.time)?.first ?: 1
         if (key.lastAllowedMinute != null && key.lastAllowedMinute < earliest) {
-            invalidateResults("This time limit does not fit your saved time preference. Adjust or clear this search's conditions.")
+            invalidateResults(IngredientMessage.Text("This time limit does not fit your saved time preference. Adjust or clear this search's conditions."))
             return
         }
         if (!refresh && completedKey == key) return
@@ -200,9 +202,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                         if (requested == null) saved else {
                             val canonical = resolveCuisines(setOf(requested), areas).applied.singleOrNull()
                             if (canonical == null || (selected.isNotEmpty() && canonical !in saved.applied)) {
-                                val reason = if (canonical == null) "$requested is unavailable in the recipe catalogue."
-                                    else "$canonical does not match your saved cuisines."
-                                invalidateResults("$reason Adjust or clear this search's conditions.")
+                                invalidateResults(IngredientMessage.CuisineConflict(canonical ?: requested, supportedByCatalogue = canonical != null))
                                 return@launch
                             }
                             CuisineSelection(listOf(canonical), saved.unsupported)
@@ -358,13 +358,14 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                 if (state.value.batchError != null) continueChecking() else find(state.value.searchOrigin, refresh = true)
             }
         }
-        if (before != searchKey()) invalidateResults(if (state.value.ingredients.isEmpty()) "Add at least one ingredient first." else null)
+        if (before != searchKey()) invalidateResults(
+            if (state.value.ingredients.isEmpty()) IngredientMessage.Text("Add at least one ingredient first.") else null)
     }
 
     private fun extract() {
         val snapshot = state.value
         if (snapshot.description.isBlank() || snapshot.description.length > 1000) {
-            mutableState.update { it.copy(message = "Describe ingredients in 1–1000 characters. Input is not truncated.") }; return
+            mutableState.update { it.copy(message = IngredientMessage.Text("Describe ingredients in 1–1000 characters. Input is not truncated.")) }; return
         }
         val request = AiRequest(operation = "extractIngredients", promptVersion = ai.ingredientPromptVersion,
             context = AiContext(inputRevision = snapshot.inputRevision), input = buildJsonObject {
@@ -377,7 +378,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             val items = discovery?.ingredients ?: AiResponseParser.ingredients(reply, snapshot.description).ingredients
             mutableState.update { it.copy(
                 candidates = IngredientCandidateDraft(UUID.randomUUID().toString(), 0, snapshot.inputRevision, items, discovery),
-                message = if (items.isEmpty()) "No ingredients extracted. Edit your description or add manually." else null)
+                message = if (items.isEmpty()) IngredientMessage.Text("No ingredients extracted. Edit your description or add manually.") else null)
             }
         }
     }
@@ -410,7 +411,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             else -> null
         }
         if (error != null) {
-            mutableState.value = current.copy(message = error)
+            mutableState.value = current.copy(message = IngredientMessage.Text(error))
             return
         }
         task.invalidate()
@@ -431,10 +432,10 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private fun add(value: String) = mutableState.update { state ->
         val ingredient = localizedIngredientKey(value)
         when {
-            ingredient.isBlank() -> state.copy(message = "Enter an ingredient before adding it.")
-            ingredient.length > 40 -> state.copy(message = "Use a short ingredient name, up to 40 characters.")
-            ingredient in state.ingredients -> state.copy(input = "", message = "That ingredient is already in your list.")
-            state.ingredients.size >= MAX_INGREDIENTS -> state.copy(message = "You can add up to $MAX_INGREDIENTS ingredients.")
+            ingredient.isBlank() -> state.copy(message = IngredientMessage.Text("Enter an ingredient before adding it."))
+            ingredient.length > 40 -> state.copy(message = IngredientMessage.Text("Use a short ingredient name, up to 40 characters."))
+            ingredient in state.ingredients -> state.copy(input = "", message = IngredientMessage.Text("That ingredient is already in your list."))
+            state.ingredients.size >= MAX_INGREDIENTS -> state.copy(message = IngredientMessage.Text("You can add up to $MAX_INGREDIENTS ingredients."))
             else -> state.copy(input = "", ingredients = state.ingredients + ingredient, message = null)
         }
     }

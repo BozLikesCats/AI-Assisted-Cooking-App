@@ -33,13 +33,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** 页面持有音频与权限回调；固定区、列表和弹窗仅展示操作。 */
 class CookingVoiceUi(val state: VoiceState, val notice: String?, val active: Boolean,
     val canListen: Boolean, val canRead: Boolean, val canConfirm: Boolean,
-    val listen: () -> Unit, val confirm: () -> Unit, val read: (String) -> Unit, val stop: () -> Unit)
+    val listen: () -> Unit, val confirm: () -> Unit, val read: (VoiceUtterance) -> Unit,
+    val finishListening: () -> Unit, val stop: () -> Unit)
 
 @Composable
 fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencies,
     hasPermission: (() -> Boolean)? = null, onQuestionSubmitted: () -> Unit = {}): CookingVoiceUi {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val voiceLanguage = appVoiceLanguage()
+    val currentLanguage by rememberUpdatedState(voiceLanguage)
     var voice by remember(dependencies, lifecycle) { mutableStateOf<VoiceController?>(null) }
     val idle = remember { MutableStateFlow(VoiceState()) }
     val deviceState by (voice?.state ?: idle).collectAsStateWithLifecycle()
@@ -71,8 +74,9 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
         val controller = voice ?: return
         startedRound = round.id
         cooking.onVoiceListening(round)
-        controller.listen { text ->
-            if (resumed() && cooking.isVoiceRoundCurrent(round)) {
+        val language = currentLanguage
+        controller.listen(language) { text ->
+            if (language == currentLanguage && resumed() && cooking.isVoiceRoundCurrent(round)) {
                 val result = cooking.submitVoiceTranscript(round, text)
                 syncStop()
                 notice = when (result) {
@@ -110,6 +114,13 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
         startedRound = null; notice = null
         voice?.close(); voice = null
     })
+    DisposableEffect(voiceLanguage) {
+        onDispose {
+            if (startedRound != null || voice?.state?.value?.speaking == true || cooking.voiceState.value.speech != null) {
+                cooking.stopVoice(); syncStop()
+            }
+        }
+    }
     // 自动确认暂停即失效，恢复页面时不补播或续听。
     DisposableEffect(lifecycle, cooking) {
         val observer = LifecycleEventObserver { _, event ->
@@ -122,35 +133,41 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(audio.revision, audio.speech?.id, ai.running, voice) {
-        syncStop()
-        if (resumed() && voice != null && !cooking.aiState.value.running) {
-            cooking.voiceState.value.speech?.let { pending ->
-                cooking.takeSpeech(pending.id)?.let { speech ->
-                    val controller = voice ?: return@let
-                    notice = null
-                    confirmationSpeech = speech.purpose == CookingSpeechPurpose.CONFIRMATION
-                    controller.speak(speech.text, finished@{ outcome ->
-                        if (!resumed() || voice !== controller || !cooking.isSpeechCurrent(speech)) return@finished
-                        confirmationSpeech = false
-                        if (speech.purpose == CookingSpeechPurpose.CONFIRMATION && outcome == SpeechOutcome.COMPLETED && !permitted()) {
-                            cooking.voiceFailed("Microphone permission is unavailable. Use the confirmation buttons.")
-                            syncStop()
-                        } else cooking.onSpeechFinished(speech, outcome)?.let { round ->
-                            syncStop()
-                            listen(round)
-                        }
-                    })
-                }
-            }
-        }
+    val pendingPlayback = audio.speech?.let { speech ->
+        val chinese = speech.textZh ?: appLabel(speech.text).takeIf { it != speech.text }
+        speech.id to voiceLanguage.utterance(speech.text, chinese)
     }
-    // 无最终文本的识别错误也需释放轮次，同时保留具体错误信息。
+    LaunchedEffect(audio.revision, pendingPlayback, ai.running, voice, voiceLanguage) {
+        syncStop()
+        if (!resumed() || cooking.aiState.value.running) return@LaunchedEffect
+        val controller = voice ?: return@LaunchedEffect
+        val (id, utterance) = pendingPlayback ?: return@LaunchedEffect
+        val speech = cooking.takeSpeech(id) ?: return@LaunchedEffect
+        notice = null
+        confirmationSpeech = speech.purpose == CookingSpeechPurpose.CONFIRMATION
+        controller.speak(utterance, finished@{ outcome ->
+            if (voiceLanguage != currentLanguage || !resumed() || voice !== controller || !cooking.isSpeechCurrent(speech)) return@finished
+            confirmationSpeech = false
+            if (speech.purpose == CookingSpeechPurpose.CONFIRMATION && outcome == SpeechOutcome.COMPLETED && !permitted()) {
+                cooking.voiceFailed("Microphone permission is unavailable. Use the confirmation buttons.")
+                syncStop()
+            } else cooking.onSpeechFinished(speech, outcome)?.let { round ->
+                syncStop()
+                listen(round)
+            }
+        })
+    }
+    // 转写开始后由控制器等待结果；无最终文本的错误也要释放当前轮次。
     LaunchedEffect(deviceState, audio.round?.id, pendingPermission) {
-        val round = cooking.voiceState.value.round
-        if (round != null && startedRound == round.id && pendingPermission == null && !deviceState.listening) {
-            val error = voice?.state?.value?.takeUnless { it.listening }?.status
-            if (error != null) { cooking.stopVoice(); syncStop(); notice = error }
+        val round = cooking.voiceState.value.round ?: return@LaunchedEffect
+        if (startedRound != round.id || pendingPermission != null) return@LaunchedEffect
+        val current = voice?.state?.value ?: return@LaunchedEffect
+        if (current.processing) {
+            cooking.onVoiceProcessing(round)
+        } else if (!current.listening) {
+            cooking.stopVoice()
+            syncStop()
+            notice = current.status
         }
     }
     val stop = { cooking.stopVoice(); syncStop(); notice = null }
@@ -164,23 +181,31 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
             else { pendingPermission = it; permission.launch(Manifest.permission.RECORD_AUDIO) }
         }
     }
+    fun finishListening() {
+        val controller = voice ?: return
+        val round = cooking.voiceState.value.round ?: return
+        if (!resumed() || startedRound != round.id || !cooking.isVoiceRoundCurrent(round) ||
+            !controller.state.value.listening) return
+        cooking.onVoiceProcessing(round)
+        controller.finishListening()
+    }
     return CookingVoiceUi(deviceState, notice ?: business.notice, deviceState.listening || deviceState.speaking ||
         pendingPermission?.let(cooking::isVoiceRoundCurrent) == true,
         voice != null && !ai.running && business.pending == null && !business.completed && audio.round == null && pendingPermission == null,
         voice != null && !ai.running && business.pending == null && !business.completed && pendingPermission == null,
         voice != null && !ai.running && business.hasStepConfirmation && !business.completed && audio.round == null && pendingPermission == null,
-        listen = { start(false) }, confirm = { start(true) }, read = { text ->
-            if (text.isNotBlank() && resumed() && cooking.prepareManualSpeech()) {
-                notice = null; syncStop(); voice?.speak(text)
+        listen = { start(false) }, confirm = { start(true) }, read = { utterance ->
+            if (utterance.text.isNotBlank() && resumed() && cooking.prepareManualSpeech()) {
+                notice = null; syncStop(); voice?.speak(utterance)
             }
-        }, stop = stop)
+        }, finishListening = ::finishListening, stop = stop)
 }
 
 @Composable
-fun CookingVoiceControls(ui: CookingVoiceUi, utterances: List<Pair<String, String>>, rejectedTranscript: String?,
+fun CookingVoiceControls(ui: CookingVoiceUi, utterances: List<Pair<String, VoiceUtterance>>, rejectedTranscript: String?,
     showStatus: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (utterances.any { it.second.isNotBlank() }) VoiceReadMenu(utterances, ui.canRead, ui.read)
+        if (utterances.any { it.second.text.isNotBlank() }) VoiceReadMenu(utterances, ui.canRead, ui.read)
         if (showStatus) Text(appLabel(ui.notice ?: ui.state.status),
             Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -201,11 +226,20 @@ fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullS
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ focus.clearFocus(); if (confirmation) ui.confirm() else ui.listen() },
-                Modifier.heightIn(min = 48.dp).testTag(if (confirmation) "voice-confirm-listen" else "voice-listen"),
-                enabled = if (confirmation) ui.canConfirm else ui.canListen,
-                shape = MaterialTheme.shapes.medium) { Text(stringResource(if (confirmation) R.string.voice_confirm else R.string.voice_use)) }
-            if (ui.active) TextButton(ui.stop, Modifier.heightIn(min = 48.dp).testTag("voice-stop")) { Text(stringResource(R.string.voice_stop)) }
+            if (ui.state.listening) {
+                if (!ui.state.processing) {
+                    OutlinedButton(ui.finishListening, Modifier.heightIn(min = 48.dp).testTag("voice-finish"),
+                        shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.voice_finish_recording)) }
+                }
+            } else {
+                OutlinedButton({ focus.clearFocus(); if (confirmation) ui.confirm() else ui.listen() },
+                    Modifier.heightIn(min = 48.dp).testTag(if (confirmation) "voice-confirm-listen" else "voice-listen"),
+                    enabled = if (confirmation) ui.canConfirm else ui.canListen,
+                    shape = MaterialTheme.shapes.medium) { Text(stringResource(if (confirmation) R.string.voice_confirm else R.string.voice_use)) }
+            }
+            if (ui.active) TextButton(ui.stop, Modifier.heightIn(min = 48.dp).testTag("voice-stop")) {
+                Text(stringResource(if (ui.state.listening) R.string.voice_cancel_recording else R.string.voice_stop))
+            }
         }
         Text(appLabel(ui.notice ?: ui.state.status), Modifier.testTag(statusTag)
             .semantics { liveRegion = LiveRegionMode.Polite }, maxLines = if (confirmation || fullStatus) Int.MAX_VALUE else 1,

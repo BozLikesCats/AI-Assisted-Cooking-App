@@ -11,18 +11,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.Locale
-
-fun UserPreferences.unappliedDescriptions() = buildList {
-    val unknownFlavors = flavors - PreferenceOptions.flavors.toSet()
-    if (unknownFlavors.isNotEmpty()) add("Unrecognized flavors (not ranked): ${unknownFlavors.sorted().joinToString()}")
-    defaultCategory?.takeIf(String::isNotBlank)?.let { add("Saved category: $it") }
-    defaultArea?.takeIf(String::isNotBlank)?.let { add("Saved region: $it") }
-    if (requiredIngredients.isNotEmpty()) add("Required ingredients: ${requiredIngredients.joinToString()}")
-    if (excludedIngredients.isNotEmpty()) add("Excluded ingredients: ${excludedIngredients.joinToString()}")
-    if (specialRequirements.isNotEmpty()) add("Other dietary choices: " +
-        specialRequirements.sortedBy { it.name }.joinToString { it.name.lowercase(Locale.ROOT).replace('_', ' ') })
-}
 
 data class PreferenceValues(
     val time: String = PreferenceOptions.ANY_TIME,

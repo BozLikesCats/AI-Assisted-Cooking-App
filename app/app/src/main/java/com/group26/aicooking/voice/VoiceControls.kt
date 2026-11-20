@@ -24,11 +24,17 @@ import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ui.components.*
 
 @Composable
+internal fun appVoiceLanguage(): VoiceLanguage =
+    if (chineseUi()) VoiceLanguage.MANDARIN else VoiceLanguage.ENGLISH
+
+@Composable
 fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, onTranscript: (String) -> Unit,
-    utterances: List<Pair<String, String>> = emptyList(), compact: Boolean = false) {
+    utterances: List<Pair<String, VoiceUtterance>> = emptyList(), compact: Boolean = false) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val voice = remember(dependencies, lifecycle) { dependencies.createVoice(context.applicationContext) }
+    val voiceLanguage = appVoiceLanguage()
+    val currentLanguage by rememberUpdatedState(voiceLanguage)
     val state by voice.state.collectAsStateWithLifecycle()
     // Read business state at callback time: an edit may precede the next Compose recomposition.
     val currentIdentity by rememberUpdatedState(inputIdentity)
@@ -40,8 +46,10 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
     var showStatus by remember(renderedIdentity) { mutableStateOf(false) }
     fun listen(identity: Pair<Long, String>) {
         if (identity.first != round || identity.second != currentIdentity() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
-        voice.listen { text ->
-            if (identity.first == round && identity.second == currentIdentity() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) transcript(text)
+        val language = currentLanguage
+        voice.listen(language) { text ->
+            if (language == currentLanguage && identity.first == round && identity.second == currentIdentity() &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) transcript(text)
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -50,7 +58,7 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
             if (granted) listen(identity) else permissionNotice = "Microphone denied. Use text input; enable it in Android app settings if needed."
         }
     }
-    DisposableEffect(renderedIdentity) { round++; pending = null; voice.stop(); onDispose {} }
+    DisposableEffect(renderedIdentity, voiceLanguage) { round++; pending = null; voice.stop(); onDispose {} }
     PageOperations({}, { round++; pending = null; showStatus = false; voice.stop() })
     DisposableEffect(voice) { onDispose { round++; pending = null; voice.close() } }
     val active = state.listening || state.speaking || pending != null
@@ -61,26 +69,34 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
         if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(identity)
         else { pending = identity; permission.launch(Manifest.permission.RECORD_AUDIO) }
     }
+    val voiceButtonLabel = when {
+        compact && state.listening -> R.string.voice_cancel_recording
+        compact && active -> R.string.voice_stop
+        else -> R.string.voice_use
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (compact && state.listening && !state.processing) {
+            SecondaryAction(stringResource(R.string.voice_finish_recording), voice::finishListening, Modifier.testTag("voice-finish"))
+        }
         if (compact && utterances.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(if (active) stop else start, Modifier.testTag(if (active) "voice-stop" else "voice-listen"),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
-                    Text(stringResource(if (active) R.string.voice_stop else R.string.voice_use))
+                    Text(stringResource(voiceButtonLabel))
                 }
-                VoiceReadMenu(utterances, true) { text ->
+                VoiceReadMenu(utterances, true) { utterance ->
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        round++; pending = null; permissionNotice = null; showStatus = true; voice.speak(text)
+                        round++; pending = null; permissionNotice = null; showStatus = true; voice.speak(utterance)
                     }
                 }
             }
         } else {
-            SecondaryAction(stringResource(if (compact && active) R.string.voice_stop else R.string.voice_use), {
+            SecondaryAction(stringResource(voiceButtonLabel), {
                 if (compact && active) stop() else start()
             }, Modifier.testTag(if (compact && active) "voice-stop" else "voice-listen"))
-            utterances.forEach { (label, text) -> SecondaryAction(label, {
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { round++; pending = null; voice.speak(text) }
-            }, enabled = text.isNotBlank()) }
+            utterances.forEach { (label, utterance) -> SecondaryAction(label, {
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { round++; pending = null; voice.speak(utterance) }
+            }, enabled = utterance.text.isNotBlank()) }
             if (!compact) SecondaryAction(stringResource(R.string.voice_stop), stop, Modifier.testTag("voice-stop"))
         }
         if (!compact || permissionNotice != null || showStatus) Text(appLabel(permissionNotice ?: state.status),
@@ -91,14 +107,14 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
 
 /** 共享手动朗读菜单；不创建控制器、不持有录音或播放生命周期。 */
 @Composable
-fun VoiceReadMenu(utterances: List<Pair<String, String>>, enabled: Boolean, onRead: (String) -> Unit) {
+fun VoiceReadMenu(utterances: List<Pair<String, VoiceUtterance>>, enabled: Boolean, onRead: (VoiceUtterance) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton({ expanded = true }, Modifier.testTag("voice-read-menu"), enabled = enabled,
             shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.voice_read_aloud)) }
         DropdownMenu(expanded && enabled, { expanded = false }) {
-            utterances.filter { it.second.isNotBlank() }.forEach { (label, text) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; onRead(text) })
+            utterances.filter { it.second.text.isNotBlank() }.forEach { (label, utterance) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; onRead(utterance) })
             }
         }
     }

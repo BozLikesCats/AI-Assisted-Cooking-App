@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.*
+import com.group26.aicooking.data.remote.themealdb.CatalogTranslations
 import com.group26.aicooking.voice.CookingVoiceIntent
 import com.group26.aicooking.voice.parseCookingVoiceIntent
 import com.group26.aicooking.voice.SpeechOutcome
@@ -35,7 +36,7 @@ data class CookingVoiceRound(val id: Long, val sessionId: String, val stepId: St
     val purpose: CookingVoicePurpose = CookingVoicePurpose.INPUT, val confirmationId: String? = null)
 data class CookingSpeech(val id: String, val text: String, val sessionId: String, val stepId: String,
     val contextGeneration: Long, val purpose: CookingSpeechPurpose = CookingSpeechPurpose.GUIDANCE,
-    val confirmationId: String? = null)
+    val confirmationId: String? = null, val textZh: String? = null)
 data class CookingVoiceState(val revision: Long = 0, val round: CookingVoiceRound? = null,
     val speech: CookingSpeech? = null, val transcript: String? = null)
 
@@ -173,6 +174,12 @@ class CookingViewModel(
         }
     }
 
+    fun onVoiceProcessing(round: CookingVoiceRound) {
+        if (round.purpose != CookingVoicePurpose.CONFIRMATION || !isVoiceRoundCurrent(round)) return
+        listeningDeadline?.cancel()
+        listeningDeadline = null
+    }
+
     fun submitVoiceTranscript(round: CookingVoiceRound, text: String): VoiceSubmission {
         if (!isVoiceRoundCurrent(round)) return VoiceSubmission.REJECTED
         stopVoice()
@@ -207,7 +214,7 @@ class CookingViewModel(
             }
             CookingVoiceIntent.REPEAT -> {
                 onEvent(CookingEvent.Repeat)
-                offerSpeech(UUID.randomUUID().toString(), state.value.step!!.instruction)
+                offerCurrentStepSpeech(UUID.randomUUID().toString())
             }
             else -> {
                 ask(question, clearEditor = false, spokenQuestion = true)
@@ -239,18 +246,27 @@ class CookingViewModel(
         !state.value.completed && state.value.step != null && state.value.sessionId != null && !aiState.value.running &&
         if (purpose == CookingVoicePurpose.CONFIRMATION) state.value.hasStepConfirmation else state.value.pending == null
 
-    private fun offerSpeech(id: String, text: String, purpose: CookingSpeechPurpose = CookingSpeechPurpose.GUIDANCE) {
+    private fun offerSpeech(id: String, text: String, purpose: CookingSpeechPurpose = CookingSpeechPurpose.GUIDANCE,
+        textZh: String? = null) {
         val current = state.value
         if (current.sessionId == null || current.step == null) return
         val speech = CookingSpeech(id, text, current.sessionId, current.step!!.id, current.contextGeneration,
-            purpose, current.confirmationId.takeIf { purpose == CookingSpeechPurpose.CONFIRMATION })
+            purpose, current.confirmationId.takeIf { purpose == CookingSpeechPurpose.CONFIRMATION }, textZh)
         if (speechFitsContext(speech)) mutableVoice.value = voiceState.value.copy(speech = speech)
+    }
+
+    private fun offerCurrentStepSpeech(id: String) {
+        val current = state.value
+        val step = current.step ?: return
+        val recipeId = current.preview?.originalRecipe?.id ?: current.recipe?.id.orEmpty()
+        val translation = CatalogTranslations.instruction(recipeId, step).takeUnless { it == step.instruction }
+        offerSpeech(id, step.instruction, textZh = translation)
     }
 
     private fun offerStepSpeech() {
         if (!pageActive || state.value.completed || state.value.step == null || announcedVisit == stepVisit) return
         announcedVisit = stepVisit
-        offerSpeech("step:$stepVisit", state.value.step!!.instruction)
+        offerCurrentStepSpeech("step:$stepVisit")
     }
 
     // 在调用 TTS 前取走事件：失败、重组、返回页面都不自动补播。
@@ -347,7 +363,7 @@ class CookingViewModel(
                         label = ai.label, textZh = answer.messageZh)).takeLast(20)) }
                 }
                 if (spokenQuestion && (action == null || action.type in setOf("START_TIMER", "PAUSE_TIMER", "RESUME_TIMER", "CANCEL_TIMER")))
-                    offerSpeech(reply.requestId, answer.message)
+                    offerSpeech(reply.requestId, answer.message, textZh = answer.messageZh)
             }
         }
     }

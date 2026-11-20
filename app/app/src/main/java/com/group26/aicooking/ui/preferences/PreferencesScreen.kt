@@ -29,7 +29,42 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.domain.model.PreferenceOptions
+import com.group26.aicooking.domain.model.SpecialRequirement
+import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.ui.AppPage
+
+@Composable
+internal fun UserPreferences.unappliedDescription(): String? {
+    val chinese = chineseUi()
+    val listSeparator = if (chinese) "、" else ", "
+    val unknownFlavors = flavors - PreferenceOptions.flavors.toSet()
+    val descriptions = buildList {
+        if (unknownFlavors.isNotEmpty()) add(stringResource(R.string.preferences_unrecognized_flavors, unknownFlavors.sorted().joinToString(listSeparator)))
+        defaultCategory?.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.preferences_saved_category, catalogLabel(it))) }
+        defaultArea?.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.preferences_saved_region, catalogLabel(it))) }
+        if (requiredIngredients.isNotEmpty()) add(stringResource(R.string.preferences_required_ingredients,
+            requiredIngredients.map { catalogLabel(it) }.joinToString(listSeparator)))
+        if (excludedIngredients.isNotEmpty()) add(stringResource(R.string.preferences_excluded_ingredients,
+            excludedIngredients.map { catalogLabel(it) }.joinToString(listSeparator)))
+        if (specialRequirements.isNotEmpty()) add(stringResource(R.string.preferences_other_dietary_choices,
+            specialRequirements.sortedBy { it.name }.map { stringResource(it.labelResource()) }.joinToString(listSeparator)))
+    }
+    return descriptions.takeIf { it.isNotEmpty() }?.joinToString(if (chinese) "；" else "; ")
+}
+
+private fun SpecialRequirement.labelResource(): Int = when (this) {
+    SpecialRequirement.VEGETARIAN -> R.string.preferences_requirement_vegetarian
+    SpecialRequirement.VEGAN -> R.string.preferences_requirement_vegan
+    SpecialRequirement.PESCATARIAN -> R.string.preferences_requirement_pescatarian
+    SpecialRequirement.HALAL_FRIENDLY -> R.string.preferences_requirement_halal_friendly
+    SpecialRequirement.KOSHER_FRIENDLY -> R.string.preferences_requirement_kosher_friendly
+    SpecialRequirement.JAIN_DIET -> R.string.preferences_requirement_jain_diet
+    SpecialRequirement.DAIRY_FREE -> R.string.preferences_requirement_dairy_free
+    SpecialRequirement.NO_ADDED_SUGAR -> R.string.preferences_requirement_no_added_sugar
+    SpecialRequirement.HAS_PROTEIN_SOURCE -> R.string.preferences_requirement_has_protein_source
+    SpecialRequirement.NO_PROCESSED_MEAT -> R.string.preferences_requirement_no_processed_meat
+    SpecialRequirement.ALCOHOL_FREE -> R.string.preferences_requirement_alcohol_free
+}
 
 @Composable
 fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,

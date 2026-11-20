@@ -40,6 +40,7 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.PreferenceIssue
 import com.group26.aicooking.domain.model.PreferenceIssueKind
 import com.group26.aicooking.ui.components.*
+import com.group26.aicooking.ui.preferences.unappliedDescription
 import com.group26.aicooking.ui.prototype.PrototypeFixtures
 import com.group26.aicooking.ui.prototype.PrototypeRecipe
 
@@ -73,6 +74,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     onRecipe: (Recipe) -> Unit) {
     val searchFiltered = state.query.isNotBlank() || state.category != "All"
     val filtered = searchFiltered || state.hasPreferenceFilters
+    val unappliedPreferences = state.savedPreferences.unappliedDescription()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("recipes-screen").semantics {
             stateDescription = when (state.status) {
@@ -93,7 +95,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                     RecipeCategoryFilter(state.categories, state.category) { onEvent(RecipeEvent.SelectCategory(it)) }
                 }
             }
-            if (state.hasPreferenceFilters || state.unappliedPreferences.isNotEmpty()) item(key = "preferences") {
+            if (state.hasPreferenceFilters || unappliedPreferences != null) item(key = "preferences") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.hasCuisineSelection) Text(stringResource(R.string.browse_selected_cuisines, state.savedPreferences.cuisines.sorted().map { catalogLabel(it) }.joinToString()),
                         Modifier.testTag("selected-cuisines"), style = MaterialTheme.typography.bodyMedium)
@@ -101,7 +103,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         Text(stringResource(R.string.browse_applied_cuisines, state.appliedCuisines.map { catalogLabel(it) }.joinToString()), Modifier.testTag("applied-cuisines"))
                     if (state.status == ContentStatus.READY && state.appliedCuisines.isNotEmpty() && state.unsupportedCuisines.isNotEmpty())
                         Notice(stringResource(R.string.browse_unsupported_cuisines, state.unsupportedCuisines.map { catalogLabel(it) }.joinToString()))
-                    if (state.unappliedPreferences.isNotEmpty()) Notice(stringResource(R.string.browse_unapplied_preferences, state.unappliedPreferences.map { appLabel(it) }.joinToString("; ")))
+                    unappliedPreferences?.let { Notice(stringResource(R.string.browse_unapplied_preferences, it)) }
                     if (state.checkedPreferences.isNotEmpty()) Text(stringResource(R.string.browse_checked_preferences, state.checkedPreferences.map { appLabel(it) }.joinToString("; ")),
                         Modifier.testTag("checked-preferences"))
                     if (state.savedPreferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" })

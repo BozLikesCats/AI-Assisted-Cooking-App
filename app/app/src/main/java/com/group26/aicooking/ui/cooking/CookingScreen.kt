@@ -44,7 +44,9 @@ import com.group26.aicooking.ai.AiTaskState
 import com.group26.aicooking.camera.CameraPreviewPanel
 import com.group26.aicooking.voice.CookingVoiceControls
 import com.group26.aicooking.voice.CookingVoiceActions
+import com.group26.aicooking.voice.appVoiceLanguage
 import com.group26.aicooking.voice.rememberCookingVoice
+import com.group26.aicooking.voice.utterance
 import com.group26.aicooking.domain.model.TimerStatus
 
 // Test-only semantics record actual route-root constraints, before page padding/max-width.
@@ -90,6 +92,7 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, f
     var showChat by rememberSaveable(state.sessionId, state.step?.id) { mutableStateOf(false) }
     val voice = rememberCookingVoice(cooking, dependencies, onQuestionSubmitted = { showChat = true })
     val audio by cooking.voiceState.collectAsStateWithLifecycle()
+    val language = appVoiceLanguage()
     val identity = "${state.previewId}|${state.contextGeneration}"
     CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, showChat, { showChat = it },
         cooking::dismissChat, aiState = ai,
@@ -99,11 +102,20 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, f
         voiceActions = { confirmation -> CookingVoiceActions(voice, confirmation) },
         chatVoiceActions = { CookingVoiceActions(voice, fullStatus = true) },
         devicePanel = { CameraPreviewPanel(dependencies, identity) },
-        pageVoiceControls = { CookingVoiceControls(voice, listOf("Read current step" to state.step?.instruction.orEmpty()),
-            audio.transcript.takeIf { state.notice != null }) },
-        chatVoiceControls = { CookingVoiceControls(voice,
-            listOf("Read latest answer" to state.messages.lastOrNull { !it.fromUser && it.label == cooking.aiLabel }?.text.orEmpty()),
-            audio.transcript.takeIf { state.notice != null }, showStatus = false) })
+        pageVoiceControls = {
+            val instruction = state.step?.let { step ->
+                val recipeId = state.preview?.originalRecipe?.id ?: state.recipe?.id.orEmpty()
+                val translation = stepInstruction(step, recipeId).takeUnless { it == step.instruction }
+                stringResource(R.string.voice_read_current_step) to language.utterance(step.instruction, translation)
+            }
+            CookingVoiceControls(voice, listOfNotNull(instruction), audio.transcript.takeIf { state.notice != null })
+        },
+        chatVoiceControls = {
+            val answer = state.messages.lastOrNull { !it.fromUser && it.label == cooking.aiLabel }?.let { message ->
+                stringResource(R.string.voice_read_latest_answer) to language.utterance(message.text, message.textZh)
+            }
+            CookingVoiceControls(voice, listOfNotNull(answer), audio.transcript.takeIf { state.notice != null }, showStatus = false)
+        })
 }
 
 @Composable
@@ -191,15 +203,20 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
     }
     state.pending?.let { action ->
         val startingTimer = action == PendingCookingAction.START_TIMER
-        if (startingTimer || voiceActions == null) ConfirmationDialog(state.confirmationTitle, state.confirmationDescription,
-            if (startingTimer) "Start timer" else "Confirm", { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) })
+        val description = if (startingTimer) {
+            val condition = state.step?.let { stepCondition(it) }?.takeIf { it.isNotBlank() }
+            listOfNotNull(condition, stringResource(R.string.cooking_countdown_after_confirmation)).joinToString(" ")
+        } else appLabel(state.confirmationDescription)
+        if (startingTimer || voiceActions == null) ConfirmationDialog(state.confirmationTitle, description,
+            stringResource(if (startingTimer) R.string.cooking_start_timer else R.string.ui_confirm),
+            { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) })
         else AlertDialog(onDismissRequest = { onEvent(CookingEvent.Dismiss) },
             modifier = Modifier.safeDrawingPadding().imePadding().testTag("step-confirmation-dialog"),
             properties = androidx.compose.ui.window.DialogProperties(decorFitsSystemWindows = false),
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(state.confirmationTitle, style = MaterialTheme.typography.headlineSmall)
-                    Text(state.confirmationDescription)
+                    Text(appLabel(state.confirmationTitle), style = MaterialTheme.typography.headlineSmall)
+                    Text(description)
                     voiceActions(true)
                     Text(stringResource(R.string.cooking_confirm_by_voice_hint), style = MaterialTheme.typography.bodyMedium)
                 }
@@ -215,7 +232,7 @@ private fun CookingStepButtons(state: CookingUiState, onEvent: (CookingEvent) ->
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (state.stepIndex > 0) OutlinedIconButton({ focus.clearFocus(); onEvent(CookingEvent.Previous) },
             Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cooking_previous_step)) }
-        PrimaryAction(if (state.isLastStep) "Finish cooking" else "Complete step",
+        PrimaryAction(stringResource(if (state.isLastStep) R.string.cooking_finish else R.string.cooking_complete_step),
             { focus.clearFocus(); onEvent(CookingEvent.Next) }, Modifier.weight(1f).testTag("complete-step"), minHeight = 56.dp)
     }
 }
@@ -274,8 +291,9 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
         }
         state.preview?.stepSources?.get(step.id)?.let { source -> item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val sourceState = stringResource(if (showSource) R.string.detail_expanded else R.string.detail_collapsed)
                 TextButton(toggleSource, Modifier.testTag("cooking-source-toggle").semantics {
-                    stateDescription = if (showSource) "Expanded" else "Collapsed"
+                    stateDescription = sourceState
                 }, shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(R.string.cooking_step_source))
                     Icon(if (showSource) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
@@ -283,7 +301,8 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 if (showSource) {
                     Text(appLabel(state.preview.source), style = MaterialTheme.typography.bodySmall)
                     source.original?.originalQuote?.let { Text(stringResource(R.string.ui_from_the_original, it)) }
-                    Text("${appLabel(source.instructionOrigin.label)} · ${source.original?.sourceLocation ?: "User added, no original sentence"}", Modifier.testTag("cooking-source"), style = MaterialTheme.typography.bodyMedium)
+                    val location = source.original?.sourceLocation ?: stringResource(R.string.review_user_added_step)
+                    Text("${appLabel(source.instructionOrigin.label)} · $location", Modifier.testTag("cooking-source"), style = MaterialTheme.typography.bodyMedium)
                     source.original?.durationRange?.let { Text(stringResource(R.string.cooking_original_range, it)) }
                     if (step.timerSeconds != null) Text(stringResource(R.string.cooking_reminder_source, appLabel(source.reminderOrigin.label), source.original?.reminderEvidence?.let { appLabel(it.label) } ?: stringResource(R.string.detail_not_available)))
                 }

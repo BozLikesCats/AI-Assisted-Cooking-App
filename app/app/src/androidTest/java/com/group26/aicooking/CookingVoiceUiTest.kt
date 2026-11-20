@@ -1,6 +1,8 @@
 package com.group26.aicooking
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
@@ -13,7 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -45,6 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -61,6 +67,7 @@ class CookingVoiceUiTest {
     private val calls = CopyOnWriteArrayList<Call>()
     private val inputs = CopyOnWriteArrayList<JsonObject>()
     private val spoken = CopyOnWriteArrayList<String>()
+    private val recognitionTags = CopyOnWriteArrayList<String>()
     private val voices = CopyOnWriteArrayList<ControlledVoice>()
     private val listens = AtomicInteger()
     private val unexpected = AtomicInteger()
@@ -106,12 +113,21 @@ class CookingVoiceUiTest {
     private inner class ControlledVoice : VoiceController {
         override val state = MutableStateFlow(VoiceState("Synthetic voice · no audio"))
         var result: ((String) -> Unit)? = null
+        var recognitionFinishes = 0
         var stops = 0
         var closed = false
         var failNextSpeech = false
         var completion: ((SpeechOutcome) -> Unit)? = null
-        override fun listen(onText: (String) -> Unit) { result = onText; listens.incrementAndGet(); state.value = VoiceState("Synthetic listening", listening = true) }
-        override fun speak(text: String, onFinished: (SpeechOutcome) -> Unit) {
+        override fun listen(language: VoiceLanguage, onText: (String) -> Unit) {
+            recognitionTags += checkNotNull(recognitionIntent(language).getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+            result = onText; listens.incrementAndGet(); state.value = VoiceState("Synthetic listening", listening = true)
+        }
+        override fun finishListening() {
+            recognitionFinishes++
+            state.value = VoiceState("Processing speech…", listening = true, processing = true)
+        }
+        override fun speak(utterance: VoiceUtterance, onFinished: (SpeechOutcome) -> Unit) {
+            val text = utterance.text
             spoken += text
             completion = onFinished
             state.value = if (failNextSpeech) {
@@ -150,11 +166,15 @@ class CookingVoiceUiTest {
         val gate = if (delayed) CountDownLatch(1).also(gates::add) else null
         scripts.add(Script(code, text, gate)); return gate
     }
+    private fun configureSyntheticModel() = compose.runOnUiThread {
+        settings.configure(DEFAULT_MODEL_BASE_URL, DEFAULT_MODEL_NAME, "st-synthetic-voice-only", System.currentTimeMillis() / 1000 + 1200)
+    }
     private fun show(configure: Boolean = true) {
-        if (configure) compose.runOnUiThread {
-            settings.configure(DEFAULT_MODEL_BASE_URL, DEFAULT_MODEL_NAME, "st-synthetic-voice-only", System.currentTimeMillis() / 1000 + 1200)
-        }
+        if (configure) configureSyntheticModel()
         compose.setContent { CookingTheme { CookingApp(dependencies) } }
+        openSampleCooking()
+    }
+    private fun openSampleCooking() {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
         // Voice cases use an in-memory synthetic key.
         assertEquals(0, calls.size)
@@ -162,6 +182,144 @@ class CookingVoiceUiTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick(); compose.confirmReviewAndStart()
         compose.waitUntil(5000) { spoken.size == 1 }
+    }
+
+    @Test fun recognitionUsesTheAppLanguageOnBothPagesAndDiscardsOldLanguageResults() {
+        val locale = mutableStateOf(Locale.SIMPLIFIED_CHINESE)
+        configureSyntheticModel()
+        setContentWithAppLocale(locale)
+
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
+        compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
+        fun recognizeIngredients(text: String) {
+            compose.scrollToNode("ingredients-screen", hasTestTag("voice-listen"))
+            compose.onNodeWithTag("voice-listen").performClick()
+            compose.runOnUiThread { voice.final(text) }
+            compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-description"))
+            compose.onNodeWithTag("ingredient-description").assertTextContains(text)
+        }
+        recognizeIngredients("我有番茄和鸡蛋")
+        compose.runOnIdle { locale.value = Locale.US }
+        recognizeIngredients("I have tomatoes and eggs")
+
+        compose.onNodeWithTag("nav-recipes").performClick()
+        compose.runOnIdle { locale.value = Locale.SIMPLIFIED_CHINESE }
+        openSampleCooking()
+        enqueue(); ask()
+        compose.runOnUiThread { voice.final("这一步要煮多久") }
+        settled()
+        assertEquals("这一步要煮多久", inputs.single().getValue("question").jsonPrimitive.content)
+        compose.runOnIdle { voice.finish() }
+
+        val oldMandarinResult = ask()
+        compose.runOnIdle { locale.value = Locale.US }
+        compose.waitUntil(5000) { vm.voiceState.value.round == null }
+        compose.runOnIdle { oldMandarinResult("这是旧录音") }
+        assertEquals(1, calls.size)
+        enqueue(); ask()
+        compose.runOnUiThread { voice.final("How long should this cook?") }
+        settled()
+        assertEquals("How long should this cook?", inputs.last().getValue("question").jsonPrimitive.content)
+        assertEquals(listOf("zh-CN", "en-US", "zh-CN", "zh-CN", "en-US"), recognitionTags.toList())
+    }
+
+    @Test fun finishIngredientRecordingKeepsResultAndCancelDiscardsIt() {
+        setContentWithAppLocale(mutableStateOf(Locale.SIMPLIFIED_CHINESE))
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
+        compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("voice-listen"))
+        compose.onNodeWithTag("voice-listen").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("voice-finish"))
+        compose.onNodeWithTag("voice-finish").performClick()
+        compose.onNodeWithTag("voice-finish").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(1, voice.recognitionFinishes)
+            voice.final("我有番茄和鸡蛋")
+        }
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-description"))
+        compose.onNodeWithTag("ingredient-description").assertTextContains("我有番茄和鸡蛋")
+
+        compose.scrollToNode("ingredients-screen", hasTestTag("voice-listen"))
+        compose.onNodeWithTag("voice-listen").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("voice-stop"))
+        compose.onNodeWithTag("voice-stop").performClick()
+        compose.runOnIdle {
+            assertEquals(1, voice.recognitionFinishes)
+            voice.final("取消后的旧转写")
+        }
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-description"))
+        compose.onNodeWithTag("ingredient-description").assertTextContains("我有番茄和鸡蛋")
+        assertEquals(0, calls.size)
+    }
+
+    private fun setContentWithAppLocale(locale: State<Locale>) {
+        compose.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(locale.value) }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                CookingTheme { CookingApp(dependencies) }
+            }
+        }
+    }
+
+    @Test fun mandarinCommandsAndConfirmationsUseTheCurrentCookingStep() {
+        configureSyntheticModel()
+        setContentWithAppLocale(mutableStateOf(Locale.SIMPLIFIED_CHINESE))
+        openSampleCooking()
+
+        fun speakCommand(text: String) {
+            compose.runOnIdle { voice.finish() }
+            ask()
+            finishRecording()
+            compose.runOnUiThread { voice.final(text, duplicate = true) }
+        }
+
+        speakCommand("下一步。")
+        compose.waitUntil(5000) { vm.state.value.stepIndex == 1 && spoken.size == 2 }
+        speakCommand("重复这一步")
+        compose.waitUntil(5000) { spoken.size == 3 }
+        assertEquals(vm.state.value.step!!.instruction, spoken.last())
+        assertEquals(1, vm.state.value.stepIndex)
+        speakCommand("上一步")
+        compose.waitUntil(5000) { vm.state.value.stepIndex == 0 }
+        speakCommand("完成这一步")
+        compose.waitUntil(5000) { vm.state.value.stepIndex == 1 }
+
+        fun replyToConfirmation(text: String) {
+            compose.onNodeWithTag("voice-confirm-listen").performClick()
+            compose.waitUntil(5000) {
+                vm.voiceState.value.round?.purpose == CookingVoicePurpose.CONFIRMATION && voice.state.value.listening
+            }
+            finishRecording()
+            compose.runOnUiThread { voice.final(text, duplicate = true) }
+        }
+
+        compose.onNodeWithTag("complete-step").performClick()
+        compose.onNodeWithTag("voice-confirm-listen").performClick()
+        finishRecording()
+        compose.onNodeWithTag("voice-stop").performClick()
+        compose.runOnIdle { voice.final("确认") }
+        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        assertEquals(1, vm.state.value.stepIndex)
+        replyToConfirmation("我还没做完")
+        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        assertEquals(1, vm.state.value.stepIndex)
+        replyToConfirmation("取消")
+        compose.onNodeWithTag("step-confirmation-dialog").assertDoesNotExist()
+        assertEquals(1, vm.state.value.stepIndex)
+        compose.onNodeWithTag("complete-step").performClick()
+        replyToConfirmation("确认。")
+        compose.waitUntil(5000) { vm.state.value.stepIndex == 2 }
+        assertEquals(0, calls.size)
+        assertEquals(List(8) { "zh-CN" }, recognitionTags.toList())
+
+        enqueue()
+        speakCommand("可以进入下一步吗？")
+        settled()
+        assertEquals("可以进入下一步吗？", inputs.single().getValue("question").jsonPrimitive.content)
+        assertEquals(2, vm.state.value.stepIndex)
+        assertFalse(vm.state.value.completed)
     }
     private fun draft(text: String) {
         compose.openCookingChat()
@@ -176,6 +334,13 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("voice-listen").performClick()
         compose.waitUntil(5000) { vm.voiceState.value.round != null && voice.state.value.listening }
         return checkNotNull(voice.result)
+    }
+    private fun finishRecording() {
+        val previousFinishes = compose.runOnIdle { voice.recognitionFinishes }
+        compose.onNodeWithTag("voice-finish").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("voice-finish").assertDoesNotExist()
+        compose.onNodeWithTag("voice-stop").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(previousFinishes + 1, voice.recognitionFinishes) }
     }
     private fun settled() = compose.waitUntil(10_000) { !vm.aiState.value.running && vm.attempts.value.lastOrNull()?.outcome != "STARTED" }
     private fun next() { compose.onNodeWithTag("complete-step").performClick(); compose.onNodeWithText("Confirm", useUnmergedTree = true).performClick() }
@@ -199,9 +364,10 @@ class CookingVoiceUiTest {
     }
 
     @Test fun speechSubmitsOncePreservesDraftAndOnlyVoiceAnswersAutoSpeak() {
-        show(); draft("Keep my typed draft"); compose.closeCookingChat()
+        show(); draft("Keep my typed draft")
         assertEquals(0, calls.size)
         enqueue(); ask()
+        finishRecording()
         compose.runOnUiThread { voice.final("Synthetic spoken question", duplicate = true) }
         settled(); compose.waitUntil(5000) { spoken.size == 2 }
         assertEquals(1, calls.size); assertEquals("Keep my typed draft", vm.state.value.question)
@@ -347,7 +513,7 @@ class CookingVoiceUiTest {
     @Test fun playbackFailureConfirmationAndRecreationNeverReplayOldAnswers() {
         show(); enqueue(); val duplicate = ask()
         assertFalse(voice.state.value.speaking)
-        compose.onNodeWithTag("voice-listen").assertIsNotEnabled().performClick()
+        compose.onNodeWithTag("voice-listen").assertDoesNotExist()
         assertEquals(1, listens.get())
         compose.runOnUiThread { voice.failNextSpeech = true; voice.final("Playback failure question") }
         settled(); compose.waitUntil(5000) { spoken.size == 2 }
@@ -531,9 +697,7 @@ class CookingVoiceUiTest {
         show(false)
         repeat(vm.state.value.recipe!!.steps.lastIndex) { next() }
         ask(); compose.runOnUiThread { voice.final("done") }
-        compose.waitUntil(5000) { vm.voiceState.value.speech == null && voice.completion != null }
-        compose.runOnUiThread { voice.finish() }
-        compose.waitUntil(5000) { spoken.last() == "Cooking session complete." }
+        compose.waitUntil(5000) { spoken.lastOrNull() == "Cooking session complete." && voice.state.value.speaking }
         assertTrue(vm.state.value.completed)
         assertEquals(1, spoken.count { it == "Cooking session complete." })
         compose.onNodeWithTag("voice-listen").assertDoesNotExist()

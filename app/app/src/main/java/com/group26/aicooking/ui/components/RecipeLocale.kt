@@ -33,7 +33,7 @@ internal fun localRecipeTime(recipe: Recipe): String = when {
 
 @Composable
 internal fun stepInstruction(step: Step, recipeId: String): String =
-    if (chineseUi()) step.instructionZh ?: CatalogTranslations.instruction(recipeId, step.instruction) else step.instruction
+    if (chineseUi()) CatalogTranslations.instruction(recipeId, step) else step.instruction
 
 @Composable
 internal fun stepCondition(step: Step): String? =

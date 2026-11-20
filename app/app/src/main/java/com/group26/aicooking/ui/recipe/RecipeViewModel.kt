@@ -15,7 +15,6 @@ import com.group26.aicooking.domain.usecase.EvaluateRecipePreferences
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.usecase.SearchRecipes
 import com.group26.aicooking.domain.usecase.resolveCuisines
-import com.group26.aicooking.ui.preferences.unappliedDescriptions
 import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -63,7 +62,6 @@ data class RecipeUiState(
         if (flavors.isNotEmpty()) add("Flavor: ${flavors.sorted().joinToString()}")
         if (savedPreferences.difficulties.isNotEmpty()) add("Difficulty: ${savedPreferences.difficulties.sorted().joinToString()}")
     }
-    val unappliedPreferences get() = savedPreferences.unappliedDescriptions()
     val categories get() = (listOf("All") + availableCategories + (recipes + unverified).map { it.category })
         .filter { it.isNotBlank() }.distinct()
     val visibleRecipes get() = recipes.filter {

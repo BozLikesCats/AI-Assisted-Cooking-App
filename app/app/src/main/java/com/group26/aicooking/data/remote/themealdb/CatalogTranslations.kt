@@ -1,5 +1,6 @@
 package com.group26.aicooking.data.remote.themealdb
 
+import com.group26.aicooking.domain.model.Step
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.Locale
@@ -30,6 +31,9 @@ object CatalogTranslations {
         if (!recipeId.startsWith("themealdb-")) return source
         return snapshot.recipes[recipeId.removePrefix("themealdb-")]?.get(source) ?: source
     }
+
+    fun instruction(recipeId: String, step: Step): String =
+        step.instructionZh?.takeIf { it.isNotBlank() } ?: instruction(recipeId, step.instruction)
 
     fun needsQuantityReview(recipeId: String, source: String): Boolean =
         recipeId.startsWith("themealdb-") && source in snapshot.quantityReview[recipeId.removePrefix("themealdb-")].orEmpty()
