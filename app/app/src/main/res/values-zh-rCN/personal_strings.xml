@@ -52,6 +52,7 @@
     <string name="personal_saved_local">已保存到本机，云端同步状态见“账户与同步”。</string>
     <string name="personal_shopping_update">更新采购需求？</string>
     <string name="personal_shopping_message">是否按当前用量替换所选食材的采购条目？这些条目在购物清单中的手动修改也会被替换，其他菜谱和手动添加项将保留。</string>
+    <string name="personal_shopping_selected_message">按当前菜谱更新所选食材的原始用量？你在购物清单中手动修改的名称和用量会保留。</string>
     <string name="personal_update">更新</string>
     <string name="personal_rename">重命名</string>
     <string name="personal_save_original">收藏原菜谱</string>

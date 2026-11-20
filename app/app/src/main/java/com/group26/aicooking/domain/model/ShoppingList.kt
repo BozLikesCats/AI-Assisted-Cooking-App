@@ -96,9 +96,20 @@ fun changeShoppingList(before: List<ShoppingItem>, change: ShoppingChange, now: 
     when (change) {
         is ShoppingChange.ReplaceRecipeEntries -> {
             require(change.recipeId.startsWith("personal-") && change.entries.all { it.recipeId == change.recipeId })
-            val ids = change.entries.map { it.id }.toSet()
-            entries.values.removeAll { it.recipeId == change.recipeId && (change.replaceAll || it.id in ids) }
-            change.entries.forEach { put(it.copy(addedAt = sequence++)) }
+            if (change.replaceAll) entries.values.removeAll { it.recipeId == change.recipeId }
+            change.entries.forEach { entry ->
+                val existing = entries[entry.id]
+                if (existing == null) {
+                    put(entry.copy(addedAt = sequence++))
+                } else {
+                    val updated = entry.copy(
+                        name = if (existing.name == existing.originalName) entry.name else existing.name,
+                        amount = if (existing.amount == existing.originalAmount) entry.amount else existing.amount,
+                        addedAt = existing.addedAt,
+                    )
+                    if (updated != existing) put(updated)
+                }
+            }
         }
         is ShoppingChange.Add -> change.entries.forEach { entry ->
             val existing = entries[entry.id]

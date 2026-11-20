@@ -69,6 +69,48 @@ class ShoppingListTest {
         assertEquals(4, items.first().entries.size)
     }
 
+    @Test fun preparationReaddRefreshesSelectedRecipeAmountsAndKeepsShoppingEdits() = runTest {
+        val personal = Recipe("personal-soup", "My soup", ingredients = listOf(
+            Ingredient("Onion", "100 g", "onion"), Ingredient("Garlic", "100 g", "garlic"),
+            Ingredient("Rice", "100 g", "rice")))
+        val (onion, garlic, rice) = shoppingEntries(personal)
+        val repository = InMemoryShoppingListRepository()
+        repository.change(ShoppingChange.Add(listOf(onion, garlic, rice)))
+        repository.change(ShoppingChange.Edit(onion.id, "Yellow onion", "100 g"))
+        repository.change(ShoppingChange.Edit(garlic.id, "Minced garlic", "150 g"))
+        repository.change(ShoppingChange.Purchased("yellow onion", true))
+        val before = repository.observe().first()
+        val revised = personal.copy(ingredients = personal.ingredients.map { it.copy(amount = "200 g") })
+        val selected = shoppingEntries(revised, ingredientIndices = setOf(0, 1))
+        assertTrue(selected.all { shoppingItemFor(it, before) == null })
+
+        val vm = ShoppingListViewModel(repository)
+        val store = ViewModelStore().apply { put("shopping", vm) }
+        try {
+            runCurrent()
+            vm.addMissing(selected)
+            assertNotNull(vm.state.value.replacement)
+            assertEquals(before, repository.observe().first())
+            vm.confirmReplacement()
+            runCurrent()
+
+            val after = repository.observe().first()
+            val entries = after.flatMap { it.entries }
+            assertEquals(3, entries.size)
+            val updatedOnion = entries.single { it.id == onion.id }
+            assertEquals("Yellow onion", updatedOnion.name)
+            assertEquals("200 g", updatedOnion.amount)
+            assertEquals("200 g", updatedOnion.originalAmount)
+            assertFalse(after.single { it.key == updatedOnion.key }.purchased)
+            val editedGarlic = entries.single { it.id == garlic.id }
+            assertEquals("Minced garlic", editedGarlic.name)
+            assertEquals("150 g", editedGarlic.amount)
+            assertEquals("200 g", editedGarlic.originalAmount)
+            assertEquals(before.single { it.key == rice.key }, after.single { it.key == rice.key })
+            assertTrue(selected.all { shoppingItemFor(it, after) != null })
+        } finally { store.clear() }
+    }
+
     @Test fun movingEntryKeepsOldGroupStateAndClearsEmptyGroups() {
         var items = apply(added(), ShoppingChange.Purchased("onion", true))
         items = apply(items, ShoppingChange.Purchased("milk", true))

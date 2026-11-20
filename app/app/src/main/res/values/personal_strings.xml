@@ -52,6 +52,7 @@
     <string name="personal_saved_local">Saved on this device. See Account &amp; sync for cloud delivery.</string>
     <string name="personal_shopping_update">Update shopping requirements?</string>
     <string name="personal_shopping_message">Replace the selected recipe ingredients with the current amounts? This also replaces shopping edits to those entries. Other recipes and manual items are kept.</string>
+    <string name="personal_shopping_selected_message">Refresh the recipe amounts for the selected ingredients? Your manually edited names and amounts will stay in the shopping list.</string>
     <string name="personal_update">Update</string>
     <string name="personal_rename">Rename</string>
     <string name="personal_save_original">Save original recipe</string>

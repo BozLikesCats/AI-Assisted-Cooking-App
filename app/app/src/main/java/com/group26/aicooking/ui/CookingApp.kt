@@ -489,9 +489,11 @@ fun CookingApp(dependencies: AppDependencies, accountPage: (@Composable (Boolean
     requestedPersonal?.let { open -> ConfirmationDialog(stringResource(R.string.personal_replace_draft),
         stringResource(R.string.personal_replace_text), stringResource(R.string.personal_discard),
         { requestedPersonal = null; open() }, { requestedPersonal = null }) }
-    if (shoppingState.replacement != null) ConfirmationDialog(stringResource(R.string.personal_shopping_update),
-        stringResource(R.string.personal_shopping_message), stringResource(R.string.personal_update),
-        shopping::confirmReplacement, shopping::dismissReplacement)
+    shoppingState.replacement?.let { replacement ->
+        ConfirmationDialog(stringResource(R.string.personal_shopping_update),
+            stringResource(if (replacement.replaceAll) R.string.personal_shopping_message else R.string.personal_shopping_selected_message),
+            stringResource(R.string.personal_update), shopping::confirmReplacement, shopping::dismissReplacement)
+    }
 }
 
 @Composable
