@@ -4,7 +4,7 @@ import com.group26.aicooking.ai.AI_RESPONSE_LIMIT
 import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
 import com.group26.aicooking.ai.BILINGUAL_PROMPT_SUFFIX
 import com.group26.aicooking.ai.COOKING_SESSION_PROMPT_VERSION
-import com.group26.aicooking.ai.DIRECT_COOKING_PROMPT_VERSION
+import com.group26.aicooking.ai.LEGACY_COOKING_PROMPT_VERSION
 import com.group26.aicooking.ai.AiFailure
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
@@ -143,15 +143,19 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
                     val fields = mutableSetOf("message", "proposedAction")
                     if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) fields += "messageZh"
                     if (request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION)) fields += "memoryQuotes"
-                    if (it.content.keys != fields || it.content["proposedAction"] != JsonNull)
+                    if (it.content.keys != fields ||
+                        (!request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION) &&
+                            it.content["proposedAction"] != JsonNull))
                         throw AiFailure("INVALID_RESPONSE", "The AI reply was invalid.")
+                    AiResponseParser.answer(it, request.context.stepId.orEmpty(),
+                        request.input.getValue("question").jsonPrimitive.content)
                 }
             }
         }
     }
 
     private suspend fun completeLegacyCooking(token: String, request: AiRequest): AiReply {
-        val legacy = request.copy(promptVersion = DIRECT_COOKING_PROMPT_VERSION +
+        val legacy = request.copy(promptVersion = LEGACY_COOKING_PROMPT_VERSION +
             if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) BILINGUAL_PROMPT_SUFFIX else "",
             input = legacyCookingInput(request.input))
         val reply = completeAi(token, legacy)
@@ -197,7 +201,8 @@ internal fun legacyCookingInput(input: JsonObject): JsonObject {
         contextPrefix + JsonArray(selected.asReversed().map(::JsonPrimitive)) + questionPrefix + originalQuestion
     return buildJsonObject {
         input.forEach { (key, value) ->
-            if (key !in setOf("question", "history", "currentStepNumber", "userNotes", "earlierUserTurns", "recentActions")) put(key, value)
+            if (key !in setOf("question", "history", "currentStepNumber", "userNotes", "earlierUserTurns",
+                    "recentActions", "currentStepId", "allowedActions")) put(key, value)
         }
         put("question", contextualQuestion)
         putJsonArray("history") {

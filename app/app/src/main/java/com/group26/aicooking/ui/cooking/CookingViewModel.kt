@@ -63,7 +63,7 @@ data class CookingUiState(
         PendingCookingAction.NEXT -> "Have you completed this step?"
         PendingCookingAction.PREVIOUS -> "Return to the previous step?"
         PendingCookingAction.FINISH -> "Have you finished the final step?"
-        else -> "Is the starting condition met?"
+        else -> if (step?.startCondition == null) "Start the timer again?" else "Is the starting condition met?"
     }
     val confirmationDescription get() = if (pending == PendingCookingAction.START_TIMER)
         step?.startCondition.orEmpty() + " The countdown starts after you confirm."
@@ -87,7 +87,7 @@ sealed interface CookingEvent {
     data object Restart : CookingEvent
 }
 
-/** AI can answer; only the existing user-confirmation flow changes step/timer state. */
+/** Cooking state and AI actions share the same step and timer controls. */
 class CookingViewModel(
     private val ai: AiGatewayClient,
     nowMillis: () -> Long = SystemClock::elapsedRealtime,
@@ -194,10 +194,10 @@ class CookingViewModel(
         }
         when (intent) {
             CookingVoiceIntent.NEXT, CookingVoiceIntent.COMPLETE, CookingVoiceIntent.PREVIOUS -> {
-                onEvent(if (intent == CookingVoiceIntent.PREVIOUS) CookingEvent.Previous else CookingEvent.Next)
-                if (state.value.hasStepConfirmation) offerSpeech(UUID.randomUUID().toString(), state.value.confirmationPrompt,
-                    CookingSpeechPurpose.CONFIRMATION)
-                else {
+                val current = state.value
+                val action = if (intent == CookingVoiceIntent.PREVIOUS) PendingCookingAction.PREVIOUS else
+                    if (current.isLastStep) PendingCookingAction.FINISH else PendingCookingAction.NEXT
+                if (!executeAction(current, action)) {
                     mutableState.update { it.copy(notice = "You are already at the first step.") }
                     offerSpeech(UUID.randomUUID().toString(), "You are already at the first step.")
                 }
@@ -314,10 +314,11 @@ class CookingViewModel(
             mutableState.update { it.copy(notice = "Use a question of 1–1000 characters and a source of at most 20000 characters. Nothing is truncated.") }; return
         }
         val withMemory = ai.cookingPromptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION)
+        val withActions = withMemory || ai.cookingPromptVersion == DIRECT_COOKING_PROMPT_VERSION
         val request = AiRequest(operation = "askCooking", promptVersion = ai.cookingPromptVersion, context = AiContext(sourceVersion = preview.sourceVersion,
             previewId = preview.previewId, stepId = step.id, contextGeneration = snapshot.contextGeneration),
             input = CookingPromptBuilder.build(question, preview.recipe, preview.rawText, snapshot.stepIndex, snapshot.timer,
-                sessionMemory, withMemory))
+                sessionMemory, withMemory, withActions))
         val questionId = sessionMemory.question(question, step.id)
         if (question.length <= 200 && Regex("^(请|麻烦你)?记住|^(?i:remember)(?: (?i:that))?\\b").containsMatchIn(question))
             sessionMemory.remember(questionId, question, step.id, listOf(question), pinned = true)
@@ -328,12 +329,36 @@ class CookingViewModel(
         val current = { state.value.previewId == preview.previewId && state.value.step?.id == step.id &&
             state.value.contextGeneration == snapshot.contextGeneration && !state.value.completed }
         task.start(request, current, { current() && state.value.inputRevision == editorRevision }) { reply ->
-            val answer = AiResponseParser.answer(reply, step.id)
-            sessionMemory.answer(answer.message, step.id)
+            val answer = AiResponseParser.answer(reply, step.id, question)
             if (withMemory) sessionMemory.remember(questionId, question, step.id, answer.memoryQuotes)
-            val text = answer.message + if (answer.proposedAction != null) "\nUse the existing step or timer buttons to confirm any action." else ""
-            mutableState.update { it.copy(messages = (it.messages + ChatMessage(text, label = ai.label, textZh = answer.messageZh)).takeLast(20)) }
-            if (spokenQuestion) offerSpeech(reply.requestId, text)
+            val action = answer.proposedAction
+            if (action != null && (state.value.inputRevision != editorRevision || !executeAiAction(action))) {
+                val text = "That action is unavailable for the current step. Nothing changed."
+                sessionMemory.answer(text, step.id)
+                mutableState.update { it.copy(messages = (it.messages + ChatMessage(text)).takeLast(20)) }
+                if (spokenQuestion) offerSpeech(reply.requestId, text)
+            } else {
+                sessionMemory.answer(answer.message, step.id)
+                mutableState.update { it.copy(messages = (it.messages + ChatMessage(answer.message,
+                    label = ai.label, textZh = answer.messageZh)).takeLast(20)) }
+                if (spokenQuestion && (action == null || action.type in setOf("START_TIMER", "CANCEL_TIMER")))
+                    offerSpeech(reply.requestId, answer.message)
+            }
+        }
+    }
+
+    private fun executeAiAction(action: ProposedAction): Boolean {
+        val current = state.value
+        if (current.completed || current.pending != null || current.step?.id != action.stepId) return false
+        return when (action.type) {
+            "NEXT_STEP" -> if (!current.isLastStep) executeAction(current, PendingCookingAction.NEXT) else false
+            "PREVIOUS_STEP" -> executeAction(current, PendingCookingAction.PREVIOUS)
+            "FINISH_COOKING" -> if (current.isLastStep) executeAction(current, PendingCookingAction.FINISH) else false
+            "START_TIMER" -> executeAction(current, PendingCookingAction.START_TIMER, action.durationSeconds)
+            "CANCEL_TIMER" -> if (current.timer?.status == TimerStatus.RUNNING) {
+                onEvent(CookingEvent.CancelTimer); true
+            } else false
+            else -> false
         }
     }
 
@@ -402,39 +427,52 @@ class CookingViewModel(
         if (state.value.pending != null) stopVoice()
     }
 
-    private fun canStartTimer(current: CookingUiState) = current.sessionId != null && !current.completed &&
-        (current.step?.timerSeconds ?: 0) > 0 && !current.step?.startCondition.isNullOrBlank() && current.timer?.status != TimerStatus.RUNNING
+    private fun canStartTimer(current: CookingUiState, durationSeconds: Int? = null) =
+        current.sessionId != null && !current.completed && current.timer?.status != TimerStatus.RUNNING &&
+            (if (durationSeconds != null) durationSeconds in 1..14_400 else
+                (current.step?.timerSeconds ?: current.timer?.durationSeconds ?: 0) > 0 &&
+                    (!current.step?.startCondition.isNullOrBlank() || current.timer != null))
 
-    private fun confirm(current: CookingUiState) {
-        if (current.completed) return
-        when (current.pending) {
+    private fun confirm(current: CookingUiState) { current.pending?.let { executeAction(current, it) } }
+
+    private fun executeAction(current: CookingUiState, action: PendingCookingAction,
+        durationSeconds: Int? = null): Boolean {
+        if (current.completed || current.recipe == null || current.step == null ||
+            (current.pending != null && current.pending != action)) return false
+        when (action) {
             PendingCookingAction.START_TIMER -> {
-                if (!canStartTimer(current)) return
+                if (!canStartTimer(current, durationSeconds)) return false
                 val step = current.step!!
                 when (val result = timers.start(current.sessionId!!, current.recipe!!.id, step.id,
-                    step.timerSeconds!!, ::publishTimer)) {
+                    durationSeconds ?: step.timerSeconds ?: current.timer!!.durationSeconds, ::publishTimer)) {
                     is TimerStartResult.Started -> {
                         memory?.action("TIMER_STARTED", step.id)
                         changeContext(current.copy(pending = null, confirmationId = null, timer = result.timer))
+                        return true
                     }
                     is TimerStartResult.AlreadyRunning -> mutableState.value = current.copy(pending = null, confirmationId = null, notice = "A timer is already running.")
                     TimerStartResult.ScopeInactive -> mutableState.value = current.copy(pending = null, confirmationId = null, notice = "This cooking session is no longer active.")
                 }
+                return false
             }
             PendingCookingAction.NEXT, PendingCookingAction.PREVIOUS -> {
+                if (action == PendingCookingAction.NEXT && current.isLastStep ||
+                    action == PendingCookingAction.PREVIOUS && current.stepIndex == 0) return false
                 cancelCurrentTimer()
-                if (current.pending == PendingCookingAction.NEXT) memory?.action("STEP_CONFIRMED", current.step!!.id)
-                val index = if (current.pending == PendingCookingAction.NEXT) current.stepIndex + 1 else current.stepIndex - 1
+                if (action == PendingCookingAction.NEXT) memory?.action("STEP_CONFIRMED", current.step!!.id)
+                val index = if (action == PendingCookingAction.NEXT) current.stepIndex + 1 else current.stepIndex - 1
                 changeContext(current.copy(stepIndex = index.coerceIn(0, current.recipe!!.steps.lastIndex), pending = null, confirmationId = null,
                     timer = null, messages = emptyList(), question = "", notice = null))
+                return true
             }
             PendingCookingAction.FINISH -> {
+                if (!current.isLastStep) return false
                 cancelCurrentTimer()
                 memory = null
                 changeContext(current.copy(pending = null, confirmationId = null, completed = true, timer = null))
                 offerSpeech(UUID.randomUUID().toString(), "Cooking session complete.", CookingSpeechPurpose.COMPLETION)
+                return true
             }
-            null -> Unit
         }
     }
 }

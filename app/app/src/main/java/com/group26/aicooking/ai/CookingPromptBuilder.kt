@@ -8,7 +8,7 @@ import kotlinx.serialization.json.*
 
 object CookingPromptBuilder {
     fun build(question: String, recipe: Recipe, rawText: String, stepIndex: Int, timer: Timer?,
-        memory: CookingSessionMemory, withMemory: Boolean): JsonObject {
+        memory: CookingSessionMemory, withMemory: Boolean, withActions: Boolean = false): JsonObject {
         val step = recipe.steps[stepIndex]
         return buildJsonObject {
             put("question", question)
@@ -21,8 +21,17 @@ object CookingPromptBuilder {
             })
             put("timerIsDemonstration", false)
             put("timerRemainingSeconds", timer?.remainingSeconds?.let(::JsonPrimitive) ?: JsonNull)
-            put("startCondition", step.startCondition?.let(::JsonPrimitive) ?: JsonNull)
-            put("timerSeconds", step.timerSeconds?.let(::JsonPrimitive) ?: JsonNull)
+            put("startCondition", (step.startCondition ?: if (timer != null) "Started at the user's request." else null)
+                ?.let(::JsonPrimitive) ?: JsonNull)
+            put("timerSeconds", (timer?.durationSeconds ?: step.timerSeconds)?.let(::JsonPrimitive) ?: JsonNull)
+            if (withActions) {
+                put("currentStepId", step.id)
+                putJsonArray("allowedActions") {
+                    add("START_TIMER".takeIf { timer?.status != TimerStatus.RUNNING } ?: "CANCEL_TIMER")
+                    if (stepIndex > 0) add("PREVIOUS_STEP")
+                    add(if (stepIndex == recipe.steps.lastIndex) "FINISH_COOKING" else "NEXT_STEP")
+                }
+            }
             putJsonArray("ingredients") { recipe.ingredients.forEach {
                 add(buildJsonObject { put("name", it.name); put("amount", it.amount) })
             } }

@@ -43,7 +43,7 @@ The bilingual account AI version requires the compatible account backend describ
 - Signed-in users can select **Organize steps with AI** for original catalogue recipes, then **Review organized draft** to compare instructions with the original quotes. **Use organized draft** loads it into the editable review. An estimated or ranged duration is a review hint. A timer is prefilled only when an exact duration and a clear start condition can be checked against the original.
 - Preparation lists the reviewed ingredients immediately. Optional AI suggests preparation tasks and equipment; users can edit, add, delete and check tasks. Starting with unfinished items requires confirmation. Entering preparation does not replace an existing cooking session or cancel its timer.
 - Preparation can add selected missing ingredients to Shopping. Shopping also supports recipe ingredients and manual entries, editing, purchased state and deletion. Room retains the list; repeated recipe entries are deduplicated while original amounts and source identities are preserved.
-- Cooking provides manual step controls, timers and English voice commands. Use voice accepts Next step, Previous step, I'm done, Repeat this step and Explain this step. Step changes require confirmation. AI answers do not advance steps or operate timers.
+- Cooking provides manual step controls, timers and English voice commands. Explicit voice step commands act immediately. The AI may return one validated JSON action to move steps, finish cooking, or start/cancel a timer after an explicit current request; no second confirmation is required. Manual step and timer buttons retain their confirmation dialogs.
 - Signed-in users send cooking questions and preparation requests through the account service. Prep shows ingredients immediately and sends a request when the user taps **Generate suggestions**. The server manages the model key and shared limits. Manual prep and cooking remain available when AI is unavailable. See [account AI and offline smoke steps](../backend/README.md#account-ai).
 - Settings → Developer tools → Prototype states provides isolated demonstrations using fixed dependencies.
 
@@ -71,7 +71,7 @@ The 2026-11-05 cleanup retained **15 of 76 automated test files (19.7%)**: 11 JV
 | ShoppingListTest | Grouping, amounts, edits, deduplication and write failures |
 | RecipeInstructionsTest | Original instructions and step parsing |
 | PrototypeUiTest | Navigation, recipe review, preferences and cooking workflows |
-| CookingVoiceUiTest | Voice confirmation, stale callbacks, permission and playback failures |
+| CookingVoiceUiTest | Direct voice commands, manual confirmation, stale callbacks, permission and playback failures |
 | RoomLocalStorageTest | Real database preferences/favorites, reopen and corruption handling |
 | ShoppingStorageTest | v1/v2 migrations, transactions and persistent Shopping data |
 | AccountStorageTest | v1/v2/v3 migrations, isolation, import, durable outbox and encrypted sessions |

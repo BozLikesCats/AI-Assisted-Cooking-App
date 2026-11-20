@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 
 const val AI_PROMPT_VERSION = "w6-text-v1"
-const val COOKING_SESSION_PROMPT_VERSION = "cooking-session-v2"
+const val COOKING_SESSION_PROMPT_VERSION = "cooking-session-v3"
 const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
 const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v1"
 internal const val RECIPE_STEPS_TIMEOUT_MS = 60_000L
@@ -79,7 +79,8 @@ data class AiReply(
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable data class PreparedRecipeDraft(val steps: List<PreparedStepDraft>, val checks: List<String>,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val checksZh: List<String>? = null)
-@Serializable data class ProposedAction(val type: String, val stepId: String, val requiresConfirmation: Boolean)
+@Serializable data class ProposedAction(val type: String, val stepId: String, val quote: String,
+    val durationSeconds: Int? = null)
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable data class CookingAnswer(val message: String, val proposedAction: ProposedAction? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val messageZh: String? = null,

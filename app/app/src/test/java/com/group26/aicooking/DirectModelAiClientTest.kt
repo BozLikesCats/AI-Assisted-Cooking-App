@@ -36,6 +36,11 @@ class DirectModelAiClientTest {
         return fixture.copy(promptVersion = DIRECT_COOKING_PROMPT_VERSION, input = buildJsonObject {
             fixture.input.forEach { (key, value) -> put(key, value) }
             put("timerStatus", status); put("timerRemainingSeconds", remaining?.let(::JsonPrimitive) ?: JsonNull)
+            put("currentStepId", fixture.context.stepId!!)
+            putJsonArray("allowedActions") {
+                add(if (status == "ACTIVE") "CANCEL_TIMER" else "START_TIMER")
+                add("FINISH_COOKING")
+            }
         })
     }
     private fun response(
@@ -272,6 +277,30 @@ class DirectModelAiClientTest {
             response(buildJsonObject { put("message", 123); put("proposedAction", JsonNull) }),
             response(buildJsonObject { put("message", "Text"); put("proposedAction", JsonNull); put("extra", "not allowed") }))
         cases.forEach { text -> try { directCookingReply(text, request); fail("Invalid model response") } catch (_: AiFailure) { } }
+    }
+
+    @Test fun directActionRequiresAnExactCurrentQuestionQuoteAndBoundedDuration() {
+        val original = request()
+        val request = original.copy(input = buildJsonObject {
+            original.input.forEach { (key, value) -> put(key, value) }
+            put("question", "Start a five minute timer")
+            putJsonArray("allowedActions") { add("START_TIMER"); add("FINISH_COOKING") }
+        })
+        fun action(quote: String = "Start a five minute timer", seconds: Int = 300, step: String = "alpha-fixture-step") =
+            buildJsonObject {
+                put("message", "The timer can start.")
+                putJsonObject("proposedAction") {
+                    put("type", "START_TIMER"); put("stepId", step); put("quote", quote); put("durationSeconds", seconds)
+                }
+            }
+        val reply = directCookingReply(response(action()), request)
+        assertEquals(300, AiResponseParser.answer(reply, request.context.stepId!!,
+            "Start a five minute timer").proposedAction!!.durationSeconds)
+        for (invalid in listOf(action(quote = "from earlier history"), action(seconds = 0),
+            action(seconds = 14_401), action(step = "another-step"))) {
+            try { directCookingReply(response(invalid), request); fail("Invalid action should be rejected") }
+            catch (_: AiFailure) { }
+        }
     }
 
     @Test fun settingsChangeWhileWaitingRejectsTheOldReply() {

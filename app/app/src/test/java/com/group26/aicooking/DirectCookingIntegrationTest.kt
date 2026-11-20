@@ -252,10 +252,9 @@ class DirectCookingIntegrationTest {
             vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceInput()), "repeat this step")
             assertEquals(vm.state.value.step!!.instruction, vm.voiceState.value.speech!!.text)
             vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceInput()), "next step")
-            val prompt = vm.takeSpeech(vm.voiceState.value.speech!!.id)!!
-            val round = vm.onSpeechFinished(prompt, com.group26.aicooking.voice.SpeechOutcome.COMPLETED)!!
-            vm.submitVoiceTranscript(round, "yes")
             assertEquals(1, vm.state.value.stepIndex)
+            assertNull(vm.state.value.pending)
+            assertEquals(vm.state.value.step!!.instruction, vm.voiceState.value.speech!!.text)
             assertTrue(vm.attempts.value.isEmpty()); assertTrue(calls.isEmpty())
         }
     }

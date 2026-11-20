@@ -17,6 +17,40 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AccountCookingCompatibilityTest {
+    @Test fun currentAccountReplyCanCarryAValidatedAction() = runBlocking {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val sent = AiResponseParser.json.decodeFromString<AiRequest>(Buffer().also {
+                checkNotNull(chain.request().body).writeTo(it)
+            }.readUtf8())
+            val payload = AiResponseParser.json.encodeToString(AiReply(1, sent.requestId, sent.operation,
+                sent.promptVersion, sent.context, "offline-model", "stop", buildJsonObject {
+                    put("message", "We can continue."); put("messageZh", "可以继续下一步。")
+                    putJsonObject("proposedAction") {
+                        put("type", "NEXT_STEP"); put("stepId", "first")
+                        put("quote", "next step"); put("durationSeconds", JsonNull)
+                    }
+                    putJsonArray("memoryQuotes") { }
+                }))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("Offline test")
+                .body(payload.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        try {
+            val recipe = Recipe("recipe", "Soup", steps = listOf(
+                Step("first", "Stir the soup."), Step("second", "Serve the soup.")))
+            val request = AiRequest(operation = "askCooking",
+                promptVersion = COOKING_SESSION_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX,
+                context = AiContext(previewId = "preview", stepId = "first"),
+                input = CookingPromptBuilder.build("next step", recipe, "Stir the soup. Serve the soup.",
+                    0, null, CookingSessionMemory("session"), withMemory = true, withActions = true))
+            val reply = AccountApi("https://offline.example/", client).completeAi("test-token", request)
+            assertEquals("NEXT_STEP", AiResponseParser.answer(reply, "first", "next step").proposedAction!!.type)
+        } finally {
+            client.dispatcher.executorService.shutdown()
+            client.connectionPool.evictAll()
+        }
+    }
+
     @Test fun olderServerFallsBackOnceAndKeepsImportantUserContext() = runBlocking {
         val sent = mutableListOf<AiRequest>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -42,25 +76,27 @@ class AccountCookingCompatibilityTest {
             fun request() = AiRequest(operation = "askCooking", promptVersion = COOKING_SESSION_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX,
                 context = AiContext(previewId = "preview", stepId = "step"),
                 input = CookingPromptBuilder.build("Can I cook it all at once?", recipe, "Simmer the soup.", 0,
-                    null, memory, withMemory = true))
+                    null, memory, withMemory = true, withActions = true))
             val api = AccountApi("https://offline.example/", client)
             val first = api.completeAi("test-token", request())
             assertEquals(COOKING_SESSION_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX, first.promptVersion)
             assertEquals(JsonArray(emptyList()), first.content["memoryQuotes"])
             assertEquals("分批烹煮。", first.content.getValue("messageZh").jsonPrimitive.content)
             assertEquals(listOf(COOKING_SESSION_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX,
-                DIRECT_COOKING_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX),
+                LEGACY_COOKING_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX),
                 sent.map { it.promptVersion })
             val legacy = sent.last().input
             assertNull(legacy["userNotes"])
             assertNull(legacy["currentStepNumber"])
+            assertNull(legacy["currentStepId"])
+            assertNull(legacy["allowedActions"])
             assertTrue(legacy.getValue("history").jsonArray.any {
                 it.jsonObject.getValue("text").jsonPrimitive.content == "I only have a small pot"
             })
             assertTrue(legacy.getValue("question").jsonPrimitive.content.contains("I only have a small pot"))
             api.completeAi("test-token", request())
             assertEquals(3, sent.size)
-            assertEquals(DIRECT_COOKING_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX, sent.last().promptVersion)
+            assertEquals(LEGACY_COOKING_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX, sent.last().promptVersion)
         } finally {
             client.dispatcher.executorService.shutdown()
             client.connectionPool.evictAll()

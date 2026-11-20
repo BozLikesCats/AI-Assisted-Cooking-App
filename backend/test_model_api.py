@@ -178,6 +178,62 @@ class ModelApiTest(unittest.TestCase):
         payload["input"]["currentStepNumber"] = 2
         self.assertEqual(422, self.ask(self.a, payload).status_code)
 
+    def test_cooking_actions_require_current_request_evidence_and_valid_state(self):
+        self.client = self.start_client(replace(self.settings, model=replace(
+            self.settings.model, user_limit=20, project_limit=20)))
+        payload = question(promptVersion="cooking-session-v3-bilingual")
+        payload["input"].update({
+            "question": "I have finished this step",
+            "currentStepNumber": 1, "currentStepId": "first",
+            "allowedActions": ["START_TIMER", "FINISH_COOKING"],
+        })
+        def ask_action():
+            payload["requestId"] = str(uuid.uuid4())
+            return self.ask(self.a, payload)
+        action = {"type": "FINISH_COOKING", "stepId": "first",
+                  "quote": "I have finished this step", "durationSeconds": None}
+        answer = {"message": "The session can finish.", "messageZh": "可以结束本次烹饪。",
+                  "proposedAction": action, "memoryQuotes": []}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(answer))
+        reply = ask_action()
+        self.assertEqual(200, reply.status_code, reply.text)
+        self.assertEqual(action, reply.json()["content"]["proposedAction"])
+        sent = json.loads(self.requests[-1].content)
+        self.assertIn("CURRENT question explicitly requests", sent["messages"][0]["content"])
+        self.assertIn("You can request the app's step and timer controls", sent["messages"][0]["content"])
+        self.assertNotIn("Never claim to start, cancel", sent["messages"][0]["content"])
+        provider_input = json.loads(sent["messages"][1]["content"])
+        for key, value in payload["input"].items():
+            self.assertEqual(value, provider_input[key])
+
+        payload["input"]["question"] = "Start a five minute timer"
+        timer = {"type": "START_TIMER", "stepId": "first",
+                 "quote": "Start a five minute timer", "durationSeconds": 300}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(answer | {
+            "proposedAction": timer}))
+        self.assertEqual(200, ask_action().status_code)
+        for invalid in (timer | {"quote": "from earlier history"},
+                        timer | {"stepId": "another"},
+                        timer | {"durationSeconds": 0},
+                        timer | {"durationSeconds": True},
+                        timer | {"type": "NEXT_STEP", "durationSeconds": None},
+                        timer | {"durationSeconds": None}):
+            self.provider = lambda _, value=invalid: httpx.Response(200, json=provider_completion(
+                answer | {"proposedAction": value}))
+            self.assertEqual(502, ask_action().status_code)
+        payload["input"].update({
+            "question": "Stop the timer", "timerStatus": "ACTIVE", "timerSeconds": 300,
+            "timerRemainingSeconds": 200, "startCondition": "Started at the user's request.",
+            "allowedActions": ["CANCEL_TIMER", "FINISH_COOKING"],
+        })
+        cancel = {"type": "CANCEL_TIMER", "stepId": "first",
+                  "quote": "Stop the timer", "durationSeconds": None}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(answer | {
+            "proposedAction": cancel}))
+        self.assertEqual(200, ask_action().status_code)
+        payload["input"]["allowedActions"] = ["FINISH_COOKING"]
+        self.assertEqual(422, ask_action().status_code)
+
     def test_bilingual_checklist_and_steps_require_complete_localized_content(self):
         checklist = {"tasks": [{"group": "PREPARATION", "action": "CUT",
             "text": "Dice three onions.", "textZh": "将三个洋葱切丁。", "ingredientIds": ["ingredient:0"],

@@ -87,15 +87,23 @@ object AiResponseParser {
         }
     }
 
-    fun answer(reply: AiReply, stepId: String): CookingAnswer = checked {
+    fun answer(reply: AiReply, stepId: String, question: String? = null): CookingAnswer = checked {
+        reply.content["proposedAction"]?.takeUnless { it == JsonNull }?.let {
+            require(it.jsonObject.keys == setOf("type", "stepId", "quote", "durationSeconds"))
+        }
         decode<CookingAnswer>(reply.content).also { answer ->
             require(answer.message.isNotBlank() && answer.message.length <= 8000)
             if (reply.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) {
-                require(answer.messageZh.completeTranslation(8000) && answer.proposedAction == null)
+                require(answer.messageZh.completeTranslation(8000))
             }
             answer.proposedAction?.let {
-                require(it.type in setOf("NONE", "START_TIMER", "NEXT_STEP", "PREVIOUS_STEP", "REPEAT_STEP", "EXPLAIN_STEP"))
-                require(it.stepId == stepId && it.requiresConfirmation)
+                require(reply.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION) ||
+                    reply.promptVersion == DIRECT_COOKING_PROMPT_VERSION)
+                require(it.type in setOf("START_TIMER", "CANCEL_TIMER", "NEXT_STEP", "PREVIOUS_STEP", "FINISH_COOKING"))
+                require(it.stepId == stepId && question != null && it.quote.isNotBlank() &&
+                    it.quote.length <= 200 && it.quote in question)
+                require(if (it.type == "START_TIMER") it.durationSeconds == null || it.durationSeconds in 1..14_400
+                    else it.durationSeconds == null)
             }
         }
     }
@@ -115,8 +123,9 @@ object AiResponseParser {
             is JsonArray -> value.forEach { strictTypes(it, field) }
             is JsonPrimitive -> if (value != JsonNull) {
                 when (field) {
-                    "schemaVersion", "inputRevision", "draftRevision", "contextGeneration", "minSeconds", "maxSeconds", "inputTokens", "outputTokens", "minutes" -> require(!value.isString && value.longOrNull != null)
-                    "requiresConfirmation", "inclusive" -> require(!value.isString && value.booleanOrNull != null)
+                    "schemaVersion", "inputRevision", "draftRevision", "contextGeneration", "minSeconds", "maxSeconds",
+                    "inputTokens", "outputTokens", "minutes", "durationSeconds" -> require(!value.isString && value.longOrNull != null)
+                    "inclusive" -> require(!value.isString && value.booleanOrNull != null)
                     else -> require(value.isString)
                 }
             }

@@ -246,8 +246,8 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 Notice(stringResource(R.string.language_recipe_translation_review))
             }
         }
-        if (step.timerSeconds != null) item {
-            TimerStatusCard(state.timer?.remainingSeconds ?: step.timerSeconds, when (state.timer?.status) {
+        if (step.timerSeconds != null || state.timer != null) item {
+            TimerStatusCard(state.timer?.remainingSeconds ?: step.timerSeconds!!, when (state.timer?.status) {
                 null -> stringResource(R.string.cooking_timer_waiting)
                 TimerStatus.RUNNING -> stringResource(R.string.cooking_timer_counting)
                 TimerStatus.CANCELLED -> stringResource(R.string.cooking_timer_cancelled)
