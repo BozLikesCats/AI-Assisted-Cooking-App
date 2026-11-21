@@ -12,13 +12,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.After
 import org.junit.Test
 import java.io.File
-import java.security.MessageDigest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogRecipeDataSourceTest {
@@ -29,10 +29,8 @@ class CatalogRecipeDataSourceTest {
     @Test fun bilingualSnapshotCoversAllCatalogueStepsAndSearchesTheSameRecipeIds() = runBlocking {
         val recipes = source.getRecipes()
         val raw = checkNotNull(javaClass.getResourceAsStream("/themealdb/catalog.json"))
-            .bufferedReader().use { it.readText().replace("\r\n", "\n") }
-        val fingerprint = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        assertEquals(fingerprint, CatalogTranslations.sourceFingerprint())
+            .bufferedReader().use { it.readText() }
+        assertEquals(catalogFingerprint(raw), CatalogTranslations.sourceFingerprint())
         assertEquals(recipes.map { it.id.removePrefix("themealdb-") }.toSet(), CatalogTranslations.recipeIds())
         recipes.forEach { recipe ->
             val instructions = recipeInstructionParagraphs(recipe.rawInstructions.orEmpty())
@@ -45,6 +43,24 @@ class CatalogRecipeDataSourceTest {
         assertEquals(ids, source.findByName("希腊番茄奶酪烩虾").map { it.id })
         assertEquals("tomato", CatalogTranslations.canonicalIngredient("番茄", listOf("tomato")))
         assertEquals("Italian", CatalogTranslations.canonicalName("意大利菜", PreferenceOptions.cuisines))
+    }
+
+    @Test fun preparedSupportMatchesCurrentCatalogAndRules() = runBlocking {
+        val raw = checkNotNull(javaClass.getResourceAsStream("/themealdb/catalog.json"))
+            .bufferedReader().use { it.readText() }
+        val computed = CatalogRecipeDataSource(usePreparedSupport = false).getRecipes()
+        val expected = PreparedCatalogSupport(catalogFingerprint(raw), VerifiedRecipeData.VERSION,
+            computed.associate { it.id to PreparedRecipeSupport(it.minutes, it.support) })
+        val output = File("build/reports/catalog-enrichment-20261030").apply { mkdirs() }
+            .resolve("catalog-support.json")
+        output.writeText("""{"sourceSha256":"${expected.sourceSha256}","supplementVersion":"${expected.supplementVersion}","recipes":{""" +
+            "\n" + expected.recipes.entries.joinToString(",\n") { (id, support) ->
+                "${Json.encodeToString(id)}:${Json.encodeToString(support)}"
+            } + "\n}}\n")
+        val bundled = javaClass.getResourceAsStream("/themealdb/catalog-support.json")
+            ?.bufferedReader()?.use { Json.decodeFromString<PreparedCatalogSupport>(it.readText()) }
+        assertTrue("Refresh the bundled catalogue support from ${output.path}", expected == bundled)
+        assertEquals(computed, source.getRecipes())
     }
 
     @Test fun completeSnapshotHasValidAttributesAndExportsEveryDietDecision() = runBlocking {

@@ -14,8 +14,8 @@ android {
         applicationId = "com.group26.aicooking"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1-internal"
+        versionCode = 4
+        versionName = "0.2.2-internal"
         testInstrumentationRunner = "com.group26.aicooking.IsolatedTestRunner"
     }
     compileOptions {

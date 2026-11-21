@@ -48,7 +48,7 @@ class AccountScopeViewModel : ViewModel() {
 
 @Composable
 fun AccountApp(dependencies: AppDependencies, launching: Boolean = false) {
-    if (!dependencies.requiresAuthentication) { CookingApp(dependencies); return }
+    if (!dependencies.requiresAuthentication) { CookingApp(dependencies, launching = launching); return }
     val context = LocalContext.current
     val runtime = remember(dependencies) { dependencies.createAccountRuntime(context) }
     AccountContent(dependencies, runtime, launching)
@@ -89,7 +89,7 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
             val loadAiStatus = remember(runtime, session) { suspend { runtime.aiStatus(session) } }
             key(key) {
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                    CookingApp(scoped, loadAiStatus = loadAiStatus,
+                    CookingApp(scoped, loadAiStatus = loadAiStatus, launching = launching,
                         accountPage = { hasDrafts -> AccountPanel(runtime, repositories, hasDrafts) })
                     if (!launching) LegacyImportPrompt(runtime, repositories)
                 }

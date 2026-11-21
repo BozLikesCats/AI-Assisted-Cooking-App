@@ -23,8 +23,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import com.group26.aicooking.ui.prototype.PrototypeFixtures
 
 enum class ContentStatus { LOADING, READY, ERROR }
@@ -323,7 +325,10 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
         mutableState.update { it.copy(batchLoading = true, batchError = null, errorMessage = null,
             status = if (offset == 0) ContentStatus.LOADING else ContentStatus.READY) }
         try {
-            val result = EvaluateRecipePreferences(source).evaluate(candidates, preferences, evaluationDetails.toMap())
+            val knownDetails = evaluationDetails.toMap()
+            val result = withContext(Dispatchers.Default) {
+                EvaluateRecipePreferences(source).evaluate(candidates, preferences, knownDetails)
+            }
             ensureCurrent(key)
             evaluationDetails.putAll(result.details)
             mutableState.update { it.copy(

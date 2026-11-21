@@ -137,6 +137,7 @@ fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
 
 @Composable
 fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> AccountAiStatus)? = null,
+    launching: Boolean = false,
     accountPage: (@Composable (Boolean) -> Unit)? = null) {
     val nav = rememberNavController()
     // Main-flow instances share the supplied account scope, outside navigation entries.
@@ -283,7 +284,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     }
     CompositionLocalProvider(LocalFavoriteSnackbarHost provides snackbar) {
         NavHost(nav, startDestination = "recipes", modifier = Modifier.fillMaxSize()) {
-            composable("recipes") {
+            composable("recipes") { entry ->
                 LifecycleResumeEffect(Unit) {
                     recipes.onBrowseVisible(preferences.state.value.saved)
                     onPauseOrDispose { recipes.onBrowseHidden() }
@@ -293,6 +294,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 RecipeScreen(recipeState, recipes::onEvent,
                     recommendation = startupState, onDismissRecommendation = { startup.dismiss() },
                     onRecommend = { startup.recommendAnother(preferences.state.value.saved) },
+                    allowStartupRecommendationSheet = !launching && destination == entry,
                     cookingRecipe = activeCooking?.recipe,
                     onResume = activeCooking?.previewId?.let { id -> { navigate("cooking/$id") } },
                     onIngredients = { navigate("whatcanicook") },

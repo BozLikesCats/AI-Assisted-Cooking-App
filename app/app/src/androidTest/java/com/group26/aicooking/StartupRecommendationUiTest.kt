@@ -1,8 +1,10 @@
 package com.group26.aicooking
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.group26.aicooking.account.AccountApp
 import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.ui.CookingApp
@@ -43,23 +45,32 @@ class StartupRecommendationUiTest {
         compose.onNodeWithTag("saved-screen").assertExists()
     }
 
-    @Test fun unavailableBreakfastShowsMatchingCuisineOnBrowseAndOpensDetails() {
+    @Test fun startupSheetWaitsForLaunchAndOpensMatchingRecipe() {
         val repository = InMemoryUserPreferencesRepository()
         runBlocking { repository.save(UserPreferences(cuisines = setOf("Italian"))) }
         val dependencies = AppDependencies.fixed(preferences = repository, startupRecommendationEnabled = true,
             localTimeProvider = { LocalTime.of(7, 0) })
-        compose.setContent { CookingTheme { CookingApp(dependencies) } }
+        val launching = mutableStateOf(true)
+        compose.setContent { CookingTheme { AccountApp(dependencies, launching = launching.value) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("startup-recommendation").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("A recipe for you").assertExists()
-        compose.onNode(hasText("Italian", substring = true) and hasAnyAncestor(hasTestTag("startup-recommendation"))).assertExists()
+        compose.onNodeWithTag("browse-recommendation-sheet").assertDoesNotExist()
+        compose.runOnIdle { launching.value = false }
+
+        val title = hasTestTag("browse-cover-title")
+        val sheet = hasAnyAncestor(hasTestTag("browse-recommendation-sheet"))
+        val result = compose.onNode(title and sheet)
+        compose.waitUntil(10_000) { compose.onAllNodes(title and sheet).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("A recipe for you") and sheet).assertExists()
+        compose.onNode(hasText("Italian", substring = true) and sheet).assertExists()
+        val oldTitle = result.fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        compose.onNodeWithTag("browse-recommendation-sheet-open").performClick()
+        compose.onNodeWithTag("recipe-detail-screen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("browse-recommendation-sheet").assertDoesNotExist()
         compose.onNodeWithTag("recipe-search").assertIsDisplayed()
         compose.onNodeWithTag("home-ingredients").assertIsDisplayed()
         compose.onNodeWithTag("startup-no-matches").assertDoesNotExist()
 
-        val title = hasTestTag("browse-cover-title")
-        val sheet = hasAnyAncestor(hasTestTag("browse-recommendation-sheet"))
-        val oldTitle = compose.onNode(title).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
-        compose.onNodeWithTag("browse-recommendation-sheet").assertDoesNotExist()
         val imageIds = listOf("demo-tomato-soup", "demo-mushroom-pasta")
         val oldImageId = imageIds.single { id ->
             compose.onAllNodes(hasTestTag("recipe-image-button-$id") and hasAnyAncestor(hasTestTag("startup-recommendation")))
@@ -71,7 +82,6 @@ class StartupRecommendationUiTest {
         compose.onNodeWithTag("recipe-image-close").performClick()
 
         compose.onNodeWithTag("browse-recommend-another").performClick()
-        val result = compose.onNode(title and sheet)
         compose.waitUntil(10_000) { compose.onAllNodes(title and sheet).fetchSemanticsNodes().isNotEmpty() }
         val newTitle = result.fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         assertNotEquals(oldTitle, newTitle)

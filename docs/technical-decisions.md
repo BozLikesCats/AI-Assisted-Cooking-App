@@ -90,6 +90,13 @@ node .\tools\package_recipe_catalog.cjs .\build\catalog-refresh
 
 The first command downloads recipe metadata and cross-checks category IDs. The second updates the bundled catalogue and the cuisine options in `PreferenceOptions.kt`. Review both diffs, the retrieval date, record counts, provenance and fingerprint-dependent facts, then rerun the retained JVM suite and debug build before committing an update. These commands were inspected for this documentation review; no catalogue refresh was run.
 
+After changing the catalogue or its enrichment rules, run the catalogue support test and copy its generated output into the app resources. The test writes the replacement before checking the bundled copy. Run it again after copying to verify every recipe against the current rules.
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest --tests '*CatalogRecipeDataSourceTest.preparedSupportMatchesCurrentCatalogAndRules'
+Copy-Item .\app\build\reports\catalog-enrichment-20261030\catalog-support.json .\app\src\main\resources\themealdb\catalog-support.json
+```
+
 
 ## Startup Recipe Selection
 

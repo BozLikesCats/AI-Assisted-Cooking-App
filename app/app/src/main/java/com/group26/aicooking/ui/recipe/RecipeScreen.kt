@@ -70,11 +70,18 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     cookingRecipe: Recipe? = null, onResume: (() -> Unit)? = null, onIngredients: () -> Unit,
     onPreferences: () -> Unit = {},
     favoriteControls: @Composable (Recipe) -> Unit = {},
+    allowStartupRecommendationSheet: Boolean = false,
     onRecipe: (Recipe) -> Unit) {
     val searchFiltered = state.query.isNotBlank() || state.category != "All"
     val filtered = searchFiltered || state.hasPreferenceFilters
     val unappliedPreferences = state.savedPreferences.unappliedDescription()
-    var showRecommendation by rememberSaveable { mutableStateOf(false) }
+    // Null keeps the automatic opening pending until the launch recommendation is ready.
+    var showRecommendation by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val startupRecommendationReady = allowStartupRecommendationSheet && !searchFiltered &&
+        recommendation?.status == StartupRecommendationStatus.READY
+    LaunchedEffect(startupRecommendationReady) {
+        if (startupRecommendationReady && showRecommendation == null) showRecommendation = true
+    }
     val canRecommend = recommendation?.status != StartupRecommendationStatus.LOADING
     val requestRecommendation = onRecommend?.let { request ->
         {
@@ -214,7 +221,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
             }
         }
     }
-    if (showRecommendation && recommendation != null && onRecommend != null) {
+    if (showRecommendation == true && recommendation != null && onRecommend != null) {
         BrowseRecommendationSheet(recommendation, onClose = { showRecommendation = false }, onRecommend = onRecommend,
             onOpen = { recipe -> showRecommendation = false; onRecipe(recipe) },
             onAdjust = { showRecommendation = false; onPreferences() })

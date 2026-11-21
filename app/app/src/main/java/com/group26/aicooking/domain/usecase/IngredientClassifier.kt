@@ -1,5 +1,6 @@
 package com.group26.aicooking.domain.usecase
 
+import java.util.Collections
 import java.util.Locale
 
 internal enum class IngredientGroup {
@@ -160,7 +161,20 @@ internal object IngredientClassifier {
         "green olives", "saffron", "dried apricots", "raisins", "semolina", "star anise",
     )
 
-    fun classify(ingredientName: String): IngredientClassification {
+    // The bundled catalogue repeats ingredient names across recipes and dietary checks.
+    private val classifications = Collections.synchronizedMap(
+        object : LinkedHashMap<String, IngredientClassification>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, IngredientClassification>?) =
+                size > 2048
+        },
+    )
+
+    fun classify(ingredientName: String): IngredientClassification =
+        classifications[ingredientName] ?: classifyUncached(ingredientName).also {
+            classifications[ingredientName] = it
+        }
+
+    private fun classifyUncached(ingredientName: String): IngredientClassification {
         val name = separators.replace(ingredientName.lowercase(Locale.ROOT), " ").trim()
         val groups = mutableSetOf<IngredientGroup>()
         val uncertain = mutableSetOf<IngredientGroup>()

@@ -2,6 +2,12 @@ package com.group26.aicooking.account
 
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
+import com.group26.aicooking.ai.AiContext
+import com.group26.aicooking.ai.AiFailure
+import com.group26.aicooking.ai.AiReply
+import com.group26.aicooking.ai.AiRequest
+import com.group26.aicooking.ai.AiResponseParser
+import com.group26.aicooking.ai.FixedAiGatewayClient
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.PersonalRecipeCodec
 import com.group26.aicooking.domain.model.*
@@ -30,6 +36,7 @@ class AccountRuntimeTest {
         @Volatile var rejectPersonalId: String? = null
         val requests = CopyOnWriteArrayList<String>()
         val pullQueries = CopyOnWriteArrayList<String>()
+        var cookingRejectsProvider = false
         private var version = 0L
         val sessions = mutableMapOf<String, String>()
         val events = mutableMapOf<String, MutableList<SyncRecord>>()
@@ -53,6 +60,18 @@ class AccountRuntimeTest {
                 "/v1/auth/logout" -> { sessions.remove(token); buildJsonObject { put("ok", true) } }
                 else -> if (user == null) { status = 401; buildJsonObject { put("detail", "SESSION_INVALID") } }
                 else when (request.url.encodedPath) {
+                    "/v1/ai/askCooking" -> {
+                        check(request.body?.isOneShot() == true)
+                        if (cookingRejectsProvider) {
+                            status = 502
+                            buildJsonObject { put("detail", "AI_PROVIDER_REJECTED") }
+                        } else {
+                            val question = AiResponseParser.json.decodeFromJsonElement<AiRequest>(checkNotNull(input))
+                            val answer = buildJsonObject { put("message", "Answer for $user"); put("proposedAction", JsonNull) }
+                            accountJson.encodeToJsonElement(AiReply(1, question.requestId, question.operation,
+                                question.promptVersion, question.context, "account-test-model", "stop", answer)).jsonObject
+                        }
+                    }
                     "/v1/sync/push" -> {
                         val batch = accountJson.decodeFromJsonElement<PushRequest>(input)
                         val rejected = batch.operations.find { it.kind == "personal_recipe" && it.recordId == rejectPersonalId }
@@ -110,6 +129,39 @@ class AccountRuntimeTest {
         val runtime = AccountRuntime(context, AccountApi("https://fixture.invalid/", OkHttpClient.Builder().addInterceptor(server).build()), db, SessionVault(context, name), {})
         try { signIn(runtime, "a@example.com"); check(server, runtime, db) }
         finally { runtime.close(); db.close(); context.deleteSharedPreferences(name) }
+    }
+
+    @Test fun cookingUsesTheCapturedAccountAndProviderRejectionDoesNotSignOut() = runBlocking {
+        withRuntime { server, runtime, _ ->
+            val a = checkNotNull(runtime.state.value.session)
+            val aClient = runtime.cookingClient(a, FixedAiGatewayClient())
+            fun question(version: String) = AiRequest(operation = "askCooking", promptVersion = version,
+                context = AiContext(previewId = "preview", stepId = "first"), input = buildJsonObject {})
+
+            val request = question(aClient.cookingPromptVersion)
+            assertEquals("Answer for a@example.com", aClient.askCooking(request).content.getValue("message").jsonPrimitive.content)
+            server.cookingRejectsProvider = true
+            val error = runCatching { aClient.askCooking(request) }.exceptionOrNull() as AiFailure
+            assertEquals("AI_UNAVAILABLE", error.code)
+            assertEquals(a.token, runtime.state.value.session?.token)
+            server.cookingRejectsProvider = false
+
+            withContext(Dispatchers.Main) { runtime.signOut() }
+            withTimeout(10_000) { runtime.state.first { it.session == null && !it.busy } }
+            signIn(runtime, "b@example.com")
+            val calls = server.requests.count { it == "/v1/ai/askCooking" }
+            assertTrue(runCatching { aClient.askCooking(request) }.exceptionOrNull() is CancellationException)
+            assertEquals(calls, server.requests.count { it == "/v1/ai/askCooking" })
+            val b = checkNotNull(runtime.state.value.session)
+            val bClient = runtime.cookingClient(b, FixedAiGatewayClient())
+            assertEquals("Answer for b@example.com", bClient.askCooking(question(bClient.cookingPromptVersion))
+                .content.getValue("message").jsonPrimitive.content)
+
+            synchronized(server) { server.sessions.remove(b.token) }
+            val expired = runCatching { bClient.askCooking(question(bClient.cookingPromptVersion)) }.exceptionOrNull() as AiFailure
+            assertEquals("SESSION_INVALID", expired.code)
+            assertNull(runtime.state.value.session)
+        }
     }
 
     @Test fun concurrentRefreshesShareOnePassAndIdleWorkersMakeNoRequests() = runBlocking {
