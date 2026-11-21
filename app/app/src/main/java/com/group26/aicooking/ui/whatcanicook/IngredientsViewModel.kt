@@ -1,7 +1,9 @@
 package com.group26.aicooking.ui.whatcanicook
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.group26.aicooking.R
 import com.group26.aicooking.ai.*
 import com.group26.aicooking.data.remote.themealdb.CatalogTranslations
 import kotlinx.serialization.json.*
@@ -27,6 +29,7 @@ enum class IngredientSearchOrigin { MANUAL, DISCOVERY }
 
 sealed interface IngredientMessage {
     data class Text(val value: String) : IngredientMessage
+    data class Resource(@StringRes val id: Int, val limit: Int? = null) : IngredientMessage
     data class CuisineConflict(val cuisine: String, val supportedByCatalogue: Boolean) : IngredientMessage
 }
 
@@ -103,7 +106,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     fun onPreferencesSaved(preferences: UserPreferences) {
         val before = searchKey()
         mutableState.update { it.copy(savedPreferences = preferences) }
-        if (before != searchKey()) invalidateResults(IngredientMessage.Text("Preferences changed. Your ingredients are kept. Tap Find recipes to apply."))
+        if (before != searchKey()) invalidateResults(IngredientMessage.Resource(R.string.ingredients_preferences_changed))
     }
     private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>, val requestedCuisine: String?)
     private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
@@ -365,7 +368,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private fun extract() {
         val snapshot = state.value
         if (snapshot.description.isBlank() || snapshot.description.length > 1000) {
-            mutableState.update { it.copy(message = IngredientMessage.Text("Describe ingredients in 1–1000 characters. Input is not truncated.")) }; return
+            mutableState.update { it.copy(message = IngredientMessage.Resource(R.string.ingredients_description_length)) }
+            return
         }
         val request = AiRequest(operation = "extractIngredients", promptVersion = ai.ingredientPromptVersion,
             context = AiContext(inputRevision = snapshot.inputRevision), input = buildJsonObject {
@@ -400,18 +404,23 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             CatalogTranslations.canonicalName(it, PreferenceOptions.cuisines) ?: it
         }
         val error = when {
-            merged.isEmpty() || (!current.discoveryEnabled && names.isEmpty()) -> "Keep at least one ingredient or add one manually."
+            merged.isEmpty() || (!current.discoveryEnabled && names.isEmpty()) ->
+                IngredientMessage.Resource(R.string.status_keep_at_least_one_ingredient_or_add_one_manually)
             ai.ingredientPromptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX) && names.any { name ->
                 name.any { it in '\u3400'..'\u9fff' }
-            } -> "Choose a matching ingredient for the highlighted wording."
-            names.any { it.isBlank() || it.length > 40 } -> "Every candidate must contain 1–40 characters. Nothing was imported."
-            merged.size > MAX_INGREDIENTS -> "The combined list exceeds $MAX_INGREDIENTS ingredients. Nothing was imported."
-            draft.timeInput.isNotBlank() && (minutes == null || minutes !in 1..1440) -> "Enter a whole number from 1 to 1440 minutes."
-            cuisine != null && cuisine.length > 40 -> "Use a cuisine name of up to 40 characters."
+            } -> IngredientMessage.Resource(R.string.status_choose_a_matching_ingredient_for_the_highlighted_w)
+            names.any { it.isBlank() || it.length > 40 } ->
+                IngredientMessage.Resource(R.string.ingredients_candidate_length, 40)
+            merged.size > MAX_INGREDIENTS ->
+                IngredientMessage.Resource(R.string.ingredients_combined_limit, MAX_INGREDIENTS)
+            draft.timeInput.isNotBlank() && (minutes == null || minutes !in 1..1440) ->
+                IngredientMessage.Resource(R.string.ingredients_minutes_range, 1440)
+            cuisine != null && cuisine.length > 40 ->
+                IngredientMessage.Resource(R.string.ingredients_cuisine_length, 40)
             else -> null
         }
         if (error != null) {
-            mutableState.value = current.copy(message = IngredientMessage.Text(error))
+            mutableState.value = current.copy(message = error)
             return
         }
         task.invalidate()
@@ -433,9 +442,10 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         val ingredient = localizedIngredientKey(value)
         when {
             ingredient.isBlank() -> state.copy(message = IngredientMessage.Text("Enter an ingredient before adding it."))
-            ingredient.length > 40 -> state.copy(message = IngredientMessage.Text("Use a short ingredient name, up to 40 characters."))
+            ingredient.length > 40 -> state.copy(message = IngredientMessage.Resource(R.string.ingredients_short_name, 40))
             ingredient in state.ingredients -> state.copy(input = "", message = IngredientMessage.Text("That ingredient is already in your list."))
-            state.ingredients.size >= MAX_INGREDIENTS -> state.copy(message = IngredientMessage.Text("You can add up to $MAX_INGREDIENTS ingredients."))
+            state.ingredients.size >= MAX_INGREDIENTS ->
+                state.copy(message = IngredientMessage.Resource(R.string.ingredients_too_many, MAX_INGREDIENTS))
             else -> state.copy(input = "", ingredients = state.ingredients + ingredient, message = null)
         }
     }

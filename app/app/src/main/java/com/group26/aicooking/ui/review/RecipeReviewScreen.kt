@@ -152,8 +152,9 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                     }
                 }
                 Text(stringResource(R.string.ui_step_2, index + 1), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
                 TextButton(onToggle, Modifier.testTag("edit-${draft.stepId}")
-                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }) { Text(stringResource(if (expanded) R.string.action_done else R.string.action_edit)) }
+                    .semantics { stateDescription = expansion }) { Text(stringResource(if (expanded) R.string.action_done else R.string.action_edit)) }
             }
             if (expanded) {
                 if (showOrigin && draft.original == null) Text(stringResource(R.string.review_user_added_step), style = MaterialTheme.typography.bodySmall)

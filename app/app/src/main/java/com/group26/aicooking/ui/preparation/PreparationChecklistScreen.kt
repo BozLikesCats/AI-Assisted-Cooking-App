@@ -201,7 +201,9 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                 val text = if (chineseUi() && originalItem?.edited == false && originalItem.text == editor.text)
                     originalItem.textZh ?: editor.text else editor.text
                 OutlinedTextField(text, model::editText, Modifier.fillMaxWidth().testTag("preparation-task-text"),
-                    label = { Text(stringResource(R.string.preparation_task_label)) }, supportingText = { Text(editor.error ?: "Up to 200 characters") }, isError = editor.error != null)
+                    label = { Text(stringResource(R.string.preparation_task_label)) },
+                    supportingText = { Text(editor.error?.let { appLabel(it) } ?: stringResource(R.string.preparation_task_max_length)) },
+                    isError = editor.error != null)
             } }, confirmButton = { TextButton(model::saveEditor, Modifier.testTag("preparation-save")) { Text(stringResource(R.string.action_save)) } },
             dismissButton = { TextButton(model::closeEditor) { Text(stringResource(R.string.personal_cancel)) } })
     }
@@ -322,9 +324,12 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onEdit, Modifier.testTag("preparation-edit-${item.id}"), enabled = state.canChange) { Text(stringResource(R.string.action_edit)) }
                     TextButton(onDelete, Modifier.testTag("preparation-delete-${item.id}"), enabled = state.canChange) { Text(stringResource(R.string.personal_remove)) }
-                    if (item.sources.isNotEmpty()) TextButton({ sourceExpanded = !sourceExpanded },
-                        Modifier.testTag("preparation-source-${item.id}").semantics { stateDescription = if (sourceExpanded) "Expanded" else "Collapsed" }) {
-                        Text(stringResource(if (sourceExpanded) R.string.preparation_hide_source else R.string.preparation_view_source))
+                    if (item.sources.isNotEmpty()) {
+                        val expansion = stringResource(if (sourceExpanded) R.string.detail_expanded else R.string.detail_collapsed)
+                        TextButton({ sourceExpanded = !sourceExpanded },
+                            Modifier.testTag("preparation-source-${item.id}").semantics { stateDescription = expansion }) {
+                            Text(stringResource(if (sourceExpanded) R.string.preparation_hide_source else R.string.preparation_view_source))
+                        }
                     }
                 }
                 if (sourceExpanded) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

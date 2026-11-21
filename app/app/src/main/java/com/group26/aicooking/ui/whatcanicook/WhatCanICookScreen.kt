@@ -120,8 +120,9 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
             }
             if (!state.discoveryEnabled) {
                 item(key = "assistant-toggle") {
+                    val expansion = stringResource(if (showAssistant) R.string.detail_expanded else R.string.detail_collapsed)
                     Surface({ showAssistant = !showAssistant }, Modifier.fillMaxWidth().testTag("ingredient-assistant-toggle")
-                        .semantics { stateDescription = if (showAssistant) "Expanded" else "Collapsed" },
+                        .semantics { stateDescription = expansion },
                         shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -250,6 +251,7 @@ private fun SearchConditionsSummary(conditions: IngredientSearchConditions, modi
 private fun IngredientNotice(message: IngredientMessage) {
     val text = when (message) {
         is IngredientMessage.Text -> message.value
+        is IngredientMessage.Resource -> message.limit?.let { stringResource(message.id, it) } ?: stringResource(message.id)
         is IngredientMessage.CuisineConflict -> stringResource(
             if (message.supportedByCatalogue) R.string.ingredients_cuisine_conflict else R.string.ingredients_cuisine_unavailable,
             catalogLabel(message.cuisine))

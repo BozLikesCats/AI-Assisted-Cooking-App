@@ -18,7 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
@@ -156,8 +156,9 @@ fun RecipeArtwork(recipe: Recipe, modifier: Modifier = Modifier) {
     val pasta = recipe.id.contains("pasta")
     val toast = recipe.id.contains("toast")
     val background = if (soup) Color(0xFFF4E4D5) else if (pasta) Color(0xFFE8E5D8) else Color(0xFFE4EDD9)
+    val description = stringResource(R.string.detail_recipe_illustration, recipeTitle(recipe))
     Canvas(modifier.clip(RoundedCornerShape(20.dp)).background(background)
-        .semantics { contentDescription = "Illustration of ${recipe.title}" }) {
+        .semantics { contentDescription = description }) {
         val radius = size.minDimension * .37f
         val center = Offset(size.width * .52f, size.height * .52f)
         drawCircle(Color(0x19000000), radius * 1.16f, center + Offset(5f, 9f))
@@ -189,14 +190,15 @@ fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier, contentScale: Con
     onImageSize: (Size) -> Unit = {}) {
     if (recipe.id.startsWith("demo-")) RecipeArtwork(recipe, modifier)
     else {
-        var imageState by remember(recipe.imageUrl) { mutableStateOf("Loading image") }
-        AsyncImage(model = recipe.imageUrl, contentDescription = recipe.title,
+        var imageState by remember(recipe.imageUrl) { mutableIntStateOf(R.string.detail_loading_image) }
+        val status = stringResource(imageState)
+        AsyncImage(model = recipe.imageUrl, contentDescription = recipeTitle(recipe),
         modifier = modifier.clip(RoundedCornerShape(20.dp)).testTag("recipe-image-${recipe.id}")
-            .semantics { stateDescription = imageState }, contentScale = contentScale,
+            .semantics { stateDescription = status }, contentScale = contentScale,
         onSuccess = {
-            imageState = "Image loaded"
+            imageState = R.string.detail_image_loaded
             onImageSize(Size(it.result.image.width.toFloat(), it.result.image.height.toFloat()))
-        }, onError = { imageState = "Image unavailable" },
+        }, onError = { imageState = R.string.detail_image_load_failed },
         placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
         error = painterResource(R.drawable.ic_cooking), fallback = painterResource(R.drawable.ic_cooking))
     }
@@ -204,8 +206,10 @@ fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier, contentScale: Con
 
 @Composable
 fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val title = recipeTitle(recipe)
+    val openLabel = stringResource(R.string.browse_open_recipe, title)
     ElevatedCard(onClick, modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
-        .semantics { onClick(label = "Open ${recipe.title}", action = null) },
+        .semantics { onClick(label = openLabel, action = null) },
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -213,7 +217,7 @@ fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifie
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${catalogLabel(recipe.category).uppercase()}  ·  ${localRecipeTime(recipe)}",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(recipeTitle(recipe), Modifier.testTag("recipe-card-title-${recipe.id}"), style = MaterialTheme.typography.titleLarge)
+                Text(title, Modifier.testTag("recipe-card-title-${recipe.id}"), style = MaterialTheme.typography.titleLarge)
                 Text(catalogLabel(recipe.cuisine), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

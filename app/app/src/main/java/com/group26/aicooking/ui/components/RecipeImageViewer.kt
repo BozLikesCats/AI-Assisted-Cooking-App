@@ -99,8 +99,10 @@ private fun RecipeImageViewer(recipe: Recipe, onClose: () -> Unit) {
                 }
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    val zoomOutDescription = stringResource(R.string.detail_zoom_out)
                     IconButton({ transform(scale / 1.5f, offset / 1.5f) }, enabled = scale > 1f,
-                        modifier = Modifier.size(48.dp).testTag("recipe-image-zoom-out").semantics { contentDescription = "Zoom out" }) {
+                        modifier = Modifier.size(48.dp).testTag("recipe-image-zoom-out")
+                            .semantics { contentDescription = zoomOutDescription }) {
                         Text("−", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
                     }
                     Text("${(scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)

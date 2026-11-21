@@ -185,7 +185,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     val personalState by personal.state.collectAsStateWithLifecycle()
     val savedDetail by favorites.detail.collectAsStateWithLifecycle()
     val favoriteControls: @Composable (Recipe) -> Unit = { recipe ->
-        FavoriteButton(recipe.id, recipe.title, favoriteState) {
+        FavoriteButton(recipe.id, recipeTitle(recipe), favoriteState) {
             favorites.toggle(recipe.id) { recipes.favoriteSource(recipe) }
         }
     }
@@ -393,7 +393,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 LaunchedEffect(input?.key) { review.activatePreparationSource(input) }
                 AppPage("recipe/details", back, ::navigate, actions = {
                     if (detail?.status == ContentStatus.READY && input != null) {
-                        FavoriteButton(recipeId, input.recipe.title, favoriteState) { favorites.toggle(input.recipe, input.metadata()) }
+                        FavoriteButton(recipeId, recipeTitle(input.recipe), favoriteState) { favorites.toggle(input.recipe, input.metadata()) }
                         RecipeSourceMenu(input.reviewSource(), input.rawTags)
                     }
                 }) {

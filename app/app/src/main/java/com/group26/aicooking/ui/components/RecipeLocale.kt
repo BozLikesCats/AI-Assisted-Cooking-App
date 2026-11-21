@@ -22,6 +22,23 @@ internal fun catalogLabel(value: String): String =
 internal fun recipeTitle(recipe: Recipe): String =
     if (recipe.id.startsWith("themealdb-")) catalogLabel(recipe.title) else recipe.title
 
+private val sourceLinesLabel = Regex("""Source lines? (\d+)(?:–(\d+))? · (p\d+)""")
+private val sourceStepLabel = Regex("""(Source step|Sample paragraph) (\d+)""")
+
+@Composable
+internal fun localSourceLocation(location: String): String {
+    if (!chineseUi()) return location
+    sourceLinesLabel.matchEntire(location)?.destructured?.let { (first, last, paragraphId) ->
+        return if (last.isEmpty()) stringResource(R.string.detail_source_line, first.toInt(), paragraphId)
+        else stringResource(R.string.detail_source_lines, first.toInt(), last.toInt(), paragraphId)
+    }
+    sourceStepLabel.matchEntire(location)?.destructured?.let { (label, number) ->
+        val resId = if (label == "Source step") R.string.detail_source_step else R.string.detail_sample_paragraph
+        return stringResource(resId, number.toInt())
+    }
+    return location
+}
+
 @Composable
 internal fun localRecipeTime(recipe: Recipe): String = when {
     !chineseUi() -> recipe.timeLabel()

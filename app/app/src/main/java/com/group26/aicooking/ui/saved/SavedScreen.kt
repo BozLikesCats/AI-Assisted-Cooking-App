@@ -26,15 +26,17 @@ val LocalFavoriteSnackbarHost = staticCompositionLocalOf<SnackbarHostState?> { n
 fun FavoriteButton(id: String, title: String, state: FavoritesUiState, onClick: () -> Unit) {
     val saved = state.isFavorite(id)
     val busy = id in state.busyIds
+    val description = stringResource(if (saved) R.string.saved_remove_description else R.string.saved_add_description, title)
+    val status = stringResource(when {
+        busy -> R.string.saved_saving_changes
+        state.status != ContentStatus.READY -> R.string.saved_unavailable
+        saved -> R.string.saved_status_saved
+        else -> R.string.saved_status_not_saved
+    })
     IconToggleButton(saved, { onClick() }, enabled = state.canChange(id),
         modifier = Modifier.size(48.dp).testTag("favorite-$id").semantics {
-            contentDescription = if (saved) "Remove $title from saved recipes" else "Save $title"
-            stateDescription = when {
-                busy -> "Saving changes"
-                state.status != ContentStatus.READY -> "Saved recipes unavailable"
-                saved -> "Saved"
-                else -> "Not saved"
-            }
+            contentDescription = description
+            stateDescription = status
         }) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         else Icon(if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null,
@@ -61,7 +63,7 @@ fun SavedScreen(state: FavoritesUiState, onBrowse: () -> Unit, onOpen: (String) 
         }
         items(state.visible, key = { it.recipe.id }) { saved ->
             CollectionRecipeCard(saved.recipe, trailingAction = {
-                FavoriteButton(saved.recipe.id, saved.recipe.title, state) { onRemove(saved.recipe.id) }
+                FavoriteButton(saved.recipe.id, recipeTitle(saved.recipe), state) { onRemove(saved.recipe.id) }
             }) { onOpen(saved.recipe.id) }
         }
     }

@@ -146,6 +146,10 @@
     <string name="detail_image_unavailable_hint">You can still read the recipe and review its steps.</string>
     <string name="detail_restore_illustration">Restore sample illustration</string>
     <string name="detail_sample_illustration">Illustration of this sample recipe</string>
+    <string name="detail_recipe_illustration">Illustration of %1$s</string>
+    <string name="detail_loading_image">Loading image</string>
+    <string name="detail_image_loaded">Image loaded</string>
+    <string name="detail_image_load_failed">Image unavailable</string>
     <string name="detail_preparing_sample">Preparing steps · fixed sample display, no AI request</string>
     <string name="detail_show_prepared_sample">Show prepared sample</string>
     <string name="detail_ingredients">Ingredients</string>
@@ -186,6 +190,7 @@
     <string name="detail_source_line">Source line %1$d · %2$s</string>
     <string name="detail_source_lines">Source lines %1$d–%2$d · %3$s</string>
     <string name="detail_source_step">Source step %1$d</string>
+    <string name="detail_sample_paragraph">Sample paragraph %1$d</string>
     <string name="detail_view_image">View image of %1$s</string>
     <string name="detail_close_image">Close image</string>
     <string name="detail_zoom_out">Zoom out</string>
@@ -332,6 +337,7 @@
     <string name="ingredients_time_under">Under %1$d min</string>
     <string name="ingredients_edit_discovery_hint">Edit your search conditions or try a different description.</string>
     <string name="ingredients_edit_active_conditions_hint">Adjust or clear this search\'s conditions, then tap Find recipes.</string>
+    <string name="ingredients_preferences_changed">Preferences changed. Your ingredients are kept. Tap Find recipes to apply.</string>
     <string name="ingredients_saved_time_conflict">This time limit does not fit your saved time preference. Adjust or clear this search\'s conditions.</string>
     <string name="ingredients_cuisine_unavailable">%1$s is unavailable in the recipe catalogue. Adjust or clear this search\'s conditions.</string>
     <string name="ingredients_cuisine_conflict">%1$s does not match your saved cuisines. Adjust or clear this search\'s conditions.</string>
@@ -360,6 +366,11 @@
     <string name="ingredients_too_many">You can add up to %1$d ingredients.</string>
     <string name="ingredients_empty_input">Enter an ingredient before adding it.</string>
     <string name="ingredients_short_name">Use a short ingredient name, up to %1$d characters.</string>
+    <string name="ingredients_description_length">Describe ingredients in 1–1000 characters. Input is not truncated.</string>
+    <string name="ingredients_candidate_length">Every candidate must contain 1–%1$d characters. Nothing was imported.</string>
+    <string name="ingredients_combined_limit">The combined list exceeds %1$d ingredients. Nothing was imported.</string>
+    <string name="ingredients_minutes_range">Enter a whole number from 1 to %1$d minutes.</string>
+    <string name="ingredients_cuisine_length">Use a cuisine name of up to %1$d characters.</string>
 
     <string name="preferences_save_changes_title">Save your changes?</string>
     <string name="preferences_save_changes_message">You changed your preferences. Save them before leaving?</string>

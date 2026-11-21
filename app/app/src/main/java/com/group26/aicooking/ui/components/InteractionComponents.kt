@@ -47,9 +47,10 @@ fun matchesRecipeSearch(query: String, vararg names: String): Boolean =
 @Composable
 fun RecipeSearchField(query: String, onQueryChange: (String) -> Unit) {
     val focus = LocalFocusManager.current
+    val searchHint = stringResource(R.string.browse_search_hint)
     OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().testTag("recipe-search")
-        .semantics { contentDescription = "Search recipes" },
-        placeholder = { Text(stringResource(R.string.browse_search_hint)) }, singleLine = true,
+        .semantics { contentDescription = searchHint },
+        placeholder = { Text(searchHint) }, singleLine = true,
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingIcon = { if (query.isNotEmpty()) IconButton({ onQueryChange("") }) { Icon(Icons.Default.Close, stringResource(R.string.browse_clear_search)) } },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

@@ -146,6 +146,10 @@
     <string name="detail_image_unavailable_hint">你仍可阅读食谱并核对步骤。</string>
     <string name="detail_restore_illustration">恢复示例插图</string>
     <string name="detail_sample_illustration">此示例食谱的插图</string>
+    <string name="detail_recipe_illustration">%1$s的插图</string>
+    <string name="detail_loading_image">正在加载图片</string>
+    <string name="detail_image_loaded">图片已加载</string>
+    <string name="detail_image_load_failed">图片不可用</string>
     <string name="detail_preparing_sample">正在准备步骤 · 仅显示固定示例，不会请求 AI</string>
     <string name="detail_show_prepared_sample">显示准备好的示例</string>
     <string name="detail_ingredients">食材</string>
@@ -186,6 +190,7 @@
     <string name="detail_source_line">来源第 %1$d 行 · %2$s</string>
     <string name="detail_source_lines">来源第 %1$d–%2$d 行 · %3$s</string>
     <string name="detail_source_step">来源第 %1$d 步</string>
+    <string name="detail_sample_paragraph">示例第 %1$d 段</string>
     <string name="detail_view_image">查看%1$s的图片</string>
     <string name="detail_close_image">关闭图片</string>
     <string name="detail_zoom_out">缩小</string>
@@ -330,6 +335,7 @@
     <string name="ingredients_edit_discovery_hint">请修改本次搜索条件，或换一种描述再试。</string>
     <string name="ingredients_edit_active_conditions_hint">请修改或清除本次搜索条件，再点击“查找食谱”。</string>
     <string name="ingredients_saved_time_conflict">本次时间上限与已保存的耗时偏好冲突。请修改或清除本次搜索条件。</string>
+    <string name="ingredients_preferences_changed">偏好已修改，已添加的食材会保留。点击“查找菜谱”应用新偏好。</string>
     <string name="ingredients_cuisine_unavailable">菜谱库暂不支持“%1$s”。请修改或清除本次搜索条件。</string>
     <string name="ingredients_cuisine_conflict">“%1$s”与已保存的菜系偏好冲突。请修改或清除本次搜索条件。</string>
     <string name="ingredients_add_with_ai_voice">用 AI 或语音添加</string>
@@ -357,6 +363,11 @@
     <string name="ingredients_too_many">最多可添加 %1$d 种食材。</string>
     <string name="ingredients_empty_input">添加前请输入食材名称。</string>
     <string name="ingredients_short_name">请使用不超过 %1$d 个字符的简短食材名称。</string>
+    <string name="ingredients_description_length">请用 1–1000 个字符描述食材。输入内容会完整保留。</string>
+    <string name="ingredients_candidate_length">每个候选食材名称须为 1–%1$d 个字符。本次未导入食材。</string>
+    <string name="ingredients_combined_limit">合并后的食材列表超过 %1$d 项。本次未导入食材。</string>
+    <string name="ingredients_minutes_range">请输入 1 到 %1$d 之间的整数分钟数。</string>
+    <string name="ingredients_cuisine_length">菜系名称最多 %1$d 个字符。</string>
 
     <string name="preferences_save_changes_title">保存更改？</string>
     <string name="preferences_save_changes_message">你修改了偏好。离开前要保存吗？</string>

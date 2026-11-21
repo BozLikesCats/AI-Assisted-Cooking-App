@@ -275,6 +275,7 @@ private val statusResources = mapOf(
     "The reminder has ended. Check the food and confirm when ready; the current step is unchanged." to R.string.cooking_timer_finished_notice,
     "The request failed. Your input is kept." to R.string.status_the_request_failed_your_input_is_kept,
     "This batch could not be checked. Try again; completed results are kept." to R.string.browse_batch_failed,
+    "This batch could not be checked. Completed results are kept. Try again." to R.string.browse_batch_failed,
     "This cooking session is no longer active." to R.string.cooking_session_inactive,
     "This item was deleted. Close the editor and try again." to R.string.shopping_item_deleted,
     "This submission has expired. Edit your draft and start again." to R.string.review_submission_expired,

@@ -2,9 +2,12 @@ package com.group26.aicooking
 
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
@@ -13,6 +16,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.ExtractedIngredient
@@ -24,6 +29,9 @@ import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.ui.cooking.CookingViewModel
 import com.group26.aicooking.ui.cooking.LiveCookingRoute
+import com.group26.aicooking.ui.components.ExpandableRecipeImage
+import com.group26.aicooking.ui.components.RecipeSearchField
+import com.group26.aicooking.ui.prototype.OriginalStep
 import com.group26.aicooking.ui.prototype.ReviewedRecipePreview
 import com.group26.aicooking.ui.prototype.ReviewedStepSource
 import com.group26.aicooking.ui.prototype.ValueOrigin
@@ -92,7 +100,11 @@ class LocalizedCookingActionsUiTest {
             Step("prepare", "Cut the tomato.", instructionZh = "切好番茄。"),
             Step("serve", "Serve the soup.", instructionZh = "盛出汤。")))
         val addedStep = ReviewedStepSource(null, ValueOrigin.USER_SET, ValueOrigin.ORIGINAL, ValueOrigin.ORIGINAL)
-        val preview = ReviewedRecipePreview("offline-preview", recipe, "Fixture", "1", "", mapOf("prepare" to addedStep))
+        val originalStep = ReviewedStepSource(
+            OriginalStep(recipe.steps[1], "Source lines 7–8 · p7", originalQuote = "Serve the soup."),
+            ValueOrigin.ORIGINAL, ValueOrigin.ORIGINAL, ValueOrigin.ORIGINAL)
+        val preview = ReviewedRecipePreview("offline-preview", recipe, "Fixture", "1", "",
+            mapOf("prepare" to addedStep, "serve" to originalStep))
         val previousLocales = AppCompatDelegate.getApplicationLocales()
 
         try {
@@ -158,8 +170,13 @@ class LocalizedCookingActionsUiTest {
             compose.runOnIdle {
                 discoveryEnabled.value = false
                 discoveryResults.value = null
-                ingredientMessage.value = null
+                ingredientMessage.value = IngredientMessage.Resource(R.string.ingredients_preferences_changed)
             }
+            val preferencesChanged = if (chinese)
+                "偏好已修改，已添加的食材会保留。点击“查找菜谱”应用新偏好。"
+            else "Preferences changed. Your ingredients are kept. Tap Find recipes to apply."
+            compose.scrollToNode("ingredients-screen", hasText(preferencesChanged))
+            compose.onNodeWithText(preferencesChanged).assertIsDisplayed()
             compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
             compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
             compose.scrollToNode("ingredients-screen", hasTestTag("confirm-candidates"))
@@ -176,6 +193,14 @@ class LocalizedCookingActionsUiTest {
             compose.onNodeWithTag("cooking-source").assertTextEquals(labels.addedStepSource)
             compose.onNodeWithTag("complete-step").assertTextEquals(labels.completeStep).performClick()
             compose.onNodeWithTag("cooking-confirm-action").assertTextEquals(labels.confirm).performClick()
+            compose.scrollToNode("cooking-screen", hasTestTag("cooking-source-toggle"))
+            compose.onNodeWithTag("cooking-source-toggle").performClick()
+            compose.scrollToNode("cooking-screen", hasTestTag("cooking-source"))
+            compose.onNodeWithTag("cooking-source")
+                .assertTextContains(if (chinese) "来源第 7–8 行 · p7" else "Source lines 7–8 · p7", substring = true)
+            val originalQuote = if (chinese) "原文：“Serve the soup.”" else "From the original: “Serve the soup.”"
+            compose.scrollToNode("cooking-screen", hasText(originalQuote))
+            compose.onNodeWithText(originalQuote).assertIsDisplayed()
             compose.onNodeWithTag("complete-step").assertTextEquals(labels.finishCooking).performClick()
             compose.onNodeWithText(labels.finalQuestion).assertIsDisplayed()
             compose.onNodeWithText(labels.confirmationHint).assertIsDisplayed()
@@ -187,6 +212,35 @@ class LocalizedCookingActionsUiTest {
                 cooking.viewModelScope.cancel()
                 AppCompatDelegate.setApplicationLocales(previousLocales)
             }
+        }
+    }
+
+    @Test fun chineseSearchAndImageControlsExposeLocalizedDescriptions() {
+        val previousLocales = AppCompatDelegate.getApplicationLocales()
+        try {
+            compose.runOnIdle {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.create(Locale.SIMPLIFIED_CHINESE))
+            }
+            compose.waitUntil(10_000) {
+                runCatching { compose.activity.resources.configuration.locales[0]?.language == "zh" }.getOrDefault(false)
+            }
+            val recipe = Recipe("demo-test", "My soup")
+            compose.runOnUiThread {
+                compose.activity.setContent {
+                    CookingTheme {
+                        Column {
+                            RecipeSearchField("", {})
+                            ExpandableRecipeImage(recipe, Modifier.size(160.dp))
+                        }
+                    }
+                }
+            }
+            compose.onNodeWithTag("recipe-search").assertContentDescriptionEquals("搜索食谱")
+            compose.onNodeWithTag("recipe-image-button-demo-test").performClick()
+            compose.onNodeWithTag("recipe-image-zoom-in").performClick()
+            compose.onNodeWithTag("recipe-image-zoom-out").assertContentDescriptionEquals("缩小").performClick()
+        } finally {
+            compose.runOnIdle { AppCompatDelegate.setApplicationLocales(previousLocales) }
         }
     }
 }

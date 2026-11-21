@@ -288,7 +288,8 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 if (showSource) {
                     Text(appLabel(state.preview.source), style = MaterialTheme.typography.bodySmall)
                     source.original?.originalQuote?.let { Text(stringResource(R.string.ui_from_the_original, it)) }
-                    val location = source.original?.sourceLocation ?: stringResource(R.string.review_user_added_step)
+                    val location = source.original?.let { localSourceLocation(it.sourceLocation) }
+                        ?: stringResource(R.string.review_user_added_step)
                     Text("${appLabel(source.instructionOrigin.label)} · $location", Modifier.testTag("cooking-source"), style = MaterialTheme.typography.bodyMedium)
                     source.original?.durationRange?.let { Text(stringResource(R.string.cooking_original_range, it)) }
                     if (step.timerSeconds != null) Text(stringResource(R.string.cooking_reminder_source, appLabel(source.reminderOrigin.label), source.original?.reminderEvidence?.let { appLabel(it.label) } ?: stringResource(R.string.detail_not_available)))

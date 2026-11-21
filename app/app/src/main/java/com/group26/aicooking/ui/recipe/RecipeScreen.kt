@@ -228,9 +228,11 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
     val focus = LocalFocusManager.current
     val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
     val filtered = selectedCategory != "All"
+    val categoryTitle = if (filtered) catalogLabel(selectedCategory) else stringResource(R.string.browse_all_categories)
+    val categoryState = stringResource(R.string.browse_selected_category, categoryTitle)
     OutlinedButton({ focus.clearFocus(); expanded = true },
         modifier.heightIn(min = 52.dp).testTag("recipe-category-filter")
-            .semantics { stateDescription = "Selected category: $selectedCategory" },
+            .semantics { stateDescription = categoryState },
         shape = RoundedCornerShape(16.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         border = BorderStroke(1.dp, if (filtered) colors.primary else colors.outlineVariant),
@@ -239,7 +241,7 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
             contentColor = colors.primary)) {
         Icon(painterResource(R.drawable.ic_filter), null, Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text(if (filtered) catalogLabel(selectedCategory) else stringResource(R.string.browse_all_categories), Modifier.weight(1f),
+        Text(categoryTitle, Modifier.weight(1f),
             style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(4.dp))
         Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp))
@@ -405,12 +407,15 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String)
                 com.group26.aicooking.data.remote.themealdb.CatalogTranslations.needsQuantityReview(recipeId, source)) {
                 Notice(stringResource(R.string.language_recipe_translation_review))
             }
-            if (expanded || canExpand) TextButton({ expanded = !expanded },
-                Modifier.heightIn(min = 48.dp).testTag("detail-step-toggle-$number")
-                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
-                shape = MaterialTheme.shapes.medium) {
-                Text(stringResource(if (expanded) R.string.detail_show_less else R.string.detail_read_full_step))
-                Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+            if (expanded || canExpand) {
+                val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
+                TextButton({ expanded = !expanded },
+                    Modifier.heightIn(min = 48.dp).testTag("detail-step-toggle-$number")
+                        .semantics { stateDescription = expansion },
+                    shape = MaterialTheme.shapes.medium) {
+                    Text(stringResource(if (expanded) R.string.detail_show_less else R.string.detail_read_full_step))
+                    Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+                }
             }
             if (chineseUi() && recipeId.startsWith("themealdb-")) {
                 TextButton({ showOriginal = !showOriginal }) {
