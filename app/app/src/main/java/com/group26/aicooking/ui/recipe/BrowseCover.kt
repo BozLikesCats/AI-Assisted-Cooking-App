@@ -1,6 +1,7 @@
 package com.group26.aicooking.ui.recipe
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -197,23 +199,41 @@ internal fun BrowseIngredientsAction(onClick: () -> Unit, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BrowseNoRecommendation(onAdjust: () -> Unit, onDismiss: () -> Unit, onRecommend: (() -> Unit)?) {
-    Surface(Modifier.fillMaxWidth().testTag("startup-no-matches"), shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.startup_no_matches_title), style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.startup_no_matches_message), style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onAdjust, Modifier.weight(1f, fill = false).testTag("startup-adjust-preferences")) {
-                    Text(stringResource(R.string.startup_adjust_preferences))
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth().testTag("startup-no-matches"), shape = RoundedCornerShape(24.dp),
+        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .7f))) {
+        Column(Modifier.background(Brush.verticalGradient(listOf(colors.surfaceContainerHigh, colors.surface)))
+            .padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Surface(Modifier.size(64.dp), shape = RoundedCornerShape(20.dp), color = colors.primaryContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .5f))) {
+                    Image(painterResource(R.drawable.ic_startup_chef_hat), null, Modifier.padding(8.dp))
                 }
-                TextButton(onDismiss, Modifier.weight(1f, fill = false).testTag("startup-skip")) {
-                    Text(stringResource(R.string.startup_skip))
+                Text(stringResource(R.string.startup_no_matches_title), Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 28.sp))
+            }
+            Text(stringResource(R.string.startup_no_matches_message), style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onAdjust, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("startup-adjust-preferences"),
+                    shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)) {
+                    Text(stringResource(R.string.startup_adjust_preferences), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp))
+                }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (onRecommend != null) BrowseRecommendationButton(onRecommend, enabled = true, hasRecommendation = false)
+                    TextButton(onDismiss, Modifier.heightIn(min = 48.dp).testTag("startup-skip")) {
+                        Text(stringResource(R.string.startup_skip), color = colors.onSurfaceVariant)
+                    }
                 }
             }
-            if (onRecommend != null) BrowseRecommendationButton(onRecommend, enabled = true, hasRecommendation = false)
         }
     }
 }

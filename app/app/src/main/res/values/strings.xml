@@ -356,6 +356,13 @@
     <string name="ingredients_no_matching_recipes">No matching recipes</string>
     <string name="ingredients_change_search_hint">Change your ingredients or preferences, then tap Find recipes.</string>
     <string name="ingredients_checking_recipes">Checking recipes…</string>
+    <string name="ingredients_results_title">Search results</string>
+    <string name="ingredients_results_counts">Matches: %1$d · To confirm: %2$d</string>
+    <string name="ingredients_results_hint">Recipes use at least one of your ingredients. Check each recipe for anything else you need.</string>
+    <string name="ingredients_confirmed_results">Matching recipes (%1$d)</string>
+    <string name="ingredients_unverified_results">To confirm (%1$d)</string>
+    <string name="ingredients_unverified_hint">Some recipe details are unavailable, so we cannot confirm every condition. Check the notes on each recipe.</string>
+    <string name="ingredients_confirmation_reasons">Needs confirmation: %1$s</string>
     <string name="ingredients_candidate_rule">Rule: this candidate matched at least one entered ingredient name.</string>
     <string name="ingredients_missing_count">Missing %1$d</string>
     <string name="ingredients_available_count">Available %1$d</string>

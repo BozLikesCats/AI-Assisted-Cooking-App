@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.ui.components.*
@@ -126,7 +128,7 @@ fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Un
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.preferences_save_changes_message))
-                state.saveError?.let { Text(it, Modifier.testTag("preferences-exit-error")
+                state.saveError?.let { Text(appLabel(it), Modifier.testTag("preferences-exit-error")
                     .semantics { liveRegion = LiveRegionMode.Polite }) }
             }
         },
@@ -181,6 +183,28 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
         PreferencesLoadingScreen(state) { onEvent(PreferencesEvent.RetryLoad) }
         return
     }
+    val showSaveBar = state.hasChanges || state.isSaving
+    val feedback = remember { SnackbarHostState() }
+    val notification = state.message.takeUnless { showSaveBar }
+    var previousNotification by remember { mutableStateOf(notification) }
+    LaunchedEffect(notification) {
+        if (notification == previousNotification) return@LaunchedEffect
+        previousNotification = notification
+        notification?.let { feedback.showSnackbar(it) }
+    }
+
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            PreferencesOptions(state, onEvent, storageNotice, cuisineRecommendations)
+        }
+        LocalizedSnackbarHost(feedback, Modifier.widthIn(max = 760.dp))
+        if (showSaveBar) PreferencesSaveBar(state) { onEvent(PreferencesEvent.Save) }
+    }
+}
+
+@Composable
+private fun PreferencesOptions(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,
+    storageNotice: String?, cuisineRecommendations: List<String>) {
     var cuisineSearch by rememberSaveable { mutableStateOf("") }
     var showAllCuisines by rememberSaveable { mutableStateOf(false) }
     ScreenList("preferences-screen") {
@@ -250,11 +274,33 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
             }
         }
         item {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.hasChanges && !state.isSaving) Text(stringResource(R.string.preferences_unsaved_changes),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button({ onEvent(PreferencesEvent.Save) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("preferences-save")
-                    .semantics { liveRegion = LiveRegionMode.Polite },
+            TextButton({ onEvent(PreferencesEvent.Reset) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("preferences-clear"), enabled = state.canEdit) {
+                Text(stringResource(R.string.preferences_clear), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreferencesSaveBar(state: PreferencesUiState, onSave: () -> Unit) {
+    val focus = LocalFocusManager.current
+    val colors = MaterialTheme.colorScheme
+    ActionFooter {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!state.isSaving) {
+                    val message = state.saveError ?: state.message
+                    Text(message?.let { appLabel(it) } ?: stringResource(R.string.preferences_unsaved_changes),
+                        Modifier.testTag(if (state.saveError != null) "preferences-save-error" else "preferences-message")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                        color = if (state.saveError != null) colors.error else colors.onSurfaceVariant)
+                }
+                Button({ focus.clearFocus(); onSave() },
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("preferences-save")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                     enabled = state.canEdit && state.hasChanges,
                     shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(16.dp)) {
                     Icon(Icons.Default.Check, null, Modifier.size(20.dp))
@@ -262,16 +308,8 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
                     Text(stringResource(if (state.isSaving) R.string.action_saving else R.string.preferences_save),
                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-                TextButton({ onEvent(PreferencesEvent.Reset) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .testTag("preferences-clear"), enabled = state.canEdit) {
-                    Text(stringResource(R.string.preferences_clear), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
             }
         }
-        state.saveError?.let { item { Notice(it, Modifier.testTag("preferences-save-error")
-            .semantics { liveRegion = LiveRegionMode.Polite }) } }
-        state.message?.let { item { Notice(it, Modifier.testTag("preferences-message")
-            .semantics { liveRegion = LiveRegionMode.Polite }) } }
     }
 }
 

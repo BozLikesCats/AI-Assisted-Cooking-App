@@ -133,8 +133,11 @@ class PreferencesViewModel(private val repository: UserPreferencesRepository) : 
                     PreferenceGroup.DIFFICULTY -> draft.copy(difficulties = draft.difficulties.toggle())
                 }, message = null, saveError = null)
             }
-            PreferencesEvent.Reset -> state.copy(draft = PreferenceValues(), saveError = null,
-                message = "Selections cleared. Tap Save preferences to apply.")
+            PreferencesEvent.Reset -> {
+                val defaults = PreferenceValues()
+                state.copy(draft = defaults, saveError = null,
+                    message = "Selections cleared. Tap Save preferences to apply.".takeIf { defaults != state.saved.toPreferenceValues() })
+            }
             PreferencesEvent.DiscardChanges -> state.copy(draft = state.saved.toPreferenceValues(),
                 message = null, saveError = null)
             PreferencesEvent.Save, PreferencesEvent.RetryLoad -> state

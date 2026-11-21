@@ -1,15 +1,18 @@
 package com.group26.aicooking
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.account.AccountApp
 import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.ui.CookingApp
 import com.group26.aicooking.ui.theme.CookingTheme
 import java.time.LocalTime
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -27,6 +30,10 @@ class StartupRecommendationUiTest {
             localTimeProvider = { LocalTime.NOON })
         compose.setContent { CookingTheme { CookingApp(dependencies) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("startup-no-matches").fetchSemanticsNodes().isNotEmpty() }
+        val image = compose.onNodeWithTag("startup-no-matches").captureToImage().asAndroidBitmap()
+        val output = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,
+            "screenshots/no-recommendation.png").apply { parentFile!!.mkdirs() }
+        output.outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         compose.onNodeWithTag("startup-adjust-preferences").assertIsDisplayed().performClick()
         compose.onNodeWithTag("startup-no-matches").assertDoesNotExist()
         compose.onNodeWithText("Preferences", substring = false).assertExists()

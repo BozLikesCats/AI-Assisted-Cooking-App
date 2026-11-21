@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -51,11 +53,22 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     var showAssistant by rememberSaveable { mutableStateOf(false) }
+    var revealResults by remember { mutableStateOf(false) }
+    val ingredientList = rememberLazyListState()
     val discoveryList = rememberLazyListState()
+    val hasSearchStatus = state.loading || state.results != null || state.errorMessage != null || state.batchError != null
+    val hasInlineMessage = (!state.discoveryEnabled || !showAssistant) && state.message != null
+    LaunchedEffect(revealResults, state.loading, hasSearchStatus, hasInlineMessage) {
+        if (revealResults && !state.loading) {
+            if (hasSearchStatus) ingredientList.animateScrollToItem(if (hasInlineMessage) 5 else 4)
+            if (hasSearchStatus || hasInlineMessage) revealResults = false
+        }
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("ingredients-screen").semantics {
             stateDescription = if (state.loading) "Checking recipes" else "Ready for ingredients"
         },
+            state = ingredientList,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = if (state.discoveryEnabled) 88.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "heading") {
@@ -88,7 +101,11 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                                 IngredientTag(ingredient) { onEvent(IngredientsEvent.Remove(ingredient)) }
                             }
                         }
-                        PrimaryAction(stringResource(R.string.ingredients_find_recipes), { focus.clearFocus(); onEvent(IngredientsEvent.Find) },
+                        PrimaryAction(stringResource(R.string.ingredients_find_recipes), {
+                            focus.clearFocus()
+                            revealResults = true
+                            onEvent(IngredientsEvent.Find)
+                        },
                             Modifier.testTag("find-ingredient-recipes"), enabled = state.ingredients.isNotEmpty() && !state.loading)
                         SecondaryAction(stringResource(R.string.browse_shuffle_recipes), { onEvent(IngredientsEvent.Shuffle) }, Modifier.testTag("refresh-ingredient-recipes"),
                             enabled = state.searchOrigin == IngredientSearchOrigin.MANUAL && !state.loading && state.results != null &&
@@ -112,11 +129,13 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                                 Modifier.testTag("clear-ingredient-search-conditions")) { Text(stringResource(R.string.ui_clear_conditions)) }
                         }
                     }
-                    if (state.searchOrigin == IngredientSearchOrigin.MANUAL) SearchPreferenceNotices(state)
                     if (preferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" })
                         Text(stringResource(R.string.ui_ingredient_rules_are_limited_and_do_not_provide_diet), style = MaterialTheme.typography.bodySmall)
                     TextButton(onPreferences, Modifier.testTag("edit-ingredient-preferences")) { Text(stringResource(R.string.action_edit_preferences)) }
                 }
+            }
+            if (state.searchOrigin == IngredientSearchOrigin.MANUAL) {
+                ingredientSearchResultItems(state, onEvent, explanations, onRecipe, shoppingEnabled, onAddMissing)
             }
             if (!state.discoveryEnabled) {
                 item(key = "assistant-toggle") {
@@ -137,9 +156,6 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                 if (showAssistant) ingredientAssistantItems(state, onEvent, aiTask, onCancelAi, onRetryAi, voiceControls) {
                     onEvent(IngredientsEvent.ConfirmCandidates(it.id, it.revision))
                 }
-            }
-            if (state.searchOrigin == IngredientSearchOrigin.MANUAL) {
-                ingredientSearchResultItems(state, onEvent, explanations, onRecipe, shoppingEnabled, onAddMissing)
             }
         }
         if (state.discoveryEnabled) {
@@ -198,7 +214,6 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                                             SearchConditionsSummary(state.searchConditions, Modifier.testTag("ingredient-discovery-conditions"))
                                             TextButton({ onEvent(IngredientsEvent.EditSearchConditions) }) { Text(stringResource(R.string.ui_edit_conditions)) }
                                         }
-                                        SearchPreferenceNotices(state)
                                         if (state.results != null && !state.loading &&
                                             (state.results.size > 1 || state.unverified.size > 1)) {
                                             SecondaryAction(stringResource(R.string.browse_shuffle_recipes), { onEvent(IngredientsEvent.Shuffle) })
@@ -346,7 +361,25 @@ private fun LazyListScope.ingredientSearchResultItems(
 ) {
     val checking = state.loading ||
         (inDiscovery && state.catalogDescription != null && state.pendingCount > 0 && state.batchError == null)
-    if (inDiscovery && checking) item { LoadingState(stringResource(R.string.ingredients_checking_recipes)) }
+    if (checking || state.results != null || state.errorMessage != null || state.batchError != null) {
+        item(key = "ingredient-results-summary") {
+            Column(Modifier.fillMaxWidth().testTag("ingredient-results-summary")
+                .semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.ingredients_results_title), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+                state.results?.let { results ->
+                    Text(stringResource(R.string.ingredients_results_counts, results.size, state.unverified.size),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    if (results.isNotEmpty() || state.unverified.isNotEmpty()) {
+                        Text(stringResource(R.string.ingredients_results_hint),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                SearchPreferenceNotices(state)
+            }
+        }
+    }
+    if (checking) item { LoadingState(stringResource(R.string.ingredients_checking_recipes)) }
     if (state.emptyIngredients.isNotEmpty()) item {
         Notice(stringResource(R.string.ingredients_no_candidates_for, state.emptyIngredients.map { catalogLabel(it) }.joinToString()))
     }
@@ -360,11 +393,10 @@ private fun LazyListScope.ingredientSearchResultItems(
             if (state.totalCandidateCount > state.candidateLimit) item {
                 Notice(stringResource(R.string.ui_only_the_first_60_of_candidates_can_be_checked_selec, state.totalCandidateCount))
             }
-            item { Text(stringResource(if (state.searchConditions.active) R.string.ui_matches_this_search else R.string.browse_matching_preferences, results.size),
+            if (results.isNotEmpty()) item { Text(stringResource(R.string.ingredients_confirmed_results, results.size),
                 Modifier.testTag("ingredient-passed-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
-            if (results.isEmpty() && !checking && state.batchError == null) item {
+            if (results.isEmpty() && state.unverified.isEmpty() && !checking && state.batchError == null) item {
                 EmptyState(stringResource(R.string.ingredients_no_matching_recipes), stringResource(when {
-                    state.unverified.isNotEmpty() -> R.string.browse_no_matches_missing_info
                     state.pendingCount > 0 -> R.string.browse_no_matches_pending
                     inDiscovery -> R.string.ingredients_edit_discovery_hint
                     state.searchConditions.active -> R.string.ingredients_edit_active_conditions_hint
@@ -375,7 +407,12 @@ private fun LazyListScope.ingredientSearchResultItems(
                 IngredientResultCard(match.recipe, match, emptyList(), explanations, onRecipe, shoppingEnabled, onAddMissing)
             } }
             if (state.unverified.isNotEmpty()) item {
-                Text(stringResource(R.string.ui_missing_information, state.unverified.size), Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.ingredients_unverified_results, state.unverified.size),
+                        Modifier.testTag("ingredient-unverified-results").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.ingredients_unverified_hint),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             state.unverified.forEach { preview -> item(key = preview.id) {
                 IngredientResultCard(preview, state.unverifiedIngredientMatches[preview.id],
@@ -383,7 +420,6 @@ private fun LazyListScope.ingredientSearchResultItems(
             } }
         }
     }
-    if (checking && !inDiscovery) item { LoadingState(stringResource(R.string.ingredients_checking_recipes)) }
     if (!checking && state.batchError != null) item {
         ErrorState(stringResource(R.string.browse_batch_not_checked), state.batchError, stringResource(R.string.preferences_try_again)) {
             onEvent(IngredientsEvent.Retry)
@@ -425,7 +461,8 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
                             shape = IngredientLabelShape, contentPadding = PaddingValues(horizontal = 12.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer,
                                 contentColor = colors.onPrimaryContainer)) {
-                            Text(stringResource(R.string.ingredient_match_missing, match.missingIngredientCount))
+                            Text(if (match.missingIngredientCount == 0) stringResource(R.string.ui_all_ingredients_available)
+                                else stringResource(R.string.ingredient_match_missing, match.missingIngredientCount))
                             Spacer(Modifier.width(6.dp))
                             Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 null, Modifier.size(18.dp))
@@ -456,7 +493,9 @@ private fun IngredientResultCard(preview: RecipePreview, match: MissingIngredien
                 }
             }
         }
-        if (issues.isNotEmpty()) Notice(stringResource(R.string.browse_missing_information, issues.map { it.description() }.joinToString("; ")), Modifier.testTag("ingredient-issues-${preview.id}"))
+        if (issues.isNotEmpty()) Notice(stringResource(R.string.ingredients_confirmation_reasons,
+            issues.map { it.description() }.joinToString(if (chineseUi()) "；" else "; ")),
+            Modifier.testTag("ingredient-issues-${preview.id}"))
     }
 }
 

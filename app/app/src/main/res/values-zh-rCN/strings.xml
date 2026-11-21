@@ -353,6 +353,13 @@
     <string name="ingredients_no_matching_recipes">没有匹配的食谱</string>
     <string name="ingredients_change_search_hint">调整食材或偏好，然后点击“查找食谱”。</string>
     <string name="ingredients_checking_recipes">正在检查食谱…</string>
+    <string name="ingredients_results_title">搜索结果</string>
+    <string name="ingredients_results_counts">符合条件 %1$d 道 · 待确认 %2$d 道</string>
+    <string name="ingredients_results_hint">以下菜谱至少用到一种已有食材，仍可能需要补充其他食材。</string>
+    <string name="ingredients_confirmed_results">符合条件（%1$d）</string>
+    <string name="ingredients_unverified_results">需要确认（%1$d）</string>
+    <string name="ingredients_unverified_hint">部分食谱资料不完整，暂时无法确认是否符合全部条件。请查看每道菜的具体说明。</string>
+    <string name="ingredients_confirmation_reasons">需要确认：%1$s</string>
     <string name="ingredients_candidate_rule">筛选规则：这道菜至少匹配一种你输入的食材。</string>
     <string name="ingredients_missing_count">还缺 %1$d 种</string>
     <string name="ingredients_available_count">已有 %1$d 种</string>

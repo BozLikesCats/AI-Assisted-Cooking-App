@@ -575,30 +575,33 @@ class PrototypeUiTest {
         }
         compose.onNodeWithTag("nav-preferences").performClick()
         compose.onNodeWithText("Cooking time").assertIsDisplayed()
+        compose.onNodeWithTag("preferences-save").assertDoesNotExist()
         capture("preferences-compact")
-        for (label in listOf("10–30 min", "Sweet", "Spicy", "Vegetarian", "Halal-friendly",
+        compose.onNodeWithText("10–30 min").performClick()
+        compose.onNodeWithText("Cooking time").assertIsDisplayed()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().assertIsEnabled()
+        capture("preferences-save-bar")
+        for (label in listOf("Sweet", "Spicy", "Vegetarian", "Halal-friendly",
             "High protein", "Low calorie", "Indian", "Mediterranean")) {
             scrollTo("preferences-screen", hasText(label))
             compose.onNodeWithText(label).performClick()
         }
-        scrollTo("preferences-screen", hasText("Save preferences"))
         compose.onNodeWithText("You have unsaved changes.").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(UserPreferences(), ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
         }
-        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         val expected = UserPreferences(time = "10–30 min", flavors = setOf("Sweet", "Spicy"),
             diets = setOf("Vegetarian", "Halal-friendly", "High protein", "Low calorie"),
             cuisines = setOf("Indian", "Mediterranean"))
         compose.runOnIdle {
             assertEquals(expected, ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
         }
-        scrollTo("preferences-screen", hasText("Preferences saved."))
+        compose.onNodeWithTag("preferences-save").assertDoesNotExist()
         compose.onNodeWithText("Preferences saved.").assertIsDisplayed()
         capture("preferences-stage1-saved")
         scrollTo("preferences-screen", hasText("Clear selections"))
         compose.onNodeWithText("Clear selections").performClick()
-        scrollTo("preferences-screen", hasText("Selections cleared. Tap Save preferences to apply."))
         compose.onNodeWithText("Selections cleared. Tap Save preferences to apply.").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(expected, ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
@@ -610,8 +613,7 @@ class PrototypeUiTest {
             scrollTo("preferences-screen", hasText(label))
             compose.onNodeWithText(label).assertIsOff()
         }
-        scrollTo("preferences-screen", hasText("Save preferences"))
-        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(UserPreferences(), ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value.saved)
             assertEquals(baseline, ViewModelProvider(compose.activity)[RecipeViewModel::class.java].state.value.recipes)
@@ -627,8 +629,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("nav-preferences").performClick()
         scrollTo("preferences-screen", hasText("Spicy"))
         compose.onNodeWithText("Spicy").performClick()
-        scrollTo("preferences-screen", hasText("Save preferences"))
-        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         scrollTo("preferences-screen", hasText("Sour"))
         compose.onNodeWithText("Sour").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
@@ -638,7 +639,7 @@ class PrototypeUiTest {
         scrollTo("preferences-screen", hasText("Sour"))
         compose.onNodeWithText("Sour").assertIsOn()
         compose.onNodeWithText("Spicy").assertIsOn()
-        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed()
         compose.onNodeWithText("You have unsaved changes.").assertIsDisplayed()
         compose.runOnIdle {
             val state = ViewModelProvider(compose.activity)[PreferencesViewModel::class.java].state.value
@@ -655,12 +656,12 @@ class PrototypeUiTest {
         val showAll = compose.activity.getString(R.string.preferences_show_all_cuisines, PreferenceOptions.cuisines.size)
         scrollTo("preferences-screen", hasText(showAll))
         compose.onNodeWithText(showAll).performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed()
         for (label in listOf("Italian", "British")) {
             scrollTo("preferences-screen", hasText(label))
             compose.onNodeWithText(label).performClick()
         }
-        scrollTo("preferences-screen", hasText("Save preferences"))
-        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         waitForRecipes()
         scrollTo("recipes-screen", hasTestTag("applied-cuisines"))
@@ -702,8 +703,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("nav-preferences").performClick()
         scrollTo("preferences-screen", hasText("Indian"))
         compose.onNodeWithText("Indian").performClick()
-        scrollTo("preferences-screen", hasText("Save preferences"))
-        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         waitForRecipes()
         scrollTo("recipes-screen", hasText("No supported cuisines"))
@@ -713,8 +713,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("edit-recipe-preferences").performClick()
         scrollTo("preferences-screen", hasText("Italian"))
         compose.onNodeWithText("Italian").performClick()
-        scrollTo("preferences-screen", hasText("Save preferences"))
-        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         waitForRecipes()
         scrollTo("recipes-screen", hasText("Not supported: Indian. Cuisine coverage is incomplete."))
@@ -729,8 +728,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("edit-recipe-preferences").performClick()
         scrollTo("preferences-screen", hasText("Clear selections"))
         compose.onNodeWithText("Clear selections").performClick()
-        scrollTo("preferences-screen", hasText("Save preferences"))
-        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         waitForRecipes()
         compose.runOnIdle {
@@ -738,6 +736,53 @@ class PrototypeUiTest {
             assertEquals(4, state.visibleRecipes.size)
             assertFalse(state.hasCuisineSelection)
         }
+    }
+
+    @Test fun ingredientSearchRevealsResultsAndDistinguishesMissingIngredients() {
+        waitForRecipes()
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.toggleIngredientSuggestion("tomato")
+        scrollTo("ingredients-screen", hasTestTag("find-ingredient-recipes"))
+        compose.onNodeWithTag("find-ingredient-recipes").performClick()
+        compose.onNodeWithTag("ingredient-results-summary").assertIsDisplayed()
+        compose.onNodeWithText("Matches: 1 · To confirm: 0").assertIsDisplayed()
+        capture("ingredient-results-matched")
+
+        scrollTo("ingredients-screen", hasTestTag("missing-ingredients-demo-tomato-soup"))
+        compose.onNodeWithTag("missing-ingredients-demo-tomato-soup").assertTextEquals("3 missing").performClick()
+        scrollTo("ingredients-screen", hasTestTag("missing-list-demo-tomato-soup"))
+        compose.onNodeWithTag("missing-list-demo-tomato-soup").assertTextContains("onion")
+        capture("ingredient-results-missing")
+        for (ingredient in listOf("onion", "garlic", "vegetable stock")) {
+            scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
+            compose.onNodeWithTag("ingredient-input").performTextReplacement(ingredient)
+            compose.hideKeyboard()
+            scrollTo("ingredients-screen", hasTestTag("add-ingredient"))
+            compose.onNodeWithTag("add-ingredient").performClick()
+        }
+        scrollTo("ingredients-screen", hasTestTag("find-ingredient-recipes"))
+        compose.onNodeWithTag("find-ingredient-recipes").performClick()
+        compose.onNodeWithTag("ingredient-results-summary").assertIsDisplayed()
+        scrollTo("ingredients-screen", hasTestTag("missing-ingredients-demo-tomato-soup"))
+        compose.onNodeWithTag("missing-ingredients-demo-tomato-soup").assertTextEquals("All ingredients available").performClick()
+        compose.onNodeWithTag("missing-list-demo-tomato-soup").assertDoesNotExist()
+        capture("ingredient-results-complete")
+
+        for (ingredient in listOf("tomato", "onion", "garlic", "vegetable stock")) {
+            scrollTo("ingredients-screen", hasTestTag("ingredient-$ingredient"))
+            compose.onNodeWithTag("ingredient-$ingredient").performClick()
+        }
+        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
+        compose.onNodeWithTag("ingredient-input").performTextReplacement("zzzz-no-ingredient")
+        compose.hideKeyboard()
+        scrollTo("ingredients-screen", hasTestTag("add-ingredient"))
+        compose.onNodeWithTag("add-ingredient").performClick()
+        scrollTo("ingredients-screen", hasTestTag("find-ingredient-recipes"))
+        compose.onNodeWithTag("find-ingredient-recipes").performClick()
+        compose.onNodeWithTag("ingredient-results-summary").assertIsDisplayed()
+        compose.onNodeWithText("Matches: 0 · To confirm: 0").assertIsDisplayed()
+        compose.onNodeWithText("No matching recipes").assertIsDisplayed()
+        capture("ingredient-results-empty")
     }
 
     @Test fun savingPreferencesInvalidatesIngredientResultsWithoutLosingInput() {
@@ -754,8 +799,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("nav-preferences").performClick()
         scrollTo("preferences-screen", hasText("Italian"))
         compose.onNodeWithText("Italian").performClick()
-        scrollTo("preferences-screen", hasText("Save preferences"))
-        compose.onNodeWithText("Save preferences").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
         compose.onNodeWithTag("ingredient-input").assertTextContains("keep this input")
@@ -791,10 +835,9 @@ class PrototypeUiTest {
         compose.onNodeWithText("Spicy").assertIsOn()
         capture("06b-preferences-flavors-selected")
         compose.onNodeWithText("Spicy").performClick().assertIsOff()
-        scrollTo("preferences-screen", hasText("Save preferences"))
+        compose.onNodeWithTag("preferences-save").assertIsDisplayed()
         capture("06c-preferences-actions")
-        compose.onNodeWithText("Save preferences").performClick()
-        scrollTo("preferences-screen", hasText("Preferences saved."))
+        compose.onNodeWithTag("preferences-save").performClick()
         compose.onNodeWithText("Preferences saved.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("nav-whatcanicook").performClick()
@@ -819,8 +862,12 @@ class PrototypeUiTest {
         capture("07-ingredients")
         scrollTo("ingredients-screen", hasText("Find recipes"))
         compose.onNodeWithText("Find recipes").performClick()
-        scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))
+        compose.onNodeWithTag("ingredient-results-summary").assertIsDisplayed()
+        compose.onNodeWithText("Matches: 0 · To confirm: 1").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-unverified-results").assertTextEquals("To confirm (1)").assertIsDisplayed()
+        compose.onNodeWithText("No matching recipes").assertDoesNotExist()
         capture("08-suggestions")
+        scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))
         compose.openRecipeDetails("recipe-card-demo-tomato-soup")
         compose.onNodeWithText("Garden tomato soup").assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
