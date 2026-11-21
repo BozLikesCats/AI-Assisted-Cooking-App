@@ -35,6 +35,7 @@ class CookingAiActionTest {
             val question = request.input.getValue("question").jsonPrimitive.content
             val type = when (question) {
                 "next step" -> "NEXT_STEP"
+                "advance to next step" -> "NEXT_STEP"
                 "previous step" -> "PREVIOUS_STEP"
                 "finish cooking" -> "FINISH_COOKING"
                 "start a five minute timer" -> "START_TIMER"
@@ -107,8 +108,7 @@ class CookingAiActionTest {
         assertNull(vm.state.value.pending)
         ask(vm, "start a five minute timer"); runCurrent()
         assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
-        assertEquals(300, client.requests.last().input.getValue("timerSeconds").jsonPrimitive.int)
-        assertEquals("ACTIVE", client.requests.last().input.getValue("timerStatus").jsonPrimitive.content)
+        assertTrue(client.requests.isEmpty())
         ask(vm, "stop the timer"); runCurrent()
         assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
         ask(vm, "restart timer"); runCurrent()
@@ -135,6 +135,17 @@ class CookingAiActionTest {
         assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
     }
 
+    @Test fun explicitCancelAndNextStepUseAppControlsWithoutAiReply() = runTest(dispatcher) {
+        val client = ActionClient()
+        val vm = cooking(client)
+        ask(vm, "start a 5 minute timer"); runCurrent()
+        ask(vm, "can you cancel the timer?"); runCurrent()
+        assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
+        ask(vm, "go to the next step"); runCurrent()
+        assertEquals(1, vm.state.value.stepIndex)
+        assertTrue(client.requests.isEmpty())
+    }
+
     @Test fun goToStepRestartAndEndChangeTheActiveSession() = runTest(dispatcher) {
         val vm = cooking()
         val firstSession = vm.state.value.sessionId
@@ -152,7 +163,7 @@ class CookingAiActionTest {
 
     @Test fun lateAiInstructionCannotChangeANewerStep() = runTest(dispatcher) {
         val vm = cooking(ActionClient(delayMs = 1000))
-        ask(vm, "next step"); runCurrent()
+        ask(vm, "advance to next step"); runCurrent()
         vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm)
         advanceTimeBy(1000); runCurrent()
         assertEquals(1, vm.state.value.stepIndex)
@@ -161,7 +172,7 @@ class CookingAiActionTest {
 
     @Test fun editingANewQuestionPreventsTheOldAiAction() = runTest(dispatcher) {
         val vm = cooking(ActionClient(delayMs = 1000))
-        ask(vm, "next step"); runCurrent()
+        ask(vm, "advance to next step"); runCurrent()
         vm.onEvent(CookingEvent.Question("Actually, stay on this step"))
         advanceTimeBy(1000); runCurrent()
         assertEquals(0, vm.state.value.stepIndex)

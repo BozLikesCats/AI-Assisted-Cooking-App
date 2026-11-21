@@ -14,6 +14,8 @@ import com.group26.aicooking.domain.model.TimerStatus
 import com.group26.aicooking.domain.model.CookingSessionMemory
 import com.group26.aicooking.domain.usecase.TimerManager
 import com.group26.aicooking.domain.usecase.TimerStartResult
+import com.group26.aicooking.domain.usecase.CookingControlCommand
+import com.group26.aicooking.domain.usecase.parseCookingControlCommand
 import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -331,6 +333,42 @@ class CookingViewModel(
         val sessionMemory = memory?.takeIf { it.sessionId == snapshot.sessionId } ?: return
         if (question.isBlank() || question.length > 1000 || preview.rawText.length > 20_000) {
             mutableState.update { it.copy(notice = "Use a question of 1–1000 characters and a source of at most 20000 characters. Nothing is truncated.") }; return
+        }
+        val command = parseCookingControlCommand(question)
+        if (command != null) {
+            val action = when (command) {
+                is CookingControlCommand.StartTimer -> ProposedAction("START_TIMER", step.id, question, command.durationSeconds)
+                CookingControlCommand.PauseTimer -> ProposedAction("PAUSE_TIMER", step.id, question)
+                CookingControlCommand.ResumeTimer -> ProposedAction("RESUME_TIMER", step.id, question)
+                CookingControlCommand.CancelTimer -> ProposedAction("CANCEL_TIMER", step.id, question)
+                CookingControlCommand.NextStep -> ProposedAction("NEXT_STEP", step.id, question)
+            }
+            sessionMemory.question(question, step.id)
+            mutableState.update { it.copy(question = if (clearEditor) "" else it.question,
+                inputRevision = it.inputRevision + if (clearEditor) 1 else 0,
+                messages = (it.messages + ChatMessage(question, true)).takeLast(20), notice = null) }
+            val done = executeAiAction(action)
+            val message = if (done) when (command) {
+                is CookingControlCommand.StartTimer -> "Timer started."
+                CookingControlCommand.PauseTimer -> "Timer paused."
+                CookingControlCommand.ResumeTimer -> "Timer resumed with the remaining time."
+                CookingControlCommand.CancelTimer -> "Timer cancelled."
+                CookingControlCommand.NextStep -> "Moved to the next step."
+            } else when (command) {
+                is CookingControlCommand.StartTimer -> if (state.value.timer?.status == TimerStatus.RUNNING)
+                    "A timer is already running." else if (state.value.timer?.status == TimerStatus.PAUSED)
+                    "The timer is paused. Ask to resume it or cancel it first."
+                    else "No duration is available for this step. Tell me how long to set the timer."
+                CookingControlCommand.PauseTimer -> "There is no running timer to pause."
+                CookingControlCommand.ResumeTimer -> "There is no paused timer to resume."
+                CookingControlCommand.CancelTimer -> "There is no active timer to cancel."
+                CookingControlCommand.NextStep -> if (state.value.isLastStep) "This is the final step."
+                    else "The next step is unavailable right now."
+            }
+            sessionMemory.answer(message, step.id)
+            mutableState.update { it.copy(messages = (it.messages + ChatMessage(message)).takeLast(20)) }
+            if (spokenQuestion) offerSpeech(UUID.randomUUID().toString(), message)
+            return
         }
         val withMemory = ai.cookingPromptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION)
         val withActions = withMemory || ai.cookingPromptVersion == DIRECT_COOKING_PROMPT_VERSION

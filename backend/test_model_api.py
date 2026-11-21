@@ -198,6 +198,27 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual(resume, cooking_content({"message": "Resuming.", "proposedAction": resume,
             "memoryQuotes": []}, paused)["proposedAction"])
 
+    def test_action_prompt_decides_timer_before_writing_message(self):
+        payload = question(promptVersion="cooking-session-v4")
+        payload["input"].update({"question": "ok then, can you start that timer for me?",
+            "currentStepNumber": 1, "currentStepId": "first", "timerSeconds": 300,
+            "startCondition": "The water is boiling.",
+            "allowedActions": ["START_TIMER", "FINISH_COOKING", "GO_TO_STEP", "RESTART_RECIPE", "END_COOKING"]})
+        request = CookingRequest.model_validate(payload)
+        sent = json.loads(request.provider_body())
+        prompt = sent["messages"][0]["content"]
+        self.assertLess(prompt.index('"proposedAction": null'), prompt.index('"message": a nonempty'))
+        self.assertIn('If the user refers to "that timer"', prompt)
+        self.assertIn('with timerSeconds 300, use START_TIMER', prompt)
+        self.assertIn('Earlier assistant replies saying a timer cannot be started', prompt)
+        self.assertIn("do not say you cannot start timers", prompt)
+        self.assertIn("When timerStatus is PAUSED", prompt)
+        self.assertIn("resuming preserves", prompt)
+        self.assertNotIn("Never claim to start, cancel", prompt)
+        refusal = {"message": "I cannot start timers directly.", "proposedAction": None,
+                   "memoryQuotes": []}
+        self.assertIsNone(cooking_content(refusal, request)["proposedAction"])
+
     def test_bilingual_cooking_and_discovery_keep_one_provider_attempt_each(self):
         payload = question(promptVersion="alpha-direct-ask-v1-bilingual")
         payload["input"]["question"] = "我应该先做什么？"

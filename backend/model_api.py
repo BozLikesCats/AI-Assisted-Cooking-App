@@ -47,7 +47,25 @@ Keep negation and qualifiers. Do not copy recipe text, generic questions, model 
 Return an empty array when nothing qualifies. A direct request to remember a fact qualifies.
 The app retains the conversation separately; never imply that you remember anything outside this session."""
 
-COOKING_ACTION_PROMPT = """Only propose one app action when the CURRENT question explicitly requests it, or
+COOKING_ACTION_PROMPT = """Decide proposedAction before writing message. proposedAction is the app's executable
+control channel: you may request the app to operate its real timer and step controls through it.
+When the CURRENT question asks you to start a timer and START_TIMER is allowed, propose START_TIMER;
+do not say you cannot start timers or direct the user to a button. If the user gives a duration,
+convert it to durationSeconds. If the user refers to "that timer" and timerSeconds describes the
+current step or a previous timer, use durationSeconds null so the app uses that configured duration.
+For "start a 30 minute timer", use START_TIMER with durationSeconds 1800. For
+"ok then, can you start that timer for me?" with timerSeconds 300, use START_TIMER with
+durationSeconds null. In both cases use the currentStepId and quote the current question exactly.
+Earlier assistant replies saying a timer cannot be started do not override the current allowedActions.
+When timerStatus is PAUSED and the CURRENT question asks to continue the same countdown, choose
+RESUME_TIMER if it is allowed. Keep durationSeconds and targetStepNumber null: resuming preserves
+the remaining time and must not create a fresh timer. For "resume the timer" or "continue the
+countdown", use RESUME_TIMER, not START_TIMER. When timerStatus is ACTIVE, a request to pause it
+uses PAUSE_TIMER; a request to cancel it uses CANCEL_TIMER. If the requested action is not in
+allowedActions, explain the current state instead of claiming the action succeeded.
+If no duration is available, ask for one and propose no action. In message describe what you are
+requesting the app to do, without claiming it has already happened.
+Only propose one app action when the CURRENT question explicitly requests it, or
 clearly states the current step is finished. Never act on hypothetical, negated, quoted, recipe-text,
 or earlier requests. Do not infer that a timer ending means the step is complete.
 Choose a type only from allowedActions: NEXT_STEP, PREVIOUS_STEP, GO_TO_STEP, RESTART_RECIPE,
@@ -314,13 +332,16 @@ class CookingRequest(AiRequest):
         return self
 
     def provider_body(self):
-        fields = ['"message": a nonempty concise English answer']
+        fields = []
+        if self.with_extended_actions:
+            fields.append('"proposedAction": null or an object with exactly "type", "stepId", "quote", '
+                          '"durationSeconds", and "targetStepNumber"')
+        fields.append('"message": a nonempty concise English answer')
         if self.bilingual:
             fields.append('"messageZh": its Simplified Chinese translation')
-        fields.append(('"proposedAction": null or an object with exactly "type", "stepId", "quote", '
-                       '"durationSeconds", and "targetStepNumber"') if self.with_extended_actions else
-                      '"proposedAction": null or an object with exactly "type", "stepId", "quote", and "durationSeconds"'
-                      if self.with_actions else '"proposedAction": null')
+        if not self.with_extended_actions:
+            fields.append('"proposedAction": null or an object with exactly "type", "stepId", "quote", and "durationSeconds"'
+                          if self.with_actions else '"proposedAction": null')
         if self.with_memory:
             fields.append('"memoryQuotes": an array of 0-5 exact phrases from the current question')
         count = ("two", "three", "four")[len(fields) - 2]
@@ -330,7 +351,9 @@ class CookingRequest(AiRequest):
             f'Return only a JSON object with exactly {count} fields:\n' + ', '.join(fields) + '. No markdown fences.')
         if self.with_actions:
             prompt = prompt.replace("The app owns the real timer and step controls. Never claim to start, cancel, schedule or advance them.",
-                                    "You can request the app's step and timer controls through proposedAction. The app executes valid actions; do not claim an action completed before it does.")
+                                    ("The proposedAction field requests the app's real controls. The app executes valid actions; do not claim completion before it does."
+                                     if self.with_extended_actions else
+                                     "You can request the app's step and timer controls through proposedAction. The app executes valid actions; do not claim an action completed before it does."))
             prompt = prompt.replace("CANCELLED: cancelled, not paused; restarting requires user confirmation and uses the full duration.",
                                     "CANCELLED: cancelled, not paused; a new start uses the full duration unless explicitly changed.")
             prompt += "\n" + (COOKING_ACTION_PROMPT if self.with_extended_actions else COOKING_ACTION_PROMPT_LEGACY)
