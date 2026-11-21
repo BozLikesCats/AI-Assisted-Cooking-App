@@ -46,7 +46,7 @@ fun RecipeFacts(recipe: Recipe, selectedFlavors: Set<String> = emptySet()) {
         if (support.dietaryTags.isNotEmpty()) Text(stringResource(R.string.browse_dietary_matches, support.dietaryTags.sorted().map { appLabel(it) }.joinToString()),
             style = MaterialTheme.typography.bodySmall)
         val estimatedFlavors = support.flavors.filterValues { it.estimated && it.usable }.keys
-        if (!support.stale && estimatedFlavors.isNotEmpty()) Text(stringResource(R.string.browse_estimated_flavors, estimatedFlavors.sorted().map { appLabel(it) }.joinToString()),
+        if (!support.stale && estimatedFlavors.isNotEmpty()) Text(stringResource(R.string.browse_recipe_flavors, estimatedFlavors.sorted().map { appLabel(it) }.joinToString()),
             Modifier.testTag("estimated-flavors-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
         if (selectedFlavors.isNotEmpty()) Text(if (matched.isEmpty()) stringResource(R.string.browse_no_matching_flavor)
             else stringResource(R.string.browse_flavor_match, matched.sorted().map { appLabel(it) }.joinToString()), Modifier.testTag("flavor-${recipe.id}"), style = MaterialTheme.typography.bodySmall)
@@ -61,7 +61,7 @@ fun RecipeInformationCard(recipe: Recipe, selectedFlavors: Set<String> = emptySe
     val nutrition = support.nutrition.takeUnless { support.stale }
     val calories = nutrition?.takeIf { it.issueFor("Low calorie") == null }?.kcalPerServing
     val protein = nutrition?.takeIf { it.issueFor("High protein") == null }?.proteinGramsPerServing
-    val time = localRecipeTime(recipe).takeUnless { recipe.timeLabel() == "Total time unknown" }
+    val time = localRecipeTimeValue(recipe)
     val flavors = support.flavors.filterValues { it.usable && !support.stale }.toSortedMap()
     val matched = support.matchedFlavors(selectedFlavors)
     val mainIngredients = recipe.ingredients.map { it.name.trim() }.filter(String::isNotEmpty)
@@ -91,7 +91,7 @@ fun RecipeInformationCard(recipe: Recipe, selectedFlavors: Set<String> = emptySe
                             else if (chineseUi()) stringResource(R.string.browse_flavor_match, matched.sorted().map { appLabel(it) }.joinToString()) else "Matches: ${matched.sorted().joinToString()}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.detail_difficulty_estimated), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.detail_difficulty), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         DifficultyBadge(recipe.difficulty())
                     }
                 }
@@ -150,7 +150,7 @@ fun DifficultyBadge(difficulty: RecipeDifficulty, compact: Boolean = false) {
 private fun InformationValue(label: String, value: String?, tag: String, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value ?: "Not available", Modifier.testTag(tag), style = MaterialTheme.typography.titleMedium,
+        Text(value ?: stringResource(R.string.detail_not_available), Modifier.testTag(tag), style = MaterialTheme.typography.titleMedium,
             color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
     }
 }

@@ -115,12 +115,12 @@
     <string name="browse_nutrition_per_serving">每份营养：%1$s</string>
     <string name="browse_portion">份量：%1$s（每道食谱 %2$s 份）</string>
     <string name="browse_dietary_matches">符合的饮食条件：%1$s</string>
-    <string name="browse_estimated_flavors">推测口味：%1$s</string>
+    <string name="browse_recipe_flavors">口味：%1$s</string>
     <string name="browse_no_matching_flavor">没有匹配的口味信息。</string>
     <string name="browse_flavor_match">匹配口味：%1$s</string>
     <string name="browse_supplement_stale">补充信息已不适用于当前版本的食谱。</string>
     <string name="browse_minutes">%1$d 分钟</string>
-    <string name="browse_estimated_time">预计：%1$s</string>
+    <string name="recipe_time_label">用时：%1$s</string>
     <string name="browse_total_time_unknown">总时长未知</string>
     <string name="browse_calories">%1$s 千卡</string>
     <string name="browse_protein">蛋白质 %1$s 克</string>
@@ -166,7 +166,7 @@
     <string name="detail_cooking_time">烹饪时间</string>
     <string name="detail_cuisine">地区</string>
     <string name="detail_flavor">口味</string>
-    <string name="detail_difficulty_estimated">难度（估计）</string>
+    <string name="detail_difficulty">难度</string>
     <string name="detail_main_ingredients">主要食材</string>
     <string name="detail_nutrition_per_serving">每份营养信息</string>
     <string name="detail_calories">热量</string>
@@ -230,7 +230,7 @@
     <string name="review_start_condition_help">启动计时器前，你需要确认这个条件已满足。</string>
     <string name="review_add_instruction">请为这一步添加内容。</string>
     <string name="review_your_timer">你设置的计时器</string>
-    <string name="review_estimated_timer">估计计时</string>
+    <string name="review_suggested_timer">建议计时</string>
     <string name="review_timer">计时器</string>
     <string name="review_timer_duration">%1$s · %2$d 分 %3$d 秒</string>
     <string name="review_timer_needs_checking">计时设置需要检查</string>
@@ -377,7 +377,6 @@
     <string name="preferences_load_failed">无法加载偏好</string>
     <string name="preferences_loading">正在加载你的偏好…</string>
     <string name="preferences_cooking_time">烹饪时长</string>
-    <string name="preferences_difficulty_estimated">难度（估计）</string>
     <string name="preferences_flavors">口味</string>
     <string name="preferences_dietary">饮食偏好</string>
     <string name="preferences_high_protein_note">高蛋白：每份至少含 20 克蛋白质。</string>

@@ -6,7 +6,7 @@ import com.group26.aicooking.domain.model.RecipeSourceMetadata
 import com.group26.aicooking.domain.model.PersonalRecipe
 
 /** Proposed W6 UI contracts, not the production PreparedRecipe or persistence schema. */
-enum class Evidence(val label: String) { KNOWN("Explicit source evidence"), ESTIMATED("AI estimated / sample estimate"), UNKNOWN("Unknown") }
+enum class Evidence(val label: String) { KNOWN("Explicit source evidence"), ESTIMATED("Suggested by AI or sample"), UNKNOWN("Unknown") }
 enum class ValueOrigin(val label: String) { ORIGINAL("Unchanged initial value"), USER_SET("User set"), USER_CLEARED("User cleared") }
 
 data class CandidateExplanation(val recipeId: String, val sourceVersion: String, val reason: String,

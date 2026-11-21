@@ -12,7 +12,7 @@ enum class RecipeDifficulty(val label: String) {
 fun Recipe.difficulty(): RecipeDifficulty = support.estimatedDifficulty?.takeUnless { support.stale } ?: estimateDifficulty()
 
 // ponytail: reproducible English-text estimates; replace with reviewed ratings when available.
-// Waiting time alone is not a measure of skill. All four levels are labelled as estimates in the UI.
+// Waiting time alone is not a measure of skill.
 internal fun Recipe.estimateDifficulty(): RecipeDifficulty {
     val text = rawInstructions?.takeIf { it.isNotBlank() } ?: steps.joinToString("\n") { it.instruction }
     if (text.isBlank()) return RecipeDifficulty.MEDIUM

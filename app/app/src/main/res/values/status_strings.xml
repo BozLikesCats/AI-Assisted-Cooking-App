@@ -5,7 +5,7 @@
     <string name="status_timer">TIMER</string>
     <string name="status_preset_demo">PRESET DEMO</string>
     <string name="status_explicit_source_evidence">Explicit source evidence</string>
-    <string name="status_ai_estimated_sample_estimate">AI estimated / sample estimate</string>
+    <string name="status_suggested_by_ai_or_sample">Suggested by AI or sample</string>
     <string name="status_unknown">Unknown</string>
     <string name="status_unchanged_initial_value">Unchanged initial value</string>
     <string name="status_user_set">User set</string>

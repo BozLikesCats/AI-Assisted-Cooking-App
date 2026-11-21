@@ -67,11 +67,11 @@ private fun PreparedStepDraft.timingHint(chinese: Boolean = false): String? {
     val from = minSeconds ?: return null
     val to = maxSeconds ?: return null
     if (chinese) {
-        val label = if (durationEvidence == ContentEvidence.ESTIMATED) "估计时长" else "待核对时长"
+        val label = if (durationEvidence == ContentEvidence.ESTIMATED) "建议时长" else "待核对时长"
         val time = if (from == to) "$from 秒" else "$from–$to 秒"
         return "$label · $time。设置计时前请对照原文。"
     }
-    val label = if (durationEvidence == ContentEvidence.ESTIMATED) "Estimated time" else "Time to check"
+    val label = if (durationEvidence == ContentEvidence.ESTIMATED) "Suggested time" else "Time to check"
     val time = if (from == to) "$from seconds" else "$from–$to seconds"
     return "$label · $time. Check the original before adding a timer."
 }

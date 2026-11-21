@@ -77,7 +77,7 @@ Legacy data has no inferred owner. The import dialog requires explicit confirmat
 
 ## Recipe Catalogue and Matching
 
-Normal Browse and Ingredients searches use the packaged 793-recipe snapshot dated 2026-10-30. Recipe names, ingredients, original instructions and source/image URLs are retained; remote image binaries are not bundled. Ingredient matching compares names, not available quantities. Missing nutrition and ambiguous dietary attributes remain unverified. Time, flavour and difficulty estimates are labelled separately from reviewed source facts.
+Normal Browse and Ingredients searches use the packaged 793-recipe snapshot dated 2026-10-30. Recipe names, ingredients, original instructions and source/image URLs are retained; remote image binaries are not bundled. Ingredient matching compares names, not available quantities. Missing nutrition and ambiguous dietary attributes remain unverified. The catalogue records the provenance of cooking time and flavour values and stores calculated difficulty levels.
 
 `VerifiedRecipeData` contains reviewed facts for 20 recipes, including 17 total times and eight complete per-serving nutrition records. These facts apply only when the stored fingerprint matches the current source recipe. A changed fingerprint invalidates the reviewed facts; estimates do not replace missing measured nutrition.
 

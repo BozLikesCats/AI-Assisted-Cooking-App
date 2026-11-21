@@ -65,13 +65,6 @@ data class RecipeDataCoverage(val time: Int = 0, val nutrition: Int = 0, val fla
     }
 }
 
-fun Recipe.timeLabel(): String = when {
-    support.stale -> "Total time unknown"
-    minutes != null && minutes > 0 -> "$minutes min"
-    support.estimatedTime in PreferenceOptions.times.drop(1) -> "Estimated: ${support.estimatedTime}"
-    else -> "Total time unknown"
-}
-
 fun RecipePreview.withDetailData(recipe: Recipe?) = copy(minutes = recipe?.minutes, support = recipe?.support ?: RecipeSupport())
 
 fun RecipePreview.toDisplayRecipe() = Recipe(id, title, category.orEmpty(), cuisine.orEmpty(),

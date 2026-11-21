@@ -200,7 +200,7 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
             }
         }
         item {
-            PreferenceSection("Difficulty (estimated)") {
+            PreferenceSection("Difficulty") {
                 PreferenceGrid(PreferenceOptions.difficulties, selected = { it in state.draft.difficulties }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.DIFFICULTY, it))
                 }

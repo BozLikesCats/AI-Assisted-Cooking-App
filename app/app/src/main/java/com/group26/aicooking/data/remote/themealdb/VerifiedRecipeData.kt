@@ -105,7 +105,7 @@ object VerifiedRecipeData {
             support = RecipeSupport(
                 timeSource = source52839,
                 nutrition = RecipeNutrition(237.0, 14.0, 6.0,
-                    "One sixth of the recipe with lime dressing; source serving accompaniments are not separately estimated.", source52839),
+                    "One sixth of the recipe with lime dressing. Serving accompaniments lack separate values.", source52839),
                 version = VERSION, status = SupplementStatus.VERIFIED)),
         Entry("themealdb-52842", "b59123b73c783ae15d74b81e97a942d1c41a7f6fe96e0366637a614ebe8629ce",
             minutes = 45,

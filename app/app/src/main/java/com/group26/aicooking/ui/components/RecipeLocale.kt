@@ -9,7 +9,6 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.ShoppingEntry
 import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.PreferenceOptions
-import com.group26.aicooking.domain.model.timeLabel
 
 @Composable
 internal fun chineseUi(): Boolean = LocalConfiguration.current.locales[0]?.language == "zh"
@@ -40,13 +39,17 @@ internal fun localSourceLocation(location: String): String {
 }
 
 @Composable
-internal fun localRecipeTime(recipe: Recipe): String = when {
-    !chineseUi() -> recipe.timeLabel()
-    !recipe.support.stale && recipe.minutes != null && recipe.minutes > 0 -> stringResource(R.string.browse_minutes, recipe.minutes)
-    !recipe.support.stale && recipe.support.estimatedTime in PreferenceOptions.times.drop(1) ->
-        stringResource(R.string.browse_estimated_time, appLabel(recipe.support.estimatedTime.orEmpty()))
-    else -> stringResource(R.string.browse_time_unknown)
+internal fun localRecipeTimeValue(recipe: Recipe): String? = when {
+    recipe.support.stale -> null
+    recipe.minutes != null && recipe.minutes > 0 -> stringResource(R.string.browse_minutes, recipe.minutes)
+    recipe.support.estimatedTime in PreferenceOptions.times.drop(1) -> appLabel(recipe.support.estimatedTime.orEmpty())
+    else -> null
 }
+
+@Composable
+internal fun localRecipeTime(recipe: Recipe): String =
+    localRecipeTimeValue(recipe)?.let { stringResource(R.string.recipe_time_label, it) }
+        ?: stringResource(R.string.browse_time_unknown)
 
 @Composable
 internal fun stepInstruction(step: Step, recipeId: String): String =

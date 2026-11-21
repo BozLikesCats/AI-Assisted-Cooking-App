@@ -23,7 +23,7 @@
     <string name="ui_step_timer">Step timer</string>
     <string name="ui_hide_capture_details">Hide capture details</string>
     <string name="ui_capture_details">Capture details</string>
-    <string name="language_time_overlap">the estimated time range crosses the requested limit</string>
+    <string name="language_time_overlap">the cooking time range crosses the requested limit</string>
     <string name="language_preparation_added">Suggestions added to the checklist.</string>
     <string name="language_preparation_removed">All suggestions removed.</string>
     <string name="language_compact_timer">· Timer %1$02d:%2$02d</string>

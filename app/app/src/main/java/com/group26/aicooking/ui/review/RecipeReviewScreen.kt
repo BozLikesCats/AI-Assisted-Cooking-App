@@ -190,7 +190,7 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                 seconds != null -> {
                     val label = when {
                         draft.reminderOrigin == ValueOrigin.USER_SET -> "Your timer"
-                        draft.original?.reminderEvidence == Evidence.ESTIMATED -> "Estimated timer"
+                        draft.original?.reminderEvidence == Evidence.ESTIMATED -> "Suggested timer"
                         else -> "Timer"
                     }
                     stringResource(R.string.review_timer_duration, appLabel(label), seconds / 60, seconds % 60)

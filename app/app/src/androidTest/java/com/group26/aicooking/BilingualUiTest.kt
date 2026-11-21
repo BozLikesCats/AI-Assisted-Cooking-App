@@ -1,11 +1,17 @@
 package com.group26.aicooking
 
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.core.os.LocaleListCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.group26.aicooking.data.remote.themealdb.CatalogRecipeDataSource
@@ -53,5 +59,33 @@ class BilingualUiTest {
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
             }
         }
+    }
+
+    @Test
+    fun recipeCardUsesLocalizedTimeAndDifficultyLabels() {
+        try {
+            assertPieCard("en", "Time: Over 1 hour", "Difficulty: Medium")
+            assertPieCard("zh-CN", "用时：超过 1 小时", "难度：中等")
+        } finally {
+            compose.runOnIdle {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+            }
+        }
+    }
+
+    private fun assertPieCard(language: String, time: String, difficulty: String) {
+        compose.runOnIdle {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language))
+        }
+        compose.scrollToNode("recipes-screen", hasTestTag("recipe-search"))
+        compose.onNodeWithTag("recipe-search").performTextReplacement("Strawberry Rhubarb Pie")
+        compose.hideKeyboard()
+        val loadedBrowse = hasTestTag("recipes-screen") and
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Recipes loaded")
+        compose.waitUntil(15_000) { compose.onAllNodes(loadedBrowse).fetchSemanticsNodes().isNotEmpty() }
+        val card = hasTestTag("recipe-card-themealdb-53005")
+        compose.scrollToNode("recipes-screen", card)
+        compose.onNode(hasText(time) and hasAnyAncestor(card), useUnmergedTree = true).assertExists()
+        compose.onNode(hasText(difficulty) and hasAnyAncestor(card), useUnmergedTree = true).assertExists()
     }
 }

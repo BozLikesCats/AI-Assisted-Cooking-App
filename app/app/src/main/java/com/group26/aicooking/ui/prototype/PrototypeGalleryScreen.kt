@@ -31,7 +31,7 @@ data class PrototypeScenario(val id: String, val title: String, val page: String
 val prototypeScenarios = listOf(
     PrototypeScenario("review-normal", "Review: normal", "review", "Edit and confirm; Cooking uses your changes."),
     PrototypeScenario("review-range", "Review: duration range only", "review", "The reminder is blank; choose one or continue without a timer."),
-    PrototypeScenario("review-estimated", "Review: estimated / unknown", "review", "Edit a value and retain its original evidence."),
+    PrototypeScenario("review-estimated", "Review suggested or missing timing", "review", "Edit a value and retain its original evidence."),
     PrototypeScenario("review-empty", "Review: empty steps", "review", "Try confirming, then add a valid step to recover."),
     PrototypeScenario("review-handoff-failure", "Review: handoff fails once", "review", "Confirm once to fail; retry the same draft to recover."),
     PrototypeScenario("detail-preparation-failure", "Detail: preparation failed", "recipe", "Original text remains; review and add steps manually."),

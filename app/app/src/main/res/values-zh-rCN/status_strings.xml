@@ -5,7 +5,7 @@
     <string name="status_timer">计时提醒</string>
     <string name="status_preset_demo">预设示例</string>
     <string name="status_explicit_source_evidence">原文有明确依据</string>
-    <string name="status_ai_estimated_sample_estimate">AI 或示例估计</string>
+    <string name="status_suggested_by_ai_or_sample">来自 AI 或示例的建议</string>
     <string name="status_unknown">未知</string>
     <string name="status_unchanged_initial_value">沿用初始值</string>
     <string name="status_user_set">用户设置</string>

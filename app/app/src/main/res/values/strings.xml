@@ -115,12 +115,12 @@
     <string name="browse_nutrition_per_serving">Per serving: %1$s</string>
     <string name="browse_portion">Portion: %1$s (%2$s servings per recipe)</string>
     <string name="browse_dietary_matches">Dietary matches: %1$s</string>
-    <string name="browse_estimated_flavors">Estimated flavors: %1$s</string>
+    <string name="browse_recipe_flavors">Flavors: %1$s</string>
     <string name="browse_no_matching_flavor">No matching flavor information.</string>
     <string name="browse_flavor_match">Flavor match: %1$s</string>
     <string name="browse_supplement_stale">Supplementary facts no longer match this recipe version.</string>
     <string name="browse_minutes">%1$d min</string>
-    <string name="browse_estimated_time">Estimated: %1$s</string>
+    <string name="recipe_time_label">Time: %1$s</string>
     <string name="browse_total_time_unknown">Total time unknown</string>
     <string name="browse_calories">%1$s kcal</string>
     <string name="browse_protein">%1$s g protein</string>
@@ -166,7 +166,7 @@
     <string name="detail_cooking_time">Cooking time</string>
     <string name="detail_cuisine">Cuisine</string>
     <string name="detail_flavor">Flavor</string>
-    <string name="detail_difficulty_estimated">Difficulty (estimated)</string>
+    <string name="detail_difficulty">Difficulty</string>
     <string name="detail_main_ingredients">Main ingredients</string>
     <string name="detail_nutrition_per_serving">Nutrition per serving</string>
     <string name="detail_calories">Calories</string>
@@ -231,7 +231,7 @@
     <string name="review_start_condition_help">You will confirm this condition before starting the timer.</string>
     <string name="review_add_instruction">Add an instruction to this step.</string>
     <string name="review_your_timer">Your timer</string>
-    <string name="review_estimated_timer">Estimated timer</string>
+    <string name="review_suggested_timer">Suggested timer</string>
     <string name="review_timer">Timer</string>
     <string name="review_timer_duration">%1$s · %2$d min %3$d sec</string>
     <string name="review_timer_needs_checking">Timer needs checking</string>
@@ -380,7 +380,6 @@
     <string name="preferences_load_failed">Preferences could not be loaded</string>
     <string name="preferences_loading">Loading your preferences…</string>
     <string name="preferences_cooking_time">Cooking time</string>
-    <string name="preferences_difficulty_estimated">Difficulty (estimated)</string>
     <string name="preferences_flavors">Flavors</string>
     <string name="preferences_dietary">Dietary preferences</string>
     <string name="preferences_high_protein_note">High protein: at least 20 g per serving.</string>

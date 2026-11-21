@@ -1,4 +1,4 @@
 <resources>
-    <string name="recipe_card_difficulty">%1$s · 估算</string>
+    <string name="recipe_card_difficulty">难度：%1$s</string>
     <string name="recipe_preview_more">营养与菜谱来源 ↓</string>
 </resources>
