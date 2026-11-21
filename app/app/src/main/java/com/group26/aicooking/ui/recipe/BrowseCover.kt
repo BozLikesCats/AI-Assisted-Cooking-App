@@ -168,8 +168,8 @@ private fun CoverArtwork(recipe: Recipe?, size: Dp, layers: Float, modifier: Mod
                 }
             }
         } else {
-            Icon(painterResource(R.drawable.ic_preference_bowl), null,
-                Modifier.size(size * .33f).offset(x = 5.dp, y = 6.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Image(painterResource(R.drawable.ic_startup_chef_hat), null,
+                Modifier.size(size * .52f).offset(x = 5.dp, y = 6.dp))
         }
     }
 }
@@ -191,7 +191,7 @@ internal fun BrowseIngredientsAction(onClick: () -> Unit, modifier: Modifier) {
     FilledTonalButton(onClick, modifier.heightIn(min = 52.dp).testTag("home-ingredients"),
         shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-        Icon(painterResource(R.drawable.ic_preference_bowl), null, Modifier.size(20.dp))
+        Icon(painterResource(R.drawable.ic_ingredient_carrot), null, Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.browse_find_by_ingredients), style = MaterialTheme.typography.labelLarge)
     }

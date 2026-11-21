@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="startup_tagline" translatable="false">A Different Way to Cook</string>
     <string name="browse_cover_today">Today’s pick</string>
     <string name="browse_find_by_ingredients">Find by ingredients</string>
     <string name="browse_another_pick">Another pick</string>

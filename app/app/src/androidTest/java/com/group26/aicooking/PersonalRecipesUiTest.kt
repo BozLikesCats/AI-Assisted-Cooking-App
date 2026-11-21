@@ -1,5 +1,7 @@
 package com.group26.aicooking
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -7,6 +9,7 @@ import com.group26.aicooking.domain.model.*
 import androidx.lifecycle.ViewModelProvider
 import com.group26.aicooking.ui.cooking.CookingViewModel
 import com.group26.aicooking.ui.personal.PersonalRecipesViewModel
+import com.group26.aicooking.ui.preferences.systemRegion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -58,6 +61,45 @@ class PersonalRecipesUiTest {
         }
         compose.onNodeWithTag("nav-personal").performClick()
         compose.onNodeWithTag("personal-recipes-screen").assertExists()
+    }
+
+    @Test fun cuisineRecommendationsRankSavedAndPersonalRecipes() {
+        val favorites = dependencies.createFavoriteRepository(compose.activity)
+        val personal = dependencies.createPersonalRepository(compose.activity)
+        val preferences = dependencies.createPreferencesRepository(compose.activity)
+        val savedPreferences = UserPreferences(cuisines = setOf("Egyptian"))
+        fun recipe(id: String, cuisine: String) = Recipe(id, "Recipe $id", cuisine = cuisine,
+            steps = listOf(Step("cook", "Cook until done.")))
+
+        runBlocking {
+            listOf("French", "French", " japanese ", "British", "Spanish", "Thai").forEachIndexed { index, cuisine ->
+                favorites.save(recipe("favorite-$index", cuisine), null)
+            }
+            listOf("Japanese", "Japanese", "Greek").forEachIndexed { index, cuisine ->
+                val original = recipe("original-$index", cuisine)
+                val edited = original.copy(id = "personal-ranking-$index", title = "My recipe $index",
+                    cuisine = cuisine.takeUnless { it == "Greek" }.orEmpty(),
+                    steps = listOf(Step("cook", "Simmer on low heat."))).asPersonalContent()
+                personal.save(PersonalRecipe(edited, SavedRecipe(original, 0)), create = true)
+            }
+            preferences.save(savedPreferences)
+        }
+
+        compose.onNodeWithTag("nav-preferences").performClick()
+        compose.scrollToNode("preferences-screen", hasTestTag("cuisine-search"))
+        val cuisineLabels = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState))
+            .fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text }
+            .filter { it in PreferenceOptions.cuisines }
+        val localCuisine = systemRegion(compose.activity)?.let(PreferenceOptions::cuisineForRegion)
+        val historyOrder = listOf("Japanese", "French", "British", "Greek", "Spanish", "Thai")
+        val recommendations = (listOfNotNull(localCuisine) + historyOrder).distinct().take(5)
+        assertEquals((recommendations + "Egyptian").distinct(), cuisineLabels)
+        compose.onNodeWithText("Japanese").assertIsOff()
+        compose.onNodeWithText("Egyptian").assertIsOn()
+        assertEquals(savedPreferences, runBlocking { preferences.get() })
+
+        compose.onNodeWithTag("cuisine-search").performTextInput("Thai")
+        compose.onNode(hasText("Thai") and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).assertIsOff()
     }
 
     @Test fun createCopyRenameConflictSearchAndDeleteKeepOriginalSeparate() {

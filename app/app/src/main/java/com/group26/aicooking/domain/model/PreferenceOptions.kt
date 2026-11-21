@@ -73,4 +73,31 @@ object PreferenceOptions {
         "Venezuelan",
         "Vietnamese",
     )
+
+    internal fun cuisineForRegion(region: String): String? = cuisinesByRegion[region]
+
+    // Match ISO region codes to the catalogue's country-based cuisine labels.
+    private val cuisinesByRegion = mapOf(
+        "AD" to "Andorran", "AF" to "Afghan", "AG" to "Antiguan, Barbudan",
+        "AL" to "Albanian", "AM" to "Armenian", "AO" to "Angolan",
+        "AR" to "Argentine", "AT" to "Austrian", "AU" to "Australian",
+        "AW" to "Aruban", "AZ" to "Azerbaijani", "BB" to "Barbadian",
+        "BD" to "Bangladeshi", "BE" to "Belgian", "BG" to "Bulgarian",
+        "BR" to "Brazilian", "BS" to "Bahamian", "BW" to "Motswana",
+        "CA" to "Canadian", "CL" to "Chilean", "CN" to "Chinese",
+        "CO" to "Colombian", "CR" to "Costa Rican", "CU" to "Cuban",
+        "DK" to "Danish", "DM" to "Dominican", "DZ" to "Algerian",
+        "EE" to "Estonian", "EG" to "Egyptian", "ES" to "Spanish",
+        "FR" to "French", "GB" to "British", "GR" to "Greek",
+        "HR" to "Croatian", "IE" to "Irish", "IN" to "Indian",
+        "IT" to "Italian", "JM" to "Jamaican", "JP" to "Japanese",
+        "KE" to "Kenyan", "KH" to "Cambodian", "KY" to "Caymanian",
+        "LA" to "Laotian", "MA" to "Moroccan", "MX" to "Mexican",
+        "MY" to "Malaysian", "NL" to "Dutch", "NO" to "Norwegian",
+        "PH" to "Filipino", "PL" to "Polish", "PT" to "Portuguese",
+        "RU" to "Russian", "SA" to "Saudi Arabian", "SK" to "Slovak",
+        "SY" to "Syrian", "TH" to "Thai", "TN" to "Tunisian",
+        "TR" to "Turkish", "UA" to "Ukrainian", "US" to "American",
+        "UY" to "Uruguayan", "VE" to "Venezuelan", "VN" to "Vietnamese",
+    )
 }

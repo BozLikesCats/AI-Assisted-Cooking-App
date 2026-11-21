@@ -2,6 +2,8 @@ package com.group26.aicooking
 
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
+import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.SavedRecipe
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.domain.repository.UserPreferencesRepository
 import com.group26.aicooking.ui.preferences.*
@@ -35,6 +37,19 @@ class PreferencesPersistenceTest {
     }
     private fun model(store: Store) = PreferencesViewModel(store).also(models::add)
     @After fun cleanup() { models.forEach { it.viewModelScope.cancel() } }
+
+    @Test fun regionalCuisineComesFirstAndRemainingCuisinesFollowRecipeHistory() {
+        val saved = listOf("Japanese", "Japanese", "French", "Thai").mapIndexed { index, cuisine ->
+            SavedRecipe(Recipe("recipe-$index", "Recipe $index", cuisine = cuisine), 0)
+        }
+        assertEquals(listOf("Chinese", "Japanese", "French", "Thai", "Italian"),
+            recommendedCuisines(saved, emptyList(), "CN"))
+        assertEquals(listOf("French", "Japanese", "Thai", "Italian", "Indian"),
+            recommendedCuisines(saved, emptyList(), "FR"))
+        val historyRanking = listOf("Japanese", "French", "Thai", "Italian", "Indian")
+        assertEquals(historyRanking, recommendedCuisines(saved, emptyList(), null))
+        assertEquals(historyRanking, recommendedCuisines(saved, emptyList(), "AQ"))
+    }
 
     @Test fun remoteUpdatesRefreshCleanEditorAndAppliedPreferences() = runTest {
         val store = Store()

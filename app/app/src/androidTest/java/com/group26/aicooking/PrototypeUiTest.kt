@@ -19,6 +19,7 @@ import org.junit.Assert.*
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.group26.aicooking.ui.cooking.*
+import com.group26.aicooking.domain.model.PreferenceOptions
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.ui.preferences.PreferencesViewModel
@@ -649,7 +650,12 @@ class PrototypeUiTest {
     @Test fun savedCuisinesFilterBrowseAndOpenExistingCookingFlow() {
         waitForRecipes()
         compose.onNodeWithTag("nav-preferences").performClick()
-        for (label in listOf("10–30 min", "Italian", "British")) {
+        scrollTo("preferences-screen", hasText("10–30 min"))
+        compose.onNodeWithText("10–30 min").performClick()
+        val showAll = compose.activity.getString(R.string.preferences_show_all_cuisines, PreferenceOptions.cuisines.size)
+        scrollTo("preferences-screen", hasText(showAll))
+        compose.onNodeWithText(showAll).performClick()
+        for (label in listOf("Italian", "British")) {
             scrollTo("preferences-screen", hasText(label))
             compose.onNodeWithText(label).performClick()
         }

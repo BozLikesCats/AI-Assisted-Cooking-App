@@ -26,6 +26,7 @@ import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.R
 import com.group26.aicooking.ui.CookingApp
 import com.group26.aicooking.ui.components.ConfirmationDialog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -46,18 +47,24 @@ class AccountScopeViewModel : ViewModel() {
 }
 
 @Composable
-fun AccountApp(dependencies: AppDependencies) {
+fun AccountApp(dependencies: AppDependencies, launching: Boolean = false) {
     if (!dependencies.requiresAuthentication) { CookingApp(dependencies); return }
     val context = LocalContext.current
     val runtime = remember(dependencies) { dependencies.createAccountRuntime(context) }
-    AccountContent(dependencies, runtime)
+    AccountContent(dependencies, runtime, launching)
 }
 
 @Composable
-internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRuntime) {
+internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRuntime, launching: Boolean = false) {
     val auth by runtime.state.collectAsStateWithLifecycle()
     val holder: AccountScopeViewModel = viewModel()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // The bundled catalogue is shared across accounts and can load during session restoration or sign-in.
+    LaunchedEffect(dependencies.recipes) {
+        try { dependencies.recipes.preloadCatalog() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* Browse can retry through its normal loading flow. */ }
+    }
     LaunchedEffect(runtime, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) { runtime.requestSync(); delay(30_000) }
@@ -84,7 +91,7 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                     CookingApp(scoped, loadAiStatus = loadAiStatus,
                         accountPage = { hasDrafts -> AccountPanel(runtime, repositories, hasDrafts) })
-                    LegacyImportPrompt(runtime, repositories)
+                    if (!launching) LegacyImportPrompt(runtime, repositories)
                 }
             }
         }

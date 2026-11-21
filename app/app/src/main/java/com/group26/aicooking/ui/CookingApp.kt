@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -300,7 +301,16 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     onRecipe = { recipe -> navigate("recipe/${recipe.id}") })
                 }
             }
-            composable("preferences") { PreferencesPage(preferenceState, preferences::onEvent, back, ::navigate) }
+            composable("preferences") {
+                val savedRecipes = favoriteState.recipes
+                val personalRecipes = personalState.recipes
+                val region = remember(context, LocalConfiguration.current) { systemRegion(context) }
+                val cuisineRecommendations = remember(savedRecipes, personalRecipes, region) {
+                    recommendedCuisines(savedRecipes, personalRecipes, region)
+                }
+                PreferencesPage(preferenceState, preferences::onEvent, back, ::navigate,
+                    cuisineRecommendations = cuisineRecommendations)
+            }
             composable("whatcanicook") {
                 AiPageOperations(ingredients::enterPage)
                 AppPage("whatcanicook", back, ::navigate) {

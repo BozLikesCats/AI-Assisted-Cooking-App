@@ -4,5 +4,6 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:colorAccent">#756021</item>
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
     </style>
 </resources>

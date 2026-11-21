@@ -24,6 +24,10 @@ class CatalogRecipeDataSource : RecipeDataSource {
         }.associateBy { it.id }.also { require(it.size == snapshot.entries.size) }
     }
 
+    override suspend fun preloadCatalog() {
+        withContext(Dispatchers.Default) { byId }
+    }
+
     override fun cachedRecipe(id: String): Recipe? = byId[id]
     override suspend fun getRecipe(id: String): Recipe? = withContext(Dispatchers.Default) { byId[id] }
     override suspend fun getRecipes(query: String, category: String): List<Recipe> = withContext(Dispatchers.Default) {

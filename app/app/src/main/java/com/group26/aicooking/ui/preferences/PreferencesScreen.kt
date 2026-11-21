@@ -1,6 +1,8 @@
 package com.group26.aicooking.ui.preferences
 
+import android.content.Context
 import androidx.compose.ui.res.stringResource
+import androidx.core.app.LocaleManagerCompat
 import com.group26.aicooking.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -28,10 +30,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group26.aicooking.ui.components.*
+import com.group26.aicooking.data.remote.themealdb.CatalogTranslations
+import com.group26.aicooking.domain.model.PersonalRecipe
 import com.group26.aicooking.domain.model.PreferenceOptions
+import com.group26.aicooking.domain.model.SavedRecipe
 import com.group26.aicooking.domain.model.SpecialRequirement
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.ui.AppPage
+
+private const val RECOMMENDED_CUISINE_COUNT = 5
+private val defaultCuisineRecommendations = PreferenceOptions.cuisines.take(RECOMMENDED_CUISINE_COUNT)
+
+internal fun systemRegion(context: Context): String? {
+    val locales = LocaleManagerCompat.getSystemLocales(context)
+    return (0 until locales.size()).firstNotNullOfOrNull { index ->
+        locales[index]?.country?.takeIf(String::isNotEmpty)
+    }
+}
+
+internal fun recommendedCuisines(saved: List<SavedRecipe>, personal: List<PersonalRecipe>, region: String?): List<String> {
+    val options = PreferenceOptions.cuisines
+    val regionalCuisine = region?.let(PreferenceOptions::cuisineForRegion)
+    fun canonical(cuisine: String) = CatalogTranslations.canonicalName(cuisine, options)
+
+    val savedCuisines = saved.mapNotNull { canonical(it.recipe.cuisine) }
+    val personalCuisines = personal.mapNotNull { canonical(it.recipe.cuisine) ?: canonical(it.original.recipe.cuisine) }
+    val counts = (savedCuisines + personalCuisines).groupingBy { it }.eachCount()
+    return options.sortedWith(compareByDescending<String> { it == regionalCuisine }
+        .thenByDescending { counts[it] ?: 0 }).take(RECOMMENDED_CUISINE_COUNT)
+}
 
 @Composable
 internal fun UserPreferences.unappliedDescription(): String? {
@@ -69,7 +96,7 @@ private fun SpecialRequirement.labelResource(): Int = when (this) {
 @Composable
 fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,
     onBack: () -> Unit, onNavigate: (String) -> Unit,
-    storageNotice: String? = null) {
+    storageNotice: String? = null, cuisineRecommendations: List<String> = defaultCuisineRecommendations) {
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
     var leaveAfterSave by rememberSaveable { mutableStateOf(false) }
     val requestExit: () -> Unit = {
@@ -90,7 +117,7 @@ fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Un
         }
     }
     AppPage("preferences", requestExit, onNavigate) {
-        PreferencesScreen(state, onEvent, storageNotice)
+        PreferencesScreen(state, onEvent, storageNotice, cuisineRecommendations)
     }
     if (showExitDialog) AlertDialog(
         modifier = Modifier.testTag("preferences-exit-dialog"),
@@ -149,7 +176,7 @@ fun PreferencesLoadingScreen(state: PreferencesUiState, onRetry: () -> Unit) {
 
 @Composable
 fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,
-    storageNotice: String? = null) {
+    storageNotice: String? = null, cuisineRecommendations: List<String> = defaultCuisineRecommendations) {
     if (state.loadStatus != PreferencesLoadStatus.READY) {
         PreferencesLoadingScreen(state) { onEvent(PreferencesEvent.RetryLoad) }
         return
@@ -203,10 +230,14 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
             PreferenceSection("Cuisines") {
                 OutlinedTextField(cuisineSearch, { cuisineSearch = it }, Modifier.fillMaxWidth().testTag("cuisine-search"),
                     label = { Text(stringResource(R.string.preferences_search_cuisines)) }, singleLine = true, enabled = state.canEdit)
-                val options = PreferenceOptions.cuisines.filter { cuisine ->
-                    if (cuisineSearch.isNotBlank()) cuisine.contains(cuisineSearch.trim(), true) ||
-                        com.group26.aicooking.data.remote.themealdb.CatalogTranslations.label(cuisine).contains(cuisineSearch.trim())
-                    else showAllCuisines || cuisine in PreferenceOptions.cuisines.take(5) || cuisine in state.draft.cuisines
+                val query = cuisineSearch.trim()
+                val allCuisines = PreferenceOptions.cuisines
+                val options = when {
+                    query.isNotEmpty() -> allCuisines.filter { cuisine ->
+                        cuisine.contains(query, ignoreCase = true) || CatalogTranslations.label(cuisine).contains(query)
+                    }
+                    showAllCuisines -> allCuisines
+                    else -> (cuisineRecommendations + allCuisines.filter { it in state.draft.cuisines }).distinct()
                 }
                 PreferenceGrid(options, selected = { it in state.draft.cuisines }, enabled = state.canEdit) {
                     onEvent(PreferencesEvent.Toggle(PreferenceGroup.CUISINE, it))

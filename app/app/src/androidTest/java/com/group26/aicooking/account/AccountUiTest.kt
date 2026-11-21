@@ -8,8 +8,11 @@ import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.R
+import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.data.local.AppDatabase
+import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.ui.theme.CookingTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.runBlocking
 import okhttp3.*
@@ -29,6 +32,10 @@ class AccountUiTest {
     private val vaultName = "account-ui-${UUID.randomUUID()}"
     private val loginCalls = AtomicInteger()
     private val registerCalls = AtomicInteger()
+    private val catalogPreloads = AtomicInteger()
+    private val allowCatalogToFinish = CompletableDeferred<Unit>()
+    private val catalogFinished = CompletableDeferred<Unit>()
+    private val recipeQueries = AtomicInteger()
     private val showContent = mutableStateOf(true)
     @Volatile private var aiStatus = AccountAiStatus(AccountAiConfiguration.CONFIGURED, null)
 
@@ -69,7 +76,19 @@ class AccountUiTest {
                 .body(body.toResponseBody("application/json".toMediaType())).build()
         }.build()
         runtime = AccountRuntime(context, AccountApi("https://fixture.invalid/", client), db, SessionVault(context, vaultName), {})
-        val dependencies = AppDependencies.fixed()
+        val demo = DemoRecipeDataSource()
+        val recipes = object : RecipeDataSource by demo {
+            override suspend fun preloadCatalog() {
+                catalogPreloads.incrementAndGet()
+                allowCatalogToFinish.await()
+                catalogFinished.complete(Unit)
+            }
+
+            override suspend fun getRecipes(query: String, category: String) = demo.getRecipes(query, category).also {
+                recipeQueries.incrementAndGet()
+            }
+        }
+        val dependencies = AppDependencies.fixed(recipes = recipes)
         compose.setContent { if (showContent.value) CookingTheme { AccountContent(dependencies, runtime) } }
         compose.waitUntil(10_000) { !runtime.state.value.loading }
     }
@@ -109,6 +128,8 @@ class AccountUiTest {
     }
 
     @Test fun loginGateValidatesShowsServerErrorAndReturnsAfterLogout() {
+        compose.waitUntil(5_000) { catalogPreloads.get() > 0 }
+        assertEquals(0, recipeQueries.get())
         compose.onNodeWithTag("recipes-screen").assertDoesNotExist()
         compose.onNodeWithTag("auth-submit").performScrollTo().performClick()
         assertEquals(0, loginCalls.get())
@@ -116,10 +137,14 @@ class AccountUiTest {
         compose.onNodeWithTag("auth-password").performTextInput("wrong password")
         compose.onNodeWithTag("auth-submit").performScrollTo().performClick()
         compose.waitUntil(10_000) { runtime.state.value.error == "INVALID_CREDENTIALS" }
+        assertEquals(0, recipeQueries.get())
         compose.onNodeWithTag("recipes-screen").assertDoesNotExist()
         compose.onNodeWithTag("auth-password").performTextReplacement("a valid fixture password")
         compose.onNodeWithTag("auth-submit").performScrollTo().performClick()
         compose.waitUntil(10_000) { runtime.state.value.session != null && !runtime.state.value.busy }
+        compose.waitUntil(5_000) { recipeQueries.get() > 0 }
+        allowCatalogToFinish.complete(Unit)
+        compose.waitUntil(5_000) { catalogFinished.isCompleted }
         compose.onNodeWithTag("auth-email").assertDoesNotExist()
         compose.onNodeWithTag("nav-settings").performClick()
         compose.onNodeWithTag("settings-account").performClick()
@@ -130,6 +155,7 @@ class AccountUiTest {
         compose.waitUntil(10_000) { runtime.state.value.session == null && !runtime.state.value.busy }
         compose.onNodeWithTag("auth-email").assertExists()
         compose.onNodeWithTag("account-email").assertDoesNotExist()
+        assertEquals(1, catalogPreloads.get())
     }
 
     @OptIn(ExperimentalTestApi::class)

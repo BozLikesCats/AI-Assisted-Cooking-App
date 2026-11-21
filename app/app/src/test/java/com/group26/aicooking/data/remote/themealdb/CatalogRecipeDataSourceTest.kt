@@ -48,6 +48,7 @@ class CatalogRecipeDataSourceTest {
     }
 
     @Test fun completeSnapshotHasValidAttributesAndExportsEveryDietDecision() = runBlocking {
+        source.preloadCatalog()
         val recipes = source.getRecipes()
         assertEquals(793, recipes.size)
         assertEquals(793, recipes.map { it.id }.distinct().size)
