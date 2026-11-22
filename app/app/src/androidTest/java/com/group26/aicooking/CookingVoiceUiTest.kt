@@ -300,13 +300,13 @@ class CookingVoiceUiTest {
         finishRecording()
         compose.onNodeWithTag("voice-stop").performClick()
         compose.runOnIdle { voice.final("确认") }
-        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("step-confirmation-footer").assertIsDisplayed()
         assertEquals(1, vm.state.value.stepIndex)
         replyToConfirmation("我还没做完")
-        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("step-confirmation-footer").assertIsDisplayed()
         assertEquals(1, vm.state.value.stepIndex)
         replyToConfirmation("取消")
-        compose.onNodeWithTag("step-confirmation-dialog").assertDoesNotExist()
+        compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
         assertEquals(1, vm.state.value.stepIndex)
         compose.onNodeWithTag("complete-step").performClick()
         replyToConfirmation("确认。")
@@ -526,7 +526,7 @@ class CookingVoiceUiTest {
         compose.scrollToNode("cooking-chat-list", hasText("Read aloud"))
         compose.onNodeWithText("Read aloud").assertIsNotEnabled()
         compose.runOnUiThread { vm.onEvent(CookingEvent.Next) }
-        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("step-confirmation-footer").assertIsDisplayed()
         assertTrue(vm.aiState.value.running)
         gate.countDown(); settled(); assertEquals("Answer during confirmation", vm.state.value.messages.last().text)
         compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
@@ -554,7 +554,7 @@ class CookingVoiceUiTest {
         assertEquals(1, vm.state.value.stepIndex); assertEquals("", vm.state.value.question)
         assertEquals(1, listens.get()); assertEquals(0, calls.size)
         compose.onNodeWithTag("cooking-ai-sheet").assertDoesNotExist()
-        compose.onNodeWithTag("step-confirmation-dialog").assertDoesNotExist()
+        compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
         val oldCompletion = checkNotNull(voice.completion)
         compose.runOnUiThread { voice.finish(); oldCompletion(SpeechOutcome.COMPLETED) }
         compose.waitForIdle()
@@ -571,7 +571,7 @@ class CookingVoiceUiTest {
         compose.waitUntil(5000) { spoken.size == 2 }
         compose.runOnUiThread { voice.finish(SpeechOutcome.FAILED) }
         assertEquals(1, vm.state.value.stepIndex)
-        compose.onNodeWithTag("step-confirmation-dialog").assertDoesNotExist()
+        compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
         assertEquals(0, calls.size)
     }
 
@@ -585,7 +585,7 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("voice-confirm-listen").performClick()
         compose.waitUntil(5000) { listens.get() == 2 }
         compose.runOnUiThread { voice.final("no") }
-        compose.onNodeWithTag("step-confirmation-dialog").assertDoesNotExist()
+        compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
         assertEquals(0, vm.state.value.stepIndex); assertEquals(0, calls.size)
     }
 
@@ -600,7 +600,7 @@ class CookingVoiceUiTest {
         compose.runOnUiThread { compose.activity.setContent { CookingTheme { CookingApp(dependencies) } }; late("yes") }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
         compose.scrollToNode("recipes-screen", hasText("Continue cooking")); compose.onNodeWithText("Continue cooking").performClick()
-        compose.onNodeWithTag("step-confirmation-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("step-confirmation-footer").assertIsDisplayed()
         assertEquals(0, vm.state.value.stepIndex); assertEquals(1, listens.get()); assertEquals(1, spoken.size)
         compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
     }

@@ -501,6 +501,49 @@ class PrototypeUiTest {
         openFirstRecipe(); capture("online-lookup")
     }
 
+    @Test fun stepConfirmationStaysAtTheBottomAndBackCancelsIt() {
+        openSoupReview()
+        confirmReview()
+        compose.onNodeWithTag("complete-step").performClick()
+        compose.onNodeWithTag("step-confirmation-footer").assertIsDisplayed()
+        compose.onNodeWithTag("step-confirmation-dialog").assertDoesNotExist()
+        compose.onAllNodes(isDialog()).assertCountEquals(0)
+        scrollTo("cooking-screen", hasTestTag("step-instruction"))
+        compose.onNodeWithTag("step-instruction").assertIsDisplayed()
+        val contentBounds = compose.onNodeWithTag("cooking-screen").fetchSemanticsNode().boundsInRoot
+        val footerBounds = compose.onNodeWithTag("step-confirmation-footer").fetchSemanticsNode().boundsInRoot
+        val rootBounds = compose.onNodeWithTag("cooking-layout").fetchSemanticsNode().boundsInRoot
+        assertTrue(contentBounds.bottom <= footerBounds.top + 1f)
+        assertEquals(rootBounds.bottom, footerBounds.bottom, 1f)
+        compose.onNodeWithTag("cooking-confirm-preview-toggle").performClick()
+            .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Expanded"))
+        compose.onNodeWithTag("cooking-confirm-preview-toggle").performClick()
+        capture("cooking-bottom-confirmation")
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
+        compose.onNodeWithTag("complete-step").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
+        compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
+
+        compose.onNodeWithContentDescription("Previous step").performClick()
+        compose.onNodeWithTag("cooking-confirm-action").assertTextEquals("Return to step 1").assertIsDisplayed()
+        compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
+        capture("cooking-bottom-previous")
+        compose.onNodeWithTag("cooking-confirm-cancel").performClick()
+        compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
+        compose.onNodeWithTag("complete-step").performClick()
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
+        compose.onNodeWithTag("step-counter").assertTextEquals("Step 3 of 3")
+        compose.onNodeWithTag("complete-step").performClick()
+        compose.onNodeWithTag("step-confirmation-footer").assertIsDisplayed()
+        compose.onNodeWithTag("cooking-confirm-action").assertTextEquals("Finish cooking").assertIsDisplayed()
+        capture("cooking-bottom-finish")
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
+        compose.runOnIdle {
+            assertTrue(ViewModelProvider(compose.activity)[CookingViewModel::class.java].state.value.completed)
+        }
+    }
+
     @Test fun navigationSearchCookingAndTimerConfirmation() {
         waitForRecipes()
         capture("01-browse")
@@ -526,7 +569,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("complete-step").assertIsDisplayed()
         compose.onNodeWithTag("complete-step").performClick()
         compose.onNodeWithTag("cooking-confirm-action").assertTextEquals("Go to step 2")
-        compose.onNodeWithTag("cooking-confirm-step-preview").assertTextEquals("Add the tomatoes and stock. Bring to a gentle simmer.")
+        compose.onNodeWithTag("cooking-confirm-step-preview", useUnmergedTree = true).assertTextEquals("Add the tomatoes and stock. Bring to a gentle simmer.")
         capture("cooking-next-confirmation")
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithTag("complete-step").performClick()

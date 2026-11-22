@@ -1,5 +1,6 @@
 package com.group26.aicooking.ui.cooking
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.res.stringResource
 import com.group26.aicooking.R
 import androidx.compose.foundation.layout.*
@@ -133,6 +134,8 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
     val canOpenChat = state.step != null && !state.completed && state.pending == null
     val chatVisible = canOpenChat && showChat
     val pageVoiceActions = voiceActions.takeUnless { chatVisible }
+    val stepConfirmation = state.pending != null && state.pending != PendingCookingAction.START_TIMER
+    BackHandler(stepConfirmation) { onEvent(CookingEvent.Dismiss) }
     LaunchedEffect(state.pending, state.completed) {
         if (state.pending != null || state.completed) onChatVisible(false)
     }
@@ -141,6 +144,7 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = state.recipe != null && !state.completed && cookingUsesColumns(maxWidth.value, maxHeight.value, fontScale)
         val compactFooter = maxWidth >= 600.dp && maxHeight < 480.dp
+        val confirmationMaxHeight = (maxHeight * .6f).coerceAtMost(360.dp)
         val showFooterProgress = !compactFooter || maxHeight >= 180.dp
         val root = Modifier.fillMaxSize().testTag("cooking-layout").semantics {
             this[CookingLayoutMode] = if (columns) "side-by-side" else "single-column"
@@ -167,7 +171,12 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
                 }
             }
             if (state.step != null && !state.completed) ActionFooter {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compactFooter) 8.dp else 12.dp),
+                if (stepConfirmation) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                        CookingStepConfirmation(state, { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) },
+                            voiceActions, Modifier.heightIn(max = confirmationMaxHeight))
+                    }
+                } else Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compactFooter) 8.dp else 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val timer = state.timer
                     val timerSummary = when (timer?.status) {
@@ -209,8 +218,8 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
         onChatVisible(false)
         onDismissChat()
     }
-    if (state.pending != null) {
-        CookingConfirmation(state, { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) }, voiceActions)
+    if (state.pending == PendingCookingAction.START_TIMER) {
+        CookingTimerConfirmation(state, { onEvent(CookingEvent.Confirm) }, { onEvent(CookingEvent.Dismiss) })
     }
 }
 
