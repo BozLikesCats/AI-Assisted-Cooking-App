@@ -16,6 +16,7 @@ import com.group26.aicooking.ai.PREPARATION_CHECKLIST_PROMPT_VERSION
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.RecipeSnapshotCodec
 import com.group26.aicooking.data.local.PersonalRecipeCodec
+import com.group26.aicooking.domain.model.MealSlot
 import com.group26.aicooking.domain.model.ShoppingEntry
 import com.group26.aicooking.domain.model.UserPreferences
 import kotlinx.coroutines.*
@@ -214,10 +215,12 @@ class AccountRuntime internal constructor(context: Context,
     }
     private suspend fun applyRemote(owner: String, record: SyncRecord) {
         require(record.version > 0 && record.recordId.isNotBlank())
-        require(record.kind in setOf("favorite", "preferences", "shopping_entry", "shopping_group", "personal_recipe"))
+        require(record.kind in setOf("favorite", "preferences", "shopping_entry", "shopping_group", "personal_recipe", MEAL_PLAN_KIND))
+        if (record.kind == MEAL_PLAN_KIND) MealSlot.parse(record.recordId)
         // Validate before committing a cursor: malformed remote data must not break local observers.
         record.payload?.let { payload ->
             when (record.kind) {
+                MEAL_PLAN_KIND -> accountJson.decodeFromJsonElement<MealPlanPayload>(payload).recipe()
                 "personal_recipe" -> require(PersonalRecipeCodec.decode(payload.toString()).id == record.recordId)
                 "favorite" -> {
                     val data = accountJson.decodeFromJsonElement<FavoritePayload>(payload)
@@ -299,7 +302,8 @@ class AccountRuntime internal constructor(context: Context,
             }
             while (current()) {
                 val stored = dao.sync(session.userId) ?: AccountSync(session.userId)
-                val previous = if (stored.syncVersion < 2) stored.copy(cursor = 0, syncVersion = 2) else stored
+                val previous = if (stored.syncVersion < ACCOUNT_SYNC_VERSION)
+                    stored.copy(cursor = 0, syncVersion = ACCOUNT_SYNC_VERSION) else stored
                 val response = api.pull(session.token, previous.cursor)
                 if (!current()) return true
                 require(response.cursor >= previous.cursor && (!response.hasMore || response.cursor > previous.cursor))

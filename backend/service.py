@@ -1,6 +1,7 @@
 """Account, personal-data and authenticated cooking-question service."""
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from datetime import date
 from email.message import EmailMessage
 from pathlib import Path
 import hashlib
@@ -212,9 +213,31 @@ def validate_personal(payload, record_id):
         raise HTTPException(422, "INVALID_PERSONAL_RECIPE") from None
 
 
+def validate_meal_plan(record_id, payload):
+    try:
+        slot = re.fullmatch(r"([0-9]{4}-[0-9]{2}-[0-9]{2}):(BREAKFAST|LUNCH|DINNER)", record_id)
+        if slot is None:
+            raise ValueError
+        date.fromisoformat(slot[1])
+        if payload is None:
+            return
+        if set(payload) != {"recipeSnapshotJson"}:
+            raise ValueError
+        recipe = json.loads(payload["recipeSnapshotJson"])
+        if not all(isinstance(recipe.get(key), str) and recipe[key].strip() for key in ("id", "title")):
+            raise ValueError
+        ingredients = recipe["ingredients"]
+        if (not isinstance(ingredients, list)
+                or not all(isinstance(row.get("name"), str) and isinstance(row.get("amount", ""), str) for row in ingredients)
+                or not any(row["name"].strip() for row in ingredients)):
+            raise ValueError
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise HTTPException(422, "INVALID_MEAL_PLAN_SLOT") from None
+
+
 class Operation(Wire):
     operationId: str = Field(min_length=1, max_length=100)
-    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group|personal_recipe)$")
+    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group|personal_recipe|meal_plan_slot)$")
     recordId: str = Field(min_length=1, max_length=1024)
     payload: dict | None
     insertOnly: bool = False
@@ -222,10 +245,15 @@ class Operation(Wire):
     def validate_payload(self):
         p = self.payload
         if p is None:
+            if self.kind == "meal_plan_slot":
+                validate_meal_plan(self.recordId, p)
             return
         encoded = json.dumps(p, ensure_ascii=False)
         if len(encoded.encode()) > 524288:
             raise HTTPException(413, "RECORD_TOO_LARGE")
+        if self.kind == "meal_plan_slot":
+            validate_meal_plan(self.recordId, p)
+            return
         def string(key, nullable=False):
             return (p.get(key) is None and nullable) or isinstance(p.get(key), str)
         def integer(key):
@@ -583,8 +611,9 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             raise HTTPException(422, "INVALID_CURSOR")
         with store.transaction() as db:
             still_authenticated(db, user)
-            rows = db.execute("SELECT * FROM changes WHERE user_id=? AND version>? AND (? >= 2 OR kind <> 'personal_recipe') ORDER BY version LIMIT 101",
-                              (user["id"], cursor, syncVersion)).fetchall()
+            rows = db.execute("""SELECT * FROM changes WHERE user_id=? AND version>?
+                AND (? >= 2 OR kind <> 'personal_recipe') AND (? >= 3 OR kind <> 'meal_plan_slot')
+                ORDER BY version LIMIT 101""", (user["id"], cursor, syncVersion, syncVersion)).fetchall()
         page, size = [], 0
         for row in rows[:100]:
             size += len((row["payload"] or "").encode()) + 4096

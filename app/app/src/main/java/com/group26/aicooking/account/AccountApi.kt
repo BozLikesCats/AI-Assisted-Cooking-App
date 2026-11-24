@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit
 
 const val ACCOUNT_BASE_URL = "https://bind.bestpresentapp.cn/group26-account/"
 internal const val AI_PROVIDER_AUTH_REJECTED = "AI_PROVIDER_AUTH_REJECTED"
+internal const val ACCOUNT_SYNC_VERSION = 3
 
 @Serializable
 class AccountSession(val userId: String, val email: String, val token: String, val expiresAt: Long) {
@@ -175,7 +176,7 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     suspend fun push(token: String, request: PushRequest): PushResponse = accountJson.decodeFromJsonElement(
         post("sync/push", accountJson.encodeToJsonElement(request).jsonObject, token))
     suspend fun pull(token: String, cursor: Long): PullResponse = accountJson.decodeFromJsonElement(
-        decode(wire.get("v1/sync/pull", "Bearer $token", cursor, 2)))
+        decode(wire.get("v1/sync/pull", "Bearer $token", cursor, ACCOUNT_SYNC_VERSION)))
 }
 
 internal fun legacyCookingInput(input: JsonObject): JsonObject {

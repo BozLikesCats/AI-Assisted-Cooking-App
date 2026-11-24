@@ -14,6 +14,7 @@ import kotlinx.serialization.json.*
 import java.util.UUID
 
 internal val accountJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+internal const val MEAL_PLAN_KIND = "meal_plan_slot"
 
 @Entity(tableName = "account_records", primaryKeys = ["ownerId", "kind", "recordId"])
 data class AccountRecord(val ownerId: String, val kind: String, val recordId: String, val payload: String?, val version: Long)
@@ -66,6 +67,9 @@ interface AccountDao {
 @Serializable data class PullResponse(val changes: List<SyncRecord>, val cursor: Long, val hasMore: Boolean)
 @Serializable internal data class FavoritePayload(val recipeSnapshotJson: String, val savedAtEpochMillis: Long)
 @Serializable internal data class GroupPayload(val purchased: Boolean, val addedAt: Long)
+@Serializable internal data class MealPlanPayload(val recipeSnapshotJson: String) {
+    fun recipe(): Recipe = RecipeSnapshotCodec.decode(recipeSnapshotJson).also { require(it.canPlanMeal()) }
+}
 data class LegacySummary(val favorites: Int, val shopping: Int, val preferences: Boolean) {
     val hasData get() = favorites > 0 || shopping > 0 || preferences
 }
@@ -81,6 +85,34 @@ class AccountRepositories(private val db: AppDatabase, val ownerId: String, priv
     private fun AccountRecord.saved(): SavedRecipe {
         val data = accountJson.decodeFromString<FavoritePayload>(checkNotNull(payload))
         return RecipeSnapshotCodec.decodeSaved(data.recipeSnapshotJson, data.savedAtEpochMillis).also { require(it.recipe.id == recordId) }
+    }
+    val mealPlan: MealPlanRepository = object : MealPlanRepository {
+        private fun AccountRecord.mealRecipe() = accountJson.decodeFromString<MealPlanPayload>(checkNotNull(payload)).recipe()
+
+        override fun observe() = dao.observe(ownerId).map { it.live(MEAL_PLAN_KIND) }.distinctUntilChanged()
+            .map { rows -> rows.associate { MealSlot.parse(it.recordId) to it.mealRecipe() } }
+
+        override suspend fun update(slot: MealSlot, expected: Recipe?, recipe: Recipe?): MealPlanUpdate {
+            val payload = recipe?.let {
+                require(it.canPlanMeal())
+                accountJson.encodeToString(MealPlanPayload(RecipeSnapshotCodec.encode(it))).also { encoded ->
+                    require(encoded.toByteArray().size < 524288)
+                }
+            }
+            val result = db.withTransaction {
+                val current = dao.visible(ownerId).live(MEAL_PLAN_KIND).find { it.recordId == slot.id }?.mealRecipe()
+                when {
+                    current == recipe -> MealPlanUpdate.UNCHANGED
+                    current != expected -> MealPlanUpdate.CONFLICT
+                    else -> {
+                        write(MEAL_PLAN_KIND, slot.id, payload)
+                        MealPlanUpdate.SAVED
+                    }
+                }
+            }
+            if (result == MealPlanUpdate.SAVED) changed()
+            return result
+        }
     }
     val personal: PersonalRecipeRepository = object : PersonalRecipeRepository {
         private fun AccountRecord.personal() = PersonalRecipeCodec.decode(checkNotNull(payload)).also { require(it.id == recordId) }

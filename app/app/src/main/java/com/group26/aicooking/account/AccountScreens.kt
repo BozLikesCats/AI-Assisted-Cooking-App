@@ -85,7 +85,8 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
                 bilingual = dependencies.bilingualAccountAi), dependencies.modelSettings,
                 dependencies.realDevices, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
                 { repositories.preferences }, { repositories.favorites }, dependencies.startupRecommendationEnabled,
-                dependencies.localTimeProvider, { repositories.shopping }, createPersonalRepository = { repositories.personal }) }
+                dependencies.localTimeProvider, { repositories.shopping }, createPersonalRepository = { repositories.personal },
+                createMealPlanRepository = { repositories.mealPlan }) }
             val loadAiStatus = remember(runtime, session) { suspend { runtime.aiStatus(session) } }
             key(key) {
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {

@@ -57,11 +57,16 @@ fun PersonalRecipesScreen(state: PersonalRecipesState, model: PersonalRecipesVie
 
 @Composable
 fun PersonalRecipeDetail(value: PersonalRecipe, state: PersonalRecipesState, onEdit: () -> Unit, onCopy: () -> Unit,
-    onDelete: () -> Unit, onShopping: () -> Unit, onReview: () -> Unit) {
+    onDelete: () -> Unit, onShopping: () -> Unit, onReview: () -> Unit, schedule: @Composable () -> Unit = {}) {
     var deleting by rememberSaveable(value.id) { mutableStateOf(false) }
     val original = remember(value.original) { RecipeSourceInput.fromSaved(value.original) }
     RecipeDetailScreen(value.recipe, false, source = RecipeSourceInput.fromPersonal(value).reviewSource(),
-        shoppingControls = { SecondaryAction(stringResource(R.string.personal_add_shopping), onShopping, enabled = !state.busy) },
+        shoppingControls = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryAction(stringResource(R.string.personal_add_shopping), onShopping, enabled = !state.busy)
+                schedule()
+            }
+        },
         preparationControls = {
             Text(stringResource(R.string.personal_source, value.original.recipe.title))
             Row {

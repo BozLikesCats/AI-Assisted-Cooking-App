@@ -10,7 +10,9 @@ import com.group26.aicooking.ai.AiResponseParser
 import com.group26.aicooking.ai.FixedAiGatewayClient
 import com.group26.aicooking.data.local.AppDatabase
 import com.group26.aicooking.data.local.PersonalRecipeCodec
+import com.group26.aicooking.data.local.RecipeSnapshotCodec
 import com.group26.aicooking.domain.model.*
+import com.group26.aicooking.domain.repository.MealPlanUpdate
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
@@ -38,6 +40,10 @@ class AccountRuntimeTest {
         val pullQueries = CopyOnWriteArrayList<String>()
         var cookingRejectsProvider = false
         private var version = 0L
+
+        fun seed(owner: String, kind: String, id: String, payload: JsonObject) = synchronized(this) {
+            events.getOrPut(owner) { mutableListOf() }.add(SyncRecord(kind, id, payload, ++version))
+        }
         val sessions = mutableMapOf<String, String>()
         val events = mutableMapOf<String, MutableList<SyncRecord>>()
         private val operations = mutableSetOf<Pair<String, String>>()
@@ -67,7 +73,11 @@ class AccountRuntimeTest {
                             buildJsonObject { put("detail", "AI_PROVIDER_REJECTED") }
                         } else {
                             val question = AiResponseParser.json.decodeFromJsonElement<AiRequest>(checkNotNull(input))
-                            val answer = buildJsonObject { put("message", "Answer for $user"); put("proposedAction", JsonNull) }
+                            val answer = buildJsonObject {
+                                put("message", "Answer for $user")
+                                put("proposedAction", JsonNull)
+                                putJsonArray("memoryQuotes") {}
+                            }
                             accountJson.encodeToJsonElement(AiReply(1, question.requestId, question.operation,
                                 question.promptVersion, question.context, "account-test-model", "stop", answer)).jsonObject
                         }
@@ -136,7 +146,8 @@ class AccountRuntimeTest {
             val a = checkNotNull(runtime.state.value.session)
             val aClient = runtime.cookingClient(a, FixedAiGatewayClient())
             fun question(version: String) = AiRequest(operation = "askCooking", promptVersion = version,
-                context = AiContext(previewId = "preview", stepId = "first"), input = buildJsonObject {})
+                context = AiContext(previewId = "preview", stepId = "first"),
+                input = buildJsonObject { put("question", "What should I do next?") })
 
             val request = question(aClient.cookingPromptVersion)
             assertEquals("Answer for a@example.com", aClient.askCooking(request).content.getValue("message").jsonPrimitive.content)
@@ -337,17 +348,42 @@ class AccountRuntimeTest {
     @Test fun upgradedAccountReplaysEarlierPersonalRecordsExactlyOnce() = runBlocking {
         withRuntime { server, runtime, db ->
             val saved = personal()
-            synchronized(server) {
-                server.events.getOrPut("a@example.com") { mutableListOf() }.add(SyncRecord("personal_recipe", saved.id,
-                    accountJson.parseToJsonElement(PersonalRecipeCodec.encode(saved)).jsonObject, 1))
-            }
+            server.seed("a@example.com", "personal_recipe", saved.id,
+                accountJson.parseToJsonElement(PersonalRecipeCodec.encode(saved)).jsonObject)
             db.accountDao().setSync(AccountSync("a@example.com", cursor = 90, lastSuccess = 1, syncVersion = 1))
             server.pullQueries.clear()
             runtime.synchronize()
             assertEquals(saved, AccountRepositories(db, "a@example.com").personal.get(saved.id))
-            assertEquals(2, db.accountDao().sync("a@example.com")!!.syncVersion)
+            assertEquals(3, db.accountDao().sync("a@example.com")!!.syncVersion)
             runtime.synchronize()
-            assertEquals(listOf("cursor=0&syncVersion=2", "cursor=1&syncVersion=2"), server.pullQueries.toList())
+            assertEquals(listOf("cursor=0&syncVersion=3", "cursor=1&syncVersion=3"), server.pullQueries.toList())
+        }
+    }
+
+    @Test fun mealPlanReplaysV2CursorAndKeepsPendingEditsAccountScoped() = runBlocking {
+        withRuntime { server, runtime, db ->
+            val owner = "a@example.com"
+            val recipe = personal().recipe
+            val slot = MealSlot.parse("2026-11-24:DINNER")
+            val meal = MealPlanPayload(RecipeSnapshotCodec.encode(recipe))
+            server.seed(owner, MEAL_PLAN_KIND, slot.id,
+                accountJson.encodeToJsonElement(MealPlanPayload.serializer(), meal).jsonObject)
+            db.accountDao().setSync(AccountSync(owner, cursor = 90, syncVersion = 2))
+            server.pullQueries.clear()
+            assertTrue(runtime.synchronize())
+            assertEquals(listOf("cursor=0&syncVersion=3"), server.pullQueries.toList())
+
+            val plan = AccountRepositories(db, owner).mealPlan
+            assertEquals(recipe, plan.observe().first()[slot])
+            assertTrue(AccountRepositories(db, "b@example.com").mealPlan.observe().first().isEmpty())
+            assertEquals(MealPlanUpdate.CONFLICT, plan.update(slot, null, recipe.copy(title = "Stale replacement")))
+            assertEquals(MealPlanUpdate.SAVED, plan.update(slot, recipe, null))
+            assertEquals(MealPlanUpdate.UNCHANGED, plan.update(slot, recipe, null))
+            assertTrue(plan.observe().first().isEmpty())
+            assertEquals(1, db.accountDao().pending(owner).count { it.kind == MEAL_PLAN_KIND })
+            assertTrue(runtime.synchronize())
+            assertNull(server.events.getValue(owner).last().payload)
+            assertTrue(plan.observe().first().isEmpty())
         }
     }
 }

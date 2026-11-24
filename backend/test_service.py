@@ -267,6 +267,28 @@ class AccountServiceTest(unittest.TestCase):
         self.assertEqual(200, self.push(user, self.op(key="delivered-after-conflict")).status_code)
         self.assertEqual(1, len(self.pull(user).json()["changes"]))
 
+    def test_meal_slots_sync_independently_and_are_hidden_from_older_clients(self):
+        user = self.register()
+        recipe = {"id": "soup", "title": "Soup", "ingredients": [{"name": "onion", "amount": "200 g"}]}
+        first = {"operationId": "first", "kind": "meal_plan_slot", "recordId": "2026-11-23:LUNCH",
+                 "payload": {"recipeSnapshotJson": json.dumps(recipe)}}
+        second = first | {"operationId": "second", "recordId": "2026-11-25:DINNER"}
+        invalid = first | {"operationId": "bad", "recordId": "2026-02-30:LUNCH", "payload": None}
+        self.assertEqual(422, self.push(user, first, invalid).status_code)
+        self.assertEqual(200, self.push(user, first, second, self.op()).status_code)
+        deleted = first | {"operationId": "delete", "payload": None}
+        self.assertEqual(200, self.push(user, deleted).status_code)
+        self.assertIsNone(self.push(user, first).json()["acknowledged"][0]["record"]["payload"])
+
+        def pull(version):
+            reply = self.client.get("/v1/sync/pull", headers=self.auth(user), params={"syncVersion": version})
+            self.assertEqual(200, reply.status_code)
+            return reply.json()["changes"]
+
+        self.assertEqual(["shopping_group"], [row["kind"] for row in pull(2)])
+        slots = {row["recordId"]: row["payload"] for row in pull(3) if row["kind"] == "meal_plan_slot"}
+        self.assertEqual({first["recordId"]: None, second["recordId"]: second["payload"]}, slots)
+
     def test_personal_deletion_releases_name_but_stale_edits_cannot_resurrect(self):
         user = self.register()
         original = self.personal_op()

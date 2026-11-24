@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="planner_title">一周菜谱安排</string>
+    <string name="planner_groceries">本周采购需求</string>
+    <string name="planner_add">加入排餐</string>
+    <string name="planner_choose">选择菜谱</string>
+    <string name="planner_change">更换%1$s菜谱</string>
+    <string name="planner_remove">移除%1$s菜谱</string>
+    <string name="planner_confirm_replace">更换这餐的菜谱？</string>
+    <string name="planner_confirm_remove">移除这餐的菜谱？</string>
+    <string name="planner_previous_week">上一周</string>
+    <string name="planner_next_week">下一周</string>
+    <string name="planner_week_range">%1$s 至 %2$s</string>
+    <string name="planner_slot_label">%1$s · %2$s</string>
+    <string name="planner_breakfast">早餐</string>
+    <string name="planner_lunch">午餐</string>
+    <string name="planner_dinner">晚餐</string>
+    <string name="planner_load_error">无法加载排餐。</string>
+    <string name="planner_recipe_error">无法加载菜谱。</string>
+    <string name="planner_no_eligible_recipes">暂无包含食材的可排餐菜谱。</string>
+    <string name="planner_save_error">无法保存这餐。</string>
+    <string name="planner_conflict">这餐的安排已变更，请关闭后重试。</string>
+    <string name="planner_empty_groceries">所选周暂无采购需求。</string>
+    <plurals name="planner_day_meals">
+        <item quantity="other">已安排 %1$d 餐</item>
+    </plurals>
+</resources>

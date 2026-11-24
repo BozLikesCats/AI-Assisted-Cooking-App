@@ -18,6 +18,8 @@ import com.group26.aicooking.domain.repository.ShoppingListRepository
 import com.group26.aicooking.data.demo.InMemoryShoppingListRepository
 import com.group26.aicooking.data.demo.InMemoryPersonalRecipeRepository
 import com.group26.aicooking.domain.repository.PersonalRecipeRepository
+import com.group26.aicooking.data.demo.InMemoryMealPlanRepository
+import com.group26.aicooking.domain.repository.MealPlanRepository
 
 class AppDependencies(
     val ai: AiGatewayClient,
@@ -35,6 +37,7 @@ class AppDependencies(
     val createPersonalRepository: (Context) -> PersonalRecipeRepository = fixedPersonalFactory(),
     val createAccountRuntime: (Context) -> AccountRuntime = { AccountRuntime.get(it) },
     val bilingualAccountAi: Boolean = realDevices,
+    val createMealPlanRepository: (Context) -> MealPlanRepository = fixedMealPlanFactory(),
 ) {
     companion object {
         fun production(): AppDependencies {
@@ -81,5 +84,10 @@ private fun fixedShoppingFactory(): (Context) -> ShoppingListRepository {
 
 private fun fixedPersonalFactory(): (Context) -> PersonalRecipeRepository {
     val repository = InMemoryPersonalRecipeRepository()
+    return { repository }
+}
+
+private fun fixedMealPlanFactory(): (Context) -> MealPlanRepository {
+    val repository = InMemoryMealPlanRepository()
     return { repository }
 }

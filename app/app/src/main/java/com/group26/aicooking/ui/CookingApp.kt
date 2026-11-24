@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Search
@@ -35,6 +36,7 @@ import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.R
 import com.group26.aicooking.account.AccountAiStatus
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.MealSlot
 import com.group26.aicooking.voice.VoiceControls
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
@@ -51,7 +53,9 @@ import com.group26.aicooking.ui.whatcanicook.*
 import com.group26.aicooking.ui.startup.*
 import com.group26.aicooking.ui.shopping.*
 import com.group26.aicooking.ui.personal.*
+import com.group26.aicooking.ui.planner.*
 import com.group26.aicooking.domain.model.shoppingEntries
+import java.time.LocalDate
 
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +81,9 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                 route.startsWith("review") -> stringResource(R.string.nav_recipe_check)
                 route.startsWith("preparation") -> stringResource(R.string.preparation_checklist_title)
                 route.startsWith("shopping/") -> stringResource(R.string.shopping_title)
+                route == "planner" -> stringResource(R.string.planner_title)
+                route == "planner/pick" -> stringResource(R.string.planner_choose)
+                route == "planner/groceries" -> stringResource(R.string.planner_groceries)
                 route.startsWith("recipe/") -> stringResource(R.string.nav_recipe_details)
                 route.startsWith("personal") -> stringResource(R.string.personal_title)
                 route == "preferences" -> stringResource(R.string.nav_preferences)
@@ -92,12 +99,14 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                     else IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
                 },
                 actions = { if (root) {
+                    val buttonColors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.primary)
+                    FilledTonalIconButton({ onNavigate("planner/${LocalDate.now()}") }, Modifier.testTag("open-meal-plan"),
+                        colors = buttonColors) { Icon(Icons.Default.DateRange, stringResource(R.string.planner_title)) }
                     FilledTonalIconButton({ onNavigate("preferences") }, Modifier.testTag("nav-preferences"),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Person, stringResource(R.string.nav_preferences)) }
+                        colors = buttonColors) { Icon(Icons.Default.Person, stringResource(R.string.nav_preferences)) }
                     FilledTonalIconButton({ onNavigate("settings") }, Modifier.testTag("nav-settings"),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.primary)) { Icon(Icons.Default.Settings, stringResource(R.string.nav_settings)) }
+                        colors = buttonColors) { Icon(Icons.Default.Settings, stringResource(R.string.nav_settings)) }
                     Spacer(Modifier.width(12.dp))
                 }; actions() },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
@@ -179,6 +188,10 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         initializer { ShoppingListViewModel(dependencies.createShoppingRepository(context)) }
     })
     val shoppingState by shopping.state.collectAsStateWithLifecycle()
+    val mealPlan: MealPlanViewModel = viewModel(factory = viewModelFactory {
+        initializer { MealPlanViewModel(dependencies.createMealPlanRepository(context)) }
+    })
+    val mealPlanState by mealPlan.state.collectAsStateWithLifecycle()
     val favoriteState by favorites.state.collectAsStateWithLifecycle()
     val personal: PersonalRecipesViewModel = viewModel(factory = viewModelFactory {
         initializer { PersonalRecipesViewModel(dependencies.createPersonalRepository(context)) }
@@ -361,13 +374,34 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                             onCopy = { openPersonal(personal.reviewInput(value), copy = true) },
                             onDelete = { personal.remove(id) { navigate("personal") } },
                             onShopping = { shopping.addPersonal(shoppingEntries(value.recipe), replaceAll = true, recipeId = value.id) },
-                            onReview = { openReview(personal.reviewInput(value).reviewSource()) })
+                            onReview = { openReview(personal.reviewInput(value).reviewSource()) },
+                            schedule = { ScheduleRecipeButton(value.recipe, mealPlanState, mealPlan) { navigate("planner/$it") } })
                     }
                 }
             }
-            composable("shopping") { AppPage("shopping", back, ::navigate) {
-                ShoppingScreen(shoppingState, shopping) { navigate("recipes") }
-            } }
+            composable("shopping") {
+                AppPage("shopping", back, ::navigate) {
+                    ShoppingScreen(shoppingState, shopping) { navigate("recipes") }
+                }
+            }
+            composable("planner/{date}") { entry ->
+                val date = LocalDate.parse(requireNotNull(entry.arguments?.getString("date")))
+                AppPage("planner", back, ::navigate) {
+                    MealPlanScreen(date, mealPlanState, mealPlan,
+                        onPick = { navigate("planner/pick/${it.id}") }, onGroceries = { navigate("planner/groceries/$it") })
+                }
+            }
+            composable("planner/pick/{slot}") { entry ->
+                val slot = MealSlot.parse(requireNotNull(entry.arguments?.getString("slot")))
+                AppPage("planner/pick", back, ::navigate) {
+                    MealRecipePicker(slot, favoriteState, personalState, mealPlanState, mealPlan,
+                        onRetrySaved = favorites::retryLoad, onRetryPersonal = personal::load, onSaved = back)
+                }
+            }
+            composable("planner/groceries/{date}") { entry ->
+                val date = LocalDate.parse(requireNotNull(entry.arguments?.getString("date")))
+                AppPage("planner/groceries", back, ::navigate) { MealGroceriesScreen(date, mealPlanState, mealPlan::load) }
+            }
             composable("settings") { AppPage("settings", back, ::navigate) { SettingsScreen(dependencies = dependencies,
                 onAccount = if (accountPage != null) ({ navigate("account") }) else null,
                 loadAiStatus = loadAiStatus,
@@ -411,8 +445,11 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     preferenceIssues = detail?.preferenceIssues.orEmpty(),
                     selectedFlavors = preferenceState.saved.flavors,
                     shoppingControls = { recipe ->
-                        SecondaryAction(stringResource(R.string.personal_add_shopping), { shopping.add(shoppingEntries(recipe)) },
-                            Modifier.testTag("detail-add-shopping"), enabled = shoppingState.canChange && recipe.ingredients.any { it.name.isNotBlank() })
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SecondaryAction(stringResource(R.string.personal_add_shopping), { shopping.add(shoppingEntries(recipe)) },
+                                Modifier.testTag("detail-add-shopping"), enabled = shoppingState.canChange && recipe.ingredients.any { it.name.isNotBlank() })
+                            ScheduleRecipeButton(recipe, mealPlanState, mealPlan) { navigate("planner/$it") }
+                        }
                     },
                      onOpenOrganization = eligibleSource?.let { { showOrganization = true } },
                     preparationControls = {
