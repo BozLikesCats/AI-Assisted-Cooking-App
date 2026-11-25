@@ -86,6 +86,7 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
                 dependencies.realDevices, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
                 { repositories.preferences }, { repositories.favorites }, dependencies.startupRecommendationEnabled,
                 dependencies.localTimeProvider, { repositories.shopping }, createPersonalRepository = { repositories.personal },
+                createWakeWordDetector = dependencies.createWakeWordDetector,
                 createMealPlanRepository = { repositories.mealPlan }) }
             val loadAiStatus = remember(runtime, session) { suspend { runtime.aiStatus(session) } }
             key(key) {

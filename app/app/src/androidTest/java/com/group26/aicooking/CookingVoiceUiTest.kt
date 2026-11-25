@@ -69,6 +69,7 @@ class CookingVoiceUiTest {
     private val spoken = CopyOnWriteArrayList<String>()
     private val recognitionTags = CopyOnWriteArrayList<String>()
     private val voices = CopyOnWriteArrayList<ControlledVoice>()
+    private val wakeDetectors = CopyOnWriteArrayList<ControlledWakeWordDetector>()
     private val listens = AtomicInteger()
     private val unexpected = AtomicInteger()
     private var standaloneModel: CookingViewModel? = null
@@ -98,7 +99,8 @@ class CookingVoiceUiTest {
     private val dependencies = AppDependencies(DirectModelAiClient(settings, transport), settings, false,
         { ControlledVoice().also(voices::add) }, { FixedCameraCaptureController() }, DemoRecipeDataSource(),
             { com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository() },
-            { com.group26.aicooking.data.demo.InMemoryFavoriteRepository() })
+            { com.group26.aicooking.data.demo.InMemoryFavoriteRepository() },
+            createWakeWordDetector = { ControlledWakeWordDetector().also(wakeDetectors::add) })
     private val vm get() = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
     private val voice get() = voices.last()
     @Before fun useProductionWindowBehavior() {
@@ -154,6 +156,26 @@ class CookingVoiceUiTest {
             checkNotNull(result)(text); if (duplicate) checkNotNull(result)(text)
         }
     }
+    private class ControlledWakeWordDetector : WakeWordDetector {
+        var armed = false
+        private var detected: (() -> Unit)? = null
+        override fun start(onDetected: () -> Unit, onError: () -> Unit) {
+            armed = true
+            detected = onDetected
+        }
+        override fun stop(onStopped: () -> Unit) {
+            armed = false
+            detected = null
+            onStopped()
+        }
+        override fun close() { armed = false; detected = null }
+        fun detect() {
+            if (armed) {
+                armed = false
+                detected?.invoke()
+            }
+        }
+    }
     @After fun cleanup() {
         setHardwareKeyboardIme(false)
         gates.forEach { it.countDown() }
@@ -182,6 +204,16 @@ class CookingVoiceUiTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick(); compose.confirmReviewAndStart()
         compose.waitUntil(5000) { spoken.size == 1 }
+    }
+
+    @Test fun cookieWakeWordStartsVoiceInputAndRearmsAfterCancellation() {
+        show()
+        compose.runOnUiThread { voice.finish() }
+        compose.waitUntil(5000) { wakeDetectors.lastOrNull()?.armed == true }
+        compose.runOnUiThread { wakeDetectors.last().detect() }
+        compose.waitUntil(5000) { voice.state.value.listening && vm.voiceState.value.round != null }
+        compose.onNodeWithTag("voice-stop").performClick()
+        compose.waitUntil(5000) { wakeDetectors.last().armed }
     }
 
     @Test fun recognitionUsesTheAppLanguageOnBothPagesAndDiscardsOldLanguageResults() {
@@ -363,7 +395,7 @@ class CookingVoiceUiTest {
         }.toString())
     }
 
-    @Test fun speechSubmitsOncePreservesDraftAndOnlyVoiceAnswersAutoSpeak() {
+    @Test fun speechSubmitsOncePreservesDraftAndReadsVoiceAndTypedAnswers() {
         show(); draft("Keep my typed draft")
         assertEquals(0, calls.size)
         enqueue(); ask()
@@ -377,11 +409,14 @@ class CookingVoiceUiTest {
         compose.runOnUiThread { voice.finish() }; compose.waitForIdle(); assertEquals(1, listens.get())
         enqueue(text = "Synthetic typed answer")
         compose.onNodeWithContentDescription("Send").performClick(); settled()
+        compose.waitUntil(5000) { spoken.size == 3 }
+        assertEquals("Synthetic typed answer", spoken.last())
         val history = inputs[1].getValue("history").jsonArray.map { it.jsonObject.getValue("text").jsonPrimitive.content }
         assertEquals(listOf("Synthetic spoken question", "Synthetic voice answer"), history)
         enqueue(text = "Synthetic explanation")
         compose.scrollToNode("cooking-chat-list", hasText("Explain step")); compose.onNodeWithText("Explain step").performClick(); settled()
-        assertEquals(3, calls.size); assertEquals(2, spoken.size)
+        compose.waitUntil(5000) { spoken.size == 4 }
+        assertEquals(3, calls.size); assertEquals("Synthetic explanation", spoken.last())
         compose.scrollToNode("cooking-chat-list", hasText("Synthetic explanation")); capture("voice-and-text")
     }
 

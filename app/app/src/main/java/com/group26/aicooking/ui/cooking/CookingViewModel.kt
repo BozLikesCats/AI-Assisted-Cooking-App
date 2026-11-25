@@ -393,14 +393,14 @@ class CookingViewModel(
                 val text = "That action is unavailable for the current step. Nothing changed."
                 sessionMemory.answer(text, step.id)
                 mutableState.update { it.copy(messages = (it.messages + ChatMessage(text)).takeLast(20)) }
-                if (spokenQuestion) offerSpeech(reply.requestId, text)
+                offerSpeech(reply.requestId, text)
             } else {
                 if (action?.type != "RESTART_RECIPE") {
                     sessionMemory.answer(answer.message, step.id)
                     mutableState.update { it.copy(messages = (it.messages + ChatMessage(answer.message,
                         label = ai.label, textZh = answer.messageZh)).takeLast(20)) }
                 }
-                if (spokenQuestion && (action == null || action.type in setOf("START_TIMER", "PAUSE_TIMER", "RESUME_TIMER", "CANCEL_TIMER")))
+                if (action == null || action.type in setOf("START_TIMER", "PAUSE_TIMER", "RESUME_TIMER", "CANCEL_TIMER"))
                     offerSpeech(reply.requestId, answer.message, textZh = answer.messageZh)
             }
         }
