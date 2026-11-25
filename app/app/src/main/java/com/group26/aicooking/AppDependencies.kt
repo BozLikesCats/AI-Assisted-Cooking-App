@@ -37,6 +37,7 @@ class AppDependencies(
     val createPersonalRepository: (Context) -> PersonalRecipeRepository = fixedPersonalFactory(),
     val createAccountRuntime: (Context) -> AccountRuntime = { AccountRuntime.get(it) },
     val bilingualAccountAi: Boolean = realDevices,
+    val createWakeWordDetector: (Context) -> WakeWordDetector = { FixedWakeWordDetector() },
     val createMealPlanRepository: (Context) -> MealPlanRepository = fixedMealPlanFactory(),
 ) {
     companion object {
@@ -47,7 +48,8 @@ class AppDependencies(
                 { context -> LocalRepositories.create(context.applicationContext).preferences },
                 { context -> LocalRepositories.create(context.applicationContext).favorites },
                 startupRecommendationEnabled = true,
-                createShoppingRepository = { context -> LocalRepositories.create(context).shopping }, requiresAuthentication = true)
+                createShoppingRepository = { context -> LocalRepositories.create(context).shopping }, requiresAuthentication = true,
+                createWakeWordDetector = ::SherpaWakeWordDetector)
         }
         fun fixed(recipes: RecipeDataSource = DemoRecipeDataSource(),
             preferences: UserPreferencesRepository = InMemoryUserPreferencesRepository(),

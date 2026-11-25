@@ -624,6 +624,9 @@
     <string name="cooking_action_unavailable_speech">当前步骤无法执行该操作，未更改烹饪状态。</string>
 
     <string name="voice_use">使用语音</string>
+    <string name="voice_cookie_waiting">说“Hey Cookie”即可使用语音。</string>
+    <string name="voice_cookie_unavailable">Hey Cookie 语音唤醒暂不可用，请使用语音按钮或文字输入。</string>
+    <string name="voice_cookie_permission">Hey Cookie 语音唤醒需要麦克风权限，仍可使用文字输入。</string>
     <string name="voice_stop">停止语音</string>
     <string name="voice_finish_recording">完成录音</string>
     <string name="voice_cancel_recording">取消录音</string>

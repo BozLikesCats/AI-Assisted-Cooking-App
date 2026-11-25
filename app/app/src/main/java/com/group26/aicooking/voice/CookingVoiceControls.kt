@@ -4,6 +4,8 @@ import androidx.compose.ui.res.stringResource
 import com.group26.aicooking.R
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -24,6 +26,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ui.components.PageOperations
 import com.group26.aicooking.ui.components.appLabel
@@ -40,10 +44,18 @@ class CookingVoiceUi(val state: VoiceState, val notice: String?, val active: Boo
 fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencies,
     hasPermission: (() -> Boolean)? = null, onQuestionSubmitted: () -> Unit = {}): CookingVoiceUi {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val voiceLanguage = appVoiceLanguage()
     val currentLanguage by rememberUpdatedState(voiceLanguage)
     var voice by remember(dependencies, lifecycle) { mutableStateOf<VoiceController?>(null) }
+    var wake by remember(dependencies, lifecycle) { mutableStateOf<WakeWordDetector?>(null) }
+    var foreground by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var microphoneGranted by remember { mutableStateOf(false) }
+    var wakePermissionAsked by remember { mutableStateOf(false) }
+    var wakeFailed by remember { mutableStateOf(false) }
+    var wakeHandoff by remember { mutableStateOf(false) }
+    var speechHandoff by remember { mutableStateOf(false) }
     val idle = remember { MutableStateFlow(VoiceState()) }
     val deviceState by (voice?.state ?: idle).collectAsStateWithLifecycle()
     val audio by cooking.voiceState.collectAsStateWithLifecycle()
@@ -72,26 +84,32 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
     fun listen(round: CookingVoiceRound) {
         if (!resumed() || !cooking.isVoiceRoundCurrent(round)) return
         val controller = voice ?: return
-        startedRound = round.id
-        cooking.onVoiceListening(round)
-        val language = currentLanguage
-        controller.listen(language) { text ->
-            if (language == currentLanguage && resumed() && cooking.isVoiceRoundCurrent(round)) {
-                val result = cooking.submitVoiceTranscript(round, text)
-                syncStop()
-                notice = when (result) {
-                    VoiceSubmission.QUESTION -> {
-                        showQuestion()
-                        "Voice question submitted. Your typed draft is kept."
+        val begin = {
+            if (voice === controller && resumed() && cooking.isVoiceRoundCurrent(round)) {
+                startedRound = round.id
+                cooking.onVoiceListening(round)
+                val language = currentLanguage
+                controller.listen(language) { text ->
+                    if (language == currentLanguage && resumed() && cooking.isVoiceRoundCurrent(round)) {
+                        val result = cooking.submitVoiceTranscript(round, text)
+                        syncStop()
+                        notice = when (result) {
+                            VoiceSubmission.QUESTION -> {
+                                showQuestion()
+                                "Voice question submitted. Your typed draft is kept."
+                            }
+                            VoiceSubmission.COMMAND -> "Voice command received."
+                            VoiceSubmission.CONFIRMATION -> "Voice confirmation received."
+                            VoiceSubmission.REJECTED -> null
+                        }
                     }
-                    VoiceSubmission.COMMAND -> "Voice command received."
-                    VoiceSubmission.CONFIRMATION -> "Voice confirmation received."
-                    VoiceSubmission.REJECTED -> null
                 }
             }
         }
+        wake?.stop(begin) ?: begin()
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        microphoneGranted = granted && permitted()
         val round = pendingPermission
         pendingPermission = null
         if (round != null && cooking.isVoiceRoundCurrent(round)) {
@@ -103,16 +121,24 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
             }
         }
     }
+    val wakePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        microphoneGranted = granted && permitted()
+    }
     PageOperations({
         release = cooking.enterPage()
         cooking.onCookingVisible()
         voice = dependencies.createVoice(context.applicationContext)
+        wake = dependencies.createWakeWordDetector(context.applicationContext)
+        microphoneGranted = permitted()
+        wakeFailed = false
         handledRevision = -1
         syncStop()
     }, {
         release?.invoke(); release = null
         startedRound = null; notice = null
         voice?.close(); voice = null
+        wake?.close(); wake = null
+        speechHandoff = false
     })
     DisposableEffect(voiceLanguage) {
         onDispose {
@@ -124,6 +150,15 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
     // 自动确认暂停即失效，恢复页面时不补播或续听。
     DisposableEffect(lifecycle, cooking) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                foreground = true
+                microphoneGranted = permitted()
+            }
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                foreground = false
+                wakeHandoff = false
+                speechHandoff = false
+            }
             if (event == Lifecycle.Event.ON_PAUSE && (confirmationSpeech ||
                     cooking.voiceState.value.round?.purpose == CookingVoicePurpose.CONFIRMATION && pendingPermission == null)) {
                 cooking.stopVoice(); syncStop()
@@ -137,6 +172,23 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
         val chinese = speech.textZh ?: appLabel(speech.text).takeIf { it != speech.text }
         speech.id to voiceLanguage.utterance(speech.text, chinese)
     }
+    LaunchedEffect(voice, foreground, audio.speech, deviceState.speaking, pendingPermission, speechHandoff) {
+        if (voice != null && foreground && dependencies.realDevices && !microphoneGranted &&
+            !wakePermissionAsked && audio.speech == null && !deviceState.speaking &&
+            !speechHandoff && pendingPermission == null) {
+            delay(300)
+            if (foreground && !wakePermissionAsked && !permitted() &&
+                cooking.voiceState.value.speech == null && voice?.state?.value?.speaking != true) {
+                wakePermissionAsked = true
+                wakePermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+    val canWake = foreground && microphoneGranted && !wakeFailed && wake != null && voice != null &&
+        !ai.running && business.sessionId != null && business.step != null && !business.completed &&
+        business.pending == null && audio.round == null && audio.speech == null &&
+        startedRound == null && pendingPermission == null && !wakeHandoff && !speechHandoff && !deviceState.listening &&
+        !deviceState.processing && !deviceState.speaking && !confirmationSpeech
     LaunchedEffect(audio.revision, pendingPlayback, ai.running, voice, voiceLanguage) {
         syncStop()
         if (!resumed() || cooking.aiState.value.running) return@LaunchedEffect
@@ -145,17 +197,24 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
         val speech = cooking.takeSpeech(id) ?: return@LaunchedEffect
         notice = null
         confirmationSpeech = speech.purpose == CookingSpeechPurpose.CONFIRMATION
-        controller.speak(utterance, finished@{ outcome ->
-            if (voiceLanguage != currentLanguage || !resumed() || voice !== controller || !cooking.isSpeechCurrent(speech)) return@finished
-            confirmationSpeech = false
-            if (speech.purpose == CookingSpeechPurpose.CONFIRMATION && outcome == SpeechOutcome.COMPLETED && !permitted()) {
-                cooking.voiceFailed("Microphone permission is unavailable. Use the confirmation buttons.")
-                syncStop()
-            } else cooking.onSpeechFinished(speech, outcome)?.let { round ->
-                syncStop()
-                listen(round)
-            }
-        })
+        val speak = {
+            if (voice === controller && resumed() && cooking.isSpeechCurrent(speech)) {
+                controller.speak(utterance, finished@{ outcome ->
+                    speechHandoff = false
+                    if (voiceLanguage != currentLanguage || !resumed() || voice !== controller || !cooking.isSpeechCurrent(speech)) return@finished
+                    confirmationSpeech = false
+                    if (speech.purpose == CookingSpeechPurpose.CONFIRMATION && outcome == SpeechOutcome.COMPLETED && !permitted()) {
+                        cooking.voiceFailed("Microphone permission is unavailable. Use the confirmation buttons.")
+                        syncStop()
+                    } else cooking.onSpeechFinished(speech, outcome)?.let { round ->
+                        syncStop()
+                        listen(round)
+                    }
+                })
+            } else speechHandoff = false
+        }
+        speechHandoff = true
+        wake?.stop(speak) ?: speak()
     }
     // 转写开始后由控制器等待结果；无最终文本的错误也要释放当前轮次。
     LaunchedEffect(deviceState, audio.round?.id, pendingPermission) {
@@ -189,14 +248,51 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
         cooking.onVoiceProcessing(round)
         controller.finishListening()
     }
-    return CookingVoiceUi(deviceState, notice ?: business.notice, deviceState.listening || deviceState.speaking ||
+    LaunchedEffect(wake, canWake) {
+        val detector = wake ?: return@LaunchedEffect
+        if (canWake) detector.start(onDetected = {
+            if (wake === detector && foreground && permitted() && !cooking.aiState.value.running) {
+                wakeHandoff = true
+                scope.launch {
+                    val tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 70) }.getOrNull()
+                    try {
+                        runCatching { tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 140) }
+                        delay(180)
+                        if (wake === detector && foreground) start(false)
+                    } finally {
+                        tone?.release()
+                        wakeHandoff = false
+                    }
+                }
+            }
+        }, onError = { if (wake === detector) wakeFailed = true })
+        else detector.stop()
+    }
+    val showWakeNotice = deviceState.status == "Voice idle" || deviceState.status == "Voice stopped" ||
+        deviceState.status == "Speech finished"
+    val wakeNotice = when {
+        !showWakeNotice -> null
+        wakeFailed && !business.completed -> stringResource(R.string.voice_cookie_unavailable)
+        !microphoneGranted && wakePermissionAsked && !business.completed -> stringResource(R.string.voice_cookie_permission)
+        canWake -> stringResource(R.string.voice_cookie_waiting)
+        else -> null
+    }
+    return CookingVoiceUi(deviceState, notice ?: business.notice ?: wakeNotice, deviceState.listening || deviceState.speaking ||
         pendingPermission?.let(cooking::isVoiceRoundCurrent) == true,
         voice != null && !ai.running && business.pending == null && !business.completed && audio.round == null && pendingPermission == null,
         voice != null && !ai.running && business.pending == null && !business.completed && pendingPermission == null,
         voice != null && !ai.running && business.hasStepConfirmation && !business.completed && audio.round == null && pendingPermission == null,
         listen = { start(false) }, confirm = { start(true) }, read = { utterance ->
             if (utterance.text.isNotBlank() && resumed() && cooking.prepareManualSpeech()) {
-                notice = null; syncStop(); voice?.speak(utterance)
+                notice = null; syncStop()
+                val controller = voice
+                val speak = {
+                    if (voice === controller && resumed()) controller?.speak(utterance) { speechHandoff = false }
+                    else speechHandoff = false
+                    Unit
+                }
+                speechHandoff = true
+                wake?.stop(speak) ?: speak()
             }
         }, finishListening = ::finishListening, stop = stop)
 }

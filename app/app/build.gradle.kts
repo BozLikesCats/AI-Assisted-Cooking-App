@@ -32,6 +32,7 @@ room {
 }
 
 dependencies {
+    implementation(files("libs/sherpa-onnx-2.0.3-kws.aar"))
     implementation(libs.appcompat)
     implementation(libs.work.runtime)
     implementation(libs.androidx.room.ktx)
