@@ -12,7 +12,7 @@
     <string name="language_unrecognized_ingredient">请为「%1$s」选择目录中的食材。</string>
     <string name="language_localized_cuisine">请为「%1$s」选择目录中的菜系。</string>
     <string name="language_describe_search">描述现有食材和想找的菜谱</string>
-    <string name="language_discovery_example">我有番茄和鸡蛋，想做一道不超过 20 分钟的意大利菜。</string>
+    <string name="language_discovery_example">我有番茄和鸡蛋，优先用番茄。想做一道不超过 20 分钟的意大利菜，不放香菜。</string>
     <string name="ui_previous_organized_draft">上一份整理草稿</string>
     <string name="ui_organized_draft">已整理的草稿</string>
     <string name="ui_review_search_candidates">搜索前核对</string>

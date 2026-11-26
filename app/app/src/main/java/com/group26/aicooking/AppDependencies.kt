@@ -22,6 +22,8 @@ import com.group26.aicooking.data.demo.InMemoryMealPlanRepository
 import com.group26.aicooking.domain.repository.MealPlanRepository
 import com.group26.aicooking.domain.repository.BrowseHistoryRepository
 import com.group26.aicooking.domain.repository.InMemoryBrowseHistoryRepository
+import com.group26.aicooking.domain.repository.SearchPersonalizationRepository
+import com.group26.aicooking.domain.repository.InMemorySearchPersonalizationRepository
 
 class AppDependencies(
     val ai: AiGatewayClient,
@@ -42,6 +44,7 @@ class AppDependencies(
     val createWakeWordDetector: (Context) -> WakeWordDetector = { FixedWakeWordDetector() },
     val createMealPlanRepository: (Context) -> MealPlanRepository = fixedMealPlanFactory(),
     val createBrowseHistoryRepository: (Context) -> BrowseHistoryRepository = fixedBrowseHistoryFactory(),
+    val createSearchPersonalizationRepository: (Context) -> SearchPersonalizationRepository = fixedSearchPersonalizationFactory(),
 ) {
     companion object {
         fun production(): AppDependencies {
@@ -62,12 +65,14 @@ class AppDependencies(
             shopping: ShoppingListRepository = InMemoryShoppingListRepository(),
             checklist: suspend (AiRequest) -> PreparationChecklistDraft = { PreparationChecklistDraft(emptyList()) },
             accountRuntime: AccountRuntime? = null, bilingualAccountAi: Boolean = false,
-            browseHistory: BrowseHistoryRepository = InMemoryBrowseHistoryRepository()) =
+            browseHistory: BrowseHistoryRepository = InMemoryBrowseHistoryRepository(),
+            searchPersonalization: SearchPersonalizationRepository = InMemorySearchPersonalizationRepository()) =
             AppDependencies(FixedAiGatewayClient(checklist), ModelApiSettings(), false,
                 { FixedVoiceController() }, { FixedCameraCaptureController() }, recipes, { preferences }, { favorites },
                 startupRecommendationEnabled, localTimeProvider, { shopping },
                 requiresAuthentication = accountRuntime != null, createAccountRuntime = { checkNotNull(accountRuntime) },
-                bilingualAccountAi = bilingualAccountAi, createBrowseHistoryRepository = { browseHistory })
+                bilingualAccountAi = bilingualAccountAi, createBrowseHistoryRepository = { browseHistory },
+                createSearchPersonalizationRepository = { searchPersonalization })
     }
 }
 
@@ -100,5 +105,10 @@ private fun fixedMealPlanFactory(): (Context) -> MealPlanRepository {
 
 private fun fixedBrowseHistoryFactory(): (Context) -> BrowseHistoryRepository {
     val repository = InMemoryBrowseHistoryRepository()
+    return { repository }
+}
+
+private fun fixedSearchPersonalizationFactory(): (Context) -> SearchPersonalizationRepository {
+    val repository = InMemorySearchPersonalizationRepository()
     return { repository }
 }

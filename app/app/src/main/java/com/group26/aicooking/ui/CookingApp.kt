@@ -154,7 +154,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     val context = LocalContext.current.applicationContext
     val personalization: PersonalizationViewModel = viewModel(factory = viewModelFactory {
         initializer { PersonalizationViewModel(dependencies.createFavoriteRepository(context),
-            dependencies.createBrowseHistoryRepository(context)) }
+            dependencies.createBrowseHistoryRepository(context), dependencies.createSearchPersonalizationRepository(context)) }
     })
     val personalizationState by personalization.state.collectAsStateWithLifecycle()
     val startup: StartupRecommendationViewModel = viewModel(factory = viewModelFactory {
@@ -171,7 +171,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         return
     }
     val startupState by startup.state.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(startup, preferenceState.saved, personalizationState) {
+    LifecycleResumeEffect(startup, preferenceState.saved, personalizationState.copy(templates = emptyList())) {
         if (personalizationState.ready && !personalizationState.failed)
             startup.load(preferenceState.saved, personalizationState.signals)
         onPauseOrDispose { }
@@ -183,7 +183,9 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         initializer { IngredientsViewModel(dependencies.ai, dependencies.recipes, preferenceState.saved) }
     })
     LaunchedEffect(personalizationState.signals) { ingredients.onRecommendationSignals(personalizationState.signals) }
-    val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(dependencies.ai) } })
+    val cooking: CookingViewModel = viewModel(factory = viewModelFactory {
+        initializer { CookingViewModel(dependencies.ai, onHistory = personalization::recordCooking) }
+    })
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
     val preparation: PreparationChecklistViewModel = viewModel(factory = viewModelFactory {
         initializer { PreparationChecklistViewModel(dependencies.ai, dependencies.modelSettings.state.value.revision) }
@@ -213,10 +215,29 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     }
     val snackbar = remember { SnackbarHostState() }
     val messageScope = rememberCoroutineScope()
+    val saveSearchFailed = stringResource(R.string.ingredients_search_change_failed)
+    fun saveSearchChange(write: suspend () -> Unit) {
+        messageScope.launch {
+            try {
+                write()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                snackbar.showSnackbar(saveSearchFailed)
+            }
+        }
+    }
     val flavorsSavedMessage = stringResource(R.string.ingredients_flavors_saved)
     val flavorsSaveFailedMessage = stringResource(R.string.ingredients_flavors_save_failed)
     val personalizationError = stringResource(R.string.recommendation_data_failed)
     val personalizationRetry = stringResource(R.string.preferences_try_again)
+    val cookingHistoryError = stringResource(R.string.recommendation_cooking_history_save_failed)
+    val cookingWriteFailures by personalization.cookingWriteFailures.collectAsStateWithLifecycle(initialValue = 0)
+    LaunchedEffect(cookingWriteFailures) {
+        if (cookingWriteFailures > 0 &&
+            snackbar.showSnackbar(cookingHistoryError, personalizationRetry) == SnackbarResult.ActionPerformed)
+            personalization.retryCookingWrites()
+    }
     LaunchedEffect(personalizationState.failed) {
         if (personalizationState.failed && snackbar.showSnackbar(personalizationError, personalizationRetry) == SnackbarResult.ActionPerformed)
             personalization.retry()
@@ -354,6 +375,10 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     aiTask = ingredientAi, onCancelAi = ingredients::cancelAi, onRetryAi = ingredients::retryAi,
                     onDismissDiscovery = ingredients::dismissDiscovery,
                     canSaveFlavors = preferenceState.canEdit,
+                    templates = personalizationState.templates,
+                    onSaveTemplate = { template, create -> saveSearchChange { personalization.saveTemplate(template, create) } },
+                    onDeleteTemplate = { id -> saveSearchChange { personalization.deleteTemplate(id) } },
+                    onRecipeFeedback = { id, value -> saveSearchChange { personalization.setLessRecommended(id, value) } },
                     onSaveFlavors = { selected ->
                         preferences.saveSearchFlavors(selected) { saved ->
                             messageScope.launch { snackbar.showSnackbar(if (saved) flavorsSavedMessage else flavorsSaveFailedMessage) }

@@ -53,9 +53,40 @@ class TemporaryFlavorContractTest {
         }.exceptionOrNull() is AiFailure)
     }
 
+    @Test fun explicitIngredientConditionsUseTheV3SchemaInBothLanguages() {
+        fun extract(description: String, priority: Pair<String, String>, exclusion: Pair<String, String>, bilingual: Boolean) {
+            fun item(value: Pair<String, String>) = buildJsonObject { put("name", value.first); put("quote", value.second) }
+            val version = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION + if (bilingual) BILINGUAL_PROMPT_SUFFIX else ""
+            val content = JsonObject(legacy + mapOf(
+                "flavors" to JsonArray(emptyList()), "priorityIngredients" to JsonArray(listOf(item(priority))),
+                "excludedIngredients" to JsonArray(listOf(item(exclusion))),
+            ))
+            val result = AiResponseParser.discovery(reply(content, version), description)
+            assertEquals(priority.first, result.priorityIngredients.single().name)
+            assertEquals(exclusion.first, result.excludedIngredients.single().name)
+            val absence = if (bilingual) "洋葱" to "没有洋葱" else "onion" to "I have no onion"
+            val invalid = JsonObject(content + ("excludedIngredients" to JsonArray(listOf(item(absence)))))
+            assertThrows(AiFailure::class.java) {
+                AiResponseParser.discovery(reply(invalid, version), "$description ${absence.second}.")
+            }
+            assertThrows(AiFailure::class.java) {
+                AiResponseParser.discovery(reply(JsonObject(content - "excludedIngredients"), version), description)
+            }
+        }
+        extract("Use tomatoes first, no cilantro.", "tomatoes" to "Use tomatoes first", "cilantro" to "no cilantro", false)
+        extract("优先用番茄，不放香菜。", "番茄" to "优先用番茄", "香菜" to "不放香菜", true)
+    }
+
     @Test fun unsupportedServerFallsBackToTheOriginalBilingualContract() = runBlocking {
         val versions = mutableListOf<String>()
+        var healthChecks = 0
         val client = OkHttpClient.Builder().addInterceptor { chain ->
+            if (chain.request().url.encodedPath == "/health") {
+                healthChecks++
+                return@addInterceptor Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("fixture")
+                    .body("""{"maxSyncVersion":5}""".toResponseBody("application/json".toMediaType())).build()
+            }
             val body = Buffer().also { checkNotNull(chain.request().body).writeTo(it) }.readUtf8()
             val request = AiResponseParser.json.decodeFromString<AiRequest>(body)
             versions += request.promptVersion
@@ -70,13 +101,17 @@ class TemporaryFlavorContractTest {
         try {
             val api = AccountApi("https://fixture.invalid/", client)
             val request = AiRequest(operation = "extractIngredients",
-                promptVersion = RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX,
+                promptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION + BILINGUAL_PROMPT_SUFFIX,
                 context = AiContext(), input = buildJsonObject { put("description", "想吃辣一点") })
             repeat(2) {
                 val response = api.completeAi("fixture-token", request.copy(requestId = "request-$it"))
                 assertEquals(request.promptVersion, response.promptVersion)
-                assertTrue(AiResponseParser.discovery(response, "想吃辣一点").flavors.isEmpty())
+                val draft = AiResponseParser.discovery(response, "想吃辣一点")
+                assertTrue(draft.flavors.isEmpty())
+                assertTrue(draft.priorityIngredients.isEmpty())
+                assertTrue(draft.excludedIngredients.isEmpty())
             }
+            assertEquals(2, healthChecks)
             assertEquals(listOf("recipe-discovery-v2-bilingual", "recipe-discovery-v1-bilingual", "recipe-discovery-v1-bilingual"), versions)
         } finally {
             client.dispatcher.executorService.shutdown()

@@ -7,6 +7,7 @@ import com.group26.aicooking.ai.COOKING_SESSION_PROMPT_VERSION
 import com.group26.aicooking.ai.LEGACY_COOKING_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_DISCOVERY_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION
+import com.group26.aicooking.ai.RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
 import com.group26.aicooking.ai.AiFailure
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
@@ -35,7 +36,7 @@ import java.util.concurrent.TimeUnit
 
 const val ACCOUNT_BASE_URL = "https://bind.bestpresentapp.cn/group26-account/"
 internal const val AI_PROVIDER_AUTH_REJECTED = "AI_PROVIDER_AUTH_REJECTED"
-internal const val ACCOUNT_SYNC_VERSION = 4
+internal const val ACCOUNT_SYNC_VERSION = 6
 
 @Serializable
 class AccountSession(val userId: String, val email: String, val token: String, val expiresAt: Long) {
@@ -118,16 +119,33 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     internal suspend fun aiStatus(token: String): AccountAiStatus = accountJson.decodeFromJsonElement(
         AccountAiStatus.serializer(), decode(wire.get("v1/ai/status", "Bearer $token")))
 
-    internal suspend fun supportsBrowseHistory(token: String): Boolean = try {
+    internal suspend fun maxSyncVersion(token: String): Int = try {
         val health = decode(wire.get("health", "Bearer $token"))
-        (health["maxSyncVersion"]?.jsonPrimitive?.intOrNull ?: 1) >= 4
+        health["maxSyncVersion"]?.jsonPrimitive?.intOrNull ?: 1
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        false
+        1
     }
 
     internal suspend fun completeAi(token: String, request: AiRequest): AiReply {
+        if (request.operation == "extractIngredients" &&
+            request.promptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) == RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION) {
+            val health = decode(wire.get("health", "Bearer $token"))
+            if ((health["maxDiscoveryVersion"]?.jsonPrimitive?.intOrNull ?: 2) < 3) {
+                val version = RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION +
+                    if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) BILINGUAL_PROMPT_SUFFIX else ""
+                val compatible = completeAi(token, request.copy(promptVersion = version))
+                AiResponseParser.discovery(compatible, request.input.getValue("description").jsonPrimitive.content)
+                // The lower version's envelope and fields have already been checked. Adapt for this local request only.
+                return compatible.copy(promptVersion = request.promptVersion, content = buildJsonObject {
+                    compatible.content.forEach { (key, value) -> put(key, value) }
+                    if ("flavors" !in compatible.content) put("flavors", JsonArray(emptyList()))
+                    put("priorityIngredients", JsonArray(emptyList()))
+                    put("excludedIngredients", JsonArray(emptyList()))
+                })
+            }
+        }
         if (legacyDiscoveryOnly && request.operation == "extractIngredients" &&
             request.promptVersion.startsWith(RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION))
             return completeLegacyDiscovery(token, request)
@@ -186,7 +204,9 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     private suspend fun completeLegacyDiscovery(token: String, request: AiRequest): AiReply {
         val legacy = request.copy(promptVersion = RECIPE_DISCOVERY_PROMPT_VERSION +
             if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) BILINGUAL_PROMPT_SUFFIX else "")
-        return completeAi(token, legacy).copy(promptVersion = request.promptVersion)
+        val reply = completeAi(token, legacy)
+        AiResponseParser.discovery(reply, request.input.getValue("description").jsonPrimitive.content)
+        return reply.copy(promptVersion = request.promptVersion)
     }
 
     private suspend fun completeLegacyCooking(token: String, request: AiRequest): AiReply {

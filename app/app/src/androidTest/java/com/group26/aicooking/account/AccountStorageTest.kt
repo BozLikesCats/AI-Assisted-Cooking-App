@@ -32,12 +32,20 @@ class AccountStorageTest {
             db.accountDao().put(AccountRecord("a", BROWSE_HISTORY_KIND, "soup", "{\"lastViewedAtEpochMillis\":300}", 1))
             assertEquals(300L, a.browseHistory.observe().first()["soup"])
             assertTrue(AccountRepositories(db, "b").browseHistory.observe().first().isEmpty())
-            assertTrue(db.accountDao().sendable("a", false).isEmpty())
+            assertTrue(db.accountDao().sendable("a", 3).isEmpty())
             a.preferences.save(UserPreferences())
-            assertEquals("preferences", db.accountDao().sendable("a", false).single().kind)
+            assertEquals("preferences", db.accountDao().sendable("a", 3).single().kind)
+            a.browseHistory.recordCooking("soup", "session-1", RecipeHistoryStage.COMPLETED, 220)
+            a.browseHistory.recordCooking("soup", "session-2", RecipeHistoryStage.STARTED, 240)
+            db.accountDao().put(AccountRecord("a", COOKING_HISTORY_KIND, "soup",
+                "{\"lastStartedAt\":80,\"lastCompletedAt\":300}", 2))
+            assertTrue(db.accountDao().sendable("a", 4).none { it.kind == COOKING_HISTORY_KIND })
+            assertEquals(2, db.accountDao().sendable("a", 5).count { it.kind == COOKING_HISTORY_KIND })
+            assertTrue(AccountRepositories(db, "b").browseHistory.observeCooking().first().isEmpty())
             db.close()
             db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
             assertEquals(300L, AccountRepositories(db, "a").browseHistory.observe().first()["soup"])
+            assertEquals(CookingHistory(240, 300), AccountRepositories(db, "a").browseHistory.observeCooking().first()["soup"])
         } finally { db.close(); context.deleteDatabase(name) }
     }
 

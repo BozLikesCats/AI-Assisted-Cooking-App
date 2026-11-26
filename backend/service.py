@@ -235,20 +235,36 @@ def validate_meal_plan(record_id, payload):
         raise HTTPException(422, "INVALID_MEAL_PLAN_SLOT") from None
 
 
+HISTORY_TIME_FIELDS = {
+    "recipe_browse_history": ("lastViewedAtEpochMillis",),
+    "recipe_cooking_history": ("lastStartedAt", "lastCompletedAt"),
+}
+
+
 class Operation(Wire):
     operationId: str = Field(min_length=1, max_length=100)
-    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group|personal_recipe|meal_plan_slot|recipe_browse_history)$")
+    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group|personal_recipe|meal_plan_slot|recipe_browse_history|recipe_cooking_history|ingredient_search_template|recipe_recommendation_feedback)$")
     recordId: str = Field(min_length=1, max_length=1024)
     payload: dict | None
     insertOnly: bool = False
 
     def validate_payload(self):
         p = self.payload
-        if self.kind == "recipe_browse_history":
-            if (not isinstance(p, dict) or set(p) != {"lastViewedAtEpochMillis"}
-                    or type(p["lastViewedAtEpochMillis"]) is not int
-                    or not 0 < p["lastViewedAtEpochMillis"] <= 253402300799999):
-                raise HTTPException(422, "INVALID_BROWSE_HISTORY")
+        if self.kind == "recipe_recommendation_feedback":
+            if not self.recordId.strip() or p is None or set(p) != {"lessRecommended"} or type(p["lessRecommended"]) is not bool:
+                raise HTTPException(422, "INVALID_RECOMMENDATION_FEEDBACK")
+            return
+        if self.kind == "ingredient_search_template":
+            if not self.recordId.strip() or p is not None and not valid_search_template(self.recordId, p):
+                raise HTTPException(422, "INVALID_SEARCH_TEMPLATE")
+            return
+        history_fields = HISTORY_TIME_FIELDS.get(self.kind)
+        if history_fields:
+            if (not isinstance(p, dict) or set(p) != set(history_fields)
+                    or any(type(p[field]) is not int or not 0 <= p[field] <= 253402300799999 for field in history_fields)
+                    or not any(p.values())):
+                detail = "INVALID_BROWSE_HISTORY" if self.kind == "recipe_browse_history" else "INVALID_COOKING_HISTORY"
+                raise HTTPException(422, detail)
             return
         if p is None:
             if self.kind == "meal_plan_slot":
@@ -292,6 +308,24 @@ class Operation(Wire):
             valid = set(p) == {"purchased", "addedAt"} and type(p.get("purchased")) is bool and integer("addedAt")
         if not valid:
             raise HTTPException(422, "INVALID_RECORD")
+
+
+def valid_search_template(record_id, data):
+    def text(value, limit):
+        return (isinstance(value, str) and bool(value.strip())
+                and len(value.encode("utf-16-le", errors="surrogatepass")) // 2 <= limit)
+
+    if set(data) != {"id", "name", "minutes", "inclusive", "cuisine", "flavors", "excludedIngredients"}:
+        return False
+    name, minutes, cuisine = data["name"], data["minutes"], data["cuisine"]
+    flavors, exclusions = data["flavors"], data["excludedIngredients"]
+    return (data["id"] == record_id and text(record_id, 1024) and text(name, 60) and name == name.strip()
+            and (minutes is None or type(minutes) is int and 1 <= minutes <= 1440)
+            and type(data["inclusive"]) is bool and (cuisine is None or text(cuisine, 40))
+            and isinstance(flavors, list) and len(flavors) <= 4
+            and all(isinstance(value, str) and value in {"Sweet", "Salty", "Sour", "Spicy"} for value in flavors)
+            and isinstance(exclusions, list) and len(exclusions) <= 12 and all(text(value, 40) for value in exclusions)
+            and bool(minutes or cuisine or flavors or exclusions))
 
 
 class PushInput(Wire):
@@ -416,7 +450,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "service": "accounts", "maxSyncVersion": 4,
+        return {"status": "ok", "service": "accounts", "maxSyncVersion": 6, "maxDiscoveryVersion": 3,
                 "mailConfigured": bool(settings.smtp_user and settings.smtp_password and settings.smtp_from)}
 
     @app.get(AI_STATUS_PATH, dependencies=[Depends(identity)])
@@ -598,13 +632,16 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
                             if before["originalSnapshotJson"] != op.payload["originalSnapshotJson"] or before["createdAt"] != op.payload["createdAt"]:
                                 conflict("PERSONAL_RECIPE_SOURCE_CHANGED")
                     payload_value = op.payload
-                    if op.kind == "recipe_browse_history":
-                        viewed = min(op.payload["lastViewedAtEpochMillis"], int(clock() * 1000))
-                        previous_viewed = json.loads(existing["payload"])["lastViewedAtEpochMillis"] if existing else 0
-                        payload_value = {"lastViewedAtEpochMillis": max(viewed, previous_viewed)}
-                    unchanged_history = (op.kind == "recipe_browse_history" and existing
-                                         and json.loads(existing["payload"]) == payload_value)
-                    if (op.insertOnly and existing) or unchanged_history:
+                    unchanged_history = False
+                    history_fields = HISTORY_TIME_FIELDS.get(op.kind)
+                    if history_fields:
+                        previous = json.loads(existing["payload"]) if existing else {}
+                        now = int(clock() * 1000)
+                        payload_value = {field: max(previous.get(field, 0), min(op.payload[field], now))
+                                         for field in history_fields}
+                        unchanged_history = previous == payload_value
+                    deleted_template = op.kind == "ingredient_search_template" and existing and existing["payload"] is None
+                    if (op.insertOnly and existing) or unchanged_history or deleted_template:
                         version = existing["version"]
                     else:
                         payload = None if payload_value is None else json.dumps(payload_value, ensure_ascii=False)
@@ -628,7 +665,10 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             rows = db.execute("""SELECT * FROM changes WHERE user_id=? AND version>?
                 AND (? >= 2 OR kind <> 'personal_recipe') AND (? >= 3 OR kind <> 'meal_plan_slot')
                 AND (? >= 4 OR kind <> 'recipe_browse_history')
-                ORDER BY version LIMIT 101""", (user["id"], cursor, syncVersion, syncVersion, syncVersion)).fetchall()
+                AND (? >= 5 OR kind <> 'recipe_cooking_history')
+                AND (? >= 6 OR kind NOT IN ('ingredient_search_template', 'recipe_recommendation_feedback'))
+                ORDER BY version LIMIT 101""",
+                (user["id"], cursor, syncVersion, syncVersion, syncVersion, syncVersion, syncVersion)).fetchall()
         page, size = [], 0
         for row in rows[:100]:
             size += len((row["payload"] or "").encode()) + 4096

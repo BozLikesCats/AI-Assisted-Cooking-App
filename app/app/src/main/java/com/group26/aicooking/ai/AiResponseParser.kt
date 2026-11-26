@@ -25,8 +25,14 @@ object AiResponseParser {
     }
 
     fun discovery(reply: AiReply, description: String): RecipeDiscoveryDraft = checked {
-        if (reply.promptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) == RECIPE_DISCOVERY_PROMPT_VERSION)
+        val version = reply.promptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX)
+        if (version == RECIPE_DISCOVERY_PROMPT_VERSION)
             require("flavors" !in reply.content)
+        val hasConditions = version == RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
+        if (hasConditions) require(reply.content.keys == setOf("ingredients", "timeLimit", "cuisine", "unapplied",
+            "flavors", "priorityIngredients", "excludedIngredients"))
+        require(("priorityIngredients" in reply.content) == hasConditions &&
+            ("excludedIngredients" in reply.content) == hasConditions)
         decode<RecipeDiscoveryDraft>(reply.content).also { draft ->
             validateIngredients(draft.ingredients, description, allowCanonicalNames = false)
             val bilingual = reply.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)
@@ -34,6 +40,14 @@ object AiResponseParser {
             draft.timeLimit?.let { require(it.minutes in 1..1440 && it.quote.isSourceQuote(description)) }
             draft.cuisine?.let { require(isSourceName(it.name, it.quote, description) && hasSourceWord(it.name, it.quote, bilingual)) }
             require(draft.unapplied.all { it.isSourceQuote(description) })
+            fun validateConditions(items: List<DiscoveryIngredientCondition>, intent: Regex) {
+                require(items.size <= 12 && items.distinctBy { it.name.trim().lowercase(java.util.Locale.ROOT) }.size == items.size)
+                require(items.all { it.quote.length <= 200 && isSourceName(it.name, it.quote, description) &&
+                    hasSourceWord(it.name, it.quote, bilingual) && intent.containsMatchIn(it.quote) &&
+                    !stockAbsence.containsMatchIn(it.quote) })
+            }
+            validateConditions(draft.priorityIngredients, priorityIntent)
+            validateConditions(draft.excludedIngredients, exclusionIntent)
             require(draft.flavors.size <= 4 && draft.flavors.map { it.name }.distinct().size == draft.flavors.size)
             val aliases = mapOf("Sweet" to "sweet|甜", "Salty" to "salty|咸", "Sour" to "sour|酸", "Spicy" to "spicy|辣")
             draft.flavors.forEach { flavor ->
@@ -44,6 +58,10 @@ object AiResponseParser {
             }
         }
     }
+
+    private val priorityIntent = Regex("优先|先用|先消耗|用掉|\\b(first|use up|prioriti[sz]e)\\b", RegexOption.IGNORE_CASE)
+    private val exclusionIntent = Regex("不吃|不用|不要|不加|不放|不含|别加|别放|排除|忌|去掉|\\b(no|avoid|exclude|without|skip|leave out|don['’]t (use|add|eat|want)|do not (use|add|eat|want))\\b", RegexOption.IGNORE_CASE)
+    private val stockAbsence = Regex("没有|没买|手头没|\\b(have no|don['’]t have|do not have|out of)\\b", RegexOption.IGNORE_CASE)
 
     private fun validateIngredients(ingredients: List<ExtractedIngredient>, description: String, allowCanonicalNames: Boolean) {
         require(ingredients.size <= 24)

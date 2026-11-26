@@ -83,6 +83,70 @@ class IngredientsRecommendationStateTest {
         onEvent(IngredientsEvent.ConfirmCandidates(draft.id, draft.revision))
     }
 
+    @Test fun exclusionsKeepUnknownsSeparateAndFeedbackOverridesThePriorityTier() = runTest(dispatcher) {
+        val source = Source(4).apply {
+            catalog = catalog.mapIndexed { index, recipe ->
+                recipe.copy(ingredients = when (index) {
+                    0 -> listOf(Ingredient("Tomato"))
+                    1 -> listOf(Ingredient("Salt"))
+                    2 -> listOf(Ingredient("Tomato"), Ingredient("Cilantro"))
+                    else -> emptyList()
+                })
+            }
+        }
+        val vm = viewModel(source)
+        vm.onEvent(IngredientsEvent.AddSuggestion("salt"))
+        vm.onEvent(IngredientsEvent.EditSearchConditions)
+        val id = vm.state.value.candidates!!.id
+        vm.onEvent(IngredientsEvent.TogglePriority(id, "tomato"))
+        vm.onEvent(IngredientsEvent.ExclusionInput(id, "coriander"))
+        vm.onEvent(IngredientsEvent.AddExclusion(id))
+        val favorite = RecommendationSignals(favoriteIds = setOf("pantry-2", "pantry-3"))
+        vm.onRecommendationSignals(favorite)
+        vm.confirmDraft()
+        advanceUntilIdle()
+        assertEquals(listOf("pantry-1", "pantry-2"), vm.state.value.results!!.map { it.recipe.id })
+        assertEquals(listOf("pantry-4"), vm.state.value.unverified.map { it.id })
+        assertEquals(1, vm.state.value.excludedCount)
+        val calls = source.calls.toList()
+        vm.onRecommendationSignals(favorite.copy(lessRecommendedIds = setOf("pantry-1")))
+        assertEquals(listOf("pantry-2", "pantry-1"), vm.state.value.results!!.map { it.recipe.id })
+        vm.onEvent(IngredientsEvent.Shuffle)
+        assertEquals(listOf("pantry-2", "pantry-1"), vm.state.value.results!!.map { it.recipe.id })
+        vm.onRecommendationSignals(favorite)
+        assertEquals("pantry-1", vm.state.value.results!!.first().recipe.id)
+        assertEquals(calls, source.calls)
+    }
+
+    @Test fun loadingTemplateKeepsTodaysPantryAndSuggestionOnlyChangesTheSelectedCondition() = runTest(dispatcher) {
+        val source = Source(4).apply { catalog = catalog.map { it.copy(minutes = 25) } }
+        val vm = viewModel(source)
+        vm.onEvent(IngredientsEvent.AddSuggestion("salt"))
+        val template = SavedIngredientSearch("weekday", "Weekday dinner", 20, true, "Italian",
+            setOf("Spicy"), setOf("cilantro"))
+        vm.onEvent(IngredientsEvent.LoadTemplate(template))
+        val draft = vm.state.value.candidates!!
+        vm.onEvent(IngredientsEvent.TogglePriority(draft.id, "tomato"))
+        assertEquals(listOf("tomato", "salt"), vm.state.value.ingredients)
+        assertTrue(source.calls.isEmpty())
+        vm.confirmDraft()
+        advanceUntilIdle()
+        assertEquals(0, vm.state.value.results!!.size)
+        assertEquals(30, vm.state.value.suggestedMinutes)
+        assertTrue(vm.state.value.canSuggestClearingCuisine)
+        val before = vm.state.value.searchConditions
+        vm.onEvent(IngredientsEvent.ApplyTimeSuggestion(30))
+        advanceUntilIdle()
+        assertEquals(before.copy(minutes = 30), vm.state.value.searchConditions)
+        assertEquals(2, vm.state.value.results!!.size)
+        vm.onEvent(IngredientsEvent.ApplyCuisineSuggestion)
+        advanceUntilIdle()
+        assertEquals(before.copy(minutes = 30, cuisine = null), vm.state.value.searchConditions)
+        assertEquals(4, vm.state.value.results!!.size)
+        assertNull(vm.state.value.suggestedMinutes)
+        assertEquals(20, template.minutes)
+    }
+
     @Test fun discoveryConfirmsBeforeSearchingAndSeparatesExactAndOverlappingTimes() = runTest(dispatcher) {
         val source = Source(6).apply { catalog = catalog.map { recipe -> when (recipe.id) {
             "pantry-3" -> recipe.copy(minutes = null, support = RecipeSupport(estimatedTime = "10–30 min"))
@@ -240,14 +304,20 @@ class IngredientsRecommendationStateTest {
     }
 
     @Test fun accountSignalsReorderCheckedResultsAndShuffleOnlyEqualCandidates() = runTest(dispatcher) {
-        val source = Source(4)
-        val vm = viewModel(source)
-        vm.onRecommendationSignals(RecommendationSignals(setOf("pantry-3"), mapOf("pantry-2" to 100)))
+        val source = Source(5).apply { catalog = catalog.map { recipe -> when (recipe.id) {
+            "pantry-2", "pantry-3" -> recipe.copy(ingredients = recipe.ingredients + Ingredient("Oil"))
+            "pantry-5" -> recipe.copy(minutes = 45)
+            else -> recipe
+        } } }
+        val vm = viewModel(source, UserPreferences(time = "10–30 min"))
+        val recent = mapOf("pantry-2" to 100L, "pantry-5" to 200L)
+        vm.onRecommendationSignals(RecommendationSignals(setOf("pantry-3", "pantry-5"), recent))
         vm.onEvent(IngredientsEvent.Find)
         advanceUntilIdle()
         assertEquals(listOf("pantry-3", "pantry-2", "pantry-1", "pantry-4"), vm.state.value.results!!.map { it.recipe.id })
+        assertEquals(1, vm.state.value.excludedCount)
         val calls = source.calls.toList()
-        val signals = RecommendationSignals(setOf("pantry-4"), mapOf("pantry-2" to 100))
+        val signals = RecommendationSignals(setOf("pantry-4", "pantry-5"), recent)
         vm.onRecommendationSignals(signals)
         vm.onEvent(IngredientsEvent.Shuffle)
         assertEquals(listOf("pantry-4", "pantry-2"), vm.state.value.results!!.take(2).map { it.recipe.id })

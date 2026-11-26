@@ -12,6 +12,7 @@ import com.group26.aicooking.ui.prototype.ReviewedRecipePreview
 import com.group26.aicooking.domain.model.Timer
 import com.group26.aicooking.domain.model.TimerStatus
 import com.group26.aicooking.domain.model.CookingSessionMemory
+import com.group26.aicooking.domain.model.RecipeHistoryStage
 import com.group26.aicooking.domain.usecase.TimerManager
 import com.group26.aicooking.domain.usecase.TimerStartResult
 import com.group26.aicooking.domain.usecase.CookingControlCommand
@@ -96,6 +97,7 @@ sealed interface CookingEvent {
 /** Cooking state and AI actions share the same step and timer controls. */
 class CookingViewModel(
     private val ai: AiGatewayClient,
+    private val onHistory: (recipeId: String, sessionId: String, stage: RecipeHistoryStage) -> Unit = { _, _, _ -> },
     nowMillis: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(CookingUiState())
@@ -467,6 +469,7 @@ class CookingViewModel(
         val sessionId = UUID.randomUUID().toString()
         memory = CookingSessionMemory(sessionId)
         changeContext(CookingUiState(preview = independent, sessionId = sessionId))
+        onHistory(independent.recipe.id, sessionId, RecipeHistoryStage.STARTED)
         return PreviewAcceptance.ACCEPTED
     }
 
@@ -512,6 +515,7 @@ class CookingViewModel(
                 val sessionId = UUID.randomUUID().toString()
                 memory = CookingSessionMemory(sessionId)
                 changeContext(CookingUiState(preview = current.preview, sessionId = sessionId))
+                onHistory(current.preview.recipe.id, sessionId, RecipeHistoryStage.STARTED)
             }
         }
         if (state.value.pending != null) stopVoice()
@@ -561,6 +565,7 @@ class CookingViewModel(
                 cancelCurrentTimer()
                 memory = null
                 changeContext(current.copy(pending = null, confirmationId = null, completed = true, timer = null))
+                onHistory(current.recipe!!.id, checkNotNull(current.sessionId), RecipeHistoryStage.COMPLETED)
                 offerSpeech(UUID.randomUUID().toString(), "Cooking session complete.", CookingSpeechPurpose.COMPLETION)
                 return true
             }

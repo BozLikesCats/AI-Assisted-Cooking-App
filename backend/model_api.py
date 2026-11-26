@@ -422,13 +422,18 @@ class DiscoveryContext(AiContext):
 class DiscoveryRequest(AiRequest):
     operation: Literal["extractIngredients"]
     promptVersion: Literal["recipe-discovery-v1", "recipe-discovery-v1-bilingual",
-                           "recipe-discovery-v2", "recipe-discovery-v2-bilingual"]
+                           "recipe-discovery-v2", "recipe-discovery-v2-bilingual",
+                           "recipe-discovery-v3", "recipe-discovery-v3-bilingual"]
     context: DiscoveryContext
     input: DiscoveryInput
 
     @property
     def with_flavors(self):
-        return self.promptVersion.startswith("recipe-discovery-v2")
+        return not self.promptVersion.startswith("recipe-discovery-v1")
+
+    @property
+    def with_ingredient_conditions(self):
+        return self.promptVersion.startswith("recipe-discovery-v3")
 
     def provider_body(self):
         prompt = DISCOVERY_PROMPT
@@ -439,6 +444,15 @@ class DiscoveryRequest(AiRequest):
                                     '  Map sweet/甜, salty/咸, sour/酸, spicy/辣 to the canonical name.\n'
                                     '  Put negated tastes, mildness, temperature, and unsupported tastes in unapplied.\n'
                                     '- "unapplied":')
+        if self.with_ingredient_conditions:
+            prompt = prompt.replace("exactly five keys", "exactly seven keys")
+            prompt = prompt.replace('- "unapplied":',
+                '- "priorityIngredients": up to 12 distinct {name, quote} entries for explicitly prioritized ingredients.\n'
+                '- "excludedIngredients": up to 12 distinct {name, quote} entries for ingredients explicitly requested to be avoided.\n'
+                '  For each, copy the exact ingredient name and a source clause of at most 200 UTF-16 characters with the explicit intent.\n'
+                '  Use [] when absent. Unavailable ingredients such as "I have no onion" or "没有洋葱" are not exclusions.\n'
+                '  Keep availability independent from exclusions and put ambiguous intent in unapplied.\n'
+                '- "unapplied":')
         if self.bilingual:
             prompt = prompt.replace("English description", "description in English, Simplified Chinese, or both")
             prompt += "\nCopy Chinese ingredient and cuisine names verbatim as well. Judge availability and exclusions in the input language."
@@ -467,6 +481,8 @@ class DiscoveryDraft(Wire):
     cuisine: DiscoveryName | None
     unapplied: list[str]
     flavors: list[DiscoveryFlavor] = Field(default_factory=list, max_length=4)
+    priorityIngredients: list[DiscoveryName] = Field(default_factory=list, max_length=12)
+    excludedIngredients: list[DiscoveryName] = Field(default_factory=list, max_length=12)
 
 
 class RecipeTextLine(Wire):
@@ -793,6 +809,9 @@ def discovery_content(content, request: DiscoveryRequest):
     draft = DiscoveryDraft.model_validate(content)
     if request.with_flavors != ("flavors" in content):
         raise ValueError("Unexpected discovery flavor schema")
+    for field in ("priorityIngredients", "excludedIngredients"):
+        if request.with_ingredient_conditions != (field in content):
+            raise ValueError("Unexpected discovery ingredient condition schema")
     if len({item.name for item in draft.flavors}) != len(draft.flavors):
         raise ValueError("Duplicate discovery flavors")
     aliases = {"Sweet": r"sweet|甜", "Salty": r"salty|咸", "Sour": r"sour|酸", "Spicy": r"spicy|辣"}
@@ -801,7 +820,18 @@ def discovery_content(content, request: DiscoveryRequest):
                 or not re.search(aliases[flavor.name], flavor.quote, re.IGNORECASE)
                 or re.search(r"\b(no|not|without|avoid|don't|do not)\b|不|别|免|忌", flavor.quote, re.IGNORECASE)):
             raise ValueError("Invalid discovery flavor evidence")
-    names = draft.ingredients + ([draft.cuisine] if draft.cuisine is not None else [])
+    for items, intent in (
+        (draft.priorityIngredients, r"优先|先用|先消耗|用掉|\b(first|use up|prioriti[sz]e)\b"),
+        (draft.excludedIngredients, r"不吃|不用|不要|不加|不放|不含|别加|别放|排除|忌|去掉|\b(no|avoid|exclude|without|skip|leave out|don['’]t (use|add|eat|want)|do not (use|add|eat|want))\b"),
+    ):
+        if len({item.name.strip().lower() for item in items}) != len(items) or any(
+            len(item.quote.encode("utf-16-le")) > 400 or not re.search(intent, item.quote, re.IGNORECASE)
+            or re.search(r"没有|没买|手头没|\b(have no|don['’]t have|do not have|out of)\b", item.quote, re.IGNORECASE)
+            for item in items
+        ):
+            raise ValueError("Invalid discovery ingredient condition evidence")
+    names = (draft.ingredients + draft.priorityIngredients + draft.excludedIngredients
+             + ([draft.cuisine] if draft.cuisine is not None else []))
     quotes = draft.unapplied + [item.quote for item in names]
     if draft.timeLimit is not None:
         quotes.append(draft.timeLimit.quote)

@@ -11,7 +11,10 @@ internal object IngredientNameMatcher {
         "chilly" to "chili",
         "courgette" to "zucchini",
         "garbanzo" to "chickpea",
+        "cilantro" to "coriander",
     )
+
+    fun canonicalKey(name: String): String = tokens(name).joinToString(" ")
 
     fun matches(ingredientName: String, requestedName: String): Boolean {
         val ingredient = tokens(ingredientName)
@@ -25,6 +28,7 @@ internal object IngredientNameMatcher {
             IngredientGroup.SHELLFISH !in IngredientClassifier.classify(ingredientName).groups) {
             return false
         }
+        if (requested == listOf("coriander") && ingredient.any { it in setOf("seed", "ground", "powder") }) return false
         return ingredient.windowed(requested.size).any { it == requested }
     }
 

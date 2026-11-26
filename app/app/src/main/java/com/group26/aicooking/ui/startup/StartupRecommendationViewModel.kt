@@ -62,7 +62,7 @@ private fun startupRecommendationCandidates(recipes: List<Recipe>, time: LocalTi
     signals: RecommendationSignals): List<Recipe> {
     val distinct = recipes.distinctBy { it.id }
     val pool = distinct.filter { it.matchesStartupTime(time) }.ifEmpty { distinct }
-    val order = Comparator<Recipe> { left, right -> signals.order.compare(left.id, right.id) }
+    val order = compareBy<Recipe, String>(signals.feedbackOrder.then(signals.order)) { it.id }
     val best = pool.minWithOrNull(order) ?: return emptyList()
     return pool.filter { order.compare(it, best) == 0 }
 }

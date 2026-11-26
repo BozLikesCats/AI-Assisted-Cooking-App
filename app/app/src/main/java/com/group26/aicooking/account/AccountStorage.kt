@@ -16,6 +16,11 @@ import java.util.UUID
 internal val accountJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 internal const val MEAL_PLAN_KIND = "meal_plan_slot"
 internal const val BROWSE_HISTORY_KIND = "recipe_browse_history"
+internal const val COOKING_HISTORY_KIND = "recipe_cooking_history"
+internal const val SEARCH_TEMPLATE_KIND = "ingredient_search_template"
+internal const val RECIPE_FEEDBACK_KIND = "recipe_recommendation_feedback"
+
+@Serializable internal data class RecipeFeedbackPayload(val lessRecommended: Boolean)
 
 @Serializable internal data class BrowseHistoryPayload(val lastViewedAtEpochMillis: Long) {
     init { require(lastViewedAtEpochMillis in 1..253402300799999L) }
@@ -46,16 +51,19 @@ private const val VISIBLE_RECORDS = """
 
 @Dao
 interface AccountDao {
-    @Query("SELECT EXISTS(SELECT 1 FROM account_outbox WHERE ownerId=:owner AND kind='recipe_browse_history')")
-    suspend fun hasBrowsePending(owner: String): Boolean
-    @Query("SELECT * FROM account_records WHERE ownerId=:owner AND kind='recipe_browse_history'")
-    fun observeBrowseRecords(owner: String): Flow<List<AccountRecord>>
-    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND kind='recipe_browse_history'")
-    fun observeBrowsePending(owner: String): Flow<List<PendingOperation>>
+    @Query("SELECT EXISTS(SELECT 1 FROM account_outbox WHERE ownerId=:owner AND kind IN ('recipe_browse_history','recipe_cooking_history','ingredient_search_template','recipe_recommendation_feedback'))")
+    suspend fun hasVersionedPending(owner: String): Boolean
+    @Query("""SELECT ownerId,kind,recordId,payload,version FROM account_records WHERE ownerId=:owner AND kind=:kind
+        UNION ALL SELECT ownerId,kind,recordId,payload,0 AS version FROM account_outbox WHERE ownerId=:owner AND kind=:kind""")
+    fun observeHistoryValues(owner: String, kind: String): Flow<List<AccountRecord>>
     @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND operationId=:id")
     suspend fun operation(owner: String, id: String): PendingOperation?
-    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND blockedReason IS NULL AND (:includeHistory OR kind<>'recipe_browse_history') ORDER BY sequence LIMIT 100")
-    suspend fun sendable(owner: String, includeHistory: Boolean): List<PendingOperation>
+    @Query("""SELECT * FROM account_outbox WHERE ownerId=:owner AND blockedReason IS NULL
+        AND (:syncVersion>=4 OR kind<>'recipe_browse_history')
+        AND (:syncVersion>=5 OR kind<>'recipe_cooking_history')
+        AND (:syncVersion>=6 OR kind NOT IN ('ingredient_search_template','recipe_recommendation_feedback'))
+        ORDER BY sequence LIMIT 100""")
+    suspend fun sendable(owner: String, syncVersion: Int): List<PendingOperation>
     @Query(VISIBLE_RECORDS) fun observe(owner: String): Flow<List<AccountRecord>>
     @Query(VISIBLE_RECORDS) suspend fun visible(owner: String): List<AccountRecord>
     @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND blockedReason IS NULL ORDER BY sequence LIMIT 100") suspend fun pending(owner: String): List<PendingOperation>
@@ -94,28 +102,79 @@ class AccountRepositories(private val db: AppDatabase, val ownerId: String, priv
     private val dao = db.accountDao()
     init { require(ownerId.isNotBlank()) }
     val browseHistory: BrowseHistoryRepository = object : BrowseHistoryRepository {
-        override fun observe() = combine(dao.observeBrowseRecords(ownerId), dao.observeBrowsePending(ownerId)) { records, pending ->
-            (records.map { it.recordId to it.payload } + pending.map { it.recordId to it.payload })
-                .filter { it.second != null }.groupBy({ it.first }, {
-                    accountJson.decodeFromString<BrowseHistoryPayload>(checkNotNull(it.second)).lastViewedAtEpochMillis
-                }).mapValues { it.value.max() }
+        override fun observe() = observeHistory(BROWSE_HISTORY_KIND).map { rows ->
+            rows.mapValues { (_, payloads) -> payloads.maxOf {
+                accountJson.decodeFromString<BrowseHistoryPayload>(it).lastViewedAtEpochMillis
+            } }
         }.distinctUntilChanged()
 
-        override suspend fun record(recipeId: String, visitId: String, viewedAt: Long) {
-            require(recipeId.isNotBlank() && recipeId.length <= 1024 && visitId.isNotBlank())
-            val payload = accountJson.encodeToString(BrowseHistoryPayload(viewedAt))
-            val operationId = UUID.nameUUIDFromBytes("browse:$visitId:$recipeId".toByteArray(Charsets.UTF_8)).toString()
-            db.withTransaction {
-                if (dao.operation(ownerId, operationId) == null)
-                    dao.enqueue(PendingOperation(ownerId = ownerId, operationId = operationId,
-                        kind = BROWSE_HISTORY_KIND, recordId = recipeId, payload = payload))
-            }
-            changed()
+        override suspend fun record(recipeId: String, visitId: String, viewedAt: Long) =
+            enqueueHistory(BROWSE_HISTORY_KIND, recipeId, visitId, "browse", accountJson.encodeToString(BrowseHistoryPayload(viewedAt)))
+
+        override fun observeCooking() = observeHistory(COOKING_HISTORY_KIND).map { rows ->
+            rows.mapValues { (_, payloads) -> payloads.fold(CookingHistory()) { history, payload ->
+                history.mergedWith(accountJson.decodeFromString<CookingHistory>(payload))
+            } }
+        }.distinctUntilChanged()
+
+        override suspend fun recordCooking(recipeId: String, sessionId: String, stage: RecipeHistoryStage, occurredAt: Long) =
+            enqueueHistory(COOKING_HISTORY_KIND, recipeId, sessionId, "cooking:${stage.name}",
+                accountJson.encodeToString(CookingHistory.record(stage, occurredAt)))
+    }
+    private fun observeHistory(kind: String) = dao.observeHistoryValues(ownerId, kind).map { rows ->
+        rows.mapNotNull { row -> row.payload?.let { row.recordId to it } }.groupBy({ it.first }, { it.second })
+    }
+
+    private suspend fun enqueueHistory(kind: String, recipeId: String, visitId: String, action: String, payload: String) {
+        require(recipeId.isNotBlank() && recipeId.length <= 1024 && visitId.isNotBlank())
+        val operationId = UUID.nameUUIDFromBytes("$action:$visitId:$recipeId".toByteArray(Charsets.UTF_8)).toString()
+        db.withTransaction {
+            if (dao.operation(ownerId, operationId) == null)
+                dao.enqueue(PendingOperation(ownerId = ownerId, operationId = operationId,
+                    kind = kind, recordId = recipeId, payload = payload))
         }
+        changed()
     }
     private fun List<AccountRecord>.live(kind: String) = filter { it.kind == kind && it.payload != null }
     private suspend fun write(kind: String, id: String, payload: String?, insertOnly: Boolean = false) {
         dao.enqueue(PendingOperation(ownerId = ownerId, kind = kind, recordId = id, payload = payload, insertOnly = insertOnly))
+    }
+    val searchPersonalization: SearchPersonalizationRepository = object : SearchPersonalizationRepository {
+        override fun observeTemplates() = dao.observe(ownerId).map { rows ->
+            rows.live(SEARCH_TEMPLATE_KIND).map { accountJson.decodeFromString<SavedIngredientSearch>(checkNotNull(it.payload)) }
+                .sortedWith(compareBy<SavedIngredientSearch> { it.name }.thenBy { it.id })
+        }.distinctUntilChanged()
+
+        override fun observeFeedback() = dao.observe(ownerId).map { rows ->
+            rows.live(RECIPE_FEEDBACK_KIND).filter {
+                accountJson.decodeFromString<RecipeFeedbackPayload>(checkNotNull(it.payload)).lessRecommended
+            }.map { it.recordId }.toSet()
+        }.distinctUntilChanged()
+
+        override suspend fun saveTemplate(template: SavedIngredientSearch, create: Boolean) {
+            db.withTransaction {
+                val current = dao.visible(ownerId).find { it.kind == SEARCH_TEMPLATE_KIND && it.recordId == template.id }
+                check(if (create) current == null else current?.payload != null)
+                write(SEARCH_TEMPLATE_KIND, template.id, accountJson.encodeToString(template), insertOnly = create)
+            }
+            changed()
+        }
+
+        override suspend fun deleteTemplate(id: String) {
+            db.withTransaction {
+                if (dao.visible(ownerId).live(SEARCH_TEMPLATE_KIND).any { it.recordId == id })
+                    write(SEARCH_TEMPLATE_KIND, id, null)
+            }
+            changed()
+        }
+
+        override suspend fun setLessRecommended(recipeId: String, value: Boolean) {
+            require(recipeId.isNotBlank() && recipeId.length <= 1024)
+            db.withTransaction {
+                write(RECIPE_FEEDBACK_KIND, recipeId, accountJson.encodeToString(RecipeFeedbackPayload(value)))
+            }
+            changed()
+        }
     }
     private fun AccountRecord.saved(): SavedRecipe {
         val data = accountJson.decodeFromString<FavoritePayload>(checkNotNull(payload))

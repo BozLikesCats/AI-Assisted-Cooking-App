@@ -28,7 +28,7 @@ class CookingTimerTest {
         checkNotNull(beginSubmission())
     }
     private fun cooking(client: AiGatewayClient = FixedAiGatewayClient(), now: () -> Long = { dispatcher.scheduler.currentTime }) =
-        CookingViewModel(client, now).also { models += it; it.acceptPreview(preview()) }
+        CookingViewModel(client, nowMillis = now).also { models += it; it.acceptPreview(preview()) }
     private fun start(vm: CookingViewModel) { vm.onEvent(CookingEvent.StartTimer); vm.onEvent(CookingEvent.Confirm) }
     private fun reminders(vm: CookingViewModel) = vm.state.value.messages.count { it.label == "TIMER" }
 

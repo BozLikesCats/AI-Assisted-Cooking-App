@@ -73,9 +73,9 @@ class AccountAiLoopbackTest {
             savePreferences(runtime, UserPreferences(time = "10–30 min", cuisines = setOf("Italian")))
             openDiscovery()
             compose.onNodeWithTag("ingredient-description")
-                .performTextInput("I have tomatoes and garlic. Italian, within twenty minutes.")
+                .performTextInput("I have tomatoes and garlic. Italian, within twenty minutes. Use garlic first, without onion.")
             assertEquals(0, discoveryCalls.get())
-            confirmDiscovery()
+            confirmDiscovery(checkIngredientConditions = true)
             assertEquals(1, discoveryCalls.get())
             awaitText("ingredient-discovery-list", "At most 20 min")
             completeDiscovery("demo-mushroom-pasta", "demo-tomato-soup")
@@ -90,6 +90,9 @@ class AccountAiLoopbackTest {
             compose.onNodeWithTag("nav-whatcanicook").performClick()
             compose.onNodeWithTag("ingredient-search-conditions").assertDoesNotExist()
             compose.onNodeWithTag("nav-recipes").performClick()
+            compose.waitUntil(15_000) {
+                runCatching { scroll("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")) }.isSuccess
+            }
             compose.openRecipeDetails("recipe-card-demo-tomato-soup")
             openPreparation()
             generatePreparation("Set out a pan for prep", prepCalls, 0)
@@ -262,10 +265,17 @@ class AccountAiLoopbackTest {
         scroll("ingredient-discovery-list", hasTestTag("ingredient-description"))
     }
 
-    private fun confirmDiscovery() {
+    private fun confirmDiscovery(checkIngredientConditions: Boolean = false) {
         scroll("ingredient-discovery-list", hasTestTag("extract-ingredients"))
         compose.onNodeWithTag("extract-ingredients").performClick()
         awaitText("ingredient-discovery-list", "Confirm and find recipes")
+        if (checkIngredientConditions) {
+            scroll("ingredient-discovery-list", hasTestTag("priority-ingredient-garlic"))
+            compose.onNodeWithTag("priority-ingredient-garlic").assertIsSelected()
+            scroll("ingredient-discovery-list", hasTestTag("excluded-ingredient-onion"))
+            compose.onNodeWithTag("excluded-ingredient-onion").assertIsDisplayed()
+            scroll("ingredient-discovery-list", hasTestTag("confirm-candidates"))
+        }
         compose.onNodeWithTag("confirm-candidates").performClick()
     }
 
@@ -353,7 +363,7 @@ class AccountAiLoopbackTest {
             val uiError = compose.onAllNodesWithTag("ai-error").fetchSemanticsNodes().firstOrNull()?.config
             throw AssertionError("$screen did not show $text. Transport: $transportFailure. UI: $uiError", error)
         }
-        compose.onNode(answer).assertIsDisplayed()
+        compose.onNode(answer and hasAnyAncestor(hasTestTag(screen))).assertIsDisplayed()
     }
 
     private fun assertFirstStep() {

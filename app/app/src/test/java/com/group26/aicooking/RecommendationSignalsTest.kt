@@ -13,11 +13,15 @@ class RecommendationSignalsTest {
     private fun match(id: String, missing: List<String> = listOf("salt")) = MissingIngredientMatch(
         RecipePreview(id, id), missing, 2, 2 + missing.size, listOf("tomato", "egg"))
 
-    @Test fun ingredientEvidencePrecedesSavedAndRecentlyViewedRecipes() {
-        val rows = listOf(match("none"), match("older"), match("viewed"), match("saved"), match("available", emptyList()))
-        assertEquals(listOf("available", "saved", "viewed", "older", "none"),
+    @Test fun savedAndRecentlyViewedRecipesPrecedeIngredientEvidence() {
+        val rows = listOf(match("none"), match("older"), match("viewed", listOf("salt", "oil")),
+            match("saved", listOf("salt", "oil", "pepper")), match("available", emptyList()))
+        val expected = listOf("saved", "viewed", "older", "available", "none")
+        assertEquals(expected,
             rows.sortedWith(ingredientMatchOrderFor(emptySet(), signals)).map { it.recipe.id })
-        assertTrue(ingredientMatchPriority(emptySet(), signals).compare(match("saved"), match("viewed")) < 0)
+        val knownMatches = rows.filterNot { it.recipe.id == "saved" }.associateBy { it.recipe.id }
+        assertEquals(expected, rows.map { it.recipe }
+            .sortedWith(unverifiedIngredientOrder(knownMatches, emptySet(), signals)).map { it.id })
         assertEquals(0, ingredientMatchPriority(emptySet(), signals).compare(match("one"), match("two")))
     }
 
@@ -27,5 +31,24 @@ class RecommendationSignalsTest {
         assertEquals("saved", selectStartupRecipe(recipes, LocalTime.NOON, Random(1), signals)?.id)
         assertEquals("viewed", selectStartupRecipe(recipes.take(2), LocalTime.NOON, Random(1), signals)?.id)
         assertEquals("breakfast", selectStartupRecipe(recipes + recipe("breakfast", "Breakfast"), LocalTime.of(8, 0), Random(1), signals)?.id)
+        val feedback = signals.copy(lessRecommendedIds = setOf("saved", "breakfast"))
+        assertEquals("viewed", selectStartupRecipe(recipes, LocalTime.NOON, Random(1), feedback)?.id)
+        assertEquals("breakfast", selectStartupRecipe(recipes + recipe("breakfast", "Breakfast"),
+            LocalTime.of(8, 0), Random(1), feedback)?.id)
+    }
+
+    @Test fun historyRanksHighestStageBeforeRecencyWithinEachStage() {
+        val history = RecommendationSignals(
+            favoriteIds = setOf("saved"),
+            lastViewed = mapOf("viewed" to 900, "completed-old" to 950),
+            cookingHistory = mapOf(
+                "completed-old" to CookingHistory(lastStartedAt = 800, lastCompletedAt = 100),
+                "completed-new" to CookingHistory(lastCompletedAt = 200),
+                "started" to CookingHistory(lastStartedAt = 500),
+            ),
+        )
+        assertEquals(RecipeHistoryStage.COMPLETED, history.historyStage("completed-old"))
+        assertEquals(listOf("saved", "completed-new", "completed-old", "started", "viewed", "none"),
+            listOf("none", "viewed", "completed-old", "completed-new", "started", "saved").sortedWith(history.order))
     }
 }

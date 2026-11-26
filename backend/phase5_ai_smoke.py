@@ -24,7 +24,7 @@ import uvicorn
 
 from model_api import (AI_PATH, DISCOVERY_PATH, MODEL, PREPARATION_PATH, RECIPE_STEPS_PATH,
                        InvalidResponseReason, ModelSettings)
-from offline_ai_smoke import organized_fixture
+from offline_ai_smoke import discovery_fixture_schema, organized_fixture
 from service import AI_STATUS_PATH, Settings, create_app
 from test_model_api import provider_completion
 
@@ -137,6 +137,8 @@ async def preflight_provider(request, *, recipe_delay=0, bilingual=False):
     payload = json.loads(body["messages"][1]["content"])
     if payload.get("question") == QUESTION and "350° F" in payload.get("currentInstruction", ""):
         answer = {"message": "Preheat the oven to 350°F and use a 9×13-inch baking pan.", "proposedAction": None}
+        if '"memoryQuotes"' in body["messages"][0]["content"]:
+            answer["memoryQuotes"] = []
         if bilingual:
             answer["messageZh"] = "将烤箱预热至 350°F，使用 9×13 英寸的烤盘。"
         return httpx.Response(200, json=provider_completion(answer))
@@ -151,11 +153,13 @@ async def preflight_provider(request, *, recipe_delay=0, bilingual=False):
         return httpx.Response(200, json=provider_completion({"tasks": [task]}))
     if payload == {"description": DESCRIPTION}:
         quote = "I have garlic and onions"
-        return httpx.Response(200, json=provider_completion({
+        draft = {
             "ingredients": [{"name": name, "quote": quote} for name in ("garlic", "onions")],
             "timeLimit": {"minutes": 60, "inclusive": True, "quote": "within 60 minutes"},
             "cuisine": {"name": "Italian", "quote": "Italian"}, "unapplied": [],
-        }))
+        }
+        return httpx.Response(200, json=provider_completion(
+            discovery_fixture_schema(draft, body["messages"][0]["content"])))
     if payload.get("title") == "Rigatoni with fennel sausage sauce" and "paragraphs" in payload:
         if recipe_delay:
             await asyncio.sleep(recipe_delay)

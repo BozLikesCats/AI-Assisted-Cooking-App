@@ -10,7 +10,7 @@ import uvicorn
 
 from model_api import ModelSettings
 from service import Settings, create_app
-from test_model_api import completion, organized_step, provider_completion
+from test_model_api import organized_step, provider_completion
 
 EMAILS = ("alice@example.com", "bob@example.com", "steps-alice@example.com", "steps-bob@example.com")
 PASSWORD = "phase one fixture"
@@ -36,6 +36,15 @@ def organized_fixture(payload):
     return httpx.Response(200, json=provider_completion({"steps": steps, "checks": ["Compare the draft with the full source."]}))
 
 
+def discovery_fixture_schema(draft, prompt, priority=(), exclusions=()):
+    if '"flavors"' in prompt:
+        draft["flavors"] = []
+    if '"priorityIngredients"' in prompt:
+        draft["priorityIngredients"] = list(priority)
+        draft["excludedIngredients"] = list(exclusions)
+    return draft
+
+
 def start(port):
     def provider(request):
         if (str(request.url) != endpoint or request.headers.get("Authorization") != "Bearer offline-fixture"
@@ -43,11 +52,15 @@ def start(port):
             return httpx.Response(400)
         body = json.loads(request.content)
         payload = json.loads(body["messages"][1]["content"])
-        if body["max_tokens"] == 1024:
-            return httpx.Response(200, json=completion(f"Offline model: {payload['currentInstruction']}"))
-        if body["max_tokens"] == 2048:
+        if "question" in payload:
+            answer = {"message": f"Offline model: {payload['currentInstruction']}", "proposedAction": None}
+            if '"memoryQuotes"' in body["messages"][0]["content"]:
+                answer["memoryQuotes"] = []
+            return httpx.Response(200, json=provider_completion(answer))
+        if "description" in payload:
             text = "I have tomatoes and garlic. Italian, within twenty minutes."
-            if payload == {"description": text}:
+            with_conditions = text + " Use garlic first, without onion."
+            if payload in ({"description": text}, {"description": with_conditions}):
                 draft = {"ingredients": [{"name": "tomatoes", "quote": "I have tomatoes"},
                                          {"name": "garlic", "quote": "and garlic"}],
                          "timeLimit": {"minutes": 20, "inclusive": True, "quote": "within twenty minutes"},
@@ -57,7 +70,12 @@ def start(port):
                          "timeLimit": None, "cuisine": None, "unapplied": []}
             else:
                 return httpx.Response(400)
-            return httpx.Response(200, json=provider_completion(draft))
+            priority, exclusions = (), ()
+            if payload == {"description": with_conditions}:
+                priority = ({"name": "garlic", "quote": "Use garlic first"},)
+                exclusions = ({"name": "onion", "quote": "without onion"},)
+            return httpx.Response(200, json=provider_completion(
+                discovery_fixture_schema(draft, body["messages"][0]["content"], priority, exclusions)))
         if body["max_tokens"] != 4096:
             return httpx.Response(400)
         if "paragraphs" in payload:

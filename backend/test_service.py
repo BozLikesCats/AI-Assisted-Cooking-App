@@ -64,12 +64,43 @@ class AccountServiceTest(unittest.TestCase):
         self.assertEqual([initial], changes)
         other = self.register("other@example.com")
         self.assertEqual([], self.client.get("/v1/sync/pull", headers=self.auth(other), params={"syncVersion": 4}).json()["changes"])
-        self.assertEqual(4, self.client.get("/health").json()["maxSyncVersion"])
+        self.assertEqual(6, self.client.get("/health").json()["maxSyncVersion"])
         future = self.push(user, browse(self.now * 1000 + 100000)).json()["acknowledged"][0]["record"]
         self.assertEqual(self.now * 1000, future["payload"]["lastViewedAtEpochMillis"])
         for invalid in (None, True, -1, 0, "1000"):
             op = browse(invalid)
             self.assertEqual(422, self.push(user, op).status_code)
+
+    def test_templates_and_recommendation_feedback_sync_between_devices(self):
+        first = self.register()
+        second = self.client.post("/v1/auth/login", json={"email": "cook@example.com", "password": PASSWORD}).json()
+        other = self.register("other@example.com")
+
+        def operation(kind, record_id, payload):
+            return {"operationId": str(uuid.uuid4()), "kind": kind, "recordId": record_id, "payload": payload}
+
+        def pull(user, version):
+            return self.client.get("/v1/sync/pull", headers=self.auth(user),
+                                   params={"syncVersion": version}).json()["changes"]
+
+        template_kind = "ingredient_search_template"
+        feedback_kind = "recipe_recommendation_feedback"
+        template = {"id": "weekday", "name": "工作日晚饭", "minutes": 30, "inclusive": False,
+                    "cuisine": "Italian", "flavors": ["Spicy"], "excludedIngredients": ["香菜"]}
+        result = self.push(first, operation(template_kind, "weekday", template),
+                           operation(feedback_kind, "recipe-1", {"lessRecommended": True}))
+        self.assertEqual(200, result.status_code, result.text)
+        self.assertEqual([template, {"lessRecommended": True}], [row["payload"] for row in pull(second, 6)])
+        self.assertEqual([], pull(second, 5))
+        self.assertEqual([], pull(other, 6))
+        self.assertEqual(200, self.push(second, operation(feedback_kind, "recipe-1", {"lessRecommended": False}),
+                                       operation(template_kind, "weekday", None)).status_code)
+        stale_edit = self.push(first, operation(template_kind, "weekday", template | {"name": "旧设备的编辑"}))
+        self.assertEqual(200, stale_edit.status_code, stale_edit.text)
+        self.assertIsNone(stale_edit.json()["acknowledged"][0]["record"]["payload"])
+        self.assertEqual([{"lessRecommended": False}, None], [row["payload"] for row in pull(first, 6)][-2:])
+        invalid = self.push(first, operation(template_kind, "weekday", template | {"priorityIngredients": ["番茄"]}))
+        self.assertEqual(422, invalid.status_code)
 
     def test_registration_login_normalization_and_secret_storage(self):
         user = self.register("Cook@Example.com")

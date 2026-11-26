@@ -43,6 +43,8 @@ import com.group26.aicooking.ui.startup.StartupRecommendationStatus
 
 @Composable
 internal fun PreferenceIssue.description(): String {
+    if (condition == "Excluded ingredients" && kind == PreferenceIssueKind.MISSING_INGREDIENTS)
+        return stringResource(R.string.ingredients_exclusion_unverified, ingredients.map { catalogLabel(it) }.joinToString())
     val status = when (kind) {
         PreferenceIssueKind.UNKNOWN_TIME -> stringResource(R.string.browse_issue_unknown_time)
         PreferenceIssueKind.TIME_RANGE_OVERLAP -> stringResource(R.string.language_time_overlap)

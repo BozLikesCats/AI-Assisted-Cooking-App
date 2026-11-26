@@ -24,6 +24,7 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
         preferences: UserPreferences,
         knownDetails: Map<String, Recipe?> = emptyMap(),
         lastAllowedMinute: Int? = null,
+        excludedIngredients: Set<String> = emptySet(),
     ): MissingIngredientSearchResult {
         val available = availableIngredients.map(::normalizeIngredientName).filter(String::isNotEmpty).distinct()
         require(available.isNotEmpty() && available.size <= 12) { "Choose 1–12 ingredients." }
@@ -38,6 +39,12 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
             val recipe = checked.details[preview.id]
             val match = recipe?.let { ingredientMatch(preview, it, available) }
             val issues = checked.unverifiedReasons[preview.id].orEmpty().toMutableList()
+            if (excludedIngredients.isNotEmpty()) {
+                val status = checkRecipeDetails(recipe, excludedIngredients, requireIngredients = true)
+                if (status == RecipeDetailStatus.EXCLUDED) { excluded++; continue }
+                if (status == RecipeDetailStatus.UNVERIFIED || recipe?.ingredients?.any { it.name.isBlank() } == true)
+                    issues += PreferenceIssue("Excluded ingredients", PreferenceIssueKind.MISSING_INGREDIENTS, excludedIngredients.sorted())
+            }
             when {
                 match != null && match.matchedIngredientCount == 0 -> { excluded++; continue }
                 recipe == null -> issues += PreferenceIssue("Available ingredients", PreferenceIssueKind.MISSING_DETAIL)
@@ -114,22 +121,30 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
 
 val ingredientMatchOrder: Comparator<MissingIngredientMatch> = ingredientMatchOrderFor(emptySet())
 
-fun ingredientMatchPriority(flavors: Set<String>, signals: RecommendationSignals): Comparator<MissingIngredientMatch> = compareBy<MissingIngredientMatch> { it.missingIngredientCount }
-    .thenByDescending { it.matchedIngredientCount }
-    .thenByDescending { it.recipe.support.matchedFlavors(flavors).isNotEmpty() }
-    .thenComparator { left, right -> signals.order.compare(left.recipe.id, right.recipe.id) }
+fun MissingIngredientMatch.priorityMatches(priorities: Set<String>): List<String> =
+    priorities.filter { priority -> availableIngredients.any { IngredientNameMatcher.matches(it, priority) } }
 
-fun ingredientMatchOrderFor(flavors: Set<String>, signals: RecommendationSignals = RecommendationSignals()): Comparator<MissingIngredientMatch> =
-    ingredientMatchPriority(flavors, signals).thenBy { it.recipe.title.lowercase(Locale.ROOT) }.thenBy { it.recipe.id }
+fun ingredientMatchPriority(flavors: Set<String>, signals: RecommendationSignals, priorities: Set<String> = emptySet()): Comparator<MissingIngredientMatch> =
+    compareBy<MissingIngredientMatch, String>(signals.feedbackOrder) { it.recipe.id }
+        .thenByDescending { it.priorityMatches(priorities).size }
+        .thenBy(signals.order) { it.recipe.id }
+        .thenBy { it.missingIngredientCount }
+        .thenByDescending { it.matchedIngredientCount }
+        .thenByDescending { it.recipe.support.matchedFlavors(flavors).isNotEmpty() }
 
-fun unverifiedIngredientPriority(matches: Map<String, MissingIngredientMatch>, flavors: Set<String>, signals: RecommendationSignals): Comparator<RecipePreview> =
-    compareBy<RecipePreview> { matches[it.id]?.missingIngredientCount ?: Int.MAX_VALUE }
+fun ingredientMatchOrderFor(flavors: Set<String>, signals: RecommendationSignals = RecommendationSignals(), priorities: Set<String> = emptySet()): Comparator<MissingIngredientMatch> =
+    ingredientMatchPriority(flavors, signals, priorities).thenBy { it.recipe.title.lowercase(Locale.ROOT) }.thenBy { it.recipe.id }
+
+fun unverifiedIngredientPriority(matches: Map<String, MissingIngredientMatch>, flavors: Set<String>, signals: RecommendationSignals, priorities: Set<String> = emptySet()): Comparator<RecipePreview> =
+    compareBy<RecipePreview, String>(signals.feedbackOrder) { it.id }
+        .thenByDescending { matches[it.id]?.priorityMatches(priorities)?.size ?: 0 }
+        .thenBy(signals.order) { it.id }
+        .thenBy { matches[it.id]?.missingIngredientCount ?: Int.MAX_VALUE }
         .thenByDescending { matches[it.id]?.matchedIngredientCount ?: 0 }
         .thenByDescending { it.support.matchedFlavors(flavors).isNotEmpty() }
-        .thenComparator { left, right -> signals.order.compare(left.id, right.id) }
 
-fun unverifiedIngredientOrder(matches: Map<String, MissingIngredientMatch>, flavors: Set<String>, signals: RecommendationSignals = RecommendationSignals()): Comparator<RecipePreview> =
-    unverifiedIngredientPriority(matches, flavors, signals).thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.id }
+fun unverifiedIngredientOrder(matches: Map<String, MissingIngredientMatch>, flavors: Set<String>, signals: RecommendationSignals = RecommendationSignals(), priorities: Set<String> = emptySet()): Comparator<RecipePreview> =
+    unverifiedIngredientPriority(matches, flavors, signals, priorities).thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.id }
 
 private fun ingredientMatch(preview: RecipePreview, recipe: Recipe, available: List<String>): MissingIngredientMatch? {
     val names = recipe.ingredients.map { it.name.trim().replace(Regex("\\s+"), " ") }
