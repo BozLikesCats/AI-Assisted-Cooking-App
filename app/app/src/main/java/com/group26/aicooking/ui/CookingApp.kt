@@ -56,6 +56,7 @@ import com.group26.aicooking.ui.personal.*
 import com.group26.aicooking.ui.planner.*
 import com.group26.aicooking.domain.model.shoppingEntries
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,6 +152,11 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     val nav = rememberNavController()
     // Main-flow instances share the supplied account scope, outside navigation entries.
     val context = LocalContext.current.applicationContext
+    val personalization: PersonalizationViewModel = viewModel(factory = viewModelFactory {
+        initializer { PersonalizationViewModel(dependencies.createFavoriteRepository(context),
+            dependencies.createBrowseHistoryRepository(context)) }
+    })
+    val personalizationState by personalization.state.collectAsStateWithLifecycle()
     val startup: StartupRecommendationViewModel = viewModel(factory = viewModelFactory {
         initializer { StartupRecommendationViewModel(dependencies.recipes,
             dependencies.startupRecommendationEnabled, dependencies.localTimeProvider) }
@@ -165,8 +171,9 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         return
     }
     val startupState by startup.state.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(startup, preferenceState.saved) {
-        startup.load(preferenceState.saved)
+    LifecycleResumeEffect(startup, preferenceState.saved, personalizationState) {
+        if (personalizationState.ready && !personalizationState.failed)
+            startup.load(preferenceState.saved, personalizationState.signals)
         onPauseOrDispose { }
     }
     val recipes: RecipeViewModel = viewModel(factory = viewModelFactory {
@@ -175,6 +182,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     val ingredients: IngredientsViewModel = viewModel(factory = viewModelFactory {
         initializer { IngredientsViewModel(dependencies.ai, dependencies.recipes, preferenceState.saved) }
     })
+    LaunchedEffect(personalizationState.signals) { ingredients.onRecommendationSignals(personalizationState.signals) }
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory { initializer { CookingViewModel(dependencies.ai) } })
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
     val preparation: PreparationChecklistViewModel = viewModel(factory = viewModelFactory {
@@ -204,6 +212,15 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         }
     }
     val snackbar = remember { SnackbarHostState() }
+    val messageScope = rememberCoroutineScope()
+    val flavorsSavedMessage = stringResource(R.string.ingredients_flavors_saved)
+    val flavorsSaveFailedMessage = stringResource(R.string.ingredients_flavors_save_failed)
+    val personalizationError = stringResource(R.string.recommendation_data_failed)
+    val personalizationRetry = stringResource(R.string.preferences_try_again)
+    LaunchedEffect(personalizationState.failed) {
+        if (personalizationState.failed && snackbar.showSnackbar(personalizationError, personalizationRetry) == SnackbarResult.ActionPerformed)
+            personalization.retry()
+    }
     LaunchedEffect(favoriteState.message?.id) {
         favoriteState.message?.let { message ->
             val result = snackbar.showSnackbar(message.text, message.actionLabel, withDismissAction = true,
@@ -306,7 +323,11 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 val activeCooking = cookingState.takeUnless { it.completed }
                 RecipeScreen(recipeState, recipes::onEvent,
                     recommendation = startupState, onDismissRecommendation = { startup.dismiss() },
-                    onRecommend = { startup.recommendAnother(preferences.state.value.saved) },
+                    onRecommend = {
+                        if (personalizationState.ready && !personalizationState.failed)
+                            startup.recommendAnother(preferences.state.value.saved, personalizationState.signals)
+                        else personalization.retry()
+                    },
                     allowStartupRecommendationSheet = !launching && destination == entry,
                     cookingRecipe = activeCooking?.recipe,
                     onResume = activeCooking?.previewId?.let { id -> { navigate("cooking/$id") } },
@@ -332,6 +353,12 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 WhatCanICookScreen(ingredientState, ingredients::onEvent,
                     aiTask = ingredientAi, onCancelAi = ingredients::cancelAi, onRetryAi = ingredients::retryAi,
                     onDismissDiscovery = ingredients::dismissDiscovery,
+                    canSaveFlavors = preferenceState.canEdit,
+                    onSaveFlavors = { selected ->
+                        preferences.saveSearchFlavors(selected) { saved ->
+                            messageScope.launch { snackbar.showSnackbar(if (saved) flavorsSavedMessage else flavorsSaveFailedMessage) }
+                        }
+                    },
                     voiceControls = { VoiceControls(dependencies, { "ingredients-${ingredients.state.value.inputRevision}" },
                         { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true) },
                     onPreferences = { navigate("preferences") },
@@ -363,6 +390,8 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 val id = entry.arguments?.getString("id").orEmpty()
                 val value = personalState.recipes.find { it.id == id }
                 AppPage("personal/detail", back, ::navigate) {
+                    RecordRecipeBrowse(personalization, entry.id,
+                        value?.id?.takeUnless { personalState.loading }, destination == entry)
                     when {
                         personalState.loading -> LoadingState(stringResource(R.string.personal_loading))
                         value == null -> ScreenList("personal-missing") {
@@ -419,7 +448,8 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 fun loadDetail(retry: Boolean = false) {
                     if (fromSaved) favorites.loadDetail(recipeId, backStack.id, retry)
                     else recipes.loadDetail(recipeId, retry,
-                        if (fromIngredients) ingredients.assessedDetail(recipeId) ?: AssessedRecipeDetail(null, emptyList()) else null)
+                        if (fromIngredients) ingredients.assessedDetail(recipeId) ?: AssessedRecipeDetail(null, emptyList()) else null,
+                        visitId = backStack.id)
                 }
                 LaunchedEffect(backStack.id, recipeId, fromIngredients, fromSaved) { loadDetail() }
                 AiPageOperations(review::enterPage)
@@ -434,6 +464,9 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     }
                 }) {
                  var showOrganization by rememberSaveable(eligibleSource?.key) { mutableStateOf(false) }
+                RecordRecipeBrowse(personalization, backStack.id,
+                    input?.recipe?.id?.takeIf { detail.status == ContentStatus.READY && detail.visitId == backStack.id },
+                    destination == backStack)
                 if (fromSaved && detail?.status == ContentStatus.ERROR) {
                     ScreenList("saved-detail-error") {
                         item { ErrorState(detail.errorMessage ?: "Saved recipe could not be opened",
@@ -443,7 +476,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 } else RecipeDetailScreen(input?.recipe, detail == null || detail.status == ContentStatus.LOADING, source = input?.reviewSource(),
                     loadFailed = detail?.status == ContentStatus.ERROR, onRetry = { loadDetail(retry = true) },
                     preferenceIssues = detail?.preferenceIssues.orEmpty(),
-                    selectedFlavors = preferenceState.saved.flavors,
+                    selectedFlavors = if (fromIngredients) ingredientState.rankingFlavors else preferenceState.saved.flavors,
                     shoppingControls = { recipe ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SecondaryAction(stringResource(R.string.personal_add_shopping), { shopping.add(shoppingEntries(recipe)) },

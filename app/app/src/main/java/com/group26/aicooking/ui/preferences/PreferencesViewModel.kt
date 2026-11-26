@@ -116,6 +116,32 @@ class PreferencesViewModel(private val repository: UserPreferencesRepository) : 
         }
     }
 
+    fun saveSearchFlavors(flavors: Set<String>, onResult: (Boolean) -> Unit) {
+        if (!state.value.canEdit || flavors.isEmpty() || !PreferenceOptions.flavors.containsAll(flavors)) {
+            onResult(false)
+            return
+        }
+        val selected = flavors.toSet()
+        val keepDraft = state.value.hasChanges
+        mutableState.update { it.copy(isSaving = true, saveError = null) }
+        viewModelScope.launch {
+            val succeeded = try {
+                val target = repository.get().copy(flavors = selected)
+                repository.save(target)
+                mutableState.update { it.copy(saved = target,
+                    draft = if (keepDraft) it.draft.copy(flavors = selected) else target.toPreferenceValues(), isSaving = false) }
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableState.update { it.copy(isSaving = false,
+                    saveError = "Preferences could not be saved. Your selections are kept. Try saving again.") }
+                false
+            }
+            onResult(succeeded)
+        }
+    }
+
     fun onEvent(event: PreferencesEvent) {
         if (event == PreferencesEvent.RetryLoad) { load(); return }
         if (!state.value.canEdit) return

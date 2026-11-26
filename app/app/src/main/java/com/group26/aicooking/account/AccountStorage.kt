@@ -15,6 +15,11 @@ import java.util.UUID
 
 internal val accountJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 internal const val MEAL_PLAN_KIND = "meal_plan_slot"
+internal const val BROWSE_HISTORY_KIND = "recipe_browse_history"
+
+@Serializable internal data class BrowseHistoryPayload(val lastViewedAtEpochMillis: Long) {
+    init { require(lastViewedAtEpochMillis in 1..253402300799999L) }
+}
 
 @Entity(tableName = "account_records", primaryKeys = ["ownerId", "kind", "recordId"])
 data class AccountRecord(val ownerId: String, val kind: String, val recordId: String, val payload: String?, val version: Long)
@@ -41,6 +46,16 @@ private const val VISIBLE_RECORDS = """
 
 @Dao
 interface AccountDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM account_outbox WHERE ownerId=:owner AND kind='recipe_browse_history')")
+    suspend fun hasBrowsePending(owner: String): Boolean
+    @Query("SELECT * FROM account_records WHERE ownerId=:owner AND kind='recipe_browse_history'")
+    fun observeBrowseRecords(owner: String): Flow<List<AccountRecord>>
+    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND kind='recipe_browse_history'")
+    fun observeBrowsePending(owner: String): Flow<List<PendingOperation>>
+    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND operationId=:id")
+    suspend fun operation(owner: String, id: String): PendingOperation?
+    @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND blockedReason IS NULL AND (:includeHistory OR kind<>'recipe_browse_history') ORDER BY sequence LIMIT 100")
+    suspend fun sendable(owner: String, includeHistory: Boolean): List<PendingOperation>
     @Query(VISIBLE_RECORDS) fun observe(owner: String): Flow<List<AccountRecord>>
     @Query(VISIBLE_RECORDS) suspend fun visible(owner: String): List<AccountRecord>
     @Query("SELECT * FROM account_outbox WHERE ownerId=:owner AND blockedReason IS NULL ORDER BY sequence LIMIT 100") suspend fun pending(owner: String): List<PendingOperation>
@@ -78,6 +93,26 @@ data class LegacySummary(val favorites: Int, val shopping: Int, val preferences:
 class AccountRepositories(private val db: AppDatabase, val ownerId: String, private val changed: () -> Unit = {}) {
     private val dao = db.accountDao()
     init { require(ownerId.isNotBlank()) }
+    val browseHistory: BrowseHistoryRepository = object : BrowseHistoryRepository {
+        override fun observe() = combine(dao.observeBrowseRecords(ownerId), dao.observeBrowsePending(ownerId)) { records, pending ->
+            (records.map { it.recordId to it.payload } + pending.map { it.recordId to it.payload })
+                .filter { it.second != null }.groupBy({ it.first }, {
+                    accountJson.decodeFromString<BrowseHistoryPayload>(checkNotNull(it.second)).lastViewedAtEpochMillis
+                }).mapValues { it.value.max() }
+        }.distinctUntilChanged()
+
+        override suspend fun record(recipeId: String, visitId: String, viewedAt: Long) {
+            require(recipeId.isNotBlank() && recipeId.length <= 1024 && visitId.isNotBlank())
+            val payload = accountJson.encodeToString(BrowseHistoryPayload(viewedAt))
+            val operationId = UUID.nameUUIDFromBytes("browse:$visitId:$recipeId".toByteArray(Charsets.UTF_8)).toString()
+            db.withTransaction {
+                if (dao.operation(ownerId, operationId) == null)
+                    dao.enqueue(PendingOperation(ownerId = ownerId, operationId = operationId,
+                        kind = BROWSE_HISTORY_KIND, recordId = recipeId, payload = payload))
+            }
+            changed()
+        }
+    }
     private fun List<AccountRecord>.live(kind: String) = filter { it.kind == kind && it.payload != null }
     private suspend fun write(kind: String, id: String, payload: String?, insertOnly: Boolean = false) {
         dao.enqueue(PendingOperation(ownerId = ownerId, kind = kind, recordId = id, payload = payload, insertOnly = insertOnly))

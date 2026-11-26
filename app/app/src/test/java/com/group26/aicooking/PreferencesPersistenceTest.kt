@@ -38,6 +38,36 @@ class PreferencesPersistenceTest {
     private fun model(store: Store) = PreferencesViewModel(store).also(models::add)
     @After fun cleanup() { models.forEach { it.viewModelScope.cancel() } }
 
+    @Test fun explicitSearchTasteSaveMergesOnlyTastesAndKeepsTheEditorDraft() = runTest {
+        val base = UserPreferences(time = "10–30 min", flavors = setOf("Sweet"), cuisines = setOf("Italian"),
+            excludedIngredients = listOf("peanut"))
+        val store = Store()
+        store.memory.save(base)
+        val vm = model(store)
+        vm.onEvent(PreferencesEvent.SelectTime("Under 10 min"))
+        var saved = false
+        vm.saveSearchFlavors(setOf("Spicy")) { saved = it }
+        assertTrue(saved)
+        assertEquals(base.copy(flavors = setOf("Spicy")), store.memory.get())
+        assertEquals("Under 10 min", vm.state.value.draft.time)
+        assertEquals(setOf("Spicy"), vm.state.value.draft.flavors)
+    }
+
+    @Test fun failedSearchTasteSaveCanRetryWithoutReplacingSavedChoices() = runTest {
+        val store = Store().apply { writeError = IOException("Offline storage") }
+        store.memory.save(UserPreferences(flavors = setOf("Sweet")))
+        val vm = model(store)
+        var result = true
+        vm.saveSearchFlavors(setOf("Spicy")) { result = it }
+        assertFalse(result)
+        assertEquals(setOf("Sweet"), store.memory.get().flavors)
+        assertNotNull(vm.state.value.saveError)
+        store.writeError = null
+        vm.saveSearchFlavors(setOf("Spicy")) { result = it }
+        assertTrue(result)
+        assertEquals(setOf("Spicy"), store.memory.get().flavors)
+    }
+
     @Test fun regionalCuisineComesFirstAndRemainingCuisinesFollowRecipeHistory() {
         val saved = listOf("Japanese", "Japanese", "French", "Thai").mapIndexed { index, cuisine ->
             SavedRecipe(Recipe("recipe-$index", "Recipe $index", cuisine = cuisine), 0)

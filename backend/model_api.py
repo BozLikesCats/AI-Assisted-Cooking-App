@@ -421,12 +421,24 @@ class DiscoveryContext(AiContext):
 
 class DiscoveryRequest(AiRequest):
     operation: Literal["extractIngredients"]
-    promptVersion: Literal["recipe-discovery-v1", "recipe-discovery-v1-bilingual"]
+    promptVersion: Literal["recipe-discovery-v1", "recipe-discovery-v1-bilingual",
+                           "recipe-discovery-v2", "recipe-discovery-v2-bilingual"]
     context: DiscoveryContext
     input: DiscoveryInput
 
+    @property
+    def with_flavors(self):
+        return self.promptVersion.startswith("recipe-discovery-v2")
+
     def provider_body(self):
         prompt = DISCOVERY_PROMPT
+        if self.with_flavors:
+            prompt = prompt.replace("exactly four keys", "exactly five keys")
+            prompt = prompt.replace('- "unapplied":', '- "flavors": up to four distinct {"name": "Sweet"|"Salty"|"Sour"|"Spicy", "quote": string} entries.\n'
+                                    '  Include only explicitly desired positive tastes. Copy an exact affirmative source clause, at most 200 characters.\n'
+                                    '  Map sweet/甜, salty/咸, sour/酸, spicy/辣 to the canonical name.\n'
+                                    '  Put negated tastes, mildness, temperature, and unsupported tastes in unapplied.\n'
+                                    '- "unapplied":')
         if self.bilingual:
             prompt = prompt.replace("English description", "description in English, Simplified Chinese, or both")
             prompt += "\nCopy Chinese ingredient and cuisine names verbatim as well. Judge availability and exclusions in the input language."
@@ -444,11 +456,17 @@ class DiscoveryTime(Wire):
     quote: str
 
 
+class DiscoveryFlavor(Wire):
+    name: Literal["Sweet", "Salty", "Sour", "Spicy"]
+    quote: str = Field(min_length=1, max_length=200)
+
+
 class DiscoveryDraft(Wire):
     ingredients: list[DiscoveryName] = Field(max_length=24)
     timeLimit: DiscoveryTime | None
     cuisine: DiscoveryName | None
     unapplied: list[str]
+    flavors: list[DiscoveryFlavor] = Field(default_factory=list, max_length=4)
 
 
 class RecipeTextLine(Wire):
@@ -773,6 +791,16 @@ def preparation_content(content, request: PreparationRequest):
 
 def discovery_content(content, request: DiscoveryRequest):
     draft = DiscoveryDraft.model_validate(content)
+    if request.with_flavors != ("flavors" in content):
+        raise ValueError("Unexpected discovery flavor schema")
+    if len({item.name for item in draft.flavors}) != len(draft.flavors):
+        raise ValueError("Duplicate discovery flavors")
+    aliases = {"Sweet": r"sweet|甜", "Salty": r"salty|咸", "Sour": r"sour|酸", "Spicy": r"spicy|辣"}
+    for flavor in draft.flavors:
+        if (len(flavor.quote.encode("utf-16-le")) > 400 or flavor.quote not in request.input.description
+                or not re.search(aliases[flavor.name], flavor.quote, re.IGNORECASE)
+                or re.search(r"\b(no|not|without|avoid|don't|do not)\b|不|别|免|忌", flavor.quote, re.IGNORECASE)):
+            raise ValueError("Invalid discovery flavor evidence")
     names = draft.ingredients + ([draft.cuisine] if draft.cuisine is not None else [])
     quotes = draft.unapplied + [item.quote for item in names]
     if draft.timeLimit is not None:

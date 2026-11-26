@@ -5,6 +5,8 @@ import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
 import com.group26.aicooking.ai.BILINGUAL_PROMPT_SUFFIX
 import com.group26.aicooking.ai.COOKING_SESSION_PROMPT_VERSION
 import com.group26.aicooking.ai.LEGACY_COOKING_PROMPT_VERSION
+import com.group26.aicooking.ai.RECIPE_DISCOVERY_PROMPT_VERSION
+import com.group26.aicooking.ai.RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION
 import com.group26.aicooking.ai.AiFailure
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
@@ -33,7 +35,7 @@ import java.util.concurrent.TimeUnit
 
 const val ACCOUNT_BASE_URL = "https://bind.bestpresentapp.cn/group26-account/"
 internal const val AI_PROVIDER_AUTH_REJECTED = "AI_PROVIDER_AUTH_REJECTED"
-internal const val ACCOUNT_SYNC_VERSION = 3
+internal const val ACCOUNT_SYNC_VERSION = 4
 
 @Serializable
 class AccountSession(val userId: String, val email: String, val token: String, val expiresAt: Long) {
@@ -64,6 +66,7 @@ internal interface AccountWireApi {
 
 class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHttpClient()) {
     @Volatile private var legacyCookingOnly = false
+    @Volatile private var legacyDiscoveryOnly = false
     private val http = client.newBuilder()
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(30, TimeUnit.SECONDS).build()
@@ -115,7 +118,19 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     internal suspend fun aiStatus(token: String): AccountAiStatus = accountJson.decodeFromJsonElement(
         AccountAiStatus.serializer(), decode(wire.get("v1/ai/status", "Bearer $token")))
 
+    internal suspend fun supportsBrowseHistory(token: String): Boolean = try {
+        val health = decode(wire.get("health", "Bearer $token"))
+        (health["maxSyncVersion"]?.jsonPrimitive?.intOrNull ?: 1) >= 4
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
     internal suspend fun completeAi(token: String, request: AiRequest): AiReply {
+        if (legacyDiscoveryOnly && request.operation == "extractIngredients" &&
+            request.promptVersion.startsWith(RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION))
+            return completeLegacyDiscovery(token, request)
         if (legacyCookingOnly && request.operation == "askCooking" &&
             request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION))
             return completeLegacyCooking(token, request)
@@ -135,6 +150,11 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
             else -> throw AiFailure("OPERATION_NOT_AVAILABLE", "This AI feature is unavailable.")
         }
         if (!response.isSuccessful) {
+            if (response.code() == 422 && request.operation == "extractIngredients" &&
+                request.promptVersion.startsWith(RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION)) {
+                response.errorBody()?.close()
+                return completeLegacyDiscovery(token, request).also { legacyDiscoveryOnly = true }
+            }
             if (response.code() == 422 && request.operation == "askCooking" &&
                 request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION)) {
                 response.errorBody()?.close()
@@ -161,6 +181,12 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
                 }
             }
         }
+    }
+
+    private suspend fun completeLegacyDiscovery(token: String, request: AiRequest): AiReply {
+        val legacy = request.copy(promptVersion = RECIPE_DISCOVERY_PROMPT_VERSION +
+            if (request.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) BILINGUAL_PROMPT_SUFFIX else "")
+        return completeAi(token, legacy).copy(promptVersion = request.promptVersion)
     }
 
     private suspend fun completeLegacyCooking(token: String, request: AiRequest): AiReply {

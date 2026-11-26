@@ -25,6 +25,8 @@ object AiResponseParser {
     }
 
     fun discovery(reply: AiReply, description: String): RecipeDiscoveryDraft = checked {
+        if (reply.promptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) == RECIPE_DISCOVERY_PROMPT_VERSION)
+            require("flavors" !in reply.content)
         decode<RecipeDiscoveryDraft>(reply.content).also { draft ->
             validateIngredients(draft.ingredients, description, allowCanonicalNames = false)
             val bilingual = reply.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)
@@ -32,6 +34,14 @@ object AiResponseParser {
             draft.timeLimit?.let { require(it.minutes in 1..1440 && it.quote.isSourceQuote(description)) }
             draft.cuisine?.let { require(isSourceName(it.name, it.quote, description) && hasSourceWord(it.name, it.quote, bilingual)) }
             require(draft.unapplied.all { it.isSourceQuote(description) })
+            require(draft.flavors.size <= 4 && draft.flavors.map { it.name }.distinct().size == draft.flavors.size)
+            val aliases = mapOf("Sweet" to "sweet|甜", "Salty" to "salty|咸", "Sour" to "sour|酸", "Spicy" to "spicy|辣")
+            draft.flavors.forEach { flavor ->
+                val words = requireNotNull(aliases[flavor.name])
+                require(flavor.quote.length <= 200 && flavor.quote.isSourceQuote(description))
+                require(Regex(words, RegexOption.IGNORE_CASE).containsMatchIn(flavor.quote))
+                require(!Regex("\\b(no|not|without|avoid|don't|do not)\\b|不|别|免|忌", RegexOption.IGNORE_CASE).containsMatchIn(flavor.quote))
+            }
         }
     }
 

@@ -672,4 +672,24 @@
     <string name="startup_close_suggestion">Close recipe suggestion</string>
     <string name="startup_category">Category: %1$s</string>
     <string name="startup_cuisine">Cuisine: %1$s</string>
+    <string name="recommendation_saved">Saved recipe</string>
+    <string name="recommendation_random_equal">Chosen at random from equally ranked recipes</string>
+    <string name="recommendation_eligible">Available under your current preferences</string>
+    <string name="recommendation_viewed">Recently viewed</string>
+    <string name="recommendation_ingredients">Matches %1$s</string>
+    <string name="recommendation_flavors">Verified flavors · %1$s</string>
+    <string name="recommendation_no_equal_candidates">No equally ranked recipes to shuffle.</string>
+    <string name="recommendation_history_save_failed">This recipe view could not be saved.</string>
+    <string name="recommendation_data_failed">Personalization data could not be loaded. Try again.</string>
+    <string name="ingredients_temporary_flavors">Tastes for this search</string>
+    <string name="ingredients_temporary_flavor_summary">Taste preference · %1$s</string>
+    <string name="ingredients_temporary_flavors_hint">These tastes influence ranking. Clearing them restores your saved taste conditions.</string>
+    <string name="ingredients_clear_temporary_flavors">Clear these tastes</string>
+    <string name="ingredients_save_temporary_flavors">Save as long-term tastes</string>
+    <string name="ingredients_save_flavors_title">Save taste preferences?</string>
+    <string name="ingredients_save_flavors_message">Update your long-term taste preferences to %1$s?</string>
+    <string name="ingredients_flavor_source">Extracted taste · %1$s. Source quote · %2$s</string>
+    <string name="ingredients_flavors_saved">These tastes are saved as your long-term taste preferences.</string>
+    <string name="ingredients_flavors_save_failed">Could not save long-term taste preferences. Try again.</string>
+    <string name="recommendation_temporary_flavors">Matches tastes for this search · %1$s</string>
 </resources>

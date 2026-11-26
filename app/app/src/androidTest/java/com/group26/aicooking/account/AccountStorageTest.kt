@@ -19,6 +19,28 @@ class AccountStorageTest {
     @get:Rule val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
     private val recipe = Recipe("soup", "Soup", ingredients = listOf(Ingredient("Onion", "1")), rawInstructions = "Cut the onion.")
 
+    @Test fun browseSummaryMergesRemoteWithEveryPendingValueAndSurvivesReopen() = runBlocking {
+        val name = "browse-summary-${UUID.randomUUID()}"
+        var db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        try {
+            val a = AccountRepositories(db, "a")
+            a.browseHistory.record("soup", "visit-1", 200)
+            a.browseHistory.record("soup", "visit-1", 200)
+            a.browseHistory.record("soup", "visit-2", 100)
+            assertEquals(2, db.accountDao().pending("a").size)
+            assertEquals(200L, a.browseHistory.observe().first()["soup"])
+            db.accountDao().put(AccountRecord("a", BROWSE_HISTORY_KIND, "soup", "{\"lastViewedAtEpochMillis\":300}", 1))
+            assertEquals(300L, a.browseHistory.observe().first()["soup"])
+            assertTrue(AccountRepositories(db, "b").browseHistory.observe().first().isEmpty())
+            assertTrue(db.accountDao().sendable("a", false).isEmpty())
+            a.preferences.save(UserPreferences())
+            assertEquals("preferences", db.accountDao().sendable("a", false).single().kind)
+            db.close()
+            db = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+            assertEquals(300L, AccountRepositories(db, "a").browseHistory.observe().first()["soup"])
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
     @Test fun allOldVersionsUpgradeWithoutClaimingOrLosingLegacyData() = runBlocking {
         for (version in 1..4) {
             val name = "account-upgrade-${UUID.randomUUID()}"

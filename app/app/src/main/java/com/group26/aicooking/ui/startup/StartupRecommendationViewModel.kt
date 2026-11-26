@@ -3,6 +3,7 @@ package com.group26.aicooking.ui.startup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.RecommendationSignals
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.domain.model.PreferenceOptions
 import com.group26.aicooking.domain.repository.RecipeDataSource
@@ -53,9 +54,17 @@ internal fun preferredStartupRecipes(recipes: List<Recipe>, preferences: UserPre
 }
 
 /** Time is a preference within an already filtered pool, never a reason to bypass account preferences. */
-internal fun selectStartupRecipe(recipes: List<Recipe>, time: LocalTime, random: Random = Random.Default): Recipe? {
+internal fun selectStartupRecipe(recipes: List<Recipe>, time: LocalTime, random: Random = Random.Default,
+    signals: RecommendationSignals = RecommendationSignals()): Recipe? =
+    startupRecommendationCandidates(recipes, time, signals).randomOrNull(random)
+
+private fun startupRecommendationCandidates(recipes: List<Recipe>, time: LocalTime,
+    signals: RecommendationSignals): List<Recipe> {
     val distinct = recipes.distinctBy { it.id }
-    return distinct.filter { it.matchesStartupTime(time) }.ifEmpty { distinct }.randomOrNull(random)
+    val pool = distinct.filter { it.matchesStartupTime(time) }.ifEmpty { distinct }
+    val order = Comparator<Recipe> { left, right -> signals.order.compare(left.id, right.id) }
+    val best = pool.minWithOrNull(order) ?: return emptyList()
+    return pool.filter { order.compare(it, best) == 0 }
 }
 
 enum class StartupRecommendationStatus { IDLE, LOADING, READY, NO_MATCH, NO_ALTERNATIVE, FAILED, FINISHED }
@@ -64,6 +73,9 @@ data class StartupRecommendationState(
     val status: StartupRecommendationStatus,
     val kind: StartupRecommendationKind,
     val recipe: Recipe? = null,
+    val signals: RecommendationSignals = RecommendationSignals(),
+    val matchedFlavors: Set<String> = emptySet(),
+    val equivalentCount: Int = 0,
 )
 
 /** One Activity-owned launch session. Rotation retains it; a new task/process gets a new instance. */
@@ -81,30 +93,34 @@ class StartupRecommendationViewModel(
     val state = mutableState.asStateFlow()
     private var loadJob: Job? = null
     private var loadedPreferences: UserPreferences? = null
+    private var loadedSignals = RecommendationSignals()
 
     /** Repeated resumes reuse the result; saved preference changes refresh an unconsumed suggestion. */
-    fun load(preferences: UserPreferences) {
+    fun load(preferences: UserPreferences, signals: RecommendationSignals = RecommendationSignals()) {
         if (state.value.status == StartupRecommendationStatus.FINISHED ||
-            loadedPreferences == preferences && state.value.status != StartupRecommendationStatus.IDLE) return
-        request(preferences, launchTime)
+            loadedPreferences == preferences && loadedSignals == signals && state.value.status != StartupRecommendationStatus.IDLE) return
+        request(preferences, launchTime, signals = signals)
     }
 
-    fun recommendAnother(preferences: UserPreferences) {
+    fun recommendAnother(preferences: UserPreferences, signals: RecommendationSignals = loadedSignals) {
         if (state.value.status == StartupRecommendationStatus.LOADING) return
-        request(preferences, now(), manual = true)
+        request(preferences, now(), manual = true, signals = signals)
     }
 
-    private fun request(preferences: UserPreferences, time: LocalTime, manual: Boolean = false) {
+    private fun request(preferences: UserPreferences, time: LocalTime, manual: Boolean = false,
+        signals: RecommendationSignals = RecommendationSignals()) {
         val previous = state.value.recipe.takeIf { manual && loadedPreferences == preferences }
         loadJob?.cancel()
         loadedPreferences = preferences
+        loadedSignals = signals
         mutableState.value = state.value.copy(status = StartupRecommendationStatus.LOADING, recipe = previous)
         loadJob = viewModelScope.launch {
             val result = try {
                 val recipes = source.getRecipes()
                 withContext(Dispatchers.Default) {
                     val eligible = preferredStartupRecipes(recipes, preferences)
-                    val next = selectStartupRecipe(eligible.filterNot { it.id == previous?.id }, time, random)
+                    val candidates = startupRecommendationCandidates(eligible.filterNot { it.id == previous?.id }, time, signals)
+                    val next = candidates.randomOrNull(random)
                     val recipe = next ?: eligible.firstOrNull { it.id == previous?.id }
                     val status = when {
                         next != null -> StartupRecommendationStatus.READY
@@ -113,7 +129,8 @@ class StartupRecommendationViewModel(
                     }
                     StartupRecommendationState(status,
                         if (recipe != null && !recipe.matchesStartupTime(time)) StartupRecommendationKind.PREFERENCES
-                        else startupRecommendationKind(time), recipe)
+                        else startupRecommendationKind(time), recipe, signals,
+                        recipe?.support?.matchedFlavors(preferences.flavors).orEmpty(), candidates.size)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { state.value.copy(status = if (manual) StartupRecommendationStatus.FAILED else StartupRecommendationStatus.FINISHED) }

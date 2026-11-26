@@ -74,7 +74,7 @@ data class RecipeUiState(
 
 data class RecipeDetailUiState(val recipeId: String? = null, val source: RecipeSourceInput? = null,
     val status: ContentStatus = ContentStatus.LOADING, val preferenceIssues: List<PreferenceIssue> = emptyList(),
-    val errorMessage: String? = null)
+    val errorMessage: String? = null, val visitId: String? = null)
 
 /** A present wrapper with a null recipe is a completed lookup with no detail, not a cache miss. */
 data class AssessedRecipeDetail(val recipe: Recipe?, val issues: List<PreferenceIssue>)
@@ -357,7 +357,7 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
         return requireNotNull(snapshot(complete))
     }
 
-    fun loadDetail(recipeId: String, retry: Boolean = false, assessedDetail: AssessedRecipeDetail? = null) {
+    fun loadDetail(recipeId: String, retry: Boolean = false, assessedDetail: AssessedRecipeDetail? = null, visitId: String? = null) {
         detailJob?.cancel()
         val issues = assessedDetail?.issues ?: state.value.unverifiedReasons[recipeId].orEmpty()
         val assessed = assessedDetail != null ||
@@ -365,10 +365,10 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
         // Prefer the exact assessed version to an older cooking snapshot.
         val cached = if (assessed) null else sources.values.lastOrNull { it.recipe.id == recipeId }
         if (cached != null && !retry) {
-            mutableDetail.value = RecipeDetailUiState(recipeId, cached, ContentStatus.READY, issues)
+            mutableDetail.value = RecipeDetailUiState(recipeId, cached, ContentStatus.READY, issues, visitId = visitId)
             return
         }
-        mutableDetail.value = RecipeDetailUiState(recipeId, preferenceIssues = issues)
+        mutableDetail.value = RecipeDetailUiState(recipeId, preferenceIssues = issues, visitId = visitId)
         detailJob = viewModelScope.launch {
             try {
                 val recipe = requireNotNull(if (assessed && !retry) {
@@ -377,12 +377,12 @@ class RecipeViewModel(private val source: RecipeDataSource, initialPreferences: 
                 require(recipe.id == recipeId)
                 currentCoroutineContext().ensureActive()
                 val input = rememberSource(requireNotNull(snapshot(recipe)))
-                mutableDetail.value = RecipeDetailUiState(recipeId, input, ContentStatus.READY, issues)
+                mutableDetail.value = RecipeDetailUiState(recipeId, input, ContentStatus.READY, issues, visitId = visitId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 currentCoroutineContext().ensureActive()
-                mutableDetail.value = RecipeDetailUiState(recipeId, status = ContentStatus.ERROR, preferenceIssues = issues)
+                mutableDetail.value = RecipeDetailUiState(recipeId, status = ContentStatus.ERROR, preferenceIssues = issues, visitId = visitId)
             }
         }
     }

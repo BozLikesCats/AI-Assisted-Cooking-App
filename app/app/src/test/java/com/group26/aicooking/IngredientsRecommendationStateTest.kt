@@ -197,6 +197,64 @@ class IngredientsRecommendationStateTest {
         assertEquals(calls, source.calls)
     }
 
+    @Test fun temporaryTastesOverrideSavedFlavorFilteringAndClearRestoresIt() = runTest(dispatcher) {
+        val source = Source(3)
+        val fact = RecipeFactSource("https://example.com/recipe", "2026-11-26")
+        source.catalog = source.catalog.mapIndexed { index, recipe -> recipe.copy(support =
+            if (index == 2) RecipeSupport() else RecipeSupport(flavors = mapOf(
+                (if (index == 0) "Sweet" else "Spicy") to fact), flavorAssessmentComplete = true)) }
+        val saved = UserPreferences(flavors = setOf("Sweet"))
+        val vm = viewModel(source, saved)
+        vm.onEvent(IngredientsEvent.Find)
+        advanceUntilIdle()
+        assertEquals(listOf("pantry-1"), vm.state.value.results!!.map { it.recipe.id })
+        vm.onEvent(IngredientsEvent.EditSearchConditions)
+        val draft = vm.state.value.candidates!!
+        vm.onEvent(IngredientsEvent.ToggleFlavor(draft.id, "Spicy"))
+        vm.confirmDraft()
+        advanceUntilIdle()
+        assertEquals(listOf("pantry-2", "pantry-1", "pantry-3"), vm.state.value.results!!.map { it.recipe.id })
+        assertEquals(saved, vm.state.value.savedPreferences)
+        assertEquals(setOf("Spicy"), vm.state.value.searchConditions.flavors)
+        vm.onEvent(IngredientsEvent.ClearTemporaryFlavors)
+        advanceUntilIdle()
+        assertEquals(listOf("pantry-1"), vm.state.value.results!!.map { it.recipe.id })
+        assertEquals(saved, vm.state.value.savedPreferences)
+        assertTrue(vm.state.value.searchConditions.flavors.isEmpty())
+    }
+
+    @Test fun sameTemporaryAndSavedTasteStillChangesHardFilteringToSoftRanking() = runTest(dispatcher) {
+        val source = Source(2)
+        val fact = RecipeFactSource("https://example.com/recipe", "2026-11-26")
+        source.catalog = source.catalog.mapIndexed { index, recipe -> recipe.copy(support = RecipeSupport(
+            flavors = if (index == 0) mapOf("Spicy" to fact) else emptyMap(), flavorAssessmentComplete = true)) }
+        val vm = viewModel(source, UserPreferences(flavors = setOf("Spicy")))
+        vm.onEvent(IngredientsEvent.Find)
+        advanceUntilIdle()
+        assertEquals(1, vm.state.value.results!!.size)
+        vm.onEvent(IngredientsEvent.EditSearchConditions)
+        vm.onEvent(IngredientsEvent.ToggleFlavor(vm.state.value.candidates!!.id, "Spicy"))
+        vm.confirmDraft()
+        advanceUntilIdle()
+        assertEquals(2, vm.state.value.results!!.size)
+    }
+
+    @Test fun accountSignalsReorderCheckedResultsAndShuffleOnlyEqualCandidates() = runTest(dispatcher) {
+        val source = Source(4)
+        val vm = viewModel(source)
+        vm.onRecommendationSignals(RecommendationSignals(setOf("pantry-3"), mapOf("pantry-2" to 100)))
+        vm.onEvent(IngredientsEvent.Find)
+        advanceUntilIdle()
+        assertEquals(listOf("pantry-3", "pantry-2", "pantry-1", "pantry-4"), vm.state.value.results!!.map { it.recipe.id })
+        val calls = source.calls.toList()
+        val signals = RecommendationSignals(setOf("pantry-4"), mapOf("pantry-2" to 100))
+        vm.onRecommendationSignals(signals)
+        vm.onEvent(IngredientsEvent.Shuffle)
+        assertEquals(listOf("pantry-4", "pantry-2"), vm.state.value.results!!.take(2).map { it.recipe.id })
+        assertEquals(signals, vm.state.value.recommendationSignals)
+        assertEquals(calls, source.calls)
+    }
+
     @Test fun shuffleKeepsMatchesCountsConditionsAndCachedDetailsWithoutSourceRequests() = runTest(dispatcher) {
         val source = Source(25).apply { catalog = catalog.mapIndexed { index, recipe -> when (index) {
             0, 1 -> recipe.copy(minutes = null)

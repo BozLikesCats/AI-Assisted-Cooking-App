@@ -115,6 +115,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         modifier = Modifier.testTag("startup-recommendation"), actionTag = "startup-recommendation-open",
                         favorite = { favoriteControls(suggestedRecipe) },
                         onRecommend = requestRecommendation, canRecommend = canRecommend,
+                        reasons = { com.group26.aicooking.ui.components.StartupRecommendationReasons(recommendation) },
                     )
                     recommendation?.status == StartupRecommendationStatus.NO_MATCH -> BrowseNoRecommendation(
                         onAdjust = { onDismissRecommendation(); onPreferences() }, onDismiss = onDismissRecommendation,

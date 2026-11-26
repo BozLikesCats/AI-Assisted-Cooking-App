@@ -33,6 +33,7 @@ class AccountRuntimeTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private class Server : Interceptor {
         @Volatile var online = true
+        @Volatile var supportsHistory = true
         @Volatile var loseNextPushResponse = false
         @Volatile var pauseNextPull: (() -> Unit)? = null
         @Volatile var rejectPersonalId: String? = null
@@ -57,6 +58,7 @@ class AccountRuntimeTest {
                 ?.let { accountJson.parseToJsonElement(it).jsonObject } ?: buildJsonObject {}
             var status = 200
             val result: JsonObject = when (request.url.encodedPath) {
+                "/health" -> buildJsonObject { put("maxSyncVersion", if (supportsHistory) 4 else 3) }
                 "/v1/auth/login" -> {
                     val email = input.getValue("email").jsonPrimitive.content
                     val newToken = UUID.randomUUID().toString()
@@ -95,8 +97,14 @@ class AccountRuntimeTest {
                         val history = events.getOrPut(user) { mutableListOf() }
                         val acknowledgements = batch.operations.map { op ->
                             val current = history.lastOrNull { it.kind == op.kind && it.recordId == op.recordId }
-                            if (operations.add(user to op.operationId) && !(op.insertOnly && current != null))
-                                history += SyncRecord(op.kind, op.recordId, op.payload, ++version)
+                            if (operations.add(user to op.operationId) && !(op.insertOnly && current != null)) {
+                                val payload = if (op.kind == BROWSE_HISTORY_KIND) buildJsonObject {
+                                    put("lastViewedAtEpochMillis", maxOf(
+                                        op.payload!!.getValue("lastViewedAtEpochMillis").jsonPrimitive.long,
+                                        current?.payload?.get("lastViewedAtEpochMillis")?.jsonPrimitive?.long ?: 0))
+                                } else op.payload
+                                history += SyncRecord(op.kind, op.recordId, payload, ++version)
+                            }
                             Acknowledgement(op.operationId, history.last { it.kind == op.kind && it.recordId == op.recordId })
                         }
                         if (loseNextPushResponse) { loseNextPushResponse = false; throw IOException("Accepted but response lost") }
@@ -139,6 +147,23 @@ class AccountRuntimeTest {
         val runtime = AccountRuntime(context, AccountApi("https://fixture.invalid/", OkHttpClient.Builder().addInterceptor(server).build()), db, SessionVault(context, name), {})
         try { signIn(runtime, "a@example.com"); check(server, runtime, db) }
         finally { runtime.close(); db.close(); context.deleteSharedPreferences(name) }
+    }
+
+    @Test fun oldServerKeepsHistoryPendingWithoutBlockingOtherWrites() = runBlocking {
+        withRuntime { server, runtime, db ->
+            server.supportsHistory = false
+            val owner = "a@example.com"
+            val repo = runtime.repositories(owner)
+            repeat(105) { repo.browseHistory.record("recipe-$it", "visit-$it", 100L + it) }
+            repo.preferences.save(UserPreferences(time = "Under 10 min"))
+            assertTrue(runtime.synchronize())
+            assertEquals(105, db.accountDao().pendingCount(owner).first())
+            assertEquals("preferences", server.events.getValue(owner).last().kind)
+            server.supportsHistory = true
+            assertTrue(runtime.synchronize())
+            assertEquals(0, db.accountDao().pendingCount(owner).first())
+            assertEquals(105, repo.browseHistory.observe().first().size)
+        }
     }
 
     @Test fun cookingUsesTheCapturedAccountAndProviderRejectionDoesNotSignOut() = runBlocking {
@@ -241,6 +266,8 @@ class AccountRuntimeTest {
             signIn(first, "a@example.com"); signIn(second, "a@example.com")
             server.online = false
             val repo = first.repositories("a@example.com")
+            repo.browseHistory.record("soup", "newer-visit", 200)
+            second.repositories("a@example.com").browseHistory.record("soup", "older-offline-visit", 100)
             repo.preferences.save(UserPreferences(time = "Under 10 min"))
             repo.shopping.change(ShoppingChange.Add(listOf(manualShoppingEntry("Onion", "2"))))
             val saved = personal()
@@ -251,6 +278,9 @@ class AccountRuntimeTest {
             server.loseNextPushResponse = true
             server.online = true
             first.synchronize(); first.synchronize(); second.synchronize()
+            first.synchronize()
+            assertEquals(200L, repo.browseHistory.observe().first()["soup"])
+            assertEquals(200L, second.repositories("a@example.com").browseHistory.observe().first()["soup"])
             assertEquals("Under 10 min", second.repositories("a@example.com").preferences.get().time)
             assertEquals(1, second.repositories("a@example.com").shopping.observe().first().size)
             assertEquals(saved, second.repositories("a@example.com").personal.get(saved.id))
@@ -354,9 +384,9 @@ class AccountRuntimeTest {
             server.pullQueries.clear()
             runtime.synchronize()
             assertEquals(saved, AccountRepositories(db, "a@example.com").personal.get(saved.id))
-            assertEquals(3, db.accountDao().sync("a@example.com")!!.syncVersion)
+            assertEquals(ACCOUNT_SYNC_VERSION, db.accountDao().sync("a@example.com")!!.syncVersion)
             runtime.synchronize()
-            assertEquals(listOf("cursor=0&syncVersion=3", "cursor=1&syncVersion=3"), server.pullQueries.toList())
+            assertEquals(listOf("cursor=0&syncVersion=4", "cursor=1&syncVersion=4"), server.pullQueries.toList())
         }
     }
 
@@ -371,7 +401,7 @@ class AccountRuntimeTest {
             db.accountDao().setSync(AccountSync(owner, cursor = 90, syncVersion = 2))
             server.pullQueries.clear()
             assertTrue(runtime.synchronize())
-            assertEquals(listOf("cursor=0&syncVersion=3"), server.pullQueries.toList())
+            assertEquals(listOf("cursor=0&syncVersion=4"), server.pullQueries.toList())
 
             val plan = AccountRepositories(db, owner).mealPlan
             assertEquals(recipe, plan.observe().first()[slot])

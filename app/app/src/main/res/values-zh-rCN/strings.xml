@@ -667,4 +667,24 @@
     <string name="startup_close_suggestion">关闭食谱推荐</string>
     <string name="startup_category">分类：%1$s</string>
     <string name="startup_cuisine">地区菜系：%1$s</string>
+    <string name="recommendation_saved">已收藏</string>
+    <string name="recommendation_random_equal">从推荐条件相同的菜谱中随机选出</string>
+    <string name="recommendation_eligible">符合当前偏好的可用菜谱</string>
+    <string name="recommendation_viewed">最近浏览过</string>
+    <string name="recommendation_ingredients">命中食材 · %1$s</string>
+    <string name="recommendation_flavors">已核对口味 · %1$s</string>
+    <string name="recommendation_no_equal_candidates">当前没有推荐条件相同的菜谱可打乱。</string>
+    <string name="recommendation_history_save_failed">这次菜谱浏览未能保存。</string>
+    <string name="recommendation_data_failed">个性化数据读取失败，请重试。</string>
+    <string name="ingredients_temporary_flavors">本次口味</string>
+    <string name="ingredients_temporary_flavor_summary">口味偏好 · %1$s</string>
+    <string name="ingredients_temporary_flavors_hint">本次口味用于排序，清除后恢复已保存的口味条件。</string>
+    <string name="ingredients_clear_temporary_flavors">清除本次口味</string>
+    <string name="ingredients_save_temporary_flavors">保存为长期口味</string>
+    <string name="ingredients_save_flavors_title">保存口味偏好？</string>
+    <string name="ingredients_save_flavors_message">将长期口味偏好更新为%1$s？</string>
+    <string name="ingredients_flavor_source">提取口味 · %1$s，原话 · %2$s</string>
+    <string name="ingredients_flavors_saved">本次口味已保存为长期口味偏好。</string>
+    <string name="ingredients_flavors_save_failed">长期口味偏好保存失败，请重试。</string>
+    <string name="recommendation_temporary_flavors">符合本次口味 · %1$s</string>
 </resources>

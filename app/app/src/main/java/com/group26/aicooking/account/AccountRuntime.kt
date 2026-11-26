@@ -9,7 +9,7 @@ import com.group26.aicooking.ai.AiGatewayClient
 import com.group26.aicooking.ai.AiReply
 import com.group26.aicooking.ai.AiRequest
 import com.group26.aicooking.ai.COOKING_SESSION_PROMPT_VERSION
-import com.group26.aicooking.ai.RECIPE_DISCOVERY_PROMPT_VERSION
+import com.group26.aicooking.ai.RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_STEPS_PROMPT_VERSION
 import com.group26.aicooking.ai.BILINGUAL_PROMPT_SUFFIX
 import com.group26.aicooking.ai.PREPARATION_CHECKLIST_PROMPT_VERSION
@@ -153,7 +153,7 @@ class AccountRuntime internal constructor(context: Context,
             override val label = "Account AI"
             private val suffix = if (bilingual) BILINGUAL_PROMPT_SUFFIX else ""
             override val cookingPromptVersion = COOKING_SESSION_PROMPT_VERSION + suffix
-            override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION + suffix
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION + suffix
             override val recipeStepsPromptVersion = RECIPE_STEPS_PROMPT_VERSION + suffix
             override val checklistPromptVersion = PREPARATION_CHECKLIST_PROMPT_VERSION + suffix
             override fun checkChecklistConfiguration() = Unit
@@ -215,11 +215,13 @@ class AccountRuntime internal constructor(context: Context,
     }
     private suspend fun applyRemote(owner: String, record: SyncRecord) {
         require(record.version > 0 && record.recordId.isNotBlank())
-        require(record.kind in setOf("favorite", "preferences", "shopping_entry", "shopping_group", "personal_recipe", MEAL_PLAN_KIND))
+        require(record.kind in setOf("favorite", "preferences", "shopping_entry", "shopping_group", "personal_recipe", MEAL_PLAN_KIND, BROWSE_HISTORY_KIND))
+        if (record.kind == BROWSE_HISTORY_KIND) require(record.payload != null)
         if (record.kind == MEAL_PLAN_KIND) MealSlot.parse(record.recordId)
         // Validate before committing a cursor: malformed remote data must not break local observers.
         record.payload?.let { payload ->
             when (record.kind) {
+                BROWSE_HISTORY_KIND -> accountJson.decodeFromJsonElement<BrowseHistoryPayload>(payload)
                 MEAL_PLAN_KIND -> accountJson.decodeFromJsonElement<MealPlanPayload>(payload).recipe()
                 "personal_recipe" -> require(PersonalRecipeCodec.decode(payload.toString()).id == record.recordId)
                 "favorite" -> {
@@ -271,8 +273,9 @@ class AccountRuntime internal constructor(context: Context,
             if (session == null || !current()) return true
             if (session.expired()) { withContext(Dispatchers.Main.immediate) { expire(session) }; return true }
             syncMutable.update { it.copy(phase = SyncPhase.SYNCING, error = null) }
+            val supportsHistory = dao.hasBrowsePending(session.userId) && api.supportsBrowseHistory(session.token)
             while (current()) {
-                val pending = dao.pending(session.userId)
+                val pending = dao.sendable(session.userId, supportsHistory)
                 if (pending.isEmpty()) break
                 var bytes = 0
                 val batch = pending.takeWhile { row -> bytes += (row.payload?.toByteArray()?.size ?: 0) + 2048; bytes < 1_800_000 }

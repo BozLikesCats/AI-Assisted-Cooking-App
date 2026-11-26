@@ -9,7 +9,7 @@ import java.time.LocalTime
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Rule
@@ -22,6 +22,21 @@ class StartupRecommendationTest {
         support = RecipeSupport(flavors = mapOf("Sweet" to RecipeFactSource("https://example.com/recipe", "2026-10-30")),
             estimatedDifficulty = RecipeDifficulty.EASY, flavorAssessmentComplete = true))
     private val dinner = breakfast.copy(id = "dinner", title = "Evening bowl", category = "Vegetarian")
+
+    @Test fun firstRecommendationCapturesTheEqualCandidatePoolForItsReason() = runBlocking {
+        val store = ViewModelStore()
+        val source = object : RecipeDataSource {
+            override suspend fun getRecipes(query: String, category: String) = listOf(dinner, dinner.copy(id = "other"))
+        }
+        val vm = StartupRecommendationViewModel(source, now = { LocalTime.NOON })
+        store.put("startup", vm)
+        try {
+            vm.load(UserPreferences())
+            val result = withTimeout(5_000) { vm.state.first { it.status == StartupRecommendationStatus.READY } }
+            assertEquals(2, result.equivalentCount)
+            assertEquals(RecommendationSignals(), result.signals)
+        } finally { store.clear() }
+    }
 
     @Test fun allEditableAccountPreferencesAreCheckedBeforeTimeSelection() {
         val preferences = UserPreferences(time = "10–30 min", cuisines = setOf("Italian"), flavors = setOf("Sweet"),
@@ -49,7 +64,7 @@ class StartupRecommendationTest {
         assertNull(selectStartupRecipe(emptyList(), LocalTime.NOON))
     }
 
-    @Test fun missingMatchesShowGentlePromptAndDismissalStaysConsumed() = runTest {
+    @Test fun missingMatchesShowGentlePromptAndDismissalStaysConsumed() = runBlocking {
         val store = ViewModelStore()
         val vm = StartupRecommendationViewModel(DemoRecipeDataSource(), now = { LocalTime.NOON }).also { store.put("startup", it) }
         try {
@@ -63,7 +78,7 @@ class StartupRecommendationTest {
         } finally { store.clear() }
     }
 
-    @Test fun fallbackHasNeutralTitleAndLoadsOnlyOnceForSamePreferences() = runTest {
+    @Test fun fallbackHasNeutralTitleAndLoadsOnlyOnceForSamePreferences() = runBlocking {
         var reads = 0
         val source = object : RecipeDataSource {
             override suspend fun getRecipes(query: String, category: String): List<Recipe> { reads++; return listOf(dinner) }
@@ -80,7 +95,7 @@ class StartupRecommendationTest {
         } finally { store.clear() }
     }
 
-    @Test fun manualRecommendationUsesTheCurrentTimeAndKeepsTheOnlyEligibleRecipe() = runTest {
+    @Test fun manualRecommendationUsesTheCurrentTimeAndKeepsTheOnlyEligibleRecipe() = runBlocking {
         var time = LocalTime.of(7, 0)
         var recipes = listOf(breakfast, dinner, dinner.copy(id = "other", cuisine = "Chinese"))
         val source = object : RecipeDataSource {
@@ -104,7 +119,7 @@ class StartupRecommendationTest {
         } finally { store.clear() }
     }
 
-    @Test fun changedSavedPreferencesCancelStaleSelectionAndLoadFailuresAreNotNoMatches() = runTest {
+    @Test fun changedSavedPreferencesCancelStaleSelectionAndLoadFailuresAreNotNoMatches() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         var reads = 0
         val source = object : RecipeDataSource {

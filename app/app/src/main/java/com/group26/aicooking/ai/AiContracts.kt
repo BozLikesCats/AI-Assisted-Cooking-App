@@ -9,6 +9,7 @@ import java.util.UUID
 const val AI_PROMPT_VERSION = "w6-text-v1"
 const val COOKING_SESSION_PROMPT_VERSION = "cooking-session-v4"
 const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
+const val RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION = "recipe-discovery-v2"
 const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v1"
 internal const val RECIPE_STEPS_TIMEOUT_MS = 60_000L
 internal const val BILINGUAL_PROMPT_SUFFIX = "-bilingual"
@@ -55,11 +56,14 @@ data class AiReply(
 @Serializable data class IngredientExtractionDraft(val ingredients: List<ExtractedIngredient>)
 @Serializable data class DiscoveryTime(val minutes: Int, val inclusive: Boolean, val quote: String)
 @Serializable data class DiscoveryCuisine(val name: String, val quote: String)
+@Serializable data class DiscoveryFlavor(val name: String, val quote: String)
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable data class RecipeDiscoveryDraft(
     val ingredients: List<ExtractedIngredient>,
     val timeLimit: DiscoveryTime?,
     val cuisine: DiscoveryCuisine?,
     val unapplied: List<String>,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val flavors: List<DiscoveryFlavor> = emptyList(),
 )
 @Serializable data class SourceQuote(val paragraphId: String, val text: String)
 @Serializable enum class ContentEvidence { EXPLICIT, ESTIMATED, UNKNOWN }

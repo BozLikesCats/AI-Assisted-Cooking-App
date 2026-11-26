@@ -59,21 +59,28 @@ data class IngredientsUiState(
     val dataCoverage: RecipeDataCoverage = RecipeDataCoverage(),
     val catalogDescription: String? = null,
     val searchOrigin: IngredientSearchOrigin = IngredientSearchOrigin.MANUAL,
+    val recommendationSignals: RecommendationSignals = RecommendationSignals(),
 ) {
     val candidateLimit get() = if (catalogDescription == null) 60 else Int.MAX_VALUE
     val pendingCount get() = (minOf(totalCandidateCount, candidateLimit) - evaluatedCount).coerceAtLeast(0)
+    val rankingFlavors get() = searchConditions.flavors.ifEmpty { savedPreferences.flavors }
+    val filterPreferences get() = if (searchConditions.flavors.isEmpty()) savedPreferences
+        else savedPreferences.copy(flavors = emptySet())
 }
 
-data class IngredientSearchConditions(val minutes: Int? = null, val inclusive: Boolean = true, val cuisine: String? = null) {
+data class IngredientSearchConditions(val minutes: Int? = null, val inclusive: Boolean = true, val cuisine: String? = null,
+    val flavors: Set<String> = emptySet()) {
     val lastAllowedMinute get() = minutes?.let { if (inclusive) it else it - 1 }
-    val active get() = minutes != null || cuisine != null
+    val active get() = minutes != null || cuisine != null || flavors.isNotEmpty()
 }
 
 data class IngredientCandidateDraft(val id: String, val revision: Long, val inputRevision: Long,
     val items: List<ExtractedIngredient>, val discovery: RecipeDiscoveryDraft? = null,
     val timeInput: String = discovery?.timeLimit?.minutes?.toString().orEmpty(),
     val inclusive: Boolean = discovery?.timeLimit?.inclusive ?: true,
-    val cuisineInput: String = discovery?.cuisine?.name.orEmpty())
+    val cuisineInput: String = discovery?.cuisine?.name.orEmpty(),
+    val flavors: Set<String> = discovery?.flavors?.map { it.name }?.toSet().orEmpty(),
+    val editingConditions: Boolean = false)
 
 sealed interface IngredientsEvent {
     data class Input(val value: String) : IngredientsEvent
@@ -92,6 +99,9 @@ sealed interface IngredientsEvent {
     data class EditTime(val id: String, val value: String) : IngredientsEvent
     data class IncludeTimeLimit(val id: String, val value: Boolean) : IngredientsEvent
     data class EditCuisine(val id: String, val value: String) : IngredientsEvent
+    data class ToggleFlavor(val id: String, val value: String) : IngredientsEvent
+    data class ClearDraftFlavors(val id: String) : IngredientsEvent
+    data object ClearTemporaryFlavors : IngredientsEvent
     data class ConfirmCandidates(val id: String, val revision: Long) : IngredientsEvent
     data object EditSearchConditions : IngredientsEvent
     data object ClearSearchConditions : IngredientsEvent
@@ -100,9 +110,16 @@ sealed interface IngredientsEvent {
 class IngredientsViewModel(private val ai: AiGatewayClient, private val source: RecipeDataSource,
     initialPreferences: UserPreferences = UserPreferences()) : ViewModel() {
     private val mutableState = MutableStateFlow(IngredientsUiState(savedPreferences = initialPreferences,
-        discoveryEnabled = ai.ingredientPromptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) == RECIPE_DISCOVERY_PROMPT_VERSION,
+        discoveryEnabled = ai.ingredientPromptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) in
+            setOf(RECIPE_DISCOVERY_PROMPT_VERSION, RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION),
         catalogDescription = source.catalogDescription))
     val state = mutableState.asStateFlow()
+    fun onRecommendationSignals(signals: RecommendationSignals) {
+        mutableState.update { current -> current.copy(recommendationSignals = signals,
+            results = current.results?.sortedWith(ingredientMatchOrderFor(current.rankingFlavors, signals)),
+            unverified = current.unverified.sortedWith(unverifiedIngredientOrder(current.unverifiedIngredientMatches,
+                current.rankingFlavors, signals))) }
+    }
     fun onPreferencesSaved(preferences: UserPreferences) {
         val before = searchKey()
         mutableState.update { it.copy(savedPreferences = preferences) }
@@ -110,7 +127,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     }
     private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>, val requestedCuisine: String?)
     private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
-        val flavors: Set<String>, val difficulties: Set<String>, val lastAllowedMinute: Int?,
+        val flavors: Set<String>, val difficulties: Set<String>, val lastAllowedMinute: Int?, val temporaryFlavors: Boolean,
         val supportVersion: String = VerifiedRecipeData.VERSION)
     private data class CandidatePool(val key: CandidateKey, val candidates: List<RecipePreview>, val total: Int,
         val cuisines: CuisineSelection, val emptyIngredients: List<String>)
@@ -121,8 +138,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private var completedKey: SearchKey? = null
     private fun searchKey() = state.value.let { SearchKey(
         CandidateKey(it.ingredients.toSet(), it.savedPreferences.cuisines.toSet(), it.searchConditions.cuisine),
-        it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.savedPreferences.flavors.toSet(),
-        it.savedPreferences.difficulties.toSet(), it.searchConditions.lastAllowedMinute) }
+        it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.rankingFlavors.toSet(),
+        it.savedPreferences.difficulties.toSet(), it.searchConditions.lastAllowedMinute, it.searchConditions.flavors.isNotEmpty()) }
 
     private suspend fun ensureCurrent(key: SearchKey) {
         currentCoroutineContext().ensureActive()
@@ -158,11 +175,15 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private fun shuffleResults() {
         if (searchJob?.isActive == true) return
         mutableState.update { current ->
-            if (current.loading || current.results == null) current
-            else current.copy(
-                results = shuffledRecipes(current.results),
-                unverified = shuffledRecipes(current.unverified),
-            )
+            if (current.loading || current.results == null || (current.results.size < 2 && current.unverified.size < 2)) current
+            else {
+                val results = shuffledEquivalents(current.results, ingredientMatchPriority(current.rankingFlavors, current.recommendationSignals))
+                val unverified = shuffledEquivalents(current.unverified, unverifiedIngredientPriority(
+                    current.unverifiedIngredientMatches, current.rankingFlavors, current.recommendationSignals))
+                current.copy(results = results, unverified = unverified,
+                    message = if (results == current.results && unverified == current.unverified)
+                        IngredientMessage.Resource(R.string.recommendation_no_equal_candidates) else null)
+            }
         }
     }
 
@@ -170,6 +191,16 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         if (recipes.size < 2) return recipes
         val shuffled = recipes.shuffled()
         return if (shuffled == recipes) recipes.drop(1) + recipes.first() else shuffled
+    }
+
+    private fun <T> shuffledEquivalents(recipes: List<T>, priority: Comparator<T>): List<T> {
+        val groups = mutableListOf<MutableList<T>>()
+        for (recipe in recipes.sortedWith(priority)) {
+            val group = groups.lastOrNull()
+            if (group == null || priority.compare(group.first(), recipe) != 0) groups += mutableListOf(recipe)
+            else group += recipe
+        }
+        return groups.flatMap { shuffledRecipes(it) }
     }
 
     private fun find(origin: IngredientSearchOrigin, refresh: Boolean = false) {
@@ -255,7 +286,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private suspend fun evaluateBatch(key: SearchKey) {
         val offset = state.value.evaluatedCount
         val batch = checkNotNull(pool).candidates.drop(offset).take(20)
-        val preferences = state.value.savedPreferences
+        val preferences = state.value.filterPreferences
         mutableState.update { it.copy(loading = true, errorMessage = null, batchError = null) }
         try {
             val checked = FindRecipesWithMissingIngredients(source).evaluateBatch(
@@ -265,8 +296,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             completedKey = key
             mutableState.update { current ->
                 val uncertainMatches = current.unverifiedIngredientMatches + checked.unverifiedIngredientMatches
-                current.copy(results = (current.results.orEmpty() + checked.matches).sortedWith(ingredientMatchOrderFor(key.flavors)),
-                    unverified = (current.unverified + checked.unverified).sortedWith(unverifiedIngredientOrder(uncertainMatches, key.flavors)),
+                current.copy(results = (current.results.orEmpty() + checked.matches).sortedWith(ingredientMatchOrderFor(key.flavors, current.recommendationSignals)),
+                    unverified = (current.unverified + checked.unverified).sortedWith(unverifiedIngredientOrder(uncertainMatches, key.flavors, current.recommendationSignals)),
                     unverifiedIngredientMatches = uncertainMatches,
                     unverifiedReasons = current.unverifiedReasons + checked.unverifiedReasons,
                     evaluatedCount = offset + batch.size, excludedCount = current.excludedCount + checked.excludedCount,
@@ -331,6 +362,19 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             is IngredientsEvent.EditTime -> editConditions(event.id) { it.copy(timeInput = event.value) }
             is IngredientsEvent.IncludeTimeLimit -> editConditions(event.id) { it.copy(inclusive = event.value) }
             is IngredientsEvent.EditCuisine -> editConditions(event.id) { it.copy(cuisineInput = event.value) }
+            is IngredientsEvent.ToggleFlavor -> if (event.value in PreferenceOptions.flavors) editConditions(event.id) {
+                it.copy(flavors = if (event.value in it.flavors) it.flavors - event.value else it.flavors + event.value)
+            }
+            is IngredientsEvent.ClearDraftFlavors -> editConditions(event.id) { it.copy(flavors = emptySet()) }
+            IngredientsEvent.ClearTemporaryFlavors -> {
+                val current = state.value
+                if (current.searchConditions.flavors.isNotEmpty()) {
+                    mutableState.update { it.copy(searchConditions = it.searchConditions.copy(flavors = emptySet())) }
+                    invalidateResults()
+                    if (current.results != null || current.loading) find(current.searchOrigin)
+                }
+                return
+            }
             is IngredientsEvent.ConfirmCandidates -> {
                 confirmCandidates(event.id, event.revision)
                 return
@@ -338,12 +382,11 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             IngredientsEvent.EditSearchConditions -> {
                 val current = state.value
                 val conditions = current.searchConditions
-                if (conditions.active) {
-                    task.invalidate()
-                    mutableState.update { it.copy(candidates = IngredientCandidateDraft(UUID.randomUUID().toString(),
-                        0, current.inputRevision, emptyList(), timeInput = conditions.minutes?.toString().orEmpty(),
-                        inclusive = conditions.inclusive, cuisineInput = conditions.cuisine.orEmpty()), message = null) }
-                }
+                task.invalidate()
+                mutableState.update { it.copy(candidates = IngredientCandidateDraft(UUID.randomUUID().toString(),
+                    0, current.inputRevision, emptyList(), timeInput = conditions.minutes?.toString().orEmpty(),
+                    inclusive = conditions.inclusive, cuisineInput = conditions.cuisine.orEmpty(),
+                    flavors = conditions.flavors, editingConditions = true), message = null) }
             }
             IngredientsEvent.ClearSearchConditions -> {
                 clearSearchConditions()
@@ -388,7 +431,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     }
 
     private fun editConditions(id: String, change: (IngredientCandidateDraft) -> IngredientCandidateDraft) {
-        val draft = state.value.candidates?.takeIf { it.id == id && state.value.discoveryEnabled } ?: return
+        val draft = state.value.candidates?.takeIf { it.id == id } ?: return
         task.invalidate()
         mutableState.update { it.copy(candidates = change(draft).copy(revision = draft.revision + 1), message = null) }
     }
@@ -404,7 +447,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             CatalogTranslations.canonicalName(it, PreferenceOptions.cuisines) ?: it
         }
         val error = when {
-            merged.isEmpty() || (!current.discoveryEnabled && names.isEmpty()) ->
+            merged.isEmpty() || (!current.discoveryEnabled && names.isEmpty() && !draft.editingConditions) ->
                 IngredientMessage.Resource(R.string.status_keep_at_least_one_ingredient_or_add_one_manually)
             ai.ingredientPromptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX) && names.any { name ->
                 name.any { it in '\u3400'..'\u9fff' }
@@ -425,9 +468,10 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         }
         task.invalidate()
         mutableState.value = current.copy(ingredients = merged, candidates = null, message = null,
-            searchConditions = IngredientSearchConditions(minutes, draft.inclusive, cuisine))
+            searchConditions = IngredientSearchConditions(minutes, draft.inclusive, cuisine, draft.flavors))
         if (before != searchKey()) invalidateResults()
-        if (current.discoveryEnabled) find(IngredientSearchOrigin.DISCOVERY)
+        if (current.discoveryEnabled || draft.editingConditions)
+            find(if (draft.editingConditions) current.searchOrigin else IngredientSearchOrigin.DISCOVERY)
     }
 
     private fun normalize(value: String) = value.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)

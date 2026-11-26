@@ -1,7 +1,8 @@
 package com.group26.aicooking
 
+import android.content.res.Configuration
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.key
@@ -18,7 +19,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.ExtractedIngredient
 import com.group26.aicooking.domain.model.MissingIngredientMatch
@@ -50,8 +50,9 @@ import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
 
+@Suppress("DEPRECATION")
 class LocalizedCookingActionsUiTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun englishShowsAndRunsIngredientAndCookingActions() = exerciseActions(Locale.ENGLISH,
         Labels("Confirm and find recipes", "Add to ingredients", "Done · next step", "Finish cooking", "Go to step 2",
@@ -105,10 +106,10 @@ class LocalizedCookingActionsUiTest {
             ValueOrigin.ORIGINAL, ValueOrigin.ORIGINAL, ValueOrigin.ORIGINAL)
         val preview = ReviewedRecipePreview("offline-preview", recipe, "Fixture", "1", "",
             mapOf("prepare" to addedStep, "serve" to originalStep))
-        val previousLocales = AppCompatDelegate.getApplicationLocales()
+        val previousConfiguration = Configuration(compose.activity.resources.configuration)
 
         try {
-            compose.runOnIdle { AppCompatDelegate.setApplicationLocales(LocaleListCompat.create(locale)) }
+            applyConfiguration(Configuration(previousConfiguration).apply { setLocale(locale) })
             compose.waitUntil(10_000) {
                 runCatching { compose.activity.resources.configuration.locales[0]?.language == locale.language }.getOrDefault(false)
             }
@@ -208,19 +209,15 @@ class LocalizedCookingActionsUiTest {
             compose.onNodeWithTag("cooking-confirm-action").assertTextEquals(labels.finishCooking).performClick()
             compose.runOnIdle { assertTrue(cooking.state.value.completed) }
         } finally {
-            compose.runOnIdle {
-                cooking.viewModelScope.cancel()
-                AppCompatDelegate.setApplicationLocales(previousLocales)
-            }
+            compose.runOnIdle { cooking.viewModelScope.cancel() }
+            applyConfiguration(previousConfiguration)
         }
     }
 
     @Test fun chineseSearchAndImageControlsExposeLocalizedDescriptions() {
-        val previousLocales = AppCompatDelegate.getApplicationLocales()
+        val previousConfiguration = Configuration(compose.activity.resources.configuration)
         try {
-            compose.runOnIdle {
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.create(Locale.SIMPLIFIED_CHINESE))
-            }
+            applyConfiguration(Configuration(previousConfiguration).apply { setLocale(Locale.SIMPLIFIED_CHINESE) })
             compose.waitUntil(10_000) {
                 runCatching { compose.activity.resources.configuration.locales[0]?.language == "zh" }.getOrDefault(false)
             }
@@ -240,7 +237,14 @@ class LocalizedCookingActionsUiTest {
             compose.onNodeWithTag("recipe-image-zoom-in").performClick()
             compose.onNodeWithTag("recipe-image-zoom-out").assertContentDescriptionEquals("缩小").performClick()
         } finally {
-            compose.runOnIdle { AppCompatDelegate.setApplicationLocales(previousLocales) }
+            applyConfiguration(previousConfiguration)
+        }
+    }
+
+    private fun applyConfiguration(configuration: Configuration) {
+        compose.runOnUiThread {
+            val resources = compose.activity.resources
+            resources.updateConfiguration(configuration, resources.displayMetrics)
         }
     }
 }

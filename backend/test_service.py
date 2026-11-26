@@ -46,6 +46,31 @@ class AccountServiceTest(unittest.TestCase):
     def pull(self, user, cursor=0):
         return self.client.get("/v1/sync/pull", headers=self.auth(user), params={"cursor": cursor})
 
+    def test_browse_history_merges_devices_and_preserves_old_clients(self):
+        user = self.register()
+        def browse(viewed):
+            return {"operationId": str(uuid.uuid4()), "kind": "recipe_browse_history", "recordId": "recipe-1",
+                    "payload": {"lastViewedAtEpochMillis": viewed}, "insertOnly": False}
+        latest = self.now * 1000 - 1000
+        first = browse(latest)
+        response = self.push(user, first)
+        self.assertEqual(200, response.status_code, response.text)
+        initial = response.json()["acknowledged"][0]["record"]
+        for op in (browse(latest - 10000), first):
+            response = self.push(user, op)
+            self.assertEqual(initial, response.json()["acknowledged"][0]["record"])
+        self.assertEqual([], self.pull(user).json()["changes"])
+        changes = self.client.get("/v1/sync/pull", headers=self.auth(user), params={"syncVersion": 4}).json()["changes"]
+        self.assertEqual([initial], changes)
+        other = self.register("other@example.com")
+        self.assertEqual([], self.client.get("/v1/sync/pull", headers=self.auth(other), params={"syncVersion": 4}).json()["changes"])
+        self.assertEqual(4, self.client.get("/health").json()["maxSyncVersion"])
+        future = self.push(user, browse(self.now * 1000 + 100000)).json()["acknowledged"][0]["record"]
+        self.assertEqual(self.now * 1000, future["payload"]["lastViewedAtEpochMillis"])
+        for invalid in (None, True, -1, 0, "1000"):
+            op = browse(invalid)
+            self.assertEqual(422, self.push(user, op).status_code)
+
     def test_registration_login_normalization_and_secret_storage(self):
         user = self.register("Cook@Example.com")
         self.assertEqual("cook@example.com", user["email"])

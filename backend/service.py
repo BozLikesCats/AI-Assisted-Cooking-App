@@ -237,13 +237,19 @@ def validate_meal_plan(record_id, payload):
 
 class Operation(Wire):
     operationId: str = Field(min_length=1, max_length=100)
-    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group|personal_recipe|meal_plan_slot)$")
+    kind: str = Field(pattern="^(favorite|preferences|shopping_entry|shopping_group|personal_recipe|meal_plan_slot|recipe_browse_history)$")
     recordId: str = Field(min_length=1, max_length=1024)
     payload: dict | None
     insertOnly: bool = False
 
     def validate_payload(self):
         p = self.payload
+        if self.kind == "recipe_browse_history":
+            if (not isinstance(p, dict) or set(p) != {"lastViewedAtEpochMillis"}
+                    or type(p["lastViewedAtEpochMillis"]) is not int
+                    or not 0 < p["lastViewedAtEpochMillis"] <= 253402300799999):
+                raise HTTPException(422, "INVALID_BROWSE_HISTORY")
+            return
         if p is None:
             if self.kind == "meal_plan_slot":
                 validate_meal_plan(self.recordId, p)
@@ -410,7 +416,8 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "service": "accounts", "mailConfigured": bool(settings.smtp_user and settings.smtp_password and settings.smtp_from)}
+        return {"status": "ok", "service": "accounts", "maxSyncVersion": 4,
+                "mailConfigured": bool(settings.smtp_user and settings.smtp_password and settings.smtp_from)}
 
     @app.get(AI_STATUS_PATH, dependencies=[Depends(identity)])
     def ai_status():
@@ -590,10 +597,17 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
                             before = json.loads(existing["payload"])
                             if before["originalSnapshotJson"] != op.payload["originalSnapshotJson"] or before["createdAt"] != op.payload["createdAt"]:
                                 conflict("PERSONAL_RECIPE_SOURCE_CHANGED")
-                    if op.insertOnly and existing:
+                    payload_value = op.payload
+                    if op.kind == "recipe_browse_history":
+                        viewed = min(op.payload["lastViewedAtEpochMillis"], int(clock() * 1000))
+                        previous_viewed = json.loads(existing["payload"])["lastViewedAtEpochMillis"] if existing else 0
+                        payload_value = {"lastViewedAtEpochMillis": max(viewed, previous_viewed)}
+                    unchanged_history = (op.kind == "recipe_browse_history" and existing
+                                         and json.loads(existing["payload"]) == payload_value)
+                    if (op.insertOnly and existing) or unchanged_history:
                         version = existing["version"]
                     else:
-                        payload = None if op.payload is None else json.dumps(op.payload, ensure_ascii=False)
+                        payload = None if payload_value is None else json.dumps(payload_value, ensure_ascii=False)
                         version = db.execute("INSERT INTO changes(user_id,kind,id,payload) VALUES(?,?,?,?)", (user["id"], op.kind, op.recordId, payload)).lastrowid
                         db.execute("INSERT INTO records(user_id,kind,id,payload,version,name_key) VALUES(?,?,?,?,?,?) "
                                    "ON CONFLICT(user_id,kind,id) DO UPDATE SET payload=excluded.payload,version=excluded.version,name_key=excluded.name_key",
@@ -613,7 +627,8 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             still_authenticated(db, user)
             rows = db.execute("""SELECT * FROM changes WHERE user_id=? AND version>?
                 AND (? >= 2 OR kind <> 'personal_recipe') AND (? >= 3 OR kind <> 'meal_plan_slot')
-                ORDER BY version LIMIT 101""", (user["id"], cursor, syncVersion, syncVersion)).fetchall()
+                AND (? >= 4 OR kind <> 'recipe_browse_history')
+                ORDER BY version LIMIT 101""", (user["id"], cursor, syncVersion, syncVersion, syncVersion)).fetchall()
         page, size = [], 0
         for row in rows[:100]:
             size += len((row["payload"] or "").encode()) + 4096

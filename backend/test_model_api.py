@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 import httpx
 
 from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, CookingRequest, cooking_content, ModelSettings, ModelStudio
+from model_api import DiscoveryRequest, discovery_content
 from service import AI_LOG, Settings, create_app
 
 
@@ -89,6 +90,44 @@ def provider_completion(content):
 
 
 class ModelApiTest(unittest.TestCase):
+    def test_versioned_temporary_flavor_contract_and_evidence(self):
+        description = DISCOVERY_DESCRIPTION + " I want spicy food."
+        request = DiscoveryRequest.model_validate(discovery(promptVersion="recipe-discovery-v2", input={"description": description}))
+        valid = DISCOVERY_RESULT | {"flavors": [{"name": "Spicy", "quote": "I want spicy food"}]}
+        discovery_content(valid, request)
+        self.assertIn("exactly five keys", json.loads(request.provider_body())["messages"][0]["content"])
+        for flavors in (
+            [{"name": "Unknown", "quote": "spicy"}],
+            [{"name": "Sweet", "quote": "I want spicy food"}],
+            [{"name": "Spicy", "quote": "invented spicy words"}],
+            valid["flavors"] * 2,
+        ):
+            with self.assertRaises(ValueError):
+                discovery_content(DISCOVERY_RESULT | {"flavors": flavors}, request)
+        with self.assertRaises(ValueError):
+            discovery_content(DISCOVERY_RESULT, request)
+        for version in ("recipe-discovery-v1", "recipe-discovery-v1-bilingual"):
+            old = DiscoveryRequest.model_validate(discovery(promptVersion=version))
+            discovery_content(DISCOVERY_RESULT, old)
+            with self.assertRaises(ValueError):
+                discovery_content(DISCOVERY_RESULT | {"flavors": []}, old)
+        negative = DiscoveryRequest.model_validate(discovery(promptVersion="recipe-discovery-v2",
+            input={"description": "I have tomatoes. I do not want spicy food."}))
+        with self.assertRaises(ValueError):
+            discovery_content({"ingredients": [], "timeLimit": None, "cuisine": None, "unapplied": [],
+                "flavors": [{"name": "Spicy", "quote": "I do not want spicy food"}]}, negative)
+
+    def test_bilingual_discovery_extracts_temporary_flavors_through_the_endpoint(self):
+        description = "我有番茄，想吃辣一点，30分钟内。"
+        result = {"ingredients": [{"name": "番茄", "quote": "我有番茄"}],
+                  "timeLimit": {"minutes": 30, "inclusive": True, "quote": "30分钟内"},
+                  "cuisine": None, "unapplied": [], "flavors": [{"name": "Spicy", "quote": "想吃辣一点"}]}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(result))
+        response = self.discover(self.a, discovery(promptVersion="recipe-discovery-v2-bilingual", input={"description": description}))
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertEqual(result, response.json()["content"])
+        self.assertIn('"flavors"', json.loads(self.requests[0].content)["messages"][0]["content"])
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

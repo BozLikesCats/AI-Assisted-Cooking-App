@@ -73,6 +73,7 @@ internal fun BrowseCover(
     favorite: (@Composable () -> Unit)? = null,
     onRecommend: (() -> Unit)? = null,
     canRecommend: Boolean = true,
+    reasons: @Composable () -> Unit = {},
 ) {
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -94,6 +95,7 @@ internal fun BrowseCover(
                     }
                 }
             }
+            reasons()
             if (onOpen != null || onRecommend != null) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -268,6 +270,7 @@ internal fun BrowseRecommendationSheet(
                     label = recommendationLabel(state.kind), recipe = recipe, action = stringResource(R.string.action_view_recipe),
                     actionTag = "browse-recommendation-sheet-open", onOpen = { onOpen(recipe) },
                     onRecommend = onRecommend,
+                    reasons = { com.group26.aicooking.ui.components.StartupRecommendationReasons(state) },
                 )
                 else -> {
                     val message = when (state.status) {

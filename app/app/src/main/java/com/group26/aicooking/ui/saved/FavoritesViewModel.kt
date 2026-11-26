@@ -145,7 +145,7 @@ class FavoritesViewModel(private val repository: FavoriteRepository) : ViewModel
         if (!retry && detailEntry == entry && detail.value.recipeId == recipeId && detail.value.status == ContentStatus.READY) return
         detailJob?.cancel()
         detailEntry = entry
-        mutableDetail.value = RecipeDetailUiState(recipeId)
+        mutableDetail.value = RecipeDetailUiState(recipeId, visitId = entry)
         detailJob = viewModelScope.launch {
             try {
                 val saved = repository.getById(recipeId)
@@ -156,7 +156,7 @@ class FavoritesViewModel(private val repository: FavoriteRepository) : ViewModel
                 } else {
                     val input = RecipeSourceInput.fromSaved(saved)
                     sources[input.key] = input
-                    mutableDetail.value = RecipeDetailUiState(recipeId, input, ContentStatus.READY)
+                    mutableDetail.value = RecipeDetailUiState(recipeId, input, ContentStatus.READY, visitId = entry)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
