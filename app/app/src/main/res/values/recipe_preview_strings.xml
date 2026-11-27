@@ -1,4 +1,16 @@
 <resources>
     <string name="recipe_card_difficulty">Difficulty: %1$s</string>
-    <string name="recipe_preview_more">Nutrition &amp; recipe sources ↓</string>
+    <string name="recipe_preview_more">Flavor, nutrition &amp; sources</string>
+    <string name="recipe_preview_more_ingredients">+%1$d more</string>
+    <string name="recipe_detail_method">Method</string>
+    <string name="recipe_detail_more">More</string>
+    <string name="recipe_detail_more_title">More about this recipe</string>
+    <string name="recipe_detail_plan">Plan &amp; shop</string>
+    <string name="recipe_detail_ai">AI steps</string>
+    <string name="recipe_detail_back_to_top">Back to top</string>
+    <string name="recipe_detail_no_instructions">Instructions are not available in this source.</string>
+    <plurals name="recipe_detail_step_count">
+        <item quantity="one">%d step</item>
+        <item quantity="other">%d steps</item>
+    </plurals>
 </resources>

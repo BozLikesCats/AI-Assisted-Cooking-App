@@ -3,13 +3,18 @@ package com.group26.aicooking.ui.recipe
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -18,18 +23,25 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.group26.aicooking.R
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.PreferenceIssue
@@ -302,96 +314,111 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     shoppingControls: (@Composable (Recipe) -> Unit)? = null,
     preferenceIssues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(),
     onOpenOrganization: (() -> Unit)? = null, onStart: (Recipe) -> Unit) {
-    val largeText = LocalDensity.current.fontScale > 1.3f
+    val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val ready = !loading && !loadFailed && recipe != null
     val organize = onOpenOrganization.takeIf { ready }
+    val organizeDescription = stringResource(R.string.ui_open_ai_recipe_organization)
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            ScreenList("recipe-detail-screen", bottomPadding = if (organize != null) 88.dp else 20.dp) {
+            ScreenList("recipe-detail-screen", state = listState) {
                 if (loading) item { LoadingState(stringResource(R.string.detail_loading)) }
                 else if (loadFailed) item { ErrorState(stringResource(R.string.detail_load_failed), stringResource(R.string.browse_connection_retry), onRetry = onRetry) }
                 else if (recipe == null) item { EmptyState(stringResource(R.string.detail_unavailable), stringResource(R.string.detail_choose_another)) }
                 else {
                     val metadata = source ?: PrototypeFixtures.recipe(recipe)
                     val instructions = recipeInstructionParagraphs(metadata.rawText)
+                    // These positions follow the fixed intro, ingredients heading/table, and optional shopping group.
+                    val stepsIndex = 3 + if (shoppingControls != null) 1 else 0
                     item(key = "detail-summary") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                            if (imageUnavailable) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                EmptyState(stringResource(R.string.detail_image_unavailable), stringResource(R.string.detail_image_unavailable_hint))
+                                SecondaryAction(stringResource(R.string.detail_restore_illustration), onRetryImage)
+                            } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                RecipeHeroImage(recipe)
+                                if (recipe.id.startsWith("demo-")) Text(stringResource(R.string.detail_sample_illustration),
+                                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            }
                             Text(recipeTitle(recipe), Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif))
-                            Text(listOf(catalogLabel(recipe.category), catalogLabel(recipe.cuisine),
-                                localRecipeTime(recipe)).filter { it.isNotBlank() }.joinToString(" · "),
-                                Modifier.testTag("detail-metadata"), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif,
+                                    fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold))
+                            Box(Modifier.testTag("detail-metadata").semantics(mergeDescendants = true) {}) {
+                                CollectionRecipeAttributes(recipe, details = {
+                                    RecipeInformationCard(recipe, selectedFlavors, showOverview = false, embedded = true)
+                                    RecipeDataSources(recipe, includeOriginal = true, embedded = true)
+                                })
+                            }
+                            RecipeDetailJumps { target ->
+                                scope.launch { listState.animateScrollToItem(if (target == 0) 1 else stepsIndex) }
+                            }
+                            if (recipe.description.isNotBlank()) Text(appLabel(recipe.description),
+                                style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                            if (preferenceIssues.isNotEmpty()) Notice(stringResource(R.string.browse_missing_information,
+                                preferenceIssues.map { it.description() }.joinToString("; ")))
+                            if (preparing) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LoadingState(stringResource(R.string.detail_preparing_sample))
+                                SecondaryAction(stringResource(R.string.detail_show_prepared_sample), onFinishPreparing)
+                            }
+                            metadata.preparationNotice?.let { Notice(it) }
                         }
                     }
-                    item(key = "detail-image") {
-                        if (imageUnavailable) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            EmptyState(stringResource(R.string.detail_image_unavailable), stringResource(R.string.detail_image_unavailable_hint))
-                            SecondaryAction(stringResource(R.string.detail_restore_illustration), onRetryImage)
-                        } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            RecipeImage(recipe, Modifier.fillMaxWidth().height(190.dp))
-                            if (recipe.id.startsWith("demo-")) Text(stringResource(R.string.detail_sample_illustration), style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                    item(key = "detail-ingredients-heading") {
+                        RecipeDetailSection(1, stringResource(R.string.nav_ingredients),
+                            pluralStringResource(R.plurals.detail_ingredient_count, recipe.ingredients.size, recipe.ingredients.size))
                     }
-                    if (preferenceIssues.isNotEmpty()) item(key = "detail-preference-issues") {
-                        Notice(stringResource(R.string.browse_missing_information, preferenceIssues.map { it.description() }.joinToString("; ")))
-                    }
-                    item(key = "detail-data") { RecipeInformationCard(recipe, selectedFlavors) }
-                    if (recipe.description.isNotBlank()) item { Text(appLabel(recipe.description), style = MaterialTheme.typography.bodyMedium) }
-                    if (preparing) item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LoadingState(stringResource(R.string.detail_preparing_sample))
-                            SecondaryAction(stringResource(R.string.detail_show_prepared_sample), onFinishPreparing)
-                        }
-                    }
-                    metadata.preparationNotice?.let { item { Notice(it) } }
-                    item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(stringResource(R.string.nav_ingredients), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                            Text(pluralStringResource(R.plurals.detail_ingredient_count, recipe.ingredients.size, recipe.ingredients.size),
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    item {
-                        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                if (recipe.ingredients.isEmpty()) Text(stringResource(R.string.detail_no_ingredients))
-                                recipe.ingredients.forEachIndexed { index, ingredient ->
-                                    val amount = catalogLabel(ingredient.amount).ifBlank { stringResource(R.string.shopping_amount_unspecified) }
-                                    val name = catalogLabel(ingredient.name).replaceFirstChar { it.uppercase() }
-                                    if (largeText) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(name)
-                                        Text(amount, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        Text(name, Modifier.weight(1f))
-                                        Text(amount, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    if (index < recipe.ingredients.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                }
+                    item(key = "detail-ingredients") { RecipeIngredientTable(recipe) }
+                    if (shoppingControls != null) item(key = "detail-shopping") {
+                        Surface(shape = RoundedCornerShape(22.dp), color = colors.surface,
+                            border = BorderStroke(1.dp, colors.outlineVariant)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(stringResource(R.string.recipe_detail_plan), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                                shoppingControls(recipe)
                             }
                         }
                     }
-                    if (shoppingControls != null) item(key = "detail-shopping") { shoppingControls(recipe) }
-                    item {
-                        Text(stringResource(R.string.detail_preparation_steps), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    item(key = "detail-steps-heading") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            RecipeDetailSection(2, stringResource(R.string.detail_preparation_steps),
+                                pluralStringResource(R.plurals.recipe_detail_step_count, instructions.size, instructions.size))
+                            if (instructions.isEmpty()) Notice(stringResource(R.string.recipe_detail_no_instructions))
+                        }
                     }
                     instructions.forEachIndexed { index, paragraph -> item(key = "detail-step-${paragraph.id}-${paragraph.start}") {
                         RecipeInstructionCard(index + 1, recipe.id, paragraph.text)
                     } }
-                    if (preparationControls != null) item(key = "detail-preparation") { preparationControls() }
+                    item(key = "detail-data") {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            preparationControls?.invoke()
+                            TextButton({ scope.launch { listState.animateScrollToItem(0) } },
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("detail-back-to-top")) {
+                                Icon(Icons.Default.KeyboardArrowUp, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.recipe_detail_back_to_top))
+                            }
+                        }
+                    }
                 }
             }
-            if (organize != null) AiAssistantButton(stringResource(R.string.ui_open_ai_recipe_organization), organize,
-                Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("detail-organize-ai-open"))
         }
         if (ready) ActionFooter {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryAction(stringResource(R.string.detail_review_and_start), { onStart(checkNotNull(recipe)) }, Modifier.testTag("start-cooking"),
-                        enabled = !preparing, minHeight = 56.dp)
+                BoxWithConstraints(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    val stacked = maxWidth < 330.dp || LocalDensity.current.fontScale > 1.3f
+                    val start: @Composable (Modifier) -> Unit = { modifier ->
+                        RecipePrimaryAction(stringResource(R.string.detail_review_and_start), { onStart(checkNotNull(recipe)) },
+                            modifier.testTag("start-cooking"), enabled = !preparing)
+                    }
+                    if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        start(Modifier.fillMaxWidth())
+                        if (organize != null) AiAssistantButton(organizeDescription, organize,
+                            Modifier.align(Alignment.End).testTag("detail-organize-ai-open"))
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        start(Modifier.weight(1f))
+                        if (organize != null) AiAssistantButton(organizeDescription, organize,
+                            Modifier.testTag("detail-organize-ai-open"))
+                    }
                 }
             }
         }
@@ -400,17 +427,27 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
 
 @Composable
 private fun RecipeInstructionCard(number: Int, recipeId: String, source: String) {
+    val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(source) { mutableStateOf(false) }
     var canExpand by remember(source) { mutableStateOf(false) }
     var showOriginal by rememberSaveable(source) { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "Instruction chevron")
+    val stepLabel = stringResource(R.string.ui_step_2, number)
     val instruction = if (!showOriginal && chineseUi())
         com.group26.aicooking.data.remote.themealdb.CatalogTranslations.instruction(recipeId, source) else source
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.ui_step_2, number), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary)
-            Text(instruction, Modifier.testTag("detail-step-$number"), style = MaterialTheme.typography.bodyLarge,
+    Surface(Modifier.fillMaxWidth().animateContentSize(),
+        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
+        color = colors.surface, shadowElevation = 1.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(42.dp).background(colors.primaryContainer, RoundedCornerShape(14.dp))
+                    .clearAndSetSemantics { text = AnnotatedString(stepLabel); heading() }, contentAlignment = Alignment.Center) {
+                    Text(number.toString().padStart(2, '0'), style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
+                        color = colors.onPrimaryContainer)
+                }
+                HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant.copy(alpha = .6f))
+            }
+            Text(instruction, Modifier.testTag("detail-step-$number"), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
                 maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
                 onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
             if (!showOriginal && chineseUi() &&
@@ -422,9 +459,10 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String)
                 TextButton({ expanded = !expanded },
                     Modifier.heightIn(min = 48.dp).testTag("detail-step-toggle-$number")
                         .semantics { stateDescription = expansion },
-                    shape = MaterialTheme.shapes.medium) {
+                    shape = RoundedCornerShape(12.dp)) {
                     Text(stringResource(if (expanded) R.string.detail_show_less else R.string.detail_read_full_step))
-                    Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp).graphicsLayer { rotationZ = rotation })
                 }
             }
             if (chineseUi() && recipeId.startsWith("themealdb-")) {
@@ -434,4 +472,82 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String)
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecipeDetailJumps(onJump: (Int) -> Unit) {
+    val labels = listOf(R.string.nav_ingredients, R.string.recipe_detail_method)
+    val tags = listOf("ingredients", "steps")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f) 1 else 2
+        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEachIndexed { index, label ->
+                OutlinedButton({ onJump(index) }, Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail-jump-${tags[index]}"),
+                    shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    if (index == 0) Icon(painterResource(R.drawable.ic_ingredient_carrot), null, Modifier.size(17.dp))
+                    else Icon(Icons.AutoMirrored.Filled.List, null, Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeDetailSection(number: Int, title: String, count: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp).background(colors.primaryContainer, RoundedCornerShape(topStart = 5.dp, topEnd = 14.dp,
+            bottomEnd = 14.dp, bottomStart = 14.dp)), contentAlignment = Alignment.Center) {
+            Text(number.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        }
+        Text(title, Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif, fontSize = 23.sp, lineHeight = 28.sp))
+        if (count != null) Text(count, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun RecipeIngredientTable(recipe: Recipe) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant)) {
+            Column {
+                if (recipe.ingredients.isEmpty()) Text(stringResource(R.string.detail_no_ingredients), Modifier.padding(18.dp))
+                recipe.ingredients.forEachIndexed { index, ingredient ->
+                    val amount = catalogLabel(ingredient.amount).ifBlank { stringResource(R.string.shopping_amount_unspecified) }
+                    val name = catalogLabel(ingredient.name).replaceFirstChar { it.uppercase() }
+                    Row(Modifier.fillMaxWidth().background(if (index % 2 == 0) colors.surface else colors.surfaceContainerLow)
+                        .padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text((index + 1).toString().padStart(2, '0'), Modifier.width(22.dp),
+                            style = MaterialTheme.typography.labelMedium, color = colors.primary.copy(alpha = .7f))
+                        if (stacked) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            RecipeIngredientAmount(amount)
+                        } else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            RecipeIngredientAmount(amount, Modifier.widthIn(max = 164.dp))
+                        }
+                    }
+                    if (index < recipe.ingredients.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 14.dp),
+                        color = colors.outlineVariant.copy(alpha = .55f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeIngredientAmount(amount: String, modifier: Modifier = Modifier) {
+    Text(amount, modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f), RoundedCornerShape(10.dp))
+        .padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onPrimaryContainer)
 }

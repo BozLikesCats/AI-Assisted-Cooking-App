@@ -2,6 +2,7 @@ package com.group26.aicooking
 
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -11,6 +12,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.data.demo.InMemoryFavoriteRepository
+import com.group26.aicooking.ai.FixedAiGatewayClient
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.*
 import com.group26.aicooking.ui.CookingApp
@@ -53,7 +55,63 @@ class PersonalizedRecommendationUiTest {
         output.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun startupUsesSavedReasonAndEachSuccessfulNavigationRecordsOneVisit() {
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun manualConditionsShowPriorityReasonAndSupportTemplateAndFeedbackActions() {
+        val vm = IngredientsViewModel(FixedAiGatewayClient(), DemoRecipeDataSource())
+        val store = InMemorySearchPersonalizationRepository()
+        vm.onEvent(IngredientsEvent.AddSuggestion("tomato"))
+        compose.setContent {
+            val state = vm.state.collectAsState().value
+            val templates = store.observeTemplates().collectAsState(initial = emptyList()).value
+            CookingTheme {
+                WhatCanICookScreen(state, vm::onEvent, templates = templates,
+                    onSaveTemplate = { template, create -> runBlocking { store.saveTemplate(template, create) } },
+                    onDeleteTemplate = { id -> runBlocking { store.deleteTemplate(id) } },
+                    onRecipeFeedback = { id, enabled ->
+                        runBlocking {
+                            store.setLessRecommended(id, enabled)
+                            vm.onRecommendationSignals(RecommendationSignals(lessRecommendedIds = store.observeFeedback().first()))
+                        }
+                    }, onRecipe = {})
+            }
+        }
+        fun click(tag: String) {
+            compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).performClick()
+        }
+        click("edit-temporary-flavors")
+        click("priority-ingredient-tomato")
+        compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag("excluded-ingredient-input"))
+        compose.onNodeWithTag("excluded-ingredient-input").performTextInput("cilantro")
+        click("add-excluded-ingredient")
+        click("confirm-candidates")
+        compose.waitUntilAtLeastOneExists(hasTestTag("ingredient-results-summary"), 10_000)
+        val recipeId = "demo-tomato-soup"
+        val reason = "recommendation-reasons-$recipeId"
+        compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag(reason))
+        compose.onNodeWithTag(reason).assertIsDisplayed()
+        assertEquals(setOf("tomato"), vm.state.value.searchConditions.priorityIngredients)
+        click("recipe-feedback-$recipeId")
+        assertEquals(setOf(recipeId), vm.state.value.recommendationSignals.lessRecommendedIds)
+        click("recipe-feedback-$recipeId")
+        assertTrue(vm.state.value.recommendationSignals.lessRecommendedIds.isEmpty())
+        click("open-search-templates")
+        compose.onNodeWithTag("save-search-template").performClick()
+        compose.onNodeWithTag("search-template-name").performTextInput("Weekday dinner")
+        compose.onNodeWithTag("confirm-search-template").performClick()
+        val saved = runBlocking { store.observeTemplates().first().single() }
+        assertEquals(setOf("cilantro"), saved.excludedIngredients)
+        vm.onEvent(IngredientsEvent.Remove("tomato"))
+        compose.onNodeWithTag("load-search-template-${saved.id}").performClick()
+        assertTrue(vm.state.value.ingredients.isEmpty())
+        assertEquals(setOf("cilantro"), vm.state.value.candidates?.excludedIngredients)
+        compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag("review-ingredient-input"))
+        compose.onNodeWithTag("review-ingredient-input").performTextInput("garlic")
+        click("review-add-ingredient")
+        assertEquals(listOf("garlic"), vm.state.value.ingredients)
+    }
+
+    @Test fun startupUsesSavedReasonAndNavigationRecordsHistoryMilestones() {
         val source = DemoRecipeDataSource()
         val favorites = InMemoryFavoriteRepository()
         val memory = InMemoryBrowseHistoryRepository()
@@ -88,5 +146,18 @@ class PersonalizedRecommendationUiTest {
         compose.waitUntil(10_000) { visits.size == 2 }
         assertEquals(2, visits.distinct().size)
         assertEquals(setOf(target.id), runBlocking { memory.observe().first().keys })
+        assertTrue(runBlocking { memory.observeCooking().first().isEmpty() })
+        compose.onNodeWithTag("start-cooking").performClick()
+        compose.confirmReviewAndStart()
+        fun cookingHistory() = runBlocking { memory.observeCooking().first()[target.id] }
+        compose.waitUntil(10_000) { (cookingHistory()?.lastStartedAt ?: 0L) > 0 }
+        assertEquals(0L, cookingHistory()?.lastCompletedAt)
+        repeat(target.steps.size) {
+            compose.onNodeWithTag("complete-step").performClick()
+            compose.onNodeWithTag("cooking-confirm-action").performClick()
+        }
+        compose.waitUntil(10_000) { (cookingHistory()?.lastCompletedAt ?: 0L) > 0 }
+        val recorded = checkNotNull(cookingHistory())
+        assertTrue(recorded.lastCompletedAt >= recorded.lastStartedAt)
     }
 }

@@ -141,6 +141,5 @@ internal fun RecommendationReasons(recipeId: String, signals: RecommendationSign
 internal fun StartupRecommendationReasons(state: StartupRecommendationState) {
     val recipe = state.recipe ?: return
     RecommendationReasons(recipe.id, state.signals, state.matchedFlavors,
-        fallback = stringResource(if (state.equivalentCount > 1) R.string.recommendation_random_equal
-            else R.string.recommendation_eligible))
+        fallback = if (state.equivalentCount > 1) null else stringResource(R.string.recommendation_eligible))
 }

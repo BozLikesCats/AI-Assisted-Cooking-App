@@ -1,6 +1,12 @@
 package com.group26.aicooking.ui.recipe
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -25,14 +31,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +55,7 @@ import com.group26.aicooking.ui.components.ExpandableRecipeImage
 import com.group26.aicooking.ui.components.appLabel
 import com.group26.aicooking.ui.components.catalogLabel
 import com.group26.aicooking.ui.components.localRecipeTime
+import com.group26.aicooking.ui.components.localRecipeTimeValue
 import com.group26.aicooking.ui.components.recipeTitle
 import com.group26.aicooking.ui.startup.StartupRecommendationKind
 import com.group26.aicooking.ui.startup.StartupRecommendationState
@@ -149,8 +160,38 @@ private fun CoverDetails(label: String, recipe: Recipe?, modifier: Modifier) {
                 fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 27.sp, lineHeight = 29.sp),
             maxLines = if (LocalDensity.current.fontScale > 1.3f) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
         if (recipe != null) {
-            val metadata = listOf(catalogLabel(recipe.cuisine), localRecipeTime(recipe)).filter(String::isNotBlank).joinToString(" · ")
-            if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AnimatedContent(recipe, transitionSpec = {
+                (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 6 }) togetherWith fadeOut(tween(100))
+            }, label = "Cover recipe facts") { displayedRecipe ->
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    val cuisine = catalogLabel(displayedRecipe.cuisine)
+                    if (cuisine.isNotBlank()) CoverFact(R.drawable.ic_cover_cuisine, cuisine,
+                        stringResource(R.string.startup_cuisine, cuisine), MaterialTheme.colorScheme.primary)
+                    CoverFact(R.drawable.ic_cover_time,
+                        localRecipeTimeValue(displayedRecipe) ?: localRecipeTime(displayedRecipe),
+                        localRecipeTime(displayedRecipe), MaterialTheme.colorScheme.tertiary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoverFact(icon: Int, value: String, description: String, accent: Color) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth().clearAndSetSemantics { text = AnnotatedString(description) },
+        shape = RoundedCornerShape(topStart = 5.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 14.dp),
+        color = colors.surface, contentColor = colors.onPrimaryContainer,
+        border = BorderStroke(1.dp, colors.surface), shadowElevation = 2.dp) {
+        Row(Modifier.background(Brush.horizontalGradient(listOf(colors.surface, colors.surfaceContainerLow)))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(25.dp).background(accent.copy(alpha = .1f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), null, Modifier.size(16.dp), tint = accent)
+            }
+            Text(value, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium)
         }
     }
 }

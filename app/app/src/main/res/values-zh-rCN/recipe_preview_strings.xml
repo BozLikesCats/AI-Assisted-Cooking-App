@@ -1,4 +1,15 @@
 <resources>
     <string name="recipe_card_difficulty">难度：%1$s</string>
-    <string name="recipe_preview_more">营养与菜谱来源 ↓</string>
+    <string name="recipe_preview_more">口味、营养与来源</string>
+    <string name="recipe_preview_more_ingredients">+%1$d 种</string>
+    <string name="recipe_detail_method">做法</string>
+    <string name="recipe_detail_more">补充</string>
+    <string name="recipe_detail_more_title">食谱补充信息</string>
+    <string name="recipe_detail_plan">采购与周菜单</string>
+    <string name="recipe_detail_ai">AI 整理</string>
+    <string name="recipe_detail_back_to_top">回到顶部</string>
+    <string name="recipe_detail_no_instructions">当前来源未提供做法步骤。</string>
+    <plurals name="recipe_detail_step_count">
+        <item quantity="other">%d 步</item>
+    </plurals>
 </resources>
