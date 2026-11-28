@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -139,10 +140,10 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
                                 }
                             }
                         }
-                        if (group == ChecklistGroup.INGREDIENTS) item(key = "preparation-ingredients-table") {
-                            PreparationIngredientGrid(items, state, model::toggle)
-                        } else items.forEach { item -> item(key = item.id) {
-                            PreparationItem(item, state, { model.openEditor(item.id) }, { model.delete(item.id) },
+                        items.forEach { item -> item(key = item.id) {
+                            if (group == ChecklistGroup.INGREDIENTS) PreparationIngredientRow(item, state,
+                                Modifier.fillMaxWidth().padding(end = if (state.canChange) 56.dp else 0.dp)) { model.toggle(item.id) }
+                            else PreparationItem(item, state, { model.openEditor(item.id) }, { model.delete(item.id) },
                                 onToggle = { model.toggle(item.id) }, reserveFabSpace = state.canChange)
                         } }
                     }
@@ -432,18 +433,36 @@ private fun PreparationGroupHeading(group: ChecklistGroup, count: Int, reserveFa
 }
 
 @Composable
-private fun PreparationIngredientGrid(items: List<PreparationChecklistItem>, state: PreparationChecklistState, onToggle: (String) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(end = if (state.canChange) 56.dp else 0.dp)) {
-        val columns = if (maxWidth >= 300.dp && LocalDensity.current.fontScale <= 1.3f) 2 else 1
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items.chunked(columns).forEachIndexed { rowIndex, entries ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    entries.forEachIndexed { columnIndex, entry ->
-                        PreparationIngredientTile(entry, state, rowIndex * columns + columnIndex,
-                            Modifier.weight(1f).fillMaxHeight().heightIn(min = if (columns == 2) 148.dp else 112.dp)) {
-                            onToggle(entry.id)
-                        }
-                    }
+private fun PreparationIngredientRow(item: PreparationChecklistItem, state: PreparationChecklistState,
+    modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .985f else 1f, label = "Ingredient row press")
+    val background by animateColorAsState(if (item.checked) colors.primaryContainer else colors.surface, label = "Ingredient card readiness")
+    val readiness = stringResource(if (item.checked) R.string.checklist_ready else R.string.checklist_not_ready)
+    val amount = item.amount?.let { catalogLabel(it).ifBlank { stringResource(R.string.shopping_amount_unspecified) } }
+    val amountStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif, fontSize = 17.sp, lineHeight = 22.sp)
+    Surface(modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp),
+        color = background, shadowElevation = if (item.checked) 0.dp else 1.dp,
+        border = BorderStroke(1.dp, if (item.checked) colors.primary.copy(alpha = .65f) else colors.outlineVariant.copy(alpha = .75f))) {
+        Row(Modifier.fillMaxWidth().testTag("preparation-check-${item.id}")
+            .toggleable(value = item.checked, interactionSource = interaction, indication = LocalIndication.current,
+                enabled = state.canChange, role = Role.Checkbox, onValueChange = { onToggle() })
+            .semantics { stateDescription = readiness }.heightIn(min = 80.dp).padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).background(
+                if (item.checked) colors.surface.copy(alpha = .65f) else colors.primaryContainer.copy(alpha = .4f),
+                RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                ChecklistCheckbox(item.checked, enabled = state.canChange)
+            }
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val amountWidth = maxWidth * .6f
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(catalogLabel(item.text), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp), fontWeight = FontWeight.Medium)
+                    if (amount != null) PreparationIngredientAmount(amount, item.checked, amountStyle, Modifier.widthIn(max = amountWidth))
                 }
             }
         }
@@ -451,37 +470,11 @@ private fun PreparationIngredientGrid(items: List<PreparationChecklistItem>, sta
 }
 
 @Composable
-private fun PreparationIngredientTile(item: PreparationChecklistItem, state: PreparationChecklistState, index: Int,
-    modifier: Modifier = Modifier, onToggle: () -> Unit) {
+private fun PreparationIngredientAmount(amount: String, checked: Boolean, style: TextStyle, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .975f else 1f, label = "Ingredient card press")
-    val background by animateColorAsState(if (item.checked) colors.primaryContainer else colors.surface, label = "Ingredient card readiness")
-    val readiness = stringResource(if (item.checked) R.string.checklist_ready else R.string.checklist_not_ready)
-    val amount = item.amount?.let { catalogLabel(it).ifBlank { stringResource(R.string.shopping_amount_unspecified) } }
-    Surface(modifier.graphicsLayer { scaleX = scale; scaleY = scale },
-        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 21.dp, bottomEnd = 21.dp, bottomStart = 21.dp),
-        color = background, shadowElevation = if (item.checked) 0.dp else 2.dp,
-        border = BorderStroke(1.dp, if (item.checked) colors.primary.copy(alpha = .65f) else colors.outlineVariant.copy(alpha = .75f))) {
-        Column(Modifier.fillMaxSize().testTag("preparation-check-${item.id}")
-            .toggleable(value = item.checked, interactionSource = interaction, indication = LocalIndication.current,
-                enabled = state.canChange, role = Role.Checkbox, onValueChange = { onToggle() })
-            .semantics { stateDescription = readiness }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text((index + 1).toString().padStart(2, '0'), Modifier.weight(1f).clearAndSetSemantics {},
-                    style = MaterialTheme.typography.labelSmall, color = colors.primary.copy(alpha = .65f))
-                ChecklistCheckbox(item.checked, enabled = state.canChange)
-            }
-            Text(catalogLabel(item.text), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp), fontWeight = FontWeight.Medium)
-            Spacer(Modifier.weight(1f))
-            if (amount != null) Text(amount,
-                Modifier.background(if (item.checked) colors.surface else colors.primaryContainer.copy(alpha = .45f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 22.sp),
-                color = colors.primary)
-        }
-    }
+    Text(amount, modifier.background(if (checked) colors.surface else colors.primaryContainer.copy(alpha = .45f), RoundedCornerShape(10.dp))
+        .padding(horizontal = 10.dp, vertical = 6.dp),
+        style = style, color = colors.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

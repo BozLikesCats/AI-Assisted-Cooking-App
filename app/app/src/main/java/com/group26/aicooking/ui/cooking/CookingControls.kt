@@ -2,6 +2,8 @@ package com.group26.aicooking.ui.cooking
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -12,13 +14,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -28,19 +33,44 @@ import com.group26.aicooking.ui.components.*
 import java.util.Locale
 
 @Composable
-internal fun CookingStepHeading(state: CookingUiState) {
+internal fun CookingStepHeading(state: CookingUiState, compact: Boolean = false) {
     val recipe = state.recipe ?: return
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(recipeTitle(recipe), style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.ui_step_of_2, state.stepIndex + 1, recipe.steps.size), Modifier.weight(1f).testTag("step-counter"),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Text(stringResource(R.string.cooking_steps_remaining, recipe.steps.size - state.stepIndex - 1),
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = MaterialTheme.colorScheme
+    val progress by animateFloatAsState((state.stepIndex + 1f) / recipe.steps.size, label = "Cooking step progress")
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
+        color = colors.surfaceContainerLow, shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .65f))) {
+        Column(Modifier.background(Brush.linearGradient(listOf(colors.surface, colors.primaryContainer.copy(alpha = .3f))))
+            .padding(if (compact) 14.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp)) {
+            val titleStyle = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold, fontSize = if (compact) 24.sp else 30.sp, lineHeight = if (compact) 30.sp else 36.sp)
+            val counter = stringResource(R.string.ui_step_of_2, state.stepIndex + 1, recipe.steps.size)
+            val remaining = stringResource(R.string.cooking_steps_remaining, recipe.steps.size - state.stepIndex - 1)
+            if (compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(recipeTitle(recipe), Modifier.weight(1f).semantics { heading() }, style = titleStyle)
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(shape = RoundedCornerShape(11.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                        Text(counter, Modifier.testTag("step-counter").padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge)
+                    }
+                    Text(remaining, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            } else {
+                Text(recipeTitle(recipe), Modifier.semantics { heading() }, style = titleStyle)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(11.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                        Text(counter, Modifier.testTag("step-counter").padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelLarge)
+                    }
+                    Text(remaining, Modifier.weight(1f), textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            LinearProgressIndicator(progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(6.dp), color = colors.primary,
+                trackColor = colors.outlineVariant.copy(alpha = .6f))
         }
-        LinearProgressIndicator(progress = { (state.stepIndex + 1f) / recipe.steps.size },
-            modifier = Modifier.fillMaxWidth().height(6.dp), color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -66,11 +96,11 @@ internal fun CookingStepConfirmation(state: CookingUiState, onConfirm: () -> Uni
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).testTag("cooking-confirm-details"),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(appLabel(state.confirmationTitle), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
             if (target != null && action != PendingCookingAction.FINISH) {
                 val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
                 Surface({ expanded = !expanded }, Modifier.fillMaxWidth().testTag("cooking-confirm-preview-toggle")
-                    .semantics { stateDescription = expansion }, shape = RoundedCornerShape(14.dp),
+                    .semantics { stateDescription = expansion }, shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -128,12 +158,13 @@ internal fun CookingTimerConfirmation(state: CookingUiState, onConfirm: () -> Un
 private fun CookingConfirmationButtons(label: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onDismiss, Modifier.weight(1f).heightIn(min = 52.dp).testTag("cooking-confirm-cancel")) {
+        OutlinedButton(onDismiss, Modifier.weight(1f).heightIn(min = 52.dp).testTag("cooking-confirm-cancel"),
+            shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Text(stringResource(R.string.personal_cancel))
         }
         Button(onConfirm, Modifier.weight(1f).heightIn(min = 52.dp).testTag("cooking-confirm-action"),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) { Text(label) }
+            shape = RoundedCornerShape(16.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary)) { Text(label) }
     }
 }

@@ -529,6 +529,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("cooking-confirm-action").performClick()
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
 
+        capture("cooking-step-two-footer")
         compose.onNodeWithContentDescription("Previous step").performClick()
         compose.onNodeWithTag("cooking-confirm-action").assertTextEquals("Return to step 1").assertIsDisplayed()
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
@@ -549,6 +550,10 @@ class PrototypeUiTest {
     }
 
     @Test fun navigationSearchCookingAndTimerConfirmation() {
+        if (InstrumentationRegistry.getArguments().getString("orientation") == "landscape") {
+            compose.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            compose.waitUntil(5_000) { compose.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+        }
         waitForRecipes()
         capture("01-browse")
         compose.onNodeWithTag("nav-recipes").performClick()
@@ -564,6 +569,13 @@ class PrototypeUiTest {
         confirmReview()
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 3")
         capture("04-cooking")
+        scrollTo("cooking-screen", hasTestTag("cooking-source-toggle"))
+        compose.onNodeWithTag("cooking-source-toggle").performClick()
+        scrollTo("cooking-screen", hasTestTag("cooking-source"))
+        compose.onNodeWithTag("cooking-source").assertIsDisplayed()
+        capture("cooking-source-expanded")
+        scrollTo("cooking-screen", hasTestTag("cooking-source-toggle"))
+        compose.onNodeWithTag("cooking-source-toggle").performClick()
         compose.openCookingChat()
         scrollTo("cooking-chat-list", hasText("Explain step"))
         compose.onNodeWithText("Explain step").performClick()
@@ -584,6 +596,14 @@ class PrototypeUiTest {
         compose.onNodeWithText("Confirm timer condition").performClick()
         capture("05-timer-confirmation")
         compose.onNodeWithText("Start timer").performClick()
+        scrollTo("cooking-screen", hasText("Pause timer"))
+        compose.onNodeWithText("Pause timer").performClick()
+        compose.onNodeWithTag("timer-status").assertTextEquals("Paused · resume with the remaining time")
+        capture("cooking-timer-paused")
+        scrollTo("cooking-screen", hasText("Resume timer"))
+        compose.onNodeWithText("Resume timer").performClick()
+        compose.onNodeWithTag("timer-status").assertTextEquals("Counting down")
+        capture("cooking-timer-running")
         scrollTo("cooking-screen", hasText("Cancel timer"))
         compose.onNodeWithText("Cancel timer").performClick()
         compose.onNodeWithTag("timer-status").assertTextEquals("Cancelled · restart uses the full duration")

@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -38,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Velocity
 
@@ -78,7 +82,7 @@ fun IngredientTag(ingredient: String, onRemove: () -> Unit) {
 internal val IngredientLabelShape = RoundedCornerShape(topStart = 13.dp, topEnd = 5.dp, bottomEnd = 5.dp, bottomStart = 13.dp)
 
 @Composable
-fun StepCard(instruction: String, stepKey: String) {
+fun StepCard(instruction: String, stepKey: String, compact: Boolean = false, maxHeight: Dp = 340.dp) {
     val scroll = rememberScrollState()
     // 长说明滑到顶部或底部时，手势仍留在卡片内。
     val scrollBoundary = remember {
@@ -88,21 +92,25 @@ fun StepCard(instruction: String, stepKey: String) {
         }
     }
     LaunchedEffect(stepKey, instruction) { scroll.scrollTo(0) }
-    val ink = MaterialTheme.colorScheme.onPrimaryContainer
-    val paper = MaterialTheme.colorScheme.primaryContainer
-    Surface(Modifier.fillMaxWidth().heightIn(max = 340.dp).testTag("step-card"),
-        shape = MaterialTheme.shapes.extraLarge, color = paper, contentColor = ink) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface, contentColor = ink) {
-                Text(stringResource(R.string.ui_your_current_step), Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelMedium)
+    val colors = MaterialTheme.colorScheme
+    val ink = colors.onSurface
+    val paper = colors.surface
+    Surface(Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag("step-card"),
+        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
+        color = paper, contentColor = ink, shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .75f))) {
+        Column(Modifier.background(Brush.linearGradient(listOf(paper, colors.primaryContainer.copy(alpha = .25f))))
+            .padding(if (compact) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Box(Modifier.size(20.dp, 3.dp).background(colors.primary, RoundedCornerShape(2.dp)))
+                Text(stringResource(R.string.ui_your_current_step), style = MaterialTheme.typography.labelSmall, color = colors.primary)
             }
             Box(Modifier.weight(1f, fill = false).fillMaxWidth().then(if (scroll.maxValue > 0) Modifier.nestedScroll(scrollBoundary) else Modifier)) {
                 Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(end = 12.dp).testTag("step-instruction-scroll")) {
                     AnimatedContent(instruction, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(100)) },
                         label = "Cooking instruction") { text ->
                         Text(text, Modifier.testTag("step-instruction"),
-                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 34.sp))
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium))
                     }
                 }
                 if (scroll.maxValue > 0) Canvas(Modifier.matchParentSize().testTag("step-scrollbar")) {
@@ -112,9 +120,9 @@ fun StepCard(instruction: String, stepKey: String) {
                         .coerceIn(minOf(24.dp.toPx(), size.height), size.height)
                     val top = (size.height - thumb) * scroll.value / scroll.maxValue
                     val radius = CornerRadius(width / 2)
-                    drawRoundRect(ink.copy(alpha = 0.12f), topLeft = Offset(left, 0f),
+                    drawRoundRect(colors.primary.copy(alpha = 0.12f), topLeft = Offset(left, 0f),
                         size = Size(width, size.height), cornerRadius = radius)
-                    drawRoundRect(ink.copy(alpha = 0.6f), topLeft = Offset(left, top),
+                    drawRoundRect(colors.primary.copy(alpha = 0.6f), topLeft = Offset(left, top),
                         size = Size(width, thumb), cornerRadius = radius)
                 }
             }
@@ -125,17 +133,26 @@ fun StepCard(instruction: String, stepKey: String) {
 /** Presentation only: the caller supplies status and actions; this component never starts a clock. */
 @Composable
 fun TimerStatusCard(seconds: Int, status: String, finished: Boolean = false, actions: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        color = if (finished) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(if (finished) R.string.ui_timer_finished else R.string.ui_step_timer), style = MaterialTheme.typography.labelLarge)
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), shadowElevation = if (finished) 0.dp else 1.dp,
+        border = BorderStroke(1.dp, if (finished) colors.primary.copy(alpha = .45f) else colors.outlineVariant),
+        color = if (finished) colors.primaryContainer else colors.surface) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.size(20.dp), tint = colors.primary)
+                Text(stringResource(if (finished) R.string.ui_timer_finished else R.string.ui_step_timer),
+                    style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            }
             Text("%02d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60), Modifier.testTag("timer-remaining"),
                 style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Medium, fontSize = 42.sp, lineHeight = 48.sp), color = MaterialTheme.colorScheme.primary)
-            Text(appLabel(status), Modifier.testTag("timer-status"), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.ui_check_here_for_reminders_no_background_alerts_resets), style = MaterialTheme.typography.bodySmall)
+            Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryContainer.copy(alpha = .6f)) {
+                Text(appLabel(status), Modifier.testTag("timer-status").padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
+            }
+            Text(stringResource(R.string.ui_check_here_for_reminders_no_background_alerts_resets),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = .6f))
             actions()
         }
     }
