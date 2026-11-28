@@ -1,0 +1,9 @@
+<resources>
+    <string name="review_design_timing">计时设置</string>
+    <plurals name="review_design_steps">
+        <item quantity="other">%d 步</item>
+    </plurals>
+    <plurals name="review_design_timers">
+        <item quantity="other">%d 项计时</item>
+    </plurals>
+</resources>

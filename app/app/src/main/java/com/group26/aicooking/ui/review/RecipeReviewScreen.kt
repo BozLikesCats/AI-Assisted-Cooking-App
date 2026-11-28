@@ -1,37 +1,52 @@
 package com.group26.aicooking.ui.review
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.painterResource
 import com.group26.aicooking.R
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.prototype.*
 import com.group26.aicooking.ui.cooking.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
+import com.group26.aicooking.ui.recipe.RecipePrimaryAction
 
 @Composable
 fun RecipeReviewScreen(
@@ -71,21 +86,16 @@ fun RecipeReviewScreen(
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            ScreenList("review-screen", listState, bottomPadding = if (onOpenOrganization != null) 88.dp else 20.dp) {
+            ScreenList("review-screen", listState) {
                 item(key = "review-header") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(stringResource(R.string.review_header), style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary)
-                        Text(state.source?.recipe?.let { recipeTitle(it) } ?: stringResource(R.string.nav_recipe_check),
-                            Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif))
-                        val timers = state.steps.count { (it.reminderInput.trim().toIntOrNull() ?: 0) > 0 }
-                        Text(stringResource(R.string.ui_steps, state.steps.size, timers, if (chineseUi()) "项计时" else if (timers == 1) "timer" else "timers"),
-                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text(stringResource(R.string.review_check_steps_hint),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ReviewOverview(state)
                         state.source?.let { ReviewPreparationNotice(it) }
-                        state.notice?.let { Text(appLabel(it), Modifier.testTag("review-notice"), color = MaterialTheme.colorScheme.error) }
+                        state.notice?.let {
+                            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(16.dp)) {
+                                Text(appLabel(it), Modifier.padding(14.dp).testTag("review-notice"), color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        }
                     }
                 }
                 state.steps.forEachIndexed { index, draft -> item(key = draft.stepId) {
@@ -99,26 +109,41 @@ fun RecipeReviewScreen(
                         onReminder = { onReminder(draft.stepId, it) }, onCondition = { onCondition(draft.stepId, it) },
                         onRemove = { focusManager.clearFocus(); onRemove(draft.stepId) }, recipeId = state.source?.recipe?.id.orEmpty())
                 } }
-                item { SecondaryAction(stringResource(R.string.personal_add_step), onAdd, Modifier.testTag("add-step")) }
+                item(key = "review-tools") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onAdd, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("add-step"),
+                            shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                            Icon(Icons.Default.Add, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.personal_add_step), Modifier.weight(1f))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
+                        }
+                        savePersonal?.let { save -> TextButton(save,
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("review-save-personal")) {
+                            Text(stringResource(R.string.personal_save_review), Modifier.weight(1f))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
+                        } }
+                    }
+                }
             }
-            if (onOpenOrganization != null) AiAssistantButton(stringResource(R.string.ui_open_ai_recipe_organization), {
-                focusManager.clearFocus()
-                onOpenOrganization()
-            }, Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("review-organize-ai-open"))
         }
         ActionFooter {
-            Box(contentAlignment = Alignment.Center) {
-                Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(if (state.errors.isNotEmpty()) R.string.language_review_footer_error
-                        else R.string.language_review_footer_ready),
+                    if (state.errors.isNotEmpty()) Text(stringResource(R.string.language_review_footer_error),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (state.errors.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                    PrimaryAction(if (state.acceptedId == null) startLabel else stringResource(R.string.browse_continue_cooking),
-                        { focusManager.clearFocus(); onStart() }, Modifier.testTag("confirm-review"), minHeight = 56.dp)
-                    savePersonal?.let { save -> TextButton(save, Modifier.testTag("review-save-personal")) {
-                        Text(androidx.compose.ui.res.stringResource(com.group26.aicooking.R.string.personal_save_review))
-                    } }
+                        color = MaterialTheme.colorScheme.error)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RecipePrimaryAction(if (state.acceptedId == null) startLabel else stringResource(R.string.browse_continue_cooking),
+                            { focusManager.clearFocus(); onStart() }, Modifier.weight(1f).heightIn(min = 60.dp).testTag("confirm-review"))
+                        if (onOpenOrganization != null) AiAssistantButton(stringResource(R.string.ui_open_ai_recipe_organization), {
+                            focusManager.clearFocus()
+                            onOpenOrganization()
+                        }, Modifier.size(60.dp).testTag("review-organize-ai-open"))
+                    }
                 }
             }
         }
@@ -128,6 +153,50 @@ fun RecipeReviewScreen(
     if (pendingId != null && activeId != null) ConfirmationDialog(
         stringResource(R.string.review_replace_session_title), stringResource(R.string.review_replace_session_message),
         stringResource(R.string.review_replace_start), { onConfirmReplacement(pendingId, activeId) }, onCancelReplacement)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReviewOverview(state: RecipeReviewState) {
+    val colors = MaterialTheme.colorScheme
+    val timers = state.steps.count { (it.reminderInput.trim().toIntOrNull() ?: 0) > 0 }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
+        color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .65f)), shadowElevation = 1.dp) {
+        Column(Modifier.background(Brush.linearGradient(listOf(colors.surfaceContainerLow, colors.surfaceContainerHigh)))
+            .padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(20.dp, 3.dp).background(colors.primary, RoundedCornerShape(2.dp)))
+                Text(stringResource(R.string.review_header), style = MaterialTheme.typography.labelMedium, color = colors.primary)
+            }
+            Text(state.source?.recipe?.let { recipeTitle(it) } ?: stringResource(R.string.nav_recipe_check),
+                Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge.copy(
+                    fontFamily = FontFamily.Serif, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold))
+            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 2,
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReviewCountBadge(pluralStringResource(R.plurals.review_design_steps, state.steps.size, state.steps.size)) {
+                    Icon(Icons.AutoMirrored.Filled.List, null, Modifier.size(18.dp))
+                }
+                ReviewCountBadge(pluralStringResource(R.plurals.review_design_timers, timers, timers)) {
+                    Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.size(18.dp))
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = .65f))
+            Text(stringResource(R.string.review_check_steps_hint), style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ReviewCountBadge(label: String, icon: @Composable () -> Unit) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.primary) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            icon()
+            AnimatedContent(label, label = "Review count") { Text(it, style = MaterialTheme.typography.labelLarge) }
+        }
+    }
 }
 
 @Composable
@@ -142,20 +211,34 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
         stepInstruction(original, recipeId) else draft.instruction
     val condition = if (original != null && original.startCondition == draft.condition)
         stepCondition(original).orEmpty() else draft.condition
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surface,
-        border = BorderStroke(1.dp, if (errors != StepErrors()) colors.error else colors.outlineVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Surface(Modifier.fillMaxWidth().animateContentSize(),
+        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
+        color = if (expanded) colors.surfaceContainerLow else colors.surface, shadowElevation = if (expanded) 2.dp else 1.dp,
+        border = BorderStroke(if (expanded) 1.5.dp else 1.dp,
+            when { errors != StepErrors() -> colors.error; expanded -> colors.primary.copy(alpha = .6f); else -> colors.outlineVariant })) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = CircleShape, color = colors.primaryContainer) {
-                    Box(Modifier.defaultMinSize(32.dp, 32.dp).padding(6.dp), contentAlignment = Alignment.Center) {
-                        Text("${index + 1}", fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer)
-                    }
+                Box(Modifier.size(40.dp).background(colors.primaryContainer, RoundedCornerShape(13.dp))
+                    .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                    Text((index + 1).toString().padStart(2, '0'),
+                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), color = colors.onPrimaryContainer)
                 }
-                Text(stringResource(R.string.ui_step_2, index + 1), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ui_step_2, index + 1), Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif))
                 val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
-                TextButton(onToggle, Modifier.testTag("edit-${draft.stepId}")
-                    .semantics { stateDescription = expansion }) { Text(stringResource(if (expanded) R.string.action_done else R.string.action_edit)) }
+                OutlinedButton(onToggle, Modifier.heightIn(min = 48.dp).testTag("edit-${draft.stepId}")
+                    .semantics { stateDescription = expansion }, shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, if (expanded) colors.primary else colors.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (expanded) colors.primary else colors.primaryContainer.copy(alpha = .35f),
+                        contentColor = if (expanded) colors.onPrimary else colors.primary)) {
+                    Icon(if (expanded) Icons.Default.Check else Icons.Default.Edit, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(if (expanded) R.string.action_done else R.string.action_edit))
+                }
             }
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
             if (expanded) {
                 if (showOrigin && draft.original == null) Text(stringResource(R.string.review_user_added_step), style = MaterialTheme.typography.bodySmall)
                 val focus = remember { FocusRequester() }
@@ -165,9 +248,17 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                 }
                 fun fieldModifier(field: String) = Modifier.fillMaxWidth().testTag("$field-${draft.stepId}")
                     .then(if (fieldToFocus == field) Modifier.focusRequester(focus) else Modifier)
+                val fieldColors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface, unfocusedBorderColor = colors.outlineVariant)
                 OutlinedTextField(instruction, onInstruction, fieldModifier("instruction"),
-                    label = { Text(stringResource(R.string.review_instruction_label)) }, minLines = 2, maxLines = 6, isError = errors.instruction != null,
+                    label = { Text(stringResource(R.string.review_instruction_label)) }, minLines = 4, maxLines = 8,
+                    shape = RoundedCornerShape(16.dp), colors = fieldColors,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp), isError = errors.instruction != null,
                     supportingText = errors.instruction?.let { { Text(appLabel(it)) } })
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.size(17.dp), tint = colors.primary)
+                    Text(stringResource(R.string.review_design_timing), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                }
                 draft.original?.durationRange?.let {
                     Notice(stringResource(R.string.review_original_range, it))
                 }
@@ -177,16 +268,18 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                 }
                 OutlinedTextField(draft.reminderInput, onReminder, fieldModifier("reminder"),
                     label = { Text(stringResource(R.string.review_timer_seconds_label)) }, singleLine = true,
+                    shape = RoundedCornerShape(16.dp), colors = fieldColors,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = errors.reminder != null,
                     supportingText = { Text(errors.reminder?.let { appLabel(it) } ?: stringResource(R.string.review_timer_help)) })
                 if (draft.reminderInput.isNotBlank()) {
                     OutlinedTextField(condition, onCondition, fieldModifier("condition"),
                         label = { Text(stringResource(R.string.review_start_when_label)) }, minLines = 2, maxLines = 4, isError = errors.condition != null,
+                        shape = RoundedCornerShape(16.dp), colors = fieldColors,
                         supportingText = { Text(errors.condition?.let { appLabel(it) } ?: stringResource(R.string.review_start_condition_help)) })
                 }
             } else Text(instruction.ifBlank { appLabel("Add an instruction to this step.") },
-                Modifier.testTag("step-summary-${draft.stepId}"), style = MaterialTheme.typography.bodyLarge)
-            Text(when {
+                Modifier.testTag("step-summary-${draft.stepId}"), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
+            val timerLabel = when {
                 seconds != null -> {
                     val label = when {
                         draft.reminderOrigin == ValueOrigin.USER_SET -> "Your timer"
@@ -197,12 +290,26 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                 }
                 draft.reminderInput.isNotBlank() -> stringResource(R.string.review_timer_needs_checking)
                 else -> stringResource(R.string.review_no_timer)
-            }, style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            }
+            Surface(shape = RoundedCornerShape(12.dp),
+                color = if (seconds != null) colors.primaryContainer else colors.surfaceContainerHigh,
+                contentColor = if (seconds != null) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.size(16.dp))
+                    Text(timerLabel, style = MaterialTheme.typography.labelLarge)
+                }
+            }
             if (!expanded && seconds != null) Text(stringResource(R.string.review_start_when, condition.ifBlank { appLabel("Add a starting condition.") }),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             if (expanded) {
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
                 TextButton(onRemove, Modifier.testTag("delete-${draft.stepId}"),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.ui_delete_step, index + 1)) }
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
+                    Icon(Icons.Default.Delete, null, Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(stringResource(R.string.ui_delete_step, index + 1))
+                }
             }
         }
     }

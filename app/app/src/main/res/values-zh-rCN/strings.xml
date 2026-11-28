@@ -225,7 +225,7 @@
     <string name="review_instruction_label">步骤内容</string>
     <string name="review_original_range">原始时长范围：%1$s。请单独设置提醒时间；提醒结束不代表烹饪完成。</string>
     <string name="review_timer_seconds_label">计时器（秒）</string>
-    <string name="review_timer_help">可选 · 300 秒等于 5 分钟；留空表示不设计时器。</string>
+    <string name="review_timer_help">可选 · 留空表示不设计时器。</string>
     <string name="review_start_when_label">何时开始</string>
     <string name="review_start_condition_help">启动计时器前，你需要确认这个条件已满足。</string>
     <string name="review_add_instruction">请为这一步添加内容。</string>

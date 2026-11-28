@@ -117,6 +117,7 @@ class PrototypeUiTest {
     @Test fun reviewSummaryKeepsStartVisibleAndPreservesCollapsedEdits() {
         openSoupReview()
         compose.onNodeWithTag("confirm-review").assertIsDisplayed()
+        compose.onNodeWithText("Session only · Timers start separately.").assertDoesNotExist()
         compose.onNodeWithTag("review-original").assertDoesNotExist()
         compose.onNodeWithTag("instruction-soup-1").assertDoesNotExist()
         capture("review-summary")
@@ -125,6 +126,9 @@ class PrototypeUiTest {
         compose.onNodeWithTag("instruction-soup-1").performTextReplacement("Stir slowly and check the onions.")
         compose.onNodeWithTag("confirm-review").assertIsDisplayed()
         compose.hideKeyboard()
+        scrollTo("review-screen", hasTestTag("reminder-soup-1"))
+        compose.onNodeWithText("Optional · Leave blank for no timer.").assertExists()
+        compose.onNodeWithText("Optional · 300 seconds = 5 min. Leave blank for no timer.").assertDoesNotExist()
         scrollTo("review-screen", hasTestTag("edit-soup-1"))
         compose.onNodeWithTag("edit-soup-1").performClick()
         compose.onNodeWithTag("instruction-soup-1").assertDoesNotExist()

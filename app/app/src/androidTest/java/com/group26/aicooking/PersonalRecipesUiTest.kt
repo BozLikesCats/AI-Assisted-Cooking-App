@@ -1,9 +1,11 @@
 package com.group26.aicooking
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.group26.aicooking.domain.model.*
 import androidx.lifecycle.ViewModelProvider
@@ -181,8 +183,17 @@ class PersonalRecipesUiTest {
         preparationCheck.assertIsOff().performClick()
         preparationCheck.assertIsOn().performClick()
         compose.onNodeWithTag("preparation-add").performClick()
-        compose.onNodeWithTag("preparation-task-text").performTextInput("Set out a bowl temporarily")
+        compose.onNodeWithTag("preparation-task-editor").assertIsDisplayed()
         compose.onNodeWithTag("preparation-save").performClick()
+        compose.onNodeWithText("Enter 1–200 characters.").assertIsDisplayed()
+        compose.onNodeWithTag("preparation-task-group-EQUIPMENT").assertIsNotSelected().performClick().assertIsSelected()
+        val taskText = "Set out a bowl temporarily"
+        compose.onNodeWithTag("preparation-task-text").performTextInput(taskText)
+        compose.onNodeWithTag("preparation-task-count", useUnmergedTree = true).assertTextEquals("${taskText.length} / 200")
+        compose.onNodeWithTag("preparation-save").performClick()
+        compose.onNodeWithTag("preparation-task-editor").assertDoesNotExist()
+        compose.scrollToNode("preparation-screen", hasContentDescription("Equipment (1)"))
+        compose.onNodeWithContentDescription("Equipment (1)").assertIsDisplayed()
         compose.scrollToNode("preparation-screen", hasTestTag("preparation-add-missing"))
         compose.onNodeWithTag("preparation-add-missing").performClick()
         val entry = shoppingEntries(saved.recipe).single()
@@ -208,6 +219,19 @@ class PersonalRecipesUiTest {
         compose.onNodeWithTag("shopping-progress").assertTextEquals("1 of 1 purchased")
         compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(saved, runBlocking { repository.get(saved.id) })
+        compose.onNodeWithTag("preparation-start").performClick()
+        compose.onNodeWithTag("preparation-start-dialog").assertIsDisplayed()
+        compose.onNodeWithContentDescription("2 checklist items are not marked ready.").assertIsDisplayed()
+        val titleLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Start cooking now?", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(titleLayout) }
+        assertEquals(1, titleLayout.single().lineCount)
+        assertFalse(titleLayout.single().hasVisualOverflow)
+        compose.onNodeWithTag("preparation-keep-preparing").performClick()
+        compose.onNodeWithTag("preparation-start-dialog").assertDoesNotExist()
+        compose.onNodeWithTag("preparation-start").performClick()
+        compose.onNodeWithTag("preparation-start-close").performClick()
+        compose.onNodeWithTag("preparation-start-dialog").assertDoesNotExist()
         compose.startFromPreparationIfPresent()
         compose.scrollToNode("cooking-screen", hasTestTag("step-instruction"))
         compose.onNodeWithTag("step-instruction").assertTextEquals("Dice three onions.")

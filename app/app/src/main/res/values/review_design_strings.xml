@@ -1,0 +1,11 @@
+<resources>
+    <string name="review_design_timing">Timer settings</string>
+    <plurals name="review_design_steps">
+        <item quantity="one">%d step</item>
+        <item quantity="other">%d steps</item>
+    </plurals>
+    <plurals name="review_design_timers">
+        <item quantity="one">%d timer</item>
+        <item quantity="other">%d timers</item>
+    </plurals>
+</resources>

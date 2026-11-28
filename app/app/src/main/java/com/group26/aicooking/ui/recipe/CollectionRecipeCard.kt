@@ -266,7 +266,8 @@ internal fun RecipeHeroImage(recipe: Recipe) {
 }
 
 @Composable
-internal fun RecipePrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun RecipePrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    centerLabel: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -277,7 +278,9 @@ internal fun RecipePrimaryAction(label: String, onClick: () -> Unit, modifier: M
         colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp, pressedElevation = 0.dp),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        if (centerLabel) Spacer(Modifier.size(28.dp))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+            textAlign = if (centerLabel) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start)
         Box(Modifier.size(28.dp).background(colors.onPrimary.copy(alpha = .12f), CircleShape)
             .graphicsLayer { translationX = 3.dp.toPx() * depth }, contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))

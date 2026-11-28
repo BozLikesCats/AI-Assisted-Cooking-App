@@ -226,7 +226,7 @@
     <string name="review_instruction_label">Instruction</string>
     <string name="review_original_range">Original range: %1$s. Choose a reminder separately; it does not mean cooking is complete.</string>
     <string name="review_timer_seconds_label">Timer (seconds)</string>
-    <string name="review_timer_help">Optional · 300 seconds = 5 min. Leave blank for no timer.</string>
+    <string name="review_timer_help">Optional · Leave blank for no timer.</string>
     <string name="review_start_when_label">Start when</string>
     <string name="review_start_condition_help">You will confirm this condition before starting the timer.</string>
     <string name="review_add_instruction">Add an instruction to this step.</string>
