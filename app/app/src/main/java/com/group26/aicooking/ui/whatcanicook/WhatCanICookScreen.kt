@@ -2,7 +2,11 @@ package com.group26.aicooking.ui.whatcanicook
 
 import androidx.compose.ui.res.stringResource
 import com.group26.aicooking.R
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -11,18 +15,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -125,18 +135,13 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val preferences = state.savedPreferences
                     SavedConditionsSummary(state.filterPreferences)
-                    FlowRow {
-                        TextButton({
+                    IngredientSearchActions(onEditConditions = {
                             showAssistant = true
                             onEvent(IngredientsEvent.EditConditionsFor(IngredientSearchOrigin.MANUAL))
-                        }, Modifier.testTag("edit-temporary-flavors")) { Text(stringResource(R.string.ui_edit_conditions)) }
-                        if (onSaveTemplate != null) TextButton({
+                        }, onTemplates = if (onSaveTemplate == null) null else ({
                             templateOrigin = IngredientSearchOrigin.MANUAL
                             showTemplates = true
-                        }, Modifier.testTag("open-search-templates")) {
-                            Text(stringResource(R.string.ingredients_search_templates))
-                        }
-                    }
+                        }), onPreferences = onPreferences)
                     if (state.searchConditions.flavors.isNotEmpty()) {
                         Text(stringResource(R.string.ingredients_temporary_flavors_hint))
                         TemporaryFlavorActions(state.searchConditions.flavors, canSaveFlavors && preferences.flavors != state.searchConditions.flavors,
@@ -151,7 +156,6 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                     }
                     if (preferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" })
                         Text(stringResource(R.string.ui_ingredient_rules_are_limited_and_do_not_provide_diet), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onPreferences, Modifier.testTag("edit-ingredient-preferences")) { Text(stringResource(R.string.action_edit_preferences)) }
                 }
             }
             if (state.searchOrigin == IngredientSearchOrigin.MANUAL) {
@@ -276,6 +280,63 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
             showAssistant = true
             onEvent(IngredientsEvent.LoadTemplate(it, templateOrigin))
         }, onDismiss = { showTemplates = false })
+    }
+}
+
+@Composable
+private fun IngredientSearchActions(onEditConditions: () -> Unit, onTemplates: (() -> Unit)?, onPreferences: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val depth by animateFloatAsState(if (pressed) 1f else 0f, label = "Ingredient conditions press")
+    Surface(Modifier.fillMaxWidth().testTag("ingredient-search-actions"),
+        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
+        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .8f))) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(onClick = onEditConditions, modifier = Modifier.fillMaxWidth().testTag("edit-temporary-flavors")
+                .graphicsLayer { scaleX = 1f - .015f * depth; scaleY = scaleX },
+                interactionSource = interaction, shape = RoundedCornerShape(16.dp), color = colors.primaryContainer,
+                shadowElevation = if (pressed) 0.dp else 2.dp) {
+                Row(Modifier.background(Brush.linearGradient(listOf(colors.primaryContainer, colors.surfaceContainerHigh)))
+                    .heightIn(min = 66.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).background(colors.surface.copy(alpha = .8f), RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_filter), null, Modifier.size(21.dp), tint = colors.primary)
+                    }
+                    Text(stringResource(R.string.ui_edit_conditions), Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp),
+                        fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer)
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(21.dp)
+                        .graphicsLayer { translationX = 3.dp.toPx() * depth }, tint = colors.primary)
+                }
+            }
+            onTemplates?.let { open ->
+                TextButton(open, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("open-search-templates"),
+                    shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Filled.List, null, Modifier.size(21.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.ingredients_search_templates), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.width(12.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
+                }
+                HorizontalDivider(Modifier.padding(start = 62.dp, end = 14.dp), color = colors.outlineVariant.copy(alpha = .55f))
+            }
+            TextButton(onPreferences, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("edit-ingredient-preferences"),
+                shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) {
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Person, null, Modifier.size(21.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.action_edit_preferences), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.width(12.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
+            }
+        }
     }
 }
 

@@ -525,6 +525,7 @@
     <string name="saved_open_failed">无法打开收藏的食谱</string>
 
     <string name="shopping_title">购物清单</string>
+    <string name="shopping_all_purchased">清单上的食材已全部买齐。</string>
     <string name="shopping_loading">正在加载购物清单…</string>
     <string name="shopping_load_failed">无法加载购物清单</string>
     <string name="shopping_add_item">添加条目</string>

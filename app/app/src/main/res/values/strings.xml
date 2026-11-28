@@ -528,6 +528,7 @@
     <string name="saved_open_failed">Saved recipe could not be opened</string>
 
     <string name="shopping_title">Shopping list</string>
+    <string name="shopping_all_purchased">Everything on your list is purchased.</string>
     <string name="shopping_loading">Loading shopping list…</string>
     <string name="shopping_load_failed">Shopping list could not be loaded</string>
     <string name="shopping_add_item">Add item</string>

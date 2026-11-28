@@ -18,6 +18,12 @@ import org.junit.runner.RunWith
 import org.junit.Assert.*
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import com.group26.aicooking.domain.model.ShoppingChange
+import com.group26.aicooking.domain.model.ShoppingEntry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import com.group26.aicooking.ui.cooking.*
 import com.group26.aicooking.domain.model.PreferenceOptions
 import com.group26.aicooking.domain.model.Recipe
@@ -112,6 +118,137 @@ class PrototypeUiTest {
         scrollTo("review-screen", hasTestTag("edit-$id"))
         val toggle = compose.onNodeWithTag("edit-$id")
         if (toggle.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription] == "Collapsed") toggle.performClick()
+    }
+
+    @Test fun shoppingListEditsAndPurchasesKeepSourcesAndActionsReachable() {
+        val arguments = InstrumentationRegistry.getArguments()
+        val previousLocales = AppCompatDelegate.getApplicationLocales()
+        fun snapshot(name: String) {
+            compose.waitForIdle()
+            // Let the Android window commit its frame before the native screenshot.
+            android.os.SystemClock.sleep(250)
+            capture(name)
+        }
+        try {
+            arguments.getString("shoppingLanguage")?.let { language -> compose.runOnIdle {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language))
+            } }
+            if (arguments.getString("orientation") == "landscape") {
+                compose.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                compose.waitUntil(5_000) { compose.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+            }
+            waitForRecipes()
+            compose.onNodeWithTag("nav-shopping").performClick()
+            compose.onNodeWithTag("empty-state").assertExists()
+            compose.onNodeWithTag("shopping-add").assertIsDisplayed().assertIsEnabled()
+            snapshot("shopping-empty")
+
+            val repository = AppDependencyProvider.current().createShoppingRepository(compose.activity)
+            fun rows() = runBlocking { repository.observe().first() }
+            val chinese = compose.activity.resources.configuration.locales[0].language == "zh"
+            val longName = if (chinese) "慢烤时令混合蔬菜与新鲜香草" else "Slow-roasted seasonal vegetables with fresh garden herbs"
+            val entries = listOf(
+                ShoppingEntry("onion-a", "Red onions", "200g", "roast", "Roasted Vegetables with Lemon and Garden Herbs"),
+                ShoppingEntry("onion-b", "Red onions", "300g", "soup", "Sunday Soup"),
+                ShoppingEntry("vegetables", longName, "400g", "roast", "Roasted Vegetables with Lemon and Garden Herbs"),
+                ShoppingEntry("beans", "Kidney Beans", "1 can", "roast", "Roasted Vegetables with Lemon and Garden Herbs"),
+                ShoppingEntry("manual-spice", if (chinese) "现磨香菜籽粉" else "Freshly ground coriander seeds", "1 tbsp + 2 tsp"),
+            )
+            runBlocking {
+                repository.change(ShoppingChange.Add(entries))
+                repository.change(ShoppingChange.Purchased(entries[3].key, true))
+            }
+            compose.waitUntil(5_000) { rows().size == 4 }
+            scrollTo("shopping-screen", hasTestTag("shopping-progress"))
+            compose.onNodeWithTag("shopping-progress").assertTextEquals(compose.activity.getString(R.string.shopping_progress, 1, 4))
+            snapshot("shopping-overview")
+            scrollTo("shopping-screen", hasTestTag("shopping-section-false-shared"))
+            compose.onNodeWithTag("shopping-section-false-shared").performClick()
+            compose.onNodeWithTag("shopping-check-${entries[0].key}").assertDoesNotExist()
+            compose.onNodeWithTag("shopping-section-false-shared").performClick()
+            scrollTo("shopping-screen", hasTestTag("shopping-expand-${entries[0].key}"))
+            compose.onNodeWithTag("shopping-expand-${entries[0].key}").performClick()
+            scrollTo("shopping-screen", hasTestTag("shopping-edit-onion-a"))
+            snapshot("shopping-requirements")
+            compose.onNodeWithTag("shopping-edit-onion-a").performClick()
+            compose.onNodeWithTag("shopping-amount").performTextReplacement("250g")
+            compose.onNodeWithTag("shopping-amount").performImeAction()
+            snapshot("shopping-edit-source")
+            compose.onNodeWithTag("shopping-save").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { rows().flatMap { it.entries }.first { it.id == "onion-a" }.amount == "250g" }
+            val shared = rows().first { it.key == entries[0].key }
+            assertEquals(setOf("onion-a", "onion-b"), shared.entries.map { it.id }.toSet())
+            assertEquals(setOf("roast", "soup"), shared.entries.map { it.recipeId }.toSet())
+            assertEquals("300g", shared.entries.first { it.id == "onion-b" }.amount)
+            assertEquals("200g", shared.entries.first { it.id == "onion-a" }.originalAmount)
+
+            // Keep the saved requirement and amount intact while moving between purchase sections.
+            scrollTo("shopping-screen", hasTestTag("shopping-check-${shared.key}"))
+            compose.onNodeWithTag("shopping-check-${shared.key}").assertIsOff().performClick()
+            compose.waitUntil(5_000) { rows().first { it.key == shared.key }.purchased }
+            scrollTo("shopping-screen", hasTestTag("shopping-check-${shared.key}"))
+            compose.onNodeWithTag("shopping-check-${shared.key}").assertIsOn()
+            snapshot("shopping-purchased")
+            compose.onNodeWithTag("shopping-check-${shared.key}").performClick()
+            compose.waitUntil(5_000) { !rows().first { it.key == shared.key }.purchased }
+            assertEquals(shared.entries, rows().first { it.key == shared.key }.entries)
+
+            scrollTo("shopping-screen", hasTestTag("shopping-check-${entries[2].key}"))
+            val nameBounds = compose.onNode(hasText(longName) and hasAnyAncestor(hasTestTag("shopping-check-${entries[2].key}")),
+                useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val amountBounds = compose.onNodeWithTag("shopping-total-${entries[2].key}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue("Amount stays to the right of the full ingredient name", amountBounds.left >= nameBounds.right)
+            snapshot("shopping-long-name")
+            scrollTo("shopping-screen", hasTestTag("shopping-clear-all"))
+            compose.onNodeWithTag("shopping-add").assertIsDisplayed()
+            compose.onNodeWithTag("shopping-share").assertIsDisplayed().assertIsEnabled()
+            snapshot("shopping-list-bottom")
+            compose.onNodeWithTag("shopping-clear-purchased").performClick()
+            compose.onNodeWithTag("shopping-delete-dialog").assertIsDisplayed()
+            snapshot("shopping-remove-confirmation")
+            compose.onNodeWithText(compose.activity.getString(R.string.personal_cancel)).performClick()
+            assertEquals(4, rows().size)
+
+            compose.onNodeWithTag("shopping-add").performClick()
+            compose.onNodeWithTag("shopping-save").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("shopping-editor-error").assertIsDisplayed()
+            snapshot("shopping-editor-validation")
+            compose.onNodeWithTag("shopping-name").performTextReplacement(if (chinese) "新鲜罗勒" else "Fresh basil")
+            compose.onNodeWithTag("shopping-amount").performClick()
+            compose.onNodeWithTag("shopping-amount").performTextReplacement("2 tbsp")
+            snapshot("shopping-editor-keyboard")
+            compose.onNodeWithTag("shopping-save").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { rows().size == 5 }
+            assertTrue(rows().flatMap { it.entries }.any { it.recipeId == null && it.amount == "2 tbsp" })
+            compose.onNodeWithTag("shopping-share").assertIsEnabled().performClick()
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            val activities = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                automation.executeShellCommand("dumpsys activity activities")
+            ).use { it.bufferedReader().readText() }
+            assertTrue("The Android share chooser is open", activities.contains("android.intent.action.CHOOSER"))
+            val bitmap = checkNotNull(automation.takeScreenshot())
+            File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,
+                "screenshots/${arguments.getString("runId")}/shopping-share-panel.png").outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            bitmap.recycle()
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK")
+            ).use { it.readBytes() }
+            compose.onNodeWithTag("shopping-add").assertIsDisplayed()
+            runBlocking { rows().forEach { repository.change(ShoppingChange.Purchased(it.key, true)) } }
+            scrollTo("shopping-screen", hasText(compose.activity.getString(R.string.shopping_all_purchased)))
+            compose.onNodeWithTag("shopping-share").assertIsNotEnabled()
+            snapshot("shopping-all-purchased")
+            scrollTo("shopping-screen", hasTestTag("shopping-clear-all"))
+            compose.onNodeWithTag("shopping-clear-all").performClick()
+            compose.onNodeWithTag("shopping-delete-confirm").performClick()
+            compose.waitUntil(5_000) { rows().isEmpty() }
+            compose.onNodeWithTag("empty-state").assertExists()
+            compose.onNodeWithTag("shopping-add").assertIsDisplayed().assertIsEnabled()
+        } finally {
+            compose.runOnIdle { AppCompatDelegate.setApplicationLocales(previousLocales) }
+        }
     }
 
     @Test fun reviewSummaryKeepsStartVisibleAndPreservesCollapsedEdits() {

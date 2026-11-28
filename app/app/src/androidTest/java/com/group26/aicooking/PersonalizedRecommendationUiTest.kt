@@ -16,6 +16,7 @@ import com.group26.aicooking.ai.FixedAiGatewayClient
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.*
 import com.group26.aicooking.ui.CookingApp
+import com.group26.aicooking.ui.AppPage
 import com.group26.aicooking.ui.theme.CookingTheme
 import com.group26.aicooking.ui.whatcanicook.*
 import java.time.LocalTime
@@ -59,33 +60,55 @@ class PersonalizedRecommendationUiTest {
     @Test fun manualConditionsShowPriorityReasonAndSupportTemplateAndFeedbackActions() {
         val vm = IngredientsViewModel(FixedAiGatewayClient(), DemoRecipeDataSource())
         val store = InMemorySearchPersonalizationRepository()
+        val language = InstrumentationRegistry.getArguments().getString("actionLanguage") ?: "en"
+        var preferenceOpens = 0
         vm.onEvent(IngredientsEvent.AddSuggestion("tomato"))
         compose.setContent {
             val state = vm.state.collectAsState().value
             val templates = store.observeTemplates().collectAsState(initial = emptyList()).value
-            CookingTheme {
-                WhatCanICookScreen(state, vm::onEvent, templates = templates,
-                    onSaveTemplate = { template, create -> runBlocking { store.saveTemplate(template, create) } },
-                    onDeleteTemplate = { id -> runBlocking { store.deleteTemplate(id) } },
-                    onRecipeFeedback = { id, enabled ->
-                        runBlocking {
-                            store.setLessRecommended(id, enabled)
-                            vm.onRecommendationSignals(RecommendationSignals(lessRecommendedIds = store.observeFeedback().first()))
-                        }
-                    }, onRecipe = {})
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(Locale.forLanguageTag(language)) }
+            val context = LocalContext.current.createConfigurationContext(configuration)
+            CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides configuration) {
+                CookingTheme {
+                    AppPage("whatcanicook", {}, {}) {
+                        WhatCanICookScreen(state, vm::onEvent, templates = templates,
+                            onPreferences = { preferenceOpens++ },
+                            onSaveTemplate = { template, create -> runBlocking { store.saveTemplate(template, create) } },
+                            onDeleteTemplate = { id -> runBlocking { store.deleteTemplate(id) } },
+                            onRecipeFeedback = { id, enabled ->
+                                runBlocking {
+                                    store.setLessRecommended(id, enabled)
+                                    vm.onRecommendationSignals(RecommendationSignals(lessRecommendedIds = store.observeFeedback().first()))
+                                }
+                            }, onRecipe = {})
+                    }
+                }
             }
         }
         fun click(tag: String) {
-            compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag(tag))
+            compose.scrollToNode("ingredients-screen", hasTestTag(tag))
             compose.onNodeWithTag(tag).performClick()
         }
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-search-actions"))
+        val actions = listOf("edit-temporary-flavors", "open-search-templates", "edit-ingredient-preferences").map { tag ->
+            compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().boundsInRoot
+        }
+        assertTrue(actions[0].bottom <= actions[1].top && actions[1].bottom <= actions[2].top)
+        val output = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,
+            "screenshots/ingredient-actions-$language.png").apply { parentFile!!.mkdirs() }
+        val bitmap = compose.onNodeWithTag("ingredient-search-actions").captureToImage().asAndroidBitmap()
+        output.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        click("edit-ingredient-preferences")
+        assertEquals(1, preferenceOpens)
         click("edit-temporary-flavors")
         click("priority-ingredient-tomato")
         compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag("excluded-ingredient-input"))
         compose.onNodeWithTag("excluded-ingredient-input").performTextInput("cilantro")
         click("add-excluded-ingredient")
         click("confirm-candidates")
-        compose.waitUntilAtLeastOneExists(hasTestTag("ingredient-results-summary"), 10_000)
+        compose.waitUntil(10_000) { vm.state.value.results != null }
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-results-summary"))
         val recipeId = "demo-tomato-soup"
         val reason = "recommendation-reasons-$recipeId"
         compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag(reason))
