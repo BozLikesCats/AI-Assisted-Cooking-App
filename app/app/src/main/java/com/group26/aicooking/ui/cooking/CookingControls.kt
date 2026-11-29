@@ -78,17 +78,16 @@ internal fun CookingStepHeading(state: CookingUiState, compact: Boolean = false)
 internal fun CookingStepConfirmation(state: CookingUiState, onConfirm: () -> Unit, onDismiss: () -> Unit,
     voiceActions: (@Composable (Boolean) -> Unit)?, modifier: Modifier = Modifier) {
     val action = state.pending ?: return
-    val targetIndex = when (action) {
-        PendingCookingAction.NEXT -> state.stepIndex + 1
-        PendingCookingAction.PREVIOUS -> state.stepIndex - 1
-        else -> state.stepIndex
-    }
-    val target = state.recipe?.steps?.getOrNull(targetIndex)
+    val targetIndex = state.confirmationStepIndex
+    val target = targetIndex?.let { state.recipe?.steps?.getOrNull(it) }
     val label = when (action) {
-        PendingCookingAction.NEXT -> stringResource(R.string.cooking_go_to_step, targetIndex + 1)
-        PendingCookingAction.PREVIOUS -> stringResource(R.string.cooking_return_to_step, targetIndex + 1)
+        PendingCookingAction.NEXT, PendingCookingAction.GO_TO_STEP -> stringResource(R.string.cooking_go_to_step, checkNotNull(targetIndex) + 1)
+        PendingCookingAction.PREVIOUS -> stringResource(R.string.cooking_return_to_step, checkNotNull(targetIndex) + 1)
         PendingCookingAction.FINISH -> stringResource(R.string.cooking_finish)
+        PendingCookingAction.END -> stringResource(R.string.cooking_end_session)
+        PendingCookingAction.RESTART -> stringResource(R.string.cooking_start_again)
         PendingCookingAction.START_TIMER -> stringResource(R.string.cooking_start_timer)
+        PendingCookingAction.CANCEL_TIMER -> stringResource(R.string.cooking_cancel_timer)
     }
     var expanded by remember(state.confirmationId) { mutableStateOf(false) }
     Column(modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("step-confirmation-footer").padding(16.dp),
@@ -97,7 +96,9 @@ internal fun CookingStepConfirmation(state: CookingUiState, onConfirm: () -> Uni
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(appLabel(state.confirmationTitle), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
-            if (target != null && action != PendingCookingAction.FINISH) {
+            Text(appLabel(state.confirmationDescription), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (target != null) {
                 val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
                 Surface({ expanded = !expanded }, Modifier.fillMaxWidth().testTag("cooking-confirm-preview-toggle")
                     .semantics { stateDescription = expansion }, shape = RoundedCornerShape(16.dp),
@@ -113,8 +114,6 @@ internal fun CookingStepConfirmation(state: CookingUiState, onConfirm: () -> Uni
                     }
                 }
             }
-            Text(appLabel(state.confirmationDescription), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (voiceActions != null) {
                 voiceActions(true)
                 Text(stringResource(R.string.cooking_confirm_by_voice_hint), style = MaterialTheme.typography.bodySmall,

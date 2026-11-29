@@ -81,7 +81,7 @@ class CookingAiActionTest {
         vm.onEvent(CookingEvent.Send)
     }
 
-    @Test fun explicitAiInstructionsChangeStepsWithoutAConfirmationDialog() = runTest(dispatcher) {
+    @Test fun ordinaryAiStepChangesAreDirectButFinishingRequiresConfirmation() = runTest(dispatcher) {
         val vm = cooking()
         ask(vm, "next step"); runCurrent()
         assertEquals(1, vm.state.value.stepIndex)
@@ -91,9 +91,11 @@ class CookingAiActionTest {
         assertNull(vm.state.value.pending)
         ask(vm, "finish cooking"); runCurrent()
         assertFalse(vm.state.value.completed)
-        vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm)
-        vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm)
+        repeat(2) { vm.onEvent(CookingEvent.Next) }
         ask(vm, "finish cooking"); runCurrent()
+        assertEquals(PendingCookingAction.FINISH, vm.state.value.pending)
+        assertFalse(vm.state.value.completed)
+        vm.onEvent(CookingEvent.Confirm)
         assertTrue(vm.state.value.completed)
         assertNull(vm.state.value.pending)
     }
@@ -110,6 +112,8 @@ class CookingAiActionTest {
         assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
         assertTrue(client.requests.isEmpty())
         ask(vm, "stop the timer"); runCurrent()
+        assertEquals(PendingCookingAction.CANCEL_TIMER, vm.state.value.pending)
+        vm.onEvent(CookingEvent.Confirm)
         assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
         ask(vm, "restart timer"); runCurrent()
         assertEquals(300, vm.state.value.timer!!.durationSeconds)
@@ -129,6 +133,7 @@ class CookingAiActionTest {
         assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
         assertEquals(remaining, vm.state.value.timer!!.remainingSeconds)
         ask(vm, "stop the timer"); runCurrent()
+        vm.onEvent(CookingEvent.Confirm)
         assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
         assertEquals(0, vm.state.value.timer!!.remainingSeconds)
         ask(vm, "resume the timer"); runCurrent()
@@ -140,6 +145,8 @@ class CookingAiActionTest {
         val vm = cooking(client)
         ask(vm, "start a 5 minute timer"); runCurrent()
         ask(vm, "can you cancel the timer?"); runCurrent()
+        assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
+        vm.onEvent(CookingEvent.Confirm)
         assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
         ask(vm, "go to the next step"); runCurrent()
         assertEquals(1, vm.state.value.stepIndex)
@@ -156,7 +163,19 @@ class CookingAiActionTest {
         assertEquals(0, vm.state.value.stepIndex)
         assertNotEquals(firstSession, vm.state.value.sessionId)
         assertTrue(vm.state.value.messages.isEmpty())
+        ask(vm, "start a 5 minute timer"); runCurrent()
+        ask(vm, "go to step two"); runCurrent()
+        assertEquals(PendingCookingAction.GO_TO_STEP, vm.state.value.pending)
+        assertEquals(1, vm.state.value.confirmationStepIndex)
+        assertEquals(0, vm.state.value.stepIndex)
+        assertEquals(TimerStatus.RUNNING, vm.state.value.timer?.status)
+        vm.onEvent(CookingEvent.Confirm)
+        assertEquals(1, vm.state.value.stepIndex)
+        assertNull(vm.state.value.timer)
         ask(vm, "end cooking"); runCurrent()
+        assertEquals(PendingCookingAction.END, vm.state.value.pending)
+        assertFalse(vm.state.value.completed)
+        vm.onEvent(CookingEvent.Confirm)
         assertTrue(vm.state.value.completed)
         assertNull(vm.state.value.timer)
     }

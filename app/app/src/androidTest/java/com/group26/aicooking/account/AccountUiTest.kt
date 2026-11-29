@@ -45,6 +45,7 @@ class AccountUiTest {
             val request = chain.request()
             var status = 200
             val body = when (request.url.encodedPath) {
+                "/health" -> """{"maxDiscoveryVersion":3,"maxSyncVersion":$ACCOUNT_SYNC_VERSION}"""
                 "/v1/auth/code" -> "{\"challengeId\":\"ui-challenge\",\"retryAfterSeconds\":60}"
                 "/v1/auth/register" -> {
                     registerCalls.incrementAndGet()
@@ -70,7 +71,7 @@ class AccountUiTest {
                     """{"detail":"$AI_PROVIDER_AUTH_REJECTED"}"""
                 }
                 "/v1/sync/pull" -> "{\"changes\":[],\"cursor\":0,\"hasMore\":false}"
-                else -> error("Unexpected fixture route")
+                else -> error("Unexpected fixture route: ${request.url.encodedPath}")
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("fixture")
                 .body(body.toResponseBody("application/json".toMediaType())).build()
@@ -103,13 +104,14 @@ class AccountUiTest {
         context.deleteSharedPreferences(vaultName)
     }
 
-    @Test fun registrationUsesNewPasswordBoundsWithoutIntroOrCodeSentNotices() {
+    @Test fun registrationUsesNewPasswordBoundsWithoutLoginIntroOrCodeSentNotices() {
+        compose.onNodeWithText(context.getString(R.string.account_intro)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.account_register)).performScrollTo().performClick()
         compose.onNodeWithTag("auth-email").performTextInput("cook@example.com")
         compose.onNodeWithTag("auth-password").performTextInput("1234567")
         compose.onNodeWithTag("auth-password-confirm").performTextInput("1234567")
         compose.onNodeWithText(context.getString(R.string.account_password_rule)).assertExists()
-        compose.onNodeWithText("Sign in to use your recipes and personal data. Once signed in, you can continue offline.").assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.account_intro)).assertDoesNotExist()
         compose.onNodeWithTag("auth-send-code").performScrollTo().performClick()
         compose.waitUntil(10_000) { !runtime.state.value.busy }
         compose.onNodeWithText("If this email is eligible, a code has been sent. It expires in 10 minutes.").assertDoesNotExist()

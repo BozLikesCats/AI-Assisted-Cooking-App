@@ -327,6 +327,7 @@ class CookingVoiceUiTest {
             compose.runOnUiThread { voice.final(text, duplicate = true) }
         }
 
+        startConfirmationTimer()
         compose.onNodeWithTag("complete-step").performClick()
         compose.onNodeWithTag("voice-confirm-listen").performClick()
         finishRecording()
@@ -375,7 +376,18 @@ class CookingVoiceUiTest {
         compose.runOnIdle { assertEquals(previousFinishes + 1, voice.recognitionFinishes) }
     }
     private fun settled() = compose.waitUntil(10_000) { !vm.aiState.value.running && vm.attempts.value.lastOrNull()?.outcome != "STARTED" }
-    private fun next() { compose.onNodeWithTag("complete-step").performClick(); compose.onNodeWithTag("cooking-confirm-action").performClick() }
+    private fun next() {
+        compose.onNodeWithTag("complete-step").performClick()
+        compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
+    }
+
+    private fun startConfirmationTimer() = compose.runOnUiThread {
+        val draft = vm.state.value.question
+        vm.onEvent(CookingEvent.Question("start a 5 minute timer"))
+        vm.onEvent(CookingEvent.Send)
+        if (draft.isNotEmpty()) vm.onEvent(CookingEvent.Question(draft))
+        assertEquals(TimerStatus.RUNNING, vm.state.value.timer?.status)
+    }
     private fun capture(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val run = InstrumentationRegistry.getArguments().getString("runId") ?: "stage5-offline"
@@ -426,10 +438,9 @@ class CookingVoiceUiTest {
         val stops = voice.stops
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         assertEquals(stops, voice.stops); assertTrue(voice.state.value.speaking)
-        compose.onNodeWithTag("complete-step").performClick(); compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
-        assertEquals(1, spoken.size); next(); compose.waitUntil(5000) { spoken.size == 2 }
-        compose.onNodeWithContentDescription("Previous step").performClick()
-        compose.onNodeWithTag("cooking-confirm-action").performClick(); compose.waitUntil(5000) { spoken.size == 3 }
+        next(); compose.waitUntil(5000) { spoken.size == 2 }
+        compose.onNodeWithTag("previous-step").performClick()
+        compose.waitUntil(5000) { spoken.size == 3 }
         compose.onNodeWithContentDescription("Back").performClick(); compose.confirmReviewAndStart()
         compose.waitForIdle(); assertEquals(3, spoken.size)
         compose.activityRule.scenario.recreate()
@@ -499,7 +510,12 @@ class CookingVoiceUiTest {
         gate.countDown(); compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); settled()
         assertTrue(calls.single().isCanceled()); assertEquals(2, spoken.size)
         assertEquals(timer.timerId, vm.state.value.timer!!.timerId); assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
-        val listening = ask(); compose.runOnUiThread { vm.onEvent(CookingEvent.CancelTimer); listening("Old timer transcript") }
+        val listening = ask()
+        compose.runOnUiThread {
+            vm.onEvent(CookingEvent.CancelTimer)
+            vm.onEvent(CookingEvent.Confirm)
+            listening("Old timer transcript")
+        }
         compose.waitForIdle(); assertEquals(1, calls.size); assertEquals(2, spoken.size)
     }
 
@@ -555,6 +571,7 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("voice-status").assertTextContains("playback failed", substring = true)
         compose.runOnUiThread { duplicate("Repeated final callback") }
         assertEquals(1, calls.size); assertEquals("Synthetic voice answer", vm.state.value.messages.last().text)
+        startConfirmationTimer()
         val gate = checkNotNull(enqueue(text = "Answer during confirmation", delayed = true)); ask()
         compose.runOnUiThread { voice.final("Confirmation question") }; compose.waitUntil(5000) { calls.size == 2 }
         compose.onNodeWithTag("voice-listen").assertIsNotEnabled()
@@ -611,7 +628,7 @@ class CookingVoiceUiTest {
     }
 
     @Test fun manualConfirmationListeningTimesOutWithoutChangingStepAndCanBeCancelledByVoice() {
-        show(false); compose.onNodeWithTag("complete-step").performClick()
+        show(false); startConfirmationTimer(); compose.onNodeWithTag("complete-step").performClick()
         compose.onNodeWithTag("voice-confirm-listen").performClick()
         compose.waitUntil(5000) { vm.voiceState.value.round != null }
         compose.waitUntil(15_000) { vm.voiceState.value.round == null }
@@ -625,7 +642,7 @@ class CookingVoiceUiTest {
     }
 
     @Test fun pauseAndRecreationInvalidateManualConfirmationWithoutResumingListening() {
-        show(false); compose.onNodeWithTag("complete-step").performClick()
+        show(false); startConfirmationTimer(); compose.onNodeWithTag("complete-step").performClick()
         compose.onNodeWithTag("voice-confirm-listen").performClick()
         compose.waitUntil(5000) { listens.get() == 1 }
         val late = checkNotNull(voice.result)
@@ -641,7 +658,7 @@ class CookingVoiceUiTest {
     }
 
     @Test fun manualDialogDoesNotAutoListenAndConfigurationChangeRejectsOldVoiceYes() {
-        show(false); compose.onNodeWithTag("complete-step").performClick()
+        show(false); startConfirmationTimer(); compose.onNodeWithTag("complete-step").performClick()
         assertEquals(0, listens.get()); assertEquals(1, spoken.size)
         compose.onNodeWithTag("voice-confirm-listen").performClick()
         compose.waitUntil(5000) { listens.get() == 1 }
@@ -687,6 +704,7 @@ class CookingVoiceUiTest {
         compose.closeCookingChat()
         compose.onNodeWithTag("complete-step").assertIsDisplayed()
         assertEquals("Keep typing", vm.state.value.question)
+        startConfirmationTimer()
         compose.openCookingChat()
         compose.runOnUiThread { vm.onEvent(CookingEvent.Next) }
         compose.onNodeWithTag("voice-confirm-listen").performScrollTo().assertIsDisplayed()
@@ -732,6 +750,9 @@ class CookingVoiceUiTest {
         show(false)
         repeat(vm.state.value.recipe!!.steps.lastIndex) { next() }
         ask(); compose.runOnUiThread { voice.final("done") }
+        compose.onNodeWithTag("step-confirmation-footer").assertIsDisplayed()
+        assertFalse(vm.state.value.completed)
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         compose.waitUntil(5000) { spoken.lastOrNull() == "Cooking session complete." && voice.state.value.speaking }
         assertTrue(vm.state.value.completed)
         assertEquals(1, spoken.count { it == "Cooking session complete." })

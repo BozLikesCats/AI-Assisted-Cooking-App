@@ -1,18 +1,25 @@
 package com.group26.aicooking
 
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.account.AccountApp
 import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.domain.repository.RecipeDataSource
@@ -60,6 +67,15 @@ class CookingLaunchUiTest {
         assertTrue(peakRedIncrease(resting, tagline.captureToImage().toPixelMap(), 0 until resting.width) < 0.02f)
         assertTrue(peakRedIncrease(settledHat, hat.captureToImage().toPixelMap(), hatColumns) < 0.02f)
         compose.onNodeWithTag("recipes-screen").assertDoesNotExist()
+        compose.onNodeWithTag("nav-saved", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithTag("launch-animation").performKeyInput {
+            pressKey(Key.Tab)
+            pressKey(Key.Enter)
+        }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input keyevent KEYCODE_BACK"))
+            .use { it.readBytes() }
+        compose.onNodeWithTag("launch-animation").assertIsDisplayed()
 
         compose.mainClock.advanceTimeBy(256)
         compose.onNodeWithTag("launch-animation").assertDoesNotExist()

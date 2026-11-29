@@ -2,21 +2,40 @@ package com.group26.aicooking.account
 
 import android.text.format.DateFormat
 import android.util.Patterns
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,6 +45,8 @@ import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.R
 import com.group26.aicooking.ui.CookingApp
 import com.group26.aicooking.ui.components.ConfirmationDialog
+import com.group26.aicooking.ui.components.LanguageSelector
+import com.group26.aicooking.ui.recipe.RecipePrimaryAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -102,6 +123,7 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AuthForm(runtime: AccountRuntime, state: AccountState) {
     var mode by rememberSaveable { mutableStateOf("login") }
@@ -121,52 +143,131 @@ private fun AuthForm(runtime: AccountRuntime, state: AccountState) {
     val emailValid = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() && email.trim().length <= 254
     val passwordValid = password.length in (if (mode == "login") 1..128 else 8..20)
     val title = stringResource(when (mode) { "register" -> R.string.account_register; "reset" -> R.string.account_reset; else -> R.string.account_login })
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
-            .padding(24.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-            com.group26.aicooking.ui.components.LanguageSelector()
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(email, { email = it; challenge = null; code = ""; runtime.clearMessage() },
-                Modifier.fillMaxWidth().testTag("auth-email"), label = { Text(stringResource(R.string.account_email)) },
-                singleLine = true, enabled = !state.busy, isError = submitted && !emailValid,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("auth-password"),
-                label = { Text(stringResource(R.string.account_password)) }, singleLine = true, enabled = !state.busy,
-                isError = submitted && !passwordValid,
-                visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = { TextButton({ reveal = !reveal }) { Text(stringResource(if (reveal) R.string.account_hide else R.string.account_show)) } })
-            if (mode != "login") {
-                Text(stringResource(R.string.account_password_rule), style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(repeated, { repeated = it }, Modifier.fillMaxWidth().testTag("auth-password-confirm"),
-                    label = { Text(stringResource(R.string.account_confirm_password)) }, singleLine = true, enabled = !state.busy,
-                    isError = submitted && password != repeated, visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth().testTag("auth-code"),
-                    label = { Text(stringResource(R.string.account_code)) }, singleLine = true, enabled = !state.busy,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedButton({ runtime.requestCode(email, if (mode == "register") "register" else "reset_password") {
-                    challenge = it.challengeId; cooldown = it.retryAfterSeconds
-                } }, enabled = emailValid && cooldown == 0 && !state.busy, modifier = Modifier.testTag("auth-send-code")) {
-                    Text(if (cooldown > 0) stringResource(R.string.account_resend_wait, cooldown) else stringResource(R.string.account_send_code))
-                }
+    AuthLayout(showIntro = mode == "login") {
+        val colors = MaterialTheme.colorScheme
+        val fieldShape = MaterialTheme.shapes.medium
+        val fieldColors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = colors.surfaceVariant, focusedContainerColor = colors.surface,
+            unfocusedBorderColor = colors.outlineVariant, focusedBorderColor = colors.primary,
+            errorContainerColor = colors.surface,
+        )
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(
+            fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold))
+        OutlinedTextField(email, { email = it; challenge = null; code = ""; runtime.clearMessage() },
+            Modifier.fillMaxWidth().testTag("auth-email"), label = { Text(stringResource(R.string.account_email)) },
+            shape = fieldShape, colors = fieldColors, singleLine = true, enabled = !state.busy, isError = submitted && !emailValid,
+            leadingIcon = { Icon(Icons.Outlined.Email, null, tint = colors.primary) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("auth-password"),
+            label = { Text(stringResource(R.string.account_password)) }, shape = fieldShape, colors = fieldColors, singleLine = true, enabled = !state.busy,
+            leadingIcon = { Icon(Icons.Outlined.Lock, null, tint = colors.primary) },
+            isError = submitted && !passwordValid,
+            visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = { TextButton({ reveal = !reveal }) { Text(stringResource(if (reveal) R.string.account_hide else R.string.account_show)) } })
+        if (mode == "login") {
+            TextButton({ select("reset") }, Modifier.align(Alignment.End), enabled = !state.busy) {
+                Text(stringResource(R.string.account_forgot))
             }
-            if (state.error != null) Text(stringResource(accountMessage(state.error)), color = MaterialTheme.colorScheme.error)
-            if (state.info != null) Text(stringResource(accountMessage(state.info)))
-            if (submitted && (!emailValid || !passwordValid || mode != "login" && password != repeated))
-                Text(stringResource(R.string.account_check_fields), color = MaterialTheme.colorScheme.error)
-            Button({
-                submitted = true
-                if (emailValid && passwordValid && (mode == "login" || password == repeated && challenge != null && code.length == 6))
-                    runtime.authenticate(email, password, if (mode == "login") null else challenge, code, reset = mode == "reset")
-            }, enabled = !state.busy && (mode == "login" || challenge != null && code.length == 6),
-                modifier = Modifier.fillMaxWidth().testTag("auth-submit")) { Text(title) }
-            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            Text(stringResource(R.string.account_password_rule), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(repeated, { repeated = it }, Modifier.fillMaxWidth().testTag("auth-password-confirm"),
+                label = { Text(stringResource(R.string.account_confirm_password)) }, shape = fieldShape, colors = fieldColors, singleLine = true, enabled = !state.busy,
+                isError = submitted && password != repeated, visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth().testTag("auth-code"),
+                label = { Text(stringResource(R.string.account_code)) }, shape = fieldShape, colors = fieldColors, singleLine = true, enabled = !state.busy,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedButton({ runtime.requestCode(email, if (mode == "register") "register" else "reset_password") {
+                challenge = it.challengeId; cooldown = it.retryAfterSeconds
+            } }, enabled = emailValid && cooldown == 0 && !state.busy, modifier = Modifier.testTag("auth-send-code")) {
+                Text(if (cooldown > 0) stringResource(R.string.account_resend_wait, cooldown) else stringResource(R.string.account_send_code))
+            }
+        }
+        if (state.error != null) Text(stringResource(accountMessage(state.error)), color = MaterialTheme.colorScheme.error)
+        if (state.info != null) Text(stringResource(accountMessage(state.info)))
+        if (submitted && (!emailValid || !passwordValid || mode != "login" && password != repeated))
+            Text(stringResource(R.string.account_check_fields), color = MaterialTheme.colorScheme.error)
+        RecipePrimaryAction(title, {
+            submitted = true
+            if (emailValid && passwordValid && (mode == "login" || password == repeated && challenge != null && code.length == 6))
+                runtime.authenticate(email, password, if (mode == "login") null else challenge, code, reset = mode == "reset")
+        }, enabled = !state.busy && (mode == "login" || challenge != null && code.length == 6),
+            modifier = Modifier.testTag("auth-submit"), centerLabel = true)
+        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             if (mode != "register") TextButton({ select("register") }, enabled = !state.busy) { Text(stringResource(R.string.account_register)) }
             if (mode != "login") TextButton({ select("login") }, enabled = !state.busy) { Text(stringResource(R.string.account_login)) }
-            if (mode == "login") TextButton({ select("reset") }, enabled = !state.busy) { Text(stringResource(R.string.account_forgot)) }
         }
+    }
+}
+
+@Composable
+private fun AuthLayout(showIntro: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme.copy(surfaceVariant = Color(0xFFF4EFE3))
+    val scroll = rememberScrollState()
+    val wash = Brush.verticalGradient(listOf(colors.primaryContainer, colors.background),
+        endY = with(LocalDensity.current) { 295.dp.toPx() })
+    MaterialTheme(colorScheme = colors) {
+        Surface(Modifier.fillMaxSize(), color = colors.background) {
+            Box(Modifier.fillMaxSize().background(wash).statusBarsPadding().navigationBarsPadding()
+                .displayCutoutPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(scroll)
+                    .padding(start = 26.dp, end = 26.dp, top = 4.dp, bottom = 24.dp)) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { LanguageSelector(compact = true) }
+                    if (showIntro) {
+                        AuthIntro(scroll)
+                    } else {
+                        Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Image(painterResource(R.drawable.ic_startup_chef_hat), null, Modifier.size(34.dp))
+                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    HorizontalDivider(color = colors.outlineVariant)
+                    Column(Modifier.fillMaxWidth().padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                        content = content)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthIntro(scroll: ScrollState) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 26.dp)) {
+        val available = maxWidth / LocalDensity.current.fontScale
+        val artworkSize = if (available >= 290.dp) (maxWidth * .42f).coerceAtMost(160.dp) else 84.dp
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, color = colors.primary,
+                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, lineHeight = 35.sp,
+                        fontWeight = FontWeight.SemiBold, letterSpacing = (-0.65).sp))
+                Text(stringResource(R.string.account_intro), color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            if (available >= 212.dp) AuthArtwork(artworkSize, scroll)
+        }
+    }
+}
+
+@Composable
+private fun AuthArtwork(size: Dp, scroll: ScrollState) {
+    val colors = MaterialTheme.colorScheme
+    val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size * .84f).offset(x = 4.dp, y = 7.dp)
+            .background(Brush.radialGradient(listOf(colors.inversePrimary.copy(alpha = .46f), Color.Transparent)), CircleShape))
+        Image(painterResource(R.drawable.browse_cover_collage), null, Modifier.fillMaxSize().graphicsLayer {
+            rotationZ = -7f
+            if (motionScale?.scaleFactor != 0f) translationY = minOf(scroll.value.toFloat(), 70.dp.toPx()) * .12f
+        })
+        Image(painterResource(R.drawable.ic_startup_chef_hat), null,
+            Modifier.size(size * .53f).offset(x = 2.dp, y = 4.dp).graphicsLayer {
+                rotationZ = 6f
+                if (motionScale?.scaleFactor != 0f) translationY = minOf(scroll.value.toFloat(), 70.dp.toPx()) * .21f
+            })
     }
 }
 

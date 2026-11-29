@@ -4,8 +4,10 @@
     <string name="nav_app_title">@string/app_name</string>
     <string name="nav_browse">Browse</string>
     <string name="nav_ingredients">Ingredients</string>
+    <string name="nav_ingredients_short">Pantry</string>
     <string name="nav_saved">Saved</string>
     <string name="nav_shopping">Shopping</string>
+    <string name="nav_shopping_short">To buy</string>
     <string name="nav_cooking_guide">Cooking guide</string>
     <string name="nav_recipe_check">Recipe check</string>
     <string name="nav_recipe_details">Recipe details</string>
@@ -220,7 +222,7 @@
     <string name="review_confirm_start">Confirm &amp; start</string>
     <string name="review_continue_preparation">Continue to preparation</string>
     <string name="review_replace_session_title">Replace the current cooking session?</string>
-    <string name="review_replace_session_message">Starting this edited recipe resets your current progress. Cancel keeps your draft and cooking session.</string>
+    <string name="review_replace_session_message">Starting this edited recipe resets your current progress and cancels any active timer. Cancel keeps your draft and cooking session.</string>
     <string name="review_replace_start">Replace &amp; start</string>
     <string name="review_user_added_step">User added · no original sentence</string>
     <string name="review_instruction_label">Instruction</string>
@@ -615,6 +617,14 @@
     <string name="cooking_confirm_next">Have you completed this step?</string>
     <string name="cooking_confirm_previous">Return to the previous step?</string>
     <string name="cooking_confirm_finish">Have you finished the final step?</string>
+    <string name="cooking_confirm_switch_step">Switch to another step?</string>
+    <string name="cooking_confirm_cancel_timer">Cancel this timer?</string>
+    <string name="cooking_confirm_end_session">End this cooking session?</string>
+    <string name="cooking_confirm_restart_recipe">Restart this recipe?</string>
+    <string name="cooking_cancel_timer_description">The remaining countdown will be cleared.</string>
+    <string name="cooking_end_session_description">This will end the cooking session.</string>
+    <string name="cooking_restart_recipe_description">Cooking will restart from the first step.</string>
+    <string name="cooking_end_session">End cooking</string>
     <string name="cooking_confirm_start_condition">Is the starting condition met?</string>
     <string name="cooking_confirm_restart_timer">Start the timer again?</string>
     <string name="cooking_cancel_timer_on_continue">Continuing will cancel the active timer.</string>

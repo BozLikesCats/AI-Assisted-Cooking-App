@@ -4,8 +4,10 @@
     <string name="nav_app_title">@string/app_name</string>
     <string name="nav_browse">浏览</string>
     <string name="nav_ingredients">食材</string>
+    <string name="nav_ingredients_short">@string/nav_ingredients</string>
     <string name="nav_saved">收藏</string>
     <string name="nav_shopping">购物清单</string>
+    <string name="nav_shopping_short">购物</string>
     <string name="nav_cooking_guide">烹饪指导</string>
     <string name="nav_recipe_check">核对食谱</string>
     <string name="nav_recipe_details">食谱详情</string>
@@ -219,7 +221,7 @@
     <string name="review_confirm_start">确认并开始</string>
     <string name="review_continue_preparation">继续备料</string>
     <string name="review_replace_session_title">替换当前烹饪会话？</string>
-    <string name="review_replace_session_message">开始烹饪这份已编辑的食谱会重置当前进度。取消后草稿和当前烹饪会话都会保留。</string>
+    <string name="review_replace_session_message">开始烹饪这份已编辑的食谱会重置当前进度，并取消正在运行或暂停的计时器。取消后草稿和当前烹饪进度都会保留。</string>
     <string name="review_replace_start">替换并开始</string>
     <string name="review_user_added_step">你添加的步骤 · 无原始文字</string>
     <string name="review_instruction_label">步骤内容</string>
@@ -610,6 +612,14 @@
     <string name="cooking_confirm_next">这一步已经完成了吗？</string>
     <string name="cooking_confirm_previous">返回上一步吗？</string>
     <string name="cooking_confirm_finish">最后一步已经完成了吗？</string>
+    <string name="cooking_confirm_switch_step">切换到另一个步骤？</string>
+    <string name="cooking_confirm_cancel_timer">取消这个计时器？</string>
+    <string name="cooking_confirm_end_session">结束本次烹饪？</string>
+    <string name="cooking_confirm_restart_recipe">重新开始这道菜？</string>
+    <string name="cooking_cancel_timer_description">剩余倒计时将被清除。</string>
+    <string name="cooking_end_session_description">确认后将结束本次烹饪。</string>
+    <string name="cooking_restart_recipe_description">确认后将从第一步重新开始。</string>
+    <string name="cooking_end_session">结束烹饪</string>
     <string name="cooking_confirm_start_condition">开始条件已经满足了吗？</string>
     <string name="cooking_confirm_restart_timer">要重新开始计时吗？</string>
     <string name="cooking_cancel_timer_on_continue">继续后会取消正在运行的计时器。</string>

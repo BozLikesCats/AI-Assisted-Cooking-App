@@ -4,17 +4,21 @@ Open **`Group_26/app`** in Android Studio. This is the Gradle project root; its 
 
 ## Build and run
 
-1. Select **JDK 17** as the Gradle JVM and install Android SDK platform 36. The minimum device API is 26.
+1. Install **JDK 17** and Android SDK platform 36. Gradle uses the checked-in JVM criteria in `gradle/gradle-daemon-jvm.properties` to select Java 17 in both Android Studio and command-line builds. The minimum device API is 26.
 2. Let Android Studio create ignored `local.properties` with your SDK path.
 3. Sync Gradle and run the **app** configuration on an emulator or device.
 
-From this directory, with `JAVA_HOME` pointing to JDK 17:
+From this directory:
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
 On macOS/Linux use `sh ./gradlew`. Add `--offline` when Gradle dependencies are already cached. Dependencies are pinned in `gradle/libs.versions.toml`. The APK is at `app/build/outputs/apk/debug/app-debug.apk`; reports are under `app/build/reports/`. Build outputs, IDE settings and machine-specific paths are ignored. See [dependency and licence notes](THIRD_PARTY.md).
+
+Room runtime, KTX, compiler, Gradle plugin and test support share the single `room` version in the version catalogue. Add dependencies through those existing aliases so their versions stay aligned.
+
+Kotlin compiles in the Gradle process with incremental compilation disabled in `gradle.properties`. This avoids the recurring Kotlin 2.1.20 `lookups.tab` corruption and daemon failures that produced unresolved references to existing project declarations. Changes to Kotlin sources require a full Kotlin compilation, so editing builds take longer. These settings apply to normal Android Studio builds as well as the wrapper.
 
 If Android Studio's Run button is disabled, open `Group_26/app`, choose JDK 17 under **Settings → Build, Execution, Deployment → Build Tools → Gradle**, then **File → Sync Project with Gradle Files**. Select the **app** configuration and a device.
 
@@ -43,7 +47,7 @@ The bilingual account AI version requires the compatible account backend describ
 - Signed-in users can select **Organize steps with AI** for original catalogue recipes, then **Review organized draft** to compare instructions with the original quotes. **Use organized draft** loads it into the editable review. An estimated or ranged duration is a review hint. A timer is prefilled only when an exact duration and a clear start condition can be checked against the original.
 - Preparation lists the reviewed ingredients immediately. Optional AI suggests preparation tasks and equipment; users can edit, add, delete and check tasks. Starting with unfinished items requires confirmation. Entering preparation does not replace an existing cooking session or cancel its timer.
 - Preparation can add selected missing ingredients to Shopping. Shopping also supports recipe ingredients and manual entries, editing, purchased state and deletion. Room retains the list; repeated recipe entries are deduplicated while original amounts and source identities are preserved.
-- Cooking provides manual step controls, timers and English voice commands. Explicit voice step commands act immediately. The AI may return one validated JSON action to move steps, finish cooking, or start/cancel a timer after an explicit current request; no second confirmation is required. Manual step and timer buttons retain their confirmation dialogs.
+- Cooking provides manual step controls, timers and localized voice commands. Ordinary changes to the current step take effect immediately. Actions that would cancel a running or paused timer, and actions that finish or end the session, require confirmation for buttons, voice commands and validated AI actions. Starting a recipe timer from the timer button also requires confirmation of its starting condition.
 - Signed-in users send cooking questions and preparation requests through the account service. Prep shows ingredients immediately and sends a request when the user taps **Generate suggestions**. The server manages the model key and shared limits. Manual prep and cooking remain available when AI is unavailable. See [account AI and offline smoke steps](../backend/README.md#account-ai).
 - Settings → Developer tools → Prototype states provides isolated demonstrations using fixed dependencies.
 

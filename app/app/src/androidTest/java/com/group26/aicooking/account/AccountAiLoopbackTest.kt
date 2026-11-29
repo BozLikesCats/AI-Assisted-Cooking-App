@@ -106,7 +106,6 @@ class AccountAiLoopbackTest {
             awaitCookingText("Your daily AI limit has been reached.")
             compose.closeCookingChat()
             compose.onNodeWithTag("complete-step").performClick()
-            compose.onNodeWithTag("cooking-confirm-action").performClick()
             scroll("cooking-screen", hasTestTag("step-counter"))
             compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
 

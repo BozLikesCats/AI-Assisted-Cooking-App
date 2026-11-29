@@ -35,7 +35,6 @@ dependencies {
     implementation(files("libs/sherpa-onnx-2.0.3-kws.aar"))
     implementation(libs.appcompat)
     implementation(libs.work.runtime)
-    implementation(libs.androidx.room.ktx)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.camera.core)

@@ -146,7 +146,7 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
     val canOpenChat = state.step != null && !state.completed && state.pending == null
     val chatVisible = canOpenChat && showChat
     val pageVoiceActions = voiceActions.takeUnless { chatVisible }
-    val stepConfirmation = state.pending != null && state.pending != PendingCookingAction.START_TIMER
+    val stepConfirmation = state.hasStepConfirmation
     BackHandler(stepConfirmation) { onEvent(CookingEvent.Dismiss) }
     LaunchedEffect(state.pending, state.completed) {
         if (state.pending != null || state.completed) onChatVisible(false)
@@ -262,16 +262,22 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
 @Composable
 private fun CookingStepButtons(state: CookingUiState, onEvent: (CookingEvent) -> Unit, modifier: Modifier) {
     val focus = LocalFocusManager.current
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (state.stepIndex > 0) FilledTonalIconButton({ focus.clearFocus(); onEvent(CookingEvent.Previous) },
-            Modifier.size(60.dp), shape = RoundedCornerShape(18.dp),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .45f),
-                contentColor = MaterialTheme.colorScheme.primary)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.cooking_previous_step))
+    BoxWithConstraints(modifier) {
+        val previousWidth = maxWidth * .44f
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (state.stepIndex > 0) FilledTonalButton({ focus.clearFocus(); onEvent(CookingEvent.Previous) },
+                Modifier.widthIn(max = previousWidth).heightIn(min = 60.dp).testTag("previous-step"),
+                shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .45f),
+                    contentColor = MaterialTheme.colorScheme.primary)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.cooking_previous_step), textAlign = TextAlign.Center)
+            }
+            RecipePrimaryAction(stringResource(if (state.isLastStep) R.string.cooking_finish else R.string.cooking_step_to_next),
+                { focus.clearFocus(); onEvent(CookingEvent.Next) }, Modifier.weight(1f).heightIn(min = 60.dp).testTag("complete-step"))
         }
-        RecipePrimaryAction(stringResource(if (state.isLastStep) R.string.cooking_finish else R.string.cooking_step_to_next),
-            { focus.clearFocus(); onEvent(CookingEvent.Next) }, Modifier.weight(1f).heightIn(min = 60.dp).testTag("complete-step"))
     }
 }
 

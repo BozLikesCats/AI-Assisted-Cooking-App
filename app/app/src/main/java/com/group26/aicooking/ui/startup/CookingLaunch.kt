@@ -1,11 +1,12 @@
 package com.group26.aicooking.ui.startup
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,16 +22,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -53,23 +59,28 @@ private const val END_PAUSE_MILLIS = 500
 
 @Composable
 internal fun CookingLaunch(playAnimation: Boolean, content: @Composable (launching: Boolean) -> Unit) {
-    var launching by remember { mutableStateOf(playAnimation) }
-    Box(Modifier.fillMaxSize()) {
+    var launching by rememberSaveable { mutableStateOf(playAnimation) }
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { launching }) {
         // Keep the app composed so its normal loading effects run during the animation.
         Box(if (launching) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier) {
             content(launching)
         }
-        if (launching) ChefLaunchAnimation { launching = false }
+        if (launching) {
+            BackHandler { }
+            ChefLaunchAnimation { launching = false }
+        }
     }
 }
 
 @Composable
 private fun ChefLaunchAnimation(onFinished: () -> Unit) {
     val elapsedMillis = remember { Animatable(0f) }
+    val focus = remember { FocusRequester() }
     val highlightStartMillis = START_PAUSE_MILLIS + HAT_DURATION_MILLIS + BEFORE_HIGHLIGHT_PAUSE_MILLIS
     val durationMillis = highlightStartMillis + HIGHLIGHT_DURATION_MILLIS + END_PAUSE_MILLIS
     val background = colorResource(R.color.ic_launcher_background)
     LaunchedEffect(Unit) {
+        focus.requestFocus()
         elapsedMillis.animateTo(durationMillis.toFloat(), tween(durationMillis = durationMillis, easing = LinearEasing))
         onFinished()
     }
@@ -77,7 +88,14 @@ private fun ChefLaunchAnimation(onFinished: () -> Unit) {
     Box(
         modifier = Modifier.fillMaxSize()
             .background(background)
-            .pointerInput(Unit) { detectTapGestures {} }
+            .focusRequester(focus).focusable()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                    }
+                }
+            }
             .testTag("launch-animation"),
         contentAlignment = Alignment.Center,
     ) {

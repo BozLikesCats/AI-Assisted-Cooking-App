@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.update
 
 data class ChatMessage(val text: String, val fromUser: Boolean = false, val label: String = "LOCAL",
     val id: String = UUID.randomUUID().toString(), val textZh: String? = null)
-enum class PendingCookingAction { NEXT, PREVIOUS, START_TIMER, FINISH }
+enum class PendingCookingAction { NEXT, PREVIOUS, GO_TO_STEP, START_TIMER, CANCEL_TIMER, FINISH, END, RESTART }
 enum class PreviewAcceptance { ACCEPTED, ALREADY_ACCEPTED, REPLACE_REQUIRED, EXPIRED, INVALID }
 enum class CookingVoicePurpose { INPUT, CONFIRMATION }
 enum class CookingSpeechPurpose { GUIDANCE, CONFIRMATION, COMPLETION }
@@ -51,6 +51,7 @@ data class CookingUiState(
     val question: String = "",
     val pending: PendingCookingAction? = null,
     val confirmationId: String? = null,
+    val pendingStepIndex: Int? = null,
     val timer: Timer? = null,
     val completed: Boolean = false,
     val notice: String? = null,
@@ -61,19 +62,34 @@ data class CookingUiState(
     val previewId get() = preview?.previewId
     val step get() = recipe?.steps?.getOrNull(stepIndex)
     val isLastStep get() = recipe?.steps?.lastIndex == stepIndex
-    val hasStepConfirmation get() = confirmationId != null && pending in
-        setOf(PendingCookingAction.NEXT, PendingCookingAction.PREVIOUS, PendingCookingAction.FINISH)
+    val hasActiveTimer get() = timer?.status == TimerStatus.RUNNING || timer?.status == TimerStatus.PAUSED
+    val hasStepConfirmation get() = confirmationId != null && pending != null && pending != PendingCookingAction.START_TIMER
+    val confirmationStepIndex get() = pending?.let { destinationIndex(it, pendingStepIndex) }
+    fun destinationIndex(action: PendingCookingAction, target: Int?): Int? = when (action) {
+        PendingCookingAction.NEXT -> stepIndex + 1
+        PendingCookingAction.PREVIOUS -> stepIndex - 1
+        PendingCookingAction.GO_TO_STEP -> target
+        else -> null
+    }
     val confirmationTitle get() = when (pending) {
         PendingCookingAction.NEXT -> "Have you completed this step?"
         PendingCookingAction.PREVIOUS -> "Return to the previous step?"
+        PendingCookingAction.GO_TO_STEP -> "Switch to another step?"
+        PendingCookingAction.CANCEL_TIMER -> "Cancel this timer?"
         PendingCookingAction.FINISH -> "Have you finished the final step?"
+        PendingCookingAction.END -> "End this cooking session?"
+        PendingCookingAction.RESTART -> "Restart this recipe?"
         else -> if (step?.startCondition == null) "Start the timer again?" else "Is the starting condition met?"
     }
-    val confirmationDescription get() = if (pending == PendingCookingAction.START_TIMER)
-        step?.startCondition.orEmpty() + " The countdown starts after you confirm."
-        else if (timer?.status == TimerStatus.RUNNING) "Continuing will cancel the active timer."
-        else if (timer?.status == TimerStatus.PAUSED) "Continuing will cancel the paused timer."
-        else "Your step changes only after you confirm."
+    val confirmationDescription get() = when {
+        pending == PendingCookingAction.START_TIMER -> step?.startCondition.orEmpty() + " The countdown starts after you confirm."
+        pending == PendingCookingAction.CANCEL_TIMER -> "The remaining countdown will be cleared."
+        timer?.status == TimerStatus.RUNNING -> "Continuing will cancel the active timer."
+        timer?.status == TimerStatus.PAUSED -> "Continuing will cancel the paused timer."
+        pending == PendingCookingAction.FINISH || pending == PendingCookingAction.END -> "This will end the cooking session."
+        pending == PendingCookingAction.RESTART -> "Cooking will restart from the first step."
+        else -> "Your step changes only after you confirm."
+    }
     val confirmationPrompt get() = "$confirmationTitle $confirmationDescription Say yes or confirm to continue, or no or cancel to stay."
 }
 
@@ -211,7 +227,7 @@ class CookingViewModel(
                 val current = state.value
                 val action = if (intent == CookingVoiceIntent.PREVIOUS) PendingCookingAction.PREVIOUS else
                     if (current.isLastStep) PendingCookingAction.FINISH else PendingCookingAction.NEXT
-                if (!executeAction(current, action)) {
+                if (!requestAction(current, action)) {
                     mutableState.update { it.copy(notice = "You are already at the first step.") }
                     offerSpeech(UUID.randomUUID().toString(), "You are already at the first step.")
                 }
@@ -321,7 +337,9 @@ class CookingViewModel(
             timer.stepId != current.step?.id || timer.timerId != current.timer?.timerId) return
         val statusChanged = current.timer?.status != timer.status
         if (statusChanged && timer.status == TimerStatus.FINISHED) memory?.action("TIMER_FINISHED", timer.stepId)
-        val next = current.copy(timer = timer, messages = if (statusChanged && timer.status == TimerStatus.FINISHED)
+        val stateWithCurrentPrompt = if (timer.status == TimerStatus.FINISHED && current.pending == PendingCookingAction.CANCEL_TIMER)
+            current.withoutConfirmation() else current
+        val next = stateWithCurrentPrompt.copy(timer = timer, messages = if (statusChanged && timer.status == TimerStatus.FINISHED)
             (current.messages + ChatMessage("The reminder has ended. Check the food and confirm when ready; the current step is unchanged.", label = "TIMER")).takeLast(20)
             else current.messages)
         if (statusChanged) changeContext(next) else mutableState.value = next
@@ -350,6 +368,7 @@ class CookingViewModel(
                 inputRevision = it.inputRevision + if (clearEditor) 1 else 0,
                 messages = (it.messages + ChatMessage(question, true)).takeLast(20), notice = null) }
             val done = executeAiAction(action)
+            if (done && state.value.pending != null) return
             val message = if (done) when (command) {
                 is CookingControlCommand.StartTimer -> "Timer started."
                 CookingControlCommand.PauseTimer -> "Timer paused."
@@ -396,7 +415,7 @@ class CookingViewModel(
                 sessionMemory.answer(text, step.id)
                 mutableState.update { it.copy(messages = (it.messages + ChatMessage(text)).takeLast(20)) }
                 offerSpeech(reply.requestId, text)
-            } else {
+            } else if (action == null || state.value.pending == null) {
                 if (action?.type != "RESTART_RECIPE") {
                     sessionMemory.answer(answer.message, step.id)
                     mutableState.update { it.copy(messages = (it.messages + ChatMessage(answer.message,
@@ -412,13 +431,11 @@ class CookingViewModel(
         val current = state.value
         if (current.completed || current.pending != null || current.step?.id != action.stepId) return false
         return when (action.type) {
-            "NEXT_STEP" -> if (!current.isLastStep) executeAction(current, PendingCookingAction.NEXT) else false
-            "PREVIOUS_STEP" -> executeAction(current, PendingCookingAction.PREVIOUS)
-            "FINISH_COOKING" -> if (current.isLastStep) executeAction(current, PendingCookingAction.FINISH) else false
-            "START_TIMER" -> executeAction(current, PendingCookingAction.START_TIMER, action.durationSeconds)
-            "CANCEL_TIMER" -> if (current.timer?.status == TimerStatus.RUNNING || current.timer?.status == TimerStatus.PAUSED) {
-                onEvent(CookingEvent.CancelTimer); true
-            } else false
+            "NEXT_STEP" -> requestAction(current, PendingCookingAction.NEXT)
+            "PREVIOUS_STEP" -> requestAction(current, PendingCookingAction.PREVIOUS)
+            "FINISH_COOKING" -> requestAction(current, PendingCookingAction.FINISH)
+            "START_TIMER" -> requestAction(current, PendingCookingAction.START_TIMER, durationSeconds = action.durationSeconds)
+            "CANCEL_TIMER" -> requestAction(current, PendingCookingAction.CANCEL_TIMER)
             "PAUSE_TIMER" -> current.timer?.takeIf { it.status == TimerStatus.RUNNING }?.let {
                 val paused = timers.pause(it.timerId)
                 if (paused) { memory?.action("TIMER_PAUSED", it.stepId); timers.state.value?.let(::publishTimer) }
@@ -430,20 +447,10 @@ class CookingViewModel(
                 resumed
             } ?: false
             "GO_TO_STEP" -> action.targetStepNumber?.let { number ->
-                if (number !in 1..(current.recipe?.steps?.size ?: 0) || number - 1 == current.stepIndex) false else {
-                    cancelCurrentTimer()
-                    memory?.action("STEP_CHANGED", current.step!!.id)
-                    changeContext(current.copy(stepIndex = number - 1, timer = null, messages = emptyList(), question = "", notice = null))
-                    true
-                }
+                requestAction(current, PendingCookingAction.GO_TO_STEP, target = number - 1)
             } ?: false
-            "RESTART_RECIPE" -> if (current.preview != null) { onEvent(CookingEvent.Restart); true } else false
-            "END_COOKING" -> {
-                cancelCurrentTimer()
-                memory = null
-                changeContext(current.copy(completed = true, timer = null))
-                true
-            }
+            "RESTART_RECIPE" -> requestAction(current, PendingCookingAction.RESTART)
+            "END_COOKING" -> requestAction(current, PendingCookingAction.END)
             else -> false
         }
     }
@@ -489,36 +496,21 @@ class CookingViewModel(
         when (event) {
             is CookingEvent.Question, CookingEvent.Send, CookingEvent.Explain -> Unit // Handled above.
             CookingEvent.Repeat -> reply("Current instruction: ${current.step?.instruction.orEmpty()}")
-            CookingEvent.Next -> if (current.recipe != null && !current.completed && current.pending == null)
-                mutableState.value = current.copy(pending = if (current.isLastStep) PendingCookingAction.FINISH else PendingCookingAction.NEXT,
-                    confirmationId = UUID.randomUUID().toString(), notice = null)
-            CookingEvent.Previous -> if (current.stepIndex > 0 && !current.completed && current.pending == null)
-                mutableState.value = current.copy(pending = PendingCookingAction.PREVIOUS, confirmationId = UUID.randomUUID().toString(), notice = null)
-            CookingEvent.StartTimer -> if (canStartTimer(current) && current.pending == null)
-                mutableState.value = current.copy(pending = PendingCookingAction.START_TIMER, confirmationId = UUID.randomUUID().toString())
+            CookingEvent.Next -> requestAction(current, if (current.isLastStep) PendingCookingAction.FINISH else PendingCookingAction.NEXT)
+            CookingEvent.Previous -> requestAction(current, PendingCookingAction.PREVIOUS)
+            CookingEvent.StartTimer -> requestAction(current, PendingCookingAction.START_TIMER, confirmStart = true)
             CookingEvent.PauseTimer -> current.timer?.takeIf { it.status == TimerStatus.RUNNING }?.let {
                 if (timers.pause(it.timerId)) { memory?.action("TIMER_PAUSED", it.stepId); timers.state.value?.let(::publishTimer) }
             }
             CookingEvent.ResumeTimer -> current.timer?.takeIf { it.status == TimerStatus.PAUSED }?.let {
                 if (timers.resume(it.timerId, ::publishTimer)) { memory?.action("TIMER_RESUMED", it.stepId); timers.state.value?.let(::publishTimer) }
             }
-            CookingEvent.CancelTimer -> if (current.timer?.status == TimerStatus.RUNNING || current.timer?.status == TimerStatus.PAUSED) {
-                cancelCurrentTimer()
-                timers.state.value?.let(::publishTimer)
-                mutableState.update { it.copy(pending = null, confirmationId = null) }
-            }
-            CookingEvent.Confirm -> confirm(current)
-            CookingEvent.Dismiss -> { stopVoice(); mutableState.value = current.copy(pending = null, confirmationId = null, notice = null) }
+            CookingEvent.CancelTimer -> requestAction(current, PendingCookingAction.CANCEL_TIMER)
+            CookingEvent.Confirm -> current.pending?.let { executeAction(current, it, target = current.pendingStepIndex) }
+            CookingEvent.Dismiss -> { stopVoice(); mutableState.value = current.withoutConfirmation().copy(notice = null) }
             CookingEvent.Voice -> mutableState.value = current.copy(notice = "Use the microphone control or continue with text and buttons.")
-            CookingEvent.Restart -> if (current.preview != null) {
-                cancelCurrentTimer()
-                val sessionId = UUID.randomUUID().toString()
-                memory = CookingSessionMemory(sessionId)
-                changeContext(CookingUiState(preview = current.preview, sessionId = sessionId))
-                onHistory(current.preview.recipe.id, sessionId, RecipeHistoryStage.STARTED)
-            }
+            CookingEvent.Restart -> requestAction(current, PendingCookingAction.RESTART)
         }
-        if (state.value.pending != null) stopVoice()
     }
 
     private fun canStartTimer(current: CookingUiState, durationSeconds: Int? = null) =
@@ -528,47 +520,82 @@ class CookingViewModel(
                 (current.step?.timerSeconds ?: current.timer?.durationSeconds ?: 0) > 0 &&
                     (!current.step?.startCondition.isNullOrBlank() || current.timer != null))
 
-    private fun confirm(current: CookingUiState) { current.pending?.let { executeAction(current, it) } }
+    private fun requestAction(current: CookingUiState, action: PendingCookingAction, target: Int? = null,
+        durationSeconds: Int? = null, confirmStart: Boolean = false): Boolean {
+        if (current.pending != null || !canExecuteAction(current, action, target, durationSeconds)) return false
+        if (confirmStart || action == PendingCookingAction.FINISH || action == PendingCookingAction.END ||
+            (current.hasActiveTimer && action != PendingCookingAction.START_TIMER)) {
+            stopVoice()
+            mutableState.value = current.copy(pending = action, confirmationId = UUID.randomUUID().toString(),
+                pendingStepIndex = target, notice = null)
+            return true
+        }
+        return executeAction(current, action, target, durationSeconds)
+    }
+
+    private fun canExecuteAction(current: CookingUiState, action: PendingCookingAction, target: Int?, durationSeconds: Int?): Boolean {
+        val recipe = current.recipe ?: return false
+        if (current.step == null || (current.completed && action != PendingCookingAction.RESTART)) return false
+        return when (action) {
+            PendingCookingAction.START_TIMER -> canStartTimer(current, durationSeconds)
+            PendingCookingAction.CANCEL_TIMER -> current.hasActiveTimer
+            PendingCookingAction.NEXT, PendingCookingAction.PREVIOUS, PendingCookingAction.GO_TO_STEP ->
+                current.destinationIndex(action, target)?.let { it in recipe.steps.indices && it != current.stepIndex } == true
+            PendingCookingAction.FINISH -> current.isLastStep
+            PendingCookingAction.END, PendingCookingAction.RESTART -> true
+        }
+    }
+
+    private fun CookingUiState.withoutConfirmation() = copy(pending = null, confirmationId = null, pendingStepIndex = null)
 
     private fun executeAction(current: CookingUiState, action: PendingCookingAction,
-        durationSeconds: Int? = null): Boolean {
-        if (current.completed || current.recipe == null || current.step == null ||
-            (current.pending != null && current.pending != action)) return false
+        target: Int? = null, durationSeconds: Int? = null): Boolean {
+        if (!canExecuteAction(current, action, target, durationSeconds)) return false
+        val ready = current.withoutConfirmation()
         when (action) {
             PendingCookingAction.START_TIMER -> {
-                if (!canStartTimer(current, durationSeconds)) return false
                 val step = current.step!!
                 when (val result = timers.start(current.sessionId!!, current.recipe!!.id, step.id,
                     durationSeconds ?: step.timerSeconds ?: current.timer!!.durationSeconds, ::publishTimer)) {
                     is TimerStartResult.Started -> {
                         memory?.action("TIMER_STARTED", step.id)
-                        changeContext(current.copy(pending = null, confirmationId = null, timer = result.timer))
+                        changeContext(ready.copy(timer = result.timer))
                         return true
                     }
-                    is TimerStartResult.AlreadyRunning -> mutableState.value = current.copy(pending = null, confirmationId = null, notice = "A timer is already running.")
-                    TimerStartResult.ScopeInactive -> mutableState.value = current.copy(pending = null, confirmationId = null, notice = "This cooking session is no longer active.")
+                    is TimerStartResult.AlreadyRunning -> mutableState.value = ready.copy(notice = "A timer is already running.")
+                    TimerStartResult.ScopeInactive -> mutableState.value = ready.copy(notice = "This cooking session is no longer active.")
                 }
                 return false
             }
-            PendingCookingAction.NEXT, PendingCookingAction.PREVIOUS -> {
-                if (action == PendingCookingAction.NEXT && current.isLastStep ||
-                    action == PendingCookingAction.PREVIOUS && current.stepIndex == 0) return false
+            PendingCookingAction.CANCEL_TIMER -> {
+                mutableState.value = ready
+                cancelCurrentTimer()
+                timers.state.value?.let(::publishTimer)
+            }
+            PendingCookingAction.NEXT, PendingCookingAction.PREVIOUS, PendingCookingAction.GO_TO_STEP -> {
                 cancelCurrentTimer()
                 if (action == PendingCookingAction.NEXT) memory?.action("STEP_CONFIRMED", current.step!!.id)
-                val index = if (action == PendingCookingAction.NEXT) current.stepIndex + 1 else current.stepIndex - 1
-                changeContext(current.copy(stepIndex = index.coerceIn(0, current.recipe!!.steps.lastIndex), pending = null, confirmationId = null,
+                if (action == PendingCookingAction.GO_TO_STEP) memory?.action("STEP_CHANGED", current.step!!.id)
+                changeContext(ready.copy(stepIndex = checkNotNull(current.destinationIndex(action, target)),
                     timer = null, messages = emptyList(), question = "", notice = null))
-                return true
             }
-            PendingCookingAction.FINISH -> {
-                if (!current.isLastStep) return false
+            PendingCookingAction.FINISH, PendingCookingAction.END -> {
                 cancelCurrentTimer()
                 memory = null
-                changeContext(current.copy(pending = null, confirmationId = null, completed = true, timer = null))
-                onHistory(current.recipe!!.id, checkNotNull(current.sessionId), RecipeHistoryStage.COMPLETED)
-                offerSpeech(UUID.randomUUID().toString(), "Cooking session complete.", CookingSpeechPurpose.COMPLETION)
-                return true
+                changeContext(ready.copy(completed = true, timer = null))
+                if (action == PendingCookingAction.FINISH) {
+                    onHistory(current.recipe!!.id, checkNotNull(current.sessionId), RecipeHistoryStage.COMPLETED)
+                    offerSpeech(UUID.randomUUID().toString(), "Cooking session complete.", CookingSpeechPurpose.COMPLETION)
+                }
+            }
+            PendingCookingAction.RESTART -> {
+                cancelCurrentTimer()
+                val sessionId = UUID.randomUUID().toString()
+                memory = CookingSessionMemory(sessionId)
+                changeContext(CookingUiState(preview = current.preview, sessionId = sessionId))
+                onHistory(current.recipe!!.id, sessionId, RecipeHistoryStage.STARTED)
             }
         }
+        return true
     }
 }

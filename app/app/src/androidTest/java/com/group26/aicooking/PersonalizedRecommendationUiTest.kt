@@ -177,8 +177,8 @@ class PersonalizedRecommendationUiTest {
         assertEquals(0L, cookingHistory()?.lastCompletedAt)
         repeat(target.steps.size) {
             compose.onNodeWithTag("complete-step").performClick()
-            compose.onNodeWithTag("cooking-confirm-action").performClick()
         }
+        compose.onNodeWithTag("cooking-confirm-action").performClick()
         compose.waitUntil(10_000) { (cookingHistory()?.lastCompletedAt ?: 0L) > 0 }
         val recorded = checkNotNull(cookingHistory())
         assertTrue(recorded.lastCompletedAt >= recorded.lastStartedAt)

@@ -2,6 +2,7 @@ package com.group26.aicooking.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -15,8 +16,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -24,7 +27,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,12 +65,22 @@ import com.group26.aicooking.domain.model.shoppingEntries
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
+private data class AppDestination(val route: String, val label: Int, val icon: ImageVector, val shortLabel: Int = label)
+
+private val appDestinations = listOf(
+    AppDestination("recipes", R.string.nav_browse, Icons.Default.Search),
+    AppDestination("whatcanicook", R.string.nav_ingredients, Icons.AutoMirrored.Filled.List, R.string.nav_ingredients_short),
+    AppDestination("saved", R.string.nav_saved, Icons.Default.FavoriteBorder),
+    AppDestination("personal", R.string.personal_title, Icons.Default.Person),
+    AppDestination("shopping", R.string.nav_shopping, Icons.Default.ShoppingCart, R.string.nav_shopping_short),
+)
+
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
     actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
-    val root = route in setOf("recipes", "whatcanicook", "saved", "personal", "shopping")
+    val root = appDestinations.any { it.route == route }
     val windowSize = LocalWindowInfo.current.containerSize
     val compactCookingInput = route.startsWith("cooking") && windowSize.width > windowSize.height &&
         WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -105,7 +122,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                     FilledTonalIconButton({ onNavigate("planner/${LocalDate.now()}") }, Modifier.testTag("open-meal-plan"),
                         colors = buttonColors) { Icon(Icons.Default.DateRange, stringResource(R.string.planner_title)) }
                     FilledTonalIconButton({ onNavigate("preferences") }, Modifier.testTag("nav-preferences"),
-                        colors = buttonColors) { Icon(Icons.Default.Person, stringResource(R.string.nav_preferences)) }
+                        colors = buttonColors) { Icon(painterResource(R.drawable.ic_filter), stringResource(R.string.nav_preferences)) }
                     FilledTonalIconButton({ onNavigate("settings") }, Modifier.testTag("nav-settings"),
                         colors = buttonColors) { Icon(Icons.Default.Settings, stringResource(R.string.nav_settings)) }
                     Spacer(Modifier.width(12.dp))
@@ -114,26 +131,64 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
         },
         bottomBar = { if (root) Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                listOf(Triple("recipes", stringResource(R.string.nav_browse), Icons.Default.Search),
-                    Triple("whatcanicook", stringResource(R.string.nav_ingredients), Icons.AutoMirrored.Filled.List),
-                    Triple("saved", stringResource(R.string.nav_saved), Icons.Default.FavoriteBorder),
-                    Triple("personal", stringResource(R.string.personal_title), Icons.Default.Person),
-                    Triple("shopping", stringResource(R.string.nav_shopping), Icons.Default.ShoppingCart)).forEach { (destination, label, icon) ->
-                    NavigationBarItem(route == destination, { onNavigate(destination) },
-                        icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (route == destination) FontWeight.SemiBold else FontWeight.Medium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant),
-                        modifier = Modifier.testTag("nav-$destination"))
-                }
-            }
+            AppNavigationBar(route, onNavigate)
         } }, content = content,
     )
+    }
+}
+
+@Composable
+private fun AppNavigationBar(route: String, onNavigate: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val availableWidth = this.maxWidth
+        val textAdjustedWidth = availableWidth / LocalDensity.current.fontScale
+        val colors = MaterialTheme.colorScheme
+        if (textAdjustedWidth < 235.dp) {
+            Surface(color = colors.surface) {
+                Column(Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets).selectableGroup()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        AppNavigationItems(appDestinations.take(3), route, onNavigate, compact = true)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        AppNavigationItems(appDestinations.drop(3), route, onNavigate, compact = false)
+                    }
+                }
+            }
+        } else {
+            val wrapLabels = textAdjustedWidth < 380.dp
+            val useShortLabels = availableWidth < 600.dp || wrapLabels
+            NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
+                AppNavigationItems(appDestinations, route, onNavigate, compact = useShortLabels,
+                    labelLines = if (wrapLabels) 2 else 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.AppNavigationItems(destinations: List<AppDestination>, route: String, onNavigate: (String) -> Unit,
+    compact: Boolean, labelLines: Int = 1) {
+    val colors = MaterialTheme.colorScheme
+    val itemColors = NavigationBarItemDefaults.colors(
+        indicatorColor = colors.primaryContainer,
+        selectedIconColor = colors.onPrimaryContainer,
+        selectedTextColor = colors.primary,
+        unselectedIconColor = colors.onSurfaceVariant,
+        unselectedTextColor = colors.onSurfaceVariant,
+    )
+    destinations.forEach { destination ->
+        val label = stringResource(destination.label)
+        val visibleLabel = if (compact) stringResource(destination.shortLabel) else label
+        val selected = route == destination.route
+        NavigationBarItem(selected, { onNavigate(destination.route) },
+            icon = { Icon(destination.icon, null) }, label = {
+                Text(visibleLabel, Modifier.clearAndSetSemantics { }, minLines = labelLines,
+                    textAlign = TextAlign.Center,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+            }, colors = itemColors,
+            modifier = Modifier.testTag("nav-${destination.route}").semantics { contentDescription = label })
     }
 }
 
@@ -349,7 +404,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                             startup.recommendAnother(preferences.state.value.saved, personalizationState.signals)
                         else personalization.retry()
                     },
-                    allowStartupRecommendationSheet = !launching && destination == entry,
+                    allowStartupRecommendationSheet = destination == entry, launching = launching,
                     cookingRecipe = activeCooking?.recipe,
                     onResume = activeCooking?.previewId?.let { id -> { navigate("cooking/$id") } },
                     onIngredients = { navigate("whatcanicook") },

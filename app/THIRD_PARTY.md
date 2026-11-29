@@ -27,12 +27,12 @@ This inventories direct dependencies, not every transitive dependency. Preserve 
 | Retrofit | 3.0.0 | Type-safe TheMealDB HTTP interface | [Square Retrofit](https://github.com/square/retrofit), Apache 2.0 |
 | Retrofit Kotlin serialization converter | 3.0.0 | Converts HTTP JSON responses to Kotlin DTOs | [Retrofit converters](https://github.com/square/retrofit/tree/trunk/retrofit-converters), Apache 2.0 |
 | kotlinx.serialization JSON | 1.8.1 | Kotlin DTO serialization and tolerant TheMealDB JSON parsing | [Kotlin serialization](https://github.com/Kotlin/kotlinx.serialization), Apache 2.0 |
-| AndroidX Room runtime and KTX | 2.7.2 / 2.8.5 declarations; 2.8.5 runtime recorded on 2026-11-05 | Preferences, favorite snapshots and Shopping with coroutine/Flow access | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room), Apache 2.0 |
+| AndroidX Room runtime and KTX | 2.7.2 | Preferences, favorite snapshots and Shopping with coroutine/Flow access | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room), Apache 2.0 |
 | AndroidX Room compiler and Gradle plugin | 2.7.2 | KSP database implementation generation and schema export | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room), Apache 2.0 |
 | Kotlin Symbol Processing | 2.1.20-1.0.32 | Runs Room's Kotlin code generator | [KSP](https://github.com/google/ksp), Apache 2.0 |
 | Coil Compose and OkHttp network integration | 3.2.0 | Asynchronous recipe photos with memory/disk caching | [Coil](https://github.com/coil-kt/coil), Apache 2.0 |
 
-The earlier schema-processor issue with Room 2.8.5 is historical. The current version catalogue declares `room = 2.7.2` and a second `roomKtx = 2.8.5`; compiler/plugin remain 2.7.2, while the recorded 5 November dependency check resolved runtime/KTX to 2.8.5. Room schema v4 and the account repositories are now connected. Dependency alignment remains a separate review item in [Technical Decisions](../docs/technical-decisions.md#9-future-improvements).
+On 29 November 2026, the duplicate Room 2.8.5 KTX declaration was removed. Runtime, KTX, compiler, Gradle plugin and test support now use the single `room = 2.7.2` version in the catalogue. The 5 November check had resolved runtime/KTX to 2.8.5 alongside compiler/plugin 2.7.2.
 
 The production Browse source reads recipe text and image URLs from a local [TheMealDB](https://www.themealdb.com/api.php) snapshot. Details identify TheMealDB and preserve the original instructions and publication URL. Remote photos are served by TheMealDB; they are not the project's original fixture illustrations. Coil 3.2.0 is the declared image-loading dependency.
 

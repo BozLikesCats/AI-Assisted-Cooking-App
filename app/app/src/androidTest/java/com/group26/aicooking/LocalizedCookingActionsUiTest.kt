@@ -55,8 +55,8 @@ class LocalizedCookingActionsUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun englishShowsAndRunsIngredientAndCookingActions() = exerciseActions(Locale.ENGLISH,
-        Labels("Confirm and find recipes", "Add to ingredients", "Done · next step", "Finish cooking", "Go to step 2",
-            "Have you finished the final step?", "Your step changes only after you confirm.",
+        Labels("Confirm and find recipes", "Add to ingredients", "Done · next step", "Finish cooking", "Previous step",
+            "Have you finished the final step?", "This will end the cooking session.",
             "Say yes or confirm to continue, or no or cancel to stay.",
             "Saved conditions: Cuisines: Italian; Time: 10–30 min; Dietary choices: Vegetarian; Flavor: Salty; Difficulty: Beginner",
             "This search · Italian · Under 30 min", "garlic", "Edit your search conditions or try a different description.",
@@ -66,8 +66,8 @@ class LocalizedCookingActionsUiTest {
             "User set · User added · no original sentence"))
 
     @Test fun chineseShowsAndRunsIngredientAndCookingActions() = exerciseActions(Locale.SIMPLIFIED_CHINESE,
-        Labels("确认并查找菜谱", "添加到食材列表", "完成，下一步", "完成烹饪", "进入第 2 步",
-            "最后一步已经完成了吗？", "确认后才会切换步骤。", "说“确认”继续，说“取消”留在当前步骤。",
+        Labels("确认并查找菜谱", "添加到食材列表", "完成，下一步", "完成烹饪", "上一步",
+            "最后一步已经完成了吗？", "确认后将结束本次烹饪。", "说“确认”继续，说“取消”留在当前步骤。",
             "已保存的条件：菜系：意大利菜；耗时：10–30 分钟；饮食偏好：素食；口味：咸；难度：入门",
             "本次搜索 · 意大利菜 · 最多 30 分钟", "大蒜", "请修改本次搜索条件，或换一种描述再试。",
             "未应用于这些结果：已保存的类别：素食；已保存的地区：意大利菜；必须包含的食材：大蒜；排除的食材：番茄；其他饮食条件：不含酒精、纯素",
@@ -76,7 +76,7 @@ class LocalizedCookingActionsUiTest {
             "用户设置 · 你添加的步骤 · 无原始文字"))
 
     private data class Labels(val findRecipes: String, val addIngredients: String, val completeStep: String,
-        val finishCooking: String, val confirm: String, val finalQuestion: String, val confirmationHint: String,
+        val finishCooking: String, val previousStep: String, val finalQuestion: String, val confirmationHint: String,
         val voiceConfirmationHint: String, val savedConditions: String, val temporaryConditions: String,
         val missingIngredient: String, val noMatches: String, val unapplied: String,
         val cuisineConflict: String, val cuisineUnavailable: String, val addedStepSource: String)
@@ -193,7 +193,8 @@ class LocalizedCookingActionsUiTest {
             compose.scrollToNode("cooking-screen", hasTestTag("cooking-source"))
             compose.onNodeWithTag("cooking-source").assertTextEquals(labels.addedStepSource)
             compose.onNodeWithTag("complete-step").assertTextEquals(labels.completeStep).performClick()
-            compose.onNodeWithTag("cooking-confirm-action").assertTextEquals(labels.confirm).performClick()
+            compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
+            compose.onNodeWithTag("previous-step").assertTextEquals(labels.previousStep)
             compose.scrollToNode("cooking-screen", hasTestTag("cooking-source-toggle"))
             compose.onNodeWithTag("cooking-source-toggle").performClick()
             compose.scrollToNode("cooking-screen", hasTestTag("cooking-source"))

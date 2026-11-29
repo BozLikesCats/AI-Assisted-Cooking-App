@@ -56,6 +56,9 @@ class CookingTimerTest {
         val old = vm.state.value.timer!!.timerId
         advanceTimeBy(1000); runCurrent()
         vm.onEvent(CookingEvent.CancelTimer)
+        assertEquals(PendingCookingAction.CANCEL_TIMER, vm.state.value.pending)
+        assertEquals(TimerStatus.RUNNING, vm.state.value.timer!!.status)
+        vm.onEvent(CookingEvent.Confirm)
         assertEquals(TimerStatus.CANCELLED, vm.state.value.timer!!.status)
         vm.onEvent(CookingEvent.CancelTimer)
         start(vm); runCurrent()
@@ -79,9 +82,31 @@ class CookingTimerTest {
         assertNull(vm.state.value.timer)
         advanceTimeBy(5000); runCurrent()
         assertEquals(0, reminders(vm))
-        vm.onEvent(CookingEvent.Previous); vm.onEvent(CookingEvent.Confirm)
+        vm.onEvent(CookingEvent.Previous)
         assertEquals(0, vm.state.value.stepIndex)
         assertNull(vm.state.value.timer)
+        assertNull(vm.state.value.pending)
+        vm.onEvent(CookingEvent.Next)
+        assertEquals(1, vm.state.value.stepIndex)
+        assertNull(vm.state.value.pending)
+    }
+
+    @Test fun pausedTimerRequiresConfirmationAndAnExpiredTimerClosesItsCancelPrompt() = runTest(dispatcher) {
+        val vm = cooking(); start(vm); runCurrent()
+        vm.onEvent(CookingEvent.PauseTimer)
+        vm.onEvent(CookingEvent.Next)
+        assertEquals(PendingCookingAction.NEXT, vm.state.value.pending)
+        assertEquals(TimerStatus.PAUSED, vm.state.value.timer!!.status)
+        vm.onEvent(CookingEvent.Dismiss)
+        assertEquals(0, vm.state.value.stepIndex)
+        vm.onEvent(CookingEvent.ResumeTimer)
+        vm.onEvent(CookingEvent.CancelTimer)
+        advanceTimeBy(3000); runCurrent()
+        assertEquals(TimerStatus.FINISHED, vm.state.value.timer!!.status)
+        assertNull(vm.state.value.pending)
+        vm.onEvent(CookingEvent.Next)
+        assertEquals(1, vm.state.value.stepIndex)
+        assertNull(vm.state.value.pending)
     }
 
     @Test fun replacementValidationAndDuplicateHandoffPreserveTheActiveTimer() = runTest(dispatcher) {
@@ -121,6 +146,8 @@ class CookingTimerTest {
         val vm = cooking(); start(vm); runCurrent()
         val session = vm.state.value.sessionId
         vm.onEvent(CookingEvent.Restart)
+        assertEquals(session, vm.state.value.sessionId)
+        vm.onEvent(CookingEvent.Confirm)
         assertNotEquals(session, vm.state.value.sessionId)
         assertNull(vm.state.value.timer)
         val last = preview().let { it.copy(recipe = it.recipe.copy(steps = listOf(it.recipe.steps.first()))) }
@@ -167,7 +194,7 @@ class CookingTimerTest {
         start(vm); runCurrent()
         vm.onEvent(CookingEvent.Question("Explain")); vm.onEvent(CookingEvent.Send); runCurrent()
         val generation = vm.state.value.contextGeneration
-        vm.onEvent(CookingEvent.CancelTimer); runCurrent()
+        vm.onEvent(CookingEvent.CancelTimer); vm.onEvent(CookingEvent.Confirm); runCurrent()
         assertTrue(vm.state.value.contextGeneration > generation)
         advanceTimeBy(6000); runCurrent()
         assertFalse(vm.state.value.messages.any { it.text == "Answer for the captured step." })
