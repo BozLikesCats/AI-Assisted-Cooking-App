@@ -42,6 +42,7 @@ import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.MealPlanUpdate
 import com.group26.aicooking.ui.components.RecipeImage
 import com.group26.aicooking.ui.components.ScreenList
+import com.group26.aicooking.ui.components.TonalToolButton
 import com.group26.aicooking.ui.components.catalogLabel
 import com.group26.aicooking.ui.components.recipeTitle
 import com.group26.aicooking.ui.recipe.ContentStatus
@@ -162,12 +163,9 @@ internal fun ScheduleRecipeButton(recipe: Recipe, state: MealPlanState, model: M
     var open by rememberSaveable(recipe.id) { mutableStateOf(false) }
     var dateText by rememberSaveable(recipe.id) { mutableStateOf(LocalDate.now().toString()) }
     var edit by remember(recipe.id) { mutableStateOf<MealPlanEdit?>(null) }
-    OutlinedButton(onClick = { dateText = LocalDate.now().toString(); open = true },
-        Modifier.fillMaxWidth().testTag("recipe-schedule"), enabled = recipe.canPlanMeal()) {
-        Icon(Icons.Default.DateRange, null)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.planner_add))
-    }
+    TonalToolButton(stringResource(R.string.planner_add), { dateText = LocalDate.now().toString(); open = true },
+        { Icon(Icons.Default.DateRange, null, Modifier.size(20.dp)) },
+        Modifier.fillMaxWidth().testTag("recipe-schedule"), enabled = recipe.canPlanMeal())
     if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.background) {
         val date = LocalDate.parse(dateText)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),

@@ -412,7 +412,6 @@ private fun PreparationOverview(state: PreparationChecklistState) {
                 }
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = .65f))
-            Text(stringResource(R.string.preparation_intro), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
 }

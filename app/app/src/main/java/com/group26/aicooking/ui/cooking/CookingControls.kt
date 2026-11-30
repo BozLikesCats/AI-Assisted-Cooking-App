@@ -18,9 +18,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -45,13 +48,15 @@ internal fun CookingStepHeading(state: CookingUiState, compact: Boolean = false)
             val titleStyle = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.SemiBold, fontSize = if (compact) 24.sp else 30.sp, lineHeight = if (compact) 30.sp else 36.sp)
             val counter = stringResource(R.string.ui_step_of_2, state.stepIndex + 1, recipe.steps.size)
+            val compactCounter = stringResource(R.string.ui_step_fraction, state.stepIndex + 1, recipe.steps.size)
+            val counterModifier = Modifier.testTag("step-counter").clearAndSetSemantics { text = AnnotatedString(counter) }
             val remaining = stringResource(R.string.cooking_steps_remaining, recipe.steps.size - state.stepIndex - 1)
             if (compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(recipeTitle(recipe), Modifier.weight(1f).semantics { heading() }, style = titleStyle)
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Surface(shape = RoundedCornerShape(11.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-                        Text(counter, Modifier.testTag("step-counter").padding(horizontal = 10.dp, vertical = 6.dp),
+                        Text(compactCounter, counterModifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelLarge)
                     }
                     Text(remaining, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -60,7 +65,7 @@ internal fun CookingStepHeading(state: CookingUiState, compact: Boolean = false)
                 Text(recipeTitle(recipe), Modifier.semantics { heading() }, style = titleStyle)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(11.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-                        Text(counter, Modifier.testTag("step-counter").padding(horizontal = 12.dp, vertical = 8.dp),
+                        Text(compactCounter, counterModifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.labelLarge)
                     }
                     Text(remaining, Modifier.weight(1f), textAlign = TextAlign.End,

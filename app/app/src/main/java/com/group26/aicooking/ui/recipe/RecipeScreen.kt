@@ -29,13 +29,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -433,24 +429,19 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String)
     var canExpand by remember(source) { mutableStateOf(false) }
     var showOriginal by rememberSaveable(source) { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "Instruction chevron")
-    val stepLabel = stringResource(R.string.ui_step_2, number)
     val instruction = if (!showOriginal && chineseUi())
         com.group26.aicooking.data.remote.themealdb.CatalogTranslations.instruction(recipeId, source) else source
     Surface(Modifier.fillMaxWidth().animateContentSize(),
         shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
         color = colors.surface, shadowElevation = 1.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(42.dp).background(colors.primaryContainer, RoundedCornerShape(14.dp))
-                    .clearAndSetSemantics { text = AnnotatedString(stepLabel); heading() }, contentAlignment = Alignment.Center) {
-                    Text(number.toString().padStart(2, '0'), style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
-                        color = colors.onPrimaryContainer)
-                }
-                HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant.copy(alpha = .6f))
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StepNumber(number, Modifier.testTag("detail-step-number-$number"))
+                Text(instruction, Modifier.weight(1f).testTag("detail-step-$number"),
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
+                    maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
             }
-            Text(instruction, Modifier.testTag("detail-step-$number"), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
-                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
             if (!showOriginal && chineseUi() &&
                 com.group26.aicooking.data.remote.themealdb.CatalogTranslations.needsQuantityReview(recipeId, source)) {
                 Notice(stringResource(R.string.language_recipe_translation_review))
@@ -458,7 +449,7 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String)
             if (expanded || canExpand) {
                 val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
                 TextButton({ expanded = !expanded },
-                    Modifier.heightIn(min = 48.dp).testTag("detail-step-toggle-$number")
+                    Modifier.align(Alignment.End).heightIn(min = 48.dp).testTag("detail-step-toggle-$number")
                         .semantics { stateDescription = expansion },
                     shape = RoundedCornerShape(12.dp)) {
                     Text(stringResource(if (expanded) R.string.detail_show_less else R.string.detail_read_full_step))
@@ -467,7 +458,7 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String)
                 }
             }
             if (chineseUi() && recipeId.startsWith("themealdb-")) {
-                TextButton({ showOriginal = !showOriginal }) {
+                TextButton({ showOriginal = !showOriginal }, Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
                     Text(stringResource(if (showOriginal) R.string.language_show_translation else R.string.language_view_original))
                 }
             }

@@ -38,6 +38,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -82,6 +84,17 @@ fun IngredientTag(ingredient: String, onRemove: () -> Unit) {
 internal val IngredientLabelShape = RoundedCornerShape(topStart = 13.dp, topEnd = 5.dp, bottomEnd = 5.dp, bottomStart = 13.dp)
 
 @Composable
+internal fun StepNumber(number: Int, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val label = stringResource(R.string.ui_step_2, number)
+    Box(modifier.size(40.dp).background(colors.primaryContainer, RoundedCornerShape(13.dp))
+        .clearAndSetSemantics { contentDescription = label; heading() }, contentAlignment = Alignment.Center) {
+        Text(number.toString().padStart(2, '0'),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), color = colors.onPrimaryContainer)
+    }
+}
+
+@Composable
 fun StepCard(instruction: String, stepKey: String, compact: Boolean = false, maxHeight: Dp = 340.dp) {
     val scroll = rememberScrollState()
     // 长说明滑到顶部或底部时，手势仍留在卡片内。
@@ -101,10 +114,6 @@ fun StepCard(instruction: String, stepKey: String, compact: Boolean = false, max
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .75f))) {
         Column(Modifier.background(Brush.linearGradient(listOf(paper, colors.primaryContainer.copy(alpha = .25f))))
             .padding(if (compact) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Box(Modifier.size(20.dp, 3.dp).background(colors.primary, RoundedCornerShape(2.dp)))
-                Text(stringResource(R.string.ui_your_current_step), style = MaterialTheme.typography.labelSmall, color = colors.primary)
-            }
             Box(Modifier.weight(1f, fill = false).fillMaxWidth().then(if (scroll.maxValue > 0) Modifier.nestedScroll(scrollBoundary) else Modifier)) {
                 Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(end = 12.dp).testTag("step-instruction-scroll")) {
                     AnimatedContent(instruction, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(100)) },

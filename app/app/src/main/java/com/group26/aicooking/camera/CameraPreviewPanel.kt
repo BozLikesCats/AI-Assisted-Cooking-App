@@ -11,16 +11,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -42,7 +43,6 @@ fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
     val currentContext by rememberUpdatedState(contextIdentity)
     var permissionNotice by remember { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var showDetails by rememberSaveable { mutableStateOf(false) }
     fun open(identity: Pair<Long, String>) {
         if (identity.first == round && identity.second == currentContext && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) camera.open(owner, view)
     }
@@ -56,37 +56,47 @@ fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
     PageOperations({}, { round++; pending = null; camera.pause() })
     DisposableEffect(camera) { onDispose { round++; pending = null; camera.release() } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({
-            if (expanded) { round++; pending = null; camera.close(); permissionNotice = null; showDetails = false }
+        val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
+        TonalToolButton(stringResource(R.string.ui_camera_preview), {
+            if (expanded) { round++; pending = null; camera.close(); permissionNotice = null }
             expanded = !expanded
-        }, Modifier.testTag("camera-toggle").semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
-            shape = MaterialTheme.shapes.medium) {
-            Text(stringResource(R.string.ui_camera_preview))
-            Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
-        }
+        }, { Icon(painterResource(R.drawable.ic_camera_outline), null, Modifier.size(20.dp)) },
+            Modifier.fillMaxWidth().testTag("camera-toggle").semantics { stateDescription = expansion })
         if (expanded) {
-            Text(stringResource(R.string.ui_optional_preview_only_captures_stay_in_this_session), style = MaterialTheme.typography.bodySmall)
             if (state.open && view != null) AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(200.dp))
-            Text(permissionNotice ?: state.status, Modifier.testTag("camera-status"))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({
+            val status = permissionNotice?.let { appLabel(it) } ?: when (state.status) {
+                "Live preview · manual frame · no upload or visual judgement", "Single frame · memory only · no analysis" ->
+                    stringResource(R.string.camera_preview_ready)
+                else -> appLabel(state.status)
+            }
+            Text(status, Modifier.testTag("camera-status"), style = MaterialTheme.typography.bodySmall)
+            val openLabel = stringResource(R.string.ui_open_camera)
+            val captureLabel = stringResource(R.string.ui_capture_one_frame)
+            val pauseLabel = stringResource(R.string.ui_pause_camera)
+            val closeLabel = stringResource(R.string.ui_close_camera)
+            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 2,
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TonalToolButton(stringResource(R.string.camera_open_short), {
                     round++; permissionNotice = null
                     val identity = round to currentContext
                     if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open(identity)
                     else { pending = identity; permission.launch(Manifest.permission.CAMERA) }
-                }, Modifier.testTag("camera-open"), enabled = !state.open, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ui_open_camera)) }
-                OutlinedButton(camera::capture, Modifier.testTag("camera-capture"), enabled = state.open && !state.capturing,
-                    shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ui_capture_one_frame)) }
-                TextButton({ round++; pending = null; camera.pause() }, Modifier.testTag("camera-pause"), shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ui_pause_camera)) }
-                TextButton({ round++; pending = null; camera.close() }, Modifier.testTag("camera-close"), shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.ui_close_camera)) }
+                }, { Icon(painterResource(R.drawable.ic_camera_outline), null, Modifier.size(20.dp)) },
+                    Modifier.weight(1f).testTag("camera-open").semantics { contentDescription = openLabel }, enabled = !state.open)
+                TonalToolButton(stringResource(R.string.camera_capture_short), camera::capture,
+                    { Icon(painterResource(R.drawable.ic_capture_frame), null, Modifier.size(20.dp)) },
+                    Modifier.weight(1f).testTag("camera-capture").semantics { contentDescription = captureLabel },
+                    enabled = state.open && !state.capturing)
+                TonalToolButton(stringResource(R.string.camera_pause_short), { round++; pending = null; camera.pause() },
+                    { Icon(painterResource(R.drawable.ic_control_pause), null, Modifier.size(20.dp)) },
+                    Modifier.weight(1f).testTag("camera-pause").semantics { contentDescription = pauseLabel })
+                TonalToolButton(stringResource(R.string.camera_close_short), { round++; pending = null; camera.close() },
+                    { Icon(Icons.Default.Close, null, Modifier.size(20.dp)) },
+                    Modifier.weight(1f).testTag("camera-close").semantics { contentDescription = closeLabel })
             }
             state.frame?.let { frame ->
                 frame.bitmap?.takeUnless { it.isRecycled }?.let { Image(it.asImageBitmap(), "Temporary captured frame for checking orientation and colour", Modifier.fillMaxWidth().height(200.dp)) }
-                Text(stringResource(R.string.ui_captured_preview, frame.width, frame.height), Modifier.testTag("camera-frame"), style = MaterialTheme.typography.bodySmall)
-                TextButton({ showDetails = !showDetails }, Modifier.testTag("camera-details-toggle").semantics {
-                    stateDescription = if (showDetails) "Expanded" else "Collapsed"
-                }, shape = MaterialTheme.shapes.medium) { Text(stringResource(if (showDetails) R.string.ui_hide_capture_details else R.string.ui_capture_details)) }
-                if (showDetails) Text(stringResource(R.string.ui_rotation_applied_nsensor_ns_nreceived_elapsed_ns_nwa, frame.rotationDegrees, frame.sensorTimestampNs, frame.receivedElapsedNs, frame.wallClockMs), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.camera_capture_ready), Modifier.testTag("camera-frame"), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

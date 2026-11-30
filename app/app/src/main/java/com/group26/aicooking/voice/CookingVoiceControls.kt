@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -35,6 +34,7 @@ import kotlinx.coroutines.launch
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ui.components.PageOperations
 import com.group26.aicooking.ui.components.appLabel
+import com.group26.aicooking.ui.components.TonalToolButton
 import com.group26.aicooking.ui.cooking.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -325,21 +325,21 @@ fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullS
         else -> "voice-summary"
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             if (ui.state.listening) {
-                if (!ui.state.processing) {
-                    CookingVoiceActionButton(stringResource(R.string.voice_finish_recording), ui.finishListening,
-                        Modifier.testTag("voice-finish"), toolbar = toolbar)
-                }
+                if (!ui.state.processing) CookingVoiceActionButton(stringResource(R.string.voice_finish_recording), ui.finishListening,
+                    Modifier.weight(1f).testTag("voice-finish"))
+                else Spacer(Modifier.weight(1f))
             } else {
                 CookingVoiceActionButton(stringResource(if (confirmation) R.string.voice_confirm else R.string.voice_use),
                     { focus.clearFocus(); if (confirmation) ui.confirm() else ui.listen() },
-                    Modifier.testTag(if (confirmation) "voice-confirm-listen" else "voice-listen"),
-                    enabled = if (confirmation) ui.canConfirm else ui.canListen, toolbar = toolbar)
+                    Modifier.weight(1f).testTag(if (confirmation) "voice-confirm-listen" else "voice-listen"),
+                    enabled = if (confirmation) ui.canConfirm else ui.canListen)
             }
-            if (ui.active) TextButton(ui.stop, Modifier.heightIn(min = 48.dp).testTag("voice-stop")) {
-                Text(stringResource(if (ui.state.listening) R.string.voice_cancel_recording else R.string.voice_stop))
-            }
+            TonalToolButton(stringResource(R.string.voice_stop), ui.stop,
+                { Icon(painterResource(R.drawable.ic_voice_muted), null, Modifier.size(20.dp)) },
+                Modifier.weight(1f).testTag("voice-stop"), enabled = ui.active)
         }
         if (!toolbar) Text(appLabel(ui.notice ?: ui.state.status), Modifier.testTag(statusTag)
             .semantics { liveRegion = LiveRegionMode.Polite }, maxLines = if (confirmation || fullStatus) Int.MAX_VALUE else 1,
@@ -349,16 +349,9 @@ fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullS
 
 @Composable
 private fun CookingVoiceActionButton(label: String, onClick: () -> Unit, modifier: Modifier,
-    enabled: Boolean = true, toolbar: Boolean = false) {
-    if (toolbar) FilledTonalButton(onClick, modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = enabled,
-        shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f),
-            contentColor = MaterialTheme.colorScheme.primary)) {
-        Icon(painterResource(R.drawable.ic_voice_mic), null, Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, textAlign = TextAlign.Center)
-    } else OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled,
-        shape = MaterialTheme.shapes.medium) { Text(label) }
+    enabled: Boolean = true) {
+    TonalToolButton(label, onClick,
+        { Icon(painterResource(R.drawable.ic_voice_mic), null, Modifier.size(20.dp)) }, modifier, enabled)
 }
 
 @Composable

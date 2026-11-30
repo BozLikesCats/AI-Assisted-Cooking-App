@@ -33,7 +33,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -211,34 +210,18 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
         stepInstruction(original, recipeId) else draft.instruction
     val condition = if (original != null && original.startCondition == draft.condition)
         stepCondition(original).orEmpty() else draft.condition
-    Surface(Modifier.fillMaxWidth().animateContentSize(),
+    Surface(Modifier.fillMaxWidth().animateContentSize().testTag("review-step-${draft.stepId}"),
         shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
         color = if (expanded) colors.surfaceContainerLow else colors.surface, shadowElevation = if (expanded) 2.dp else 1.dp,
         border = BorderStroke(if (expanded) 1.5.dp else 1.dp,
             when { errors != StepErrors() -> colors.error; expanded -> colors.primary.copy(alpha = .6f); else -> colors.outlineVariant })) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(40.dp).background(colors.primaryContainer, RoundedCornerShape(13.dp))
-                    .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-                    Text((index + 1).toString().padStart(2, '0'),
-                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), color = colors.onPrimaryContainer)
-                }
-                Text(stringResource(R.string.ui_step_2, index + 1), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif))
-                val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
-                OutlinedButton(onToggle, Modifier.heightIn(min = 48.dp).testTag("edit-${draft.stepId}")
-                    .semantics { stateDescription = expansion }, shape = RoundedCornerShape(13.dp),
-                    border = BorderStroke(1.dp, if (expanded) colors.primary else colors.outlineVariant),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (expanded) colors.primary else colors.primaryContainer.copy(alpha = .35f),
-                        contentColor = if (expanded) colors.onPrimary else colors.primary)) {
-                    Icon(if (expanded) Icons.Default.Check else Icons.Default.Edit, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(if (expanded) R.string.action_done else R.string.action_edit))
-                }
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StepNumber(index + 1, Modifier.testTag("review-step-number-${draft.stepId}"))
+                if (!expanded) Text(instruction.ifBlank { appLabel("Add an instruction to this step.") },
+                    Modifier.weight(1f).testTag("step-summary-${draft.stepId}"),
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
             }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
             if (expanded) {
                 if (showOrigin && draft.original == null) Text(stringResource(R.string.review_user_added_step), style = MaterialTheme.typography.bodySmall)
                 val focus = remember { FocusRequester() }
@@ -277,8 +260,7 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                         shape = RoundedCornerShape(16.dp), colors = fieldColors,
                         supportingText = { Text(errors.condition?.let { appLabel(it) } ?: stringResource(R.string.review_start_condition_help)) })
                 }
-            } else Text(instruction.ifBlank { appLabel("Add an instruction to this step.") },
-                Modifier.testTag("step-summary-${draft.stepId}"), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
+            }
             val timerLabel = when {
                 seconds != null -> {
                     val label = when {
@@ -291,24 +273,39 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                 draft.reminderInput.isNotBlank() -> stringResource(R.string.review_timer_needs_checking)
                 else -> stringResource(R.string.review_no_timer)
             }
-            Surface(shape = RoundedCornerShape(12.dp),
-                color = if (seconds != null) colors.primaryContainer else colors.surfaceContainerHigh,
-                contentColor = if (seconds != null) colors.onPrimaryContainer else colors.onSurfaceVariant) {
-                Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.size(16.dp))
-                    Text(timerLabel, style = MaterialTheme.typography.labelLarge)
-                }
-            }
             if (!expanded && seconds != null) Text(stringResource(R.string.review_start_when, condition.ifBlank { appLabel("Add a starting condition.") }),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            if (expanded) {
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
-                TextButton(onRemove, Modifier.testTag("delete-${draft.stepId}"),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
-                    Icon(Icons.Default.Delete, null, Modifier.size(17.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text(stringResource(R.string.ui_delete_step, index + 1))
+            if (expanded) HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(Modifier.testTag("review-step-timer-${draft.stepId}"), shape = RoundedCornerShape(12.dp),
+                        color = if (seconds != null) colors.primaryContainer else colors.surfaceContainerHigh,
+                        contentColor = if (seconds != null) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                        Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.size(16.dp))
+                            Text(timerLabel, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (expanded) TextButton(onRemove, Modifier.testTag("delete-${draft.stepId}"),
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
+                        Icon(Icons.Default.Delete, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text(stringResource(R.string.ui_delete_step, index + 1))
+                    }
+                }
+                val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
+                OutlinedButton(onToggle, Modifier.heightIn(min = 48.dp).testTag("edit-${draft.stepId}")
+                    .semantics { stateDescription = expansion }, shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, if (expanded) colors.primary else colors.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (expanded) colors.primary else colors.primaryContainer.copy(alpha = .35f),
+                        contentColor = if (expanded) colors.onPrimary else colors.primary)) {
+                    Icon(if (expanded) Icons.Default.Check else Icons.Default.Edit, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(if (expanded) R.string.action_done else R.string.action_edit))
                 }
             }
         }
@@ -366,7 +363,11 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("${index + 1}. ${stepInstruction(step, candidate.recipe.id)}", style = MaterialTheme.typography.titleSmall)
+                                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    StepNumber(index + 1, Modifier.testTag("organized-step-number-${step.id}"))
+                                    Text(stepInstruction(step, candidate.recipe.id), Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
+                                }
                                 original.originalQuote?.let { Text(stringResource(R.string.ui_from_the_original, it)) }
                                 val timing = step.timerSeconds?.let { stringResource(R.string.language_step_timing, it, stepCondition(step).orEmpty()) }
                                     ?: (if (chineseUi()) original.durationHintZh ?: original.durationHint else original.durationHint)

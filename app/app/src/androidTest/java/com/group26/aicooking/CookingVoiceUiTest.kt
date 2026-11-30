@@ -208,7 +208,13 @@ class CookingVoiceUiTest {
 
     @Test fun cookieWakeWordStartsVoiceInputAndRearmsAfterCancellation() {
         show()
+        compose.onNodeWithTag("voice-stop").assertIsDisplayed().assertIsEnabled()
+        val startBounds = compose.onNodeWithTag("voice-listen").getUnclippedBoundsInRoot()
+        val stopBounds = compose.onNodeWithTag("voice-stop").getUnclippedBoundsInRoot()
+        assertTrue(startBounds.right <= stopBounds.left)
+        assertEquals(startBounds.top.value, stopBounds.top.value, .5f)
         compose.runOnUiThread { voice.finish() }
+        compose.onNodeWithTag("voice-stop").assertIsNotEnabled()
         compose.waitUntil(5000) { wakeDetectors.lastOrNull()?.armed == true }
         compose.runOnUiThread { wakeDetectors.last().detect() }
         compose.waitUntil(5000) { voice.state.value.listening && vm.voiceState.value.round != null }

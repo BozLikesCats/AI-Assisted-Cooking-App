@@ -158,7 +158,9 @@ fun PrototypeScenarioHost(scenarioId: String, onExit: () -> Unit) {
                 ReviewFlow(review, cooking, { navigate("cooking/$it") }, failFirstHandoff = scenarioId == "review-handoff-failure")
             else ExpiredPreviewScreen(onExit)
         } }
-        composable("cooking/{id}") { stack -> AppPage("cooking/preview", back, ::navigate) {
+        composable("cooking/{id}") { stack -> AppPage("cooking/preview", back, ::navigate, actions = {
+            if (cookingState.previewId == stack.arguments?.getString("id")) CookingSourceMenu(cookingState)
+        }) {
             if (cookingState.previewId == stack.arguments?.getString("id") && cookingState.previewId != null) CookingRoute(cooking, visual)
             else ExpiredPreviewScreen(onExit)
         } }

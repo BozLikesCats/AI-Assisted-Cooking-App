@@ -603,6 +603,12 @@
     <string name="cooking_timer_reached">Reminder reached · check and confirm; step unchanged</string>
     <string name="cooking_timer_not_completion">The reminder is not proof that cooking is complete. Check the food and confirm when ready.</string>
     <string name="cooking_step_source">Step source</string>
+    <string name="camera_open_short">Open</string>
+    <string name="camera_capture_short">Capture</string>
+    <string name="camera_pause_short">Pause</string>
+    <string name="camera_close_short">Close</string>
+    <string name="camera_capture_ready">Preview captured</string>
+    <string name="camera_preview_ready">Camera ready</string>
     <string name="cooking_original_range">Original range: %1$s. Your reminder is a separate choice.</string>
     <string name="cooking_reminder_source">Reminder: %1$s; original %2$s.</string>
     <string name="cooking_need_help">Need a hand?</string>

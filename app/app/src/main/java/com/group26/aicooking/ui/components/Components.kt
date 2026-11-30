@@ -81,6 +81,22 @@ fun AiAssistantButton(description: String, onClick: () -> Unit, modifier: Modifi
 }
 
 @Composable
+fun TonalToolButton(label: String, onClick: () -> Unit, icon: @Composable () -> Unit,
+    modifier: Modifier = Modifier, enabled: Boolean = true) {
+    FilledTonalButton(onClick, modifier.heightIn(min = 56.dp), enabled = enabled,
+        shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f),
+            contentColor = MaterialTheme.colorScheme.primary,
+            disabledContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .25f),
+            disabledContentColor = MaterialTheme.colorScheme.primary.copy(alpha = .38f))) {
+        icon()
+        Spacer(Modifier.width(8.dp))
+        Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+@Composable
 fun PageHeading(eyebrow: String, title: String, description: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)

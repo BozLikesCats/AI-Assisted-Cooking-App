@@ -58,6 +58,12 @@ internal fun ComposeTestRule.openRecipeSource() {
     onNodeWithTag("recipe-source-dialog").assertIsDisplayed()
 }
 
+internal fun ComposeTestRule.openCookingSource() {
+    onNodeWithTag("cooking-more-options").assertIsDisplayed().performClick()
+    onNodeWithTag("cooking-source-toggle").assertIsDisplayed().performClick()
+    onNodeWithTag("cooking-source-dialog").assertIsDisplayed()
+}
+
 internal fun ComposeTestRule.toggleIngredientSuggestion(ingredient: String) {
     scrollToNode("ingredients-screen", hasTestTag("ingredient-picker-button"))
     onNodeWithTag("ingredient-picker-button").performClick()

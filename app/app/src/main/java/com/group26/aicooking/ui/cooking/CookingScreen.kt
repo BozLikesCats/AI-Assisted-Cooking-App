@@ -6,7 +6,6 @@ import com.group26.aicooking.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -16,10 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,12 +26,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -141,7 +135,6 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
     onStopVoice: (() -> Unit)? = null, voiceActions: (@Composable (Boolean) -> Unit)? = null,
     footerVoiceActions: (@Composable () -> Unit)? = null, footerVoiceStatus: (@Composable () -> Unit)? = null,
     favoriteControls: (@Composable () -> Unit)? = null) {
-    var showSource by rememberSaveable(state.previewId, state.step?.id) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val canOpenChat = state.step != null && !state.completed && state.pending == null
     val chatVisible = canOpenChat && showChat
@@ -156,9 +149,7 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = state.recipe != null && !state.completed && cookingUsesColumns(maxWidth.value, maxHeight.value, fontScale)
         val compactFooter = maxWidth >= 600.dp && maxHeight < 480.dp
-        val separateFooterProgress = compactFooter || fontScale > 1.3f || maxWidth < 360.dp
         val confirmationMaxHeight = (maxHeight * .6f).coerceAtMost(360.dp)
-        val showFooterProgress = !compactFooter || maxHeight >= 180.dp
         val root = Modifier.fillMaxSize().testTag("cooking-layout").semantics {
             this[CookingLayoutMode] = if (columns) "side-by-side" else "single-column"
             this[CookingRootWidth] = maxWidth.value
@@ -171,7 +162,7 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
                     BoxWithConstraints(Modifier.weight(1f)) {
                         val instructionHeight = (maxHeight - 40.dp).coerceIn(96.dp, 340.dp)
                         ScreenList("cooking-screen", listState) {
-                            cookingContent(state, onEvent, showSource, { showSource = !showSource }, chatVisible,
+                            cookingContent(state, onEvent, chatVisible,
                                 pageVoiceControls, favoriteControls, compactFooter, instructionHeight) {
                                 if (!columns) item(key = "device-panel") {
                                     if (devicePanel != null) CookingToolsCard { devicePanel() }
@@ -198,26 +189,12 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
                     }
                 } else Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compactFooter) 8.dp else 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val timer = state.timer
-                    val timerSummary = when (timer?.status) {
-                        TimerStatus.RUNNING -> " " + stringResource(R.string.language_compact_timer, timer.remainingSeconds / 60, timer.remainingSeconds % 60)
-                        TimerStatus.FINISHED -> " " + stringResource(R.string.language_compact_timer_finished)
-                        else -> ""
-                    }
-                    val progress = stringResource(R.string.ui_step_of, state.stepIndex + 1, state.recipe!!.steps.size, timerSummary)
-                    val progressModifier = Modifier.testTag("cooking-progress").semantics {
-                        if (timer?.status == TimerStatus.FINISHED) liveRegion = LiveRegionMode.Polite
-                    }
-                    if (showFooterProgress && separateFooterProgress) Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(progress, progressModifier, style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary)
-                        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
-                    }
                     if (compactFooter && pageVoiceActions != null && state.pending == null) {
                         Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { pageVoiceActions(false) }
+                            Box(Modifier.weight(1f)) {
+                                if (footerVoiceActions != null) footerVoiceActions() else pageVoiceActions(false)
+                            }
                             if (canOpenChat) AiAssistantButton(stringResource(R.string.cooking_ask_assistant), { onChatVisible(true) },
                                 Modifier.testTag("cooking-ai-open"))
                             CookingStepButtons(state, onEvent, Modifier.weight(1f))
@@ -225,17 +202,11 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
                     } else {
                         Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (showFooterProgress && !separateFooterProgress) Surface(Modifier.widthIn(max = 100.dp).heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f)) {
-                                Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                    Text(progress, progressModifier, style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                                }
-                            }
                             if (pageVoiceActions != null && state.pending == null) Box(Modifier.weight(1f)) {
                                 if (footerVoiceActions != null) footerVoiceActions() else pageVoiceActions(false)
                             }
-                            else if (!chatVisible && onStopVoice != null) TextButton(onStopVoice, Modifier.testTag("voice-stop")) { Text(stringResource(R.string.voice_stop)) }
+                            else if (!chatVisible && onStopVoice != null) TonalToolButton(stringResource(R.string.voice_stop), onStopVoice,
+                                { Icon(painterResource(R.drawable.ic_voice_muted), null, Modifier.size(20.dp)) }, Modifier.testTag("voice-stop"))
                             else Spacer(Modifier.weight(1f))
                             if (canOpenChat) AiAssistantButton(stringResource(R.string.cooking_ask_assistant), { onChatVisible(true) },
                                 Modifier.testTag("cooking-ai-open"))
@@ -246,8 +217,9 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
                     }
                 }
             }
-            if (state.completed && onStopVoice != null) TextButton(onStopVoice,
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("voice-stop")) { Text(stringResource(R.string.voice_stop)) }
+            if (state.completed && onStopVoice != null) TonalToolButton(stringResource(R.string.voice_stop), onStopVoice,
+                { Icon(painterResource(R.drawable.ic_voice_muted), null, Modifier.size(20.dp)) },
+                Modifier.fillMaxWidth().testTag("voice-stop"))
         }
     }
     if (chatVisible) CookingChatSheet(state, aiState, onEvent, onCancelAi, onRetryAi, chatVoiceActions, chatVoiceControls) {
@@ -282,7 +254,7 @@ private fun CookingStepButtons(state: CookingUiState, onEvent: (CookingEvent) ->
 }
 
 private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (CookingEvent) -> Unit,
-     showSource: Boolean, toggleSource: () -> Unit, chatVisible: Boolean, voiceControls: (@Composable () -> Unit)?,
+    chatVisible: Boolean, voiceControls: (@Composable () -> Unit)?,
     favoriteControls: (@Composable () -> Unit)? = null, compact: Boolean = false, instructionHeight: Dp = 340.dp,
     visualPanel: LazyListScope.() -> Unit = {}) {
     val recipe = state.recipe
@@ -340,40 +312,6 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 }
             }
         }
-        state.preview?.stepSources?.get(step.id)?.let { source -> item {
-            Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val colors = MaterialTheme.colorScheme
-                val sourceState = stringResource(if (showSource) R.string.detail_expanded else R.string.detail_collapsed)
-                Surface(toggleSource, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("cooking-source-toggle").semantics {
-                    stateDescription = sourceState
-                }, shape = RoundedCornerShape(18.dp), color = colors.primaryContainer.copy(alpha = .4f),
-                    contentColor = colors.primary, border = BorderStroke(1.dp, colors.outlineVariant)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Filled.List, null, Modifier.size(21.dp))
-                        Text(stringResource(R.string.cooking_step_source), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                        Icon(if (showSource) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
-                    }
-                }
-                if (showSource) {
-                    CookingToolsCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(appLabel(state.preview.source), style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                            source.original?.originalQuote?.let {
-                                Text(stringResource(R.string.ui_from_the_original, it), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp))
-                            }
-                            val location = source.original?.let { localSourceLocation(it.sourceLocation) }
-                                ?: stringResource(R.string.review_user_added_step)
-                            Text("${appLabel(source.instructionOrigin.label)} · $location", Modifier.testTag("cooking-source"),
-                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                            source.original?.durationRange?.let { Text(stringResource(R.string.cooking_original_range, it)) }
-                            if (step.timerSeconds != null) Text(stringResource(R.string.cooking_reminder_source, appLabel(source.reminderOrigin.label),
-                                source.original?.reminderEvidence?.let { appLabel(it.label) } ?: stringResource(R.string.detail_not_available)))
-                        }
-                    }
-                }
-            }
-        } }
         if (!chatVisible) {
             if (voiceControls != null) item(key = "cooking-voice-details") { CookingToolsCard { voiceControls() } }
             state.notice?.let { item { Notice(it) } }

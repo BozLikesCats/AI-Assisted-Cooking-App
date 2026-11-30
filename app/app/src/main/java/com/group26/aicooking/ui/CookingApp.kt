@@ -559,8 +559,10 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     selectedFlavors = if (fromIngredients) ingredientState.rankingFlavors else preferenceState.saved.flavors,
                     shoppingControls = { recipe ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SecondaryAction(stringResource(R.string.personal_add_shopping), { shopping.add(shoppingEntries(recipe)) },
-                                Modifier.testTag("detail-add-shopping"), enabled = shoppingState.canChange && recipe.ingredients.any { it.name.isNotBlank() })
+                            TonalToolButton(stringResource(R.string.personal_add_shopping), { shopping.add(shoppingEntries(recipe)) },
+                                { Icon(Icons.Default.ShoppingCart, null, Modifier.size(20.dp)) },
+                                Modifier.fillMaxWidth().testTag("detail-add-shopping"),
+                                enabled = shoppingState.canChange && recipe.ingredients.any { it.name.isNotBlank() })
                             ScheduleRecipeButton(recipe, mealPlanState, mealPlan) { navigate("planner/$it") }
                         }
                     },
@@ -616,7 +618,9 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 }
             }
             composable("cooking/{previewId}") { backStack ->
-                AppPage("cooking/preview", back, ::navigate) {
+                AppPage("cooking/preview", back, ::navigate, actions = {
+                    if (cookingState.previewId == backStack.arguments?.getString("previewId")) CookingSourceMenu(cookingState)
+                }) {
                 val id = backStack.arguments?.getString("previewId")
                 if (cookingState.previewId == id && id != null) LiveCookingRoute(cooking, dependencies, favoriteControls = {
                     cookingState.preview?.originalRecipe?.let { original ->

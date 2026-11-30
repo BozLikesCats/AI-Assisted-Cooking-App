@@ -598,6 +598,12 @@
     <string name="cooking_timer_reached">提醒时间已到 · 检查并确认；步骤不会自动变化</string>
     <string name="cooking_timer_not_completion">提醒响起不代表烹饪已完成。请检查食物，准备好后再确认。</string>
     <string name="cooking_step_source">步骤来源</string>
+    <string name="camera_open_short">打开</string>
+    <string name="camera_capture_short">拍摄</string>
+    <string name="camera_pause_short">暂停</string>
+    <string name="camera_close_short">关闭</string>
+    <string name="camera_capture_ready">已拍摄预览</string>
+    <string name="camera_preview_ready">相机已开启</string>
     <string name="cooking_original_range">原始时长范围：%1$s。提醒时间由你另行设置。</string>
     <string name="cooking_reminder_source">提醒：%1$s；原始信息：%2$s。</string>
     <string name="cooking_need_help">需要帮助吗？</string>

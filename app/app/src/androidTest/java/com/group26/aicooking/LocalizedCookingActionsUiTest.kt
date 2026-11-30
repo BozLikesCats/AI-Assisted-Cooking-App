@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.key
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
@@ -29,6 +31,8 @@ import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.ui.cooking.CookingViewModel
 import com.group26.aicooking.ui.cooking.LiveCookingRoute
+import com.group26.aicooking.ui.cooking.CookingSourceMenu
+import com.group26.aicooking.ui.AppPage
 import com.group26.aicooking.ui.components.ExpandableRecipeImage
 import com.group26.aicooking.ui.components.RecipeSearchField
 import com.group26.aicooking.ui.prototype.OriginalStep
@@ -116,7 +120,10 @@ class LocalizedCookingActionsUiTest {
             compose.runOnUiThread {
                 compose.activity.setContent {
                     CookingTheme {
-                        if (cookingVisible.value) LiveCookingRoute(cooking, dependencies)
+                        if (cookingVisible.value) AppPage("cooking/preview", {}, {},
+                            actions = { CookingSourceMenu(cooking.state.collectAsState().value) }) {
+                            LiveCookingRoute(cooking, dependencies)
+                        }
                         else key(discoveryEnabled.value) {
                             val results = discoveryResults.value
                             WhatCanICookScreen(IngredientsUiState(
@@ -188,21 +195,19 @@ class LocalizedCookingActionsUiTest {
                 cookingVisible.value = true
             }
 
-            compose.scrollToNode("cooking-screen", hasTestTag("cooking-source-toggle"))
-            compose.onNodeWithTag("cooking-source-toggle").performClick()
-            compose.scrollToNode("cooking-screen", hasTestTag("cooking-source"))
+            compose.openCookingSource()
             compose.onNodeWithTag("cooking-source").assertTextEquals(labels.addedStepSource)
+            compose.onNodeWithTag("cooking-source-close").performClick()
             compose.onNodeWithTag("complete-step").assertTextEquals(labels.completeStep).performClick()
             compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
             compose.onNodeWithTag("previous-step").assertTextEquals(labels.previousStep)
-            compose.scrollToNode("cooking-screen", hasTestTag("cooking-source-toggle"))
-            compose.onNodeWithTag("cooking-source-toggle").performClick()
-            compose.scrollToNode("cooking-screen", hasTestTag("cooking-source"))
+            compose.openCookingSource()
             compose.onNodeWithTag("cooking-source")
                 .assertTextContains(if (chinese) "来源第 7–8 行 · p7" else "Source lines 7–8 · p7", substring = true)
             val originalQuote = if (chinese) "原文：“Serve the soup.”" else "From the original: “Serve the soup.”"
-            compose.scrollToNode("cooking-screen", hasText(originalQuote))
+            compose.onNodeWithTag("cooking-source-content").performScrollToNode(hasText(originalQuote))
             compose.onNodeWithText(originalQuote).assertIsDisplayed()
+            compose.onNodeWithTag("cooking-source-close").performClick()
             compose.onNodeWithTag("complete-step").assertTextEquals(labels.finishCooking).performClick()
             compose.onNodeWithText(labels.finalQuestion).assertIsDisplayed()
             compose.onNodeWithText(labels.confirmationHint).assertIsDisplayed()

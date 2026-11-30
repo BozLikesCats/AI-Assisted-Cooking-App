@@ -14,6 +14,7 @@
     <string name="ui_step_of">Step %1$s of %2$s%3$s</string>
     <string name="ui_confirm">Confirm</string>
     <string name="ui_step_of_2">Step %1$s of %2$s</string>
+    <string name="ui_step_fraction" translatable="false">%1$02d / %2$02d</string>
     <string name="ui_close_cooking_ai">Close cooking AI</string>
     <string name="ui_cooking_ai_step">Cooking AI · Step %1$s</string>
     <string name="ui_of_ready">%1$s of %2$s ready</string>
