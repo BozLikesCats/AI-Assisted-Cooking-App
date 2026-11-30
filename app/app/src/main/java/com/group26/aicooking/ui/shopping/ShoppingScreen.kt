@@ -51,13 +51,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.recipe.ContentStatus
+import com.group26.aicooking.ui.recipe.RecipeCollectionAddFooter
 import com.group26.aicooking.ui.recipe.RecipePrimaryAction
 
 fun shoppingShareIntent(text: String): Intent = Intent(Intent.ACTION_SEND).apply {
@@ -71,27 +72,34 @@ fun ShoppingScreen(state: ShoppingUiState, model: ShoppingListViewModel, onBrows
     var deletion by remember { mutableStateOf<ShoppingChange?>(null) }
     var collapsedSections by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize()) {
+    if (state.status == ContentStatus.READY && state.items.isEmpty()) {
+        CollectionScreen("shopping-screen", stringResource(R.string.shopping_title), isEmpty = true,
+            emptyIcon = Icons.Default.ShoppingCart, emptyTitle = stringResource(R.string.shopping_empty),
+            emptyMessage = stringResource(R.string.shopping_empty_hint), footer = {
+                RecipeCollectionAddFooter(stringResource(R.string.shopping_add_item), { model.openEditor() },
+                    "shopping-add", enabled = state.canChange)
+            }, emptyAction = {
+                OutlinedButton(onBrowse, Modifier.heightIn(min = 48.dp).testTag("shopping-browse"),
+                    shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, colors.outlineVariant)) {
+                    Text(stringResource(R.string.personal_browse), textAlign = TextAlign.Center)
+                }
+            })
+    } else Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             // Individual lazy rows keep long lists usable and preserve each ingredient's identity.
             LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("shopping-screen"),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp)) {
                 item(key = "shopping-heading") {
-                    Text(stringResource(R.string.shopping_title), Modifier.padding(bottom = 20.dp).semantics { heading() },
-                        style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif,
-                            fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold))
+                    Text(stringResource(R.string.shopping_title), Modifier.padding(bottom = 12.dp).semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge)
                 }
                 if (state.status == ContentStatus.LOADING) item { LoadingState(stringResource(R.string.shopping_loading)) }
                 else if (state.status == ContentStatus.ERROR) item { ErrorState(stringResource(R.string.shopping_load_failed), onRetry = model::load) }
                 else {
-                    if (state.items.isEmpty()) item {
-                        ShoppingEmptyState(onBrowse)
-                    }
-                    else {
-                        item(key = "shopping-overview") {
+                    item(key = "shopping-overview") {
                             ShoppingOverview(state.items.count { it.purchased }, state.items.size)
-                        }
-                        listOf(false, true).forEach { purchased ->
+                    }
+                    listOf(false, true).forEach { purchased ->
                             val items = state.items.filter { it.purchased == purchased }
                             if (purchased && items.isEmpty()) return@forEach
                             item(key = "purchase-heading:$purchased") { ShoppingPurchaseHeading(purchased, items.size) }
@@ -118,8 +126,8 @@ fun ShoppingScreen(state: ShoppingUiState, model: ShoppingListViewModel, onBrows
                                         Modifier.animateItem().padding(top = 10.dp))
                                 } }
                             }
-                        }
-                        item(key = "shopping-cleanup") {
+                    }
+                    item(key = "shopping-cleanup") {
                             Column(Modifier.fillMaxWidth().padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = .65f))
                                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,7 +146,6 @@ fun ShoppingScreen(state: ShoppingUiState, model: ShoppingListViewModel, onBrows
                                     }
                                 }
                             }
-                        }
                     }
                 }
             }
@@ -149,17 +156,19 @@ fun ShoppingScreen(state: ShoppingUiState, model: ShoppingListViewModel, onBrows
             ActionFooter {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     BoxWithConstraints(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f) 1 else 2,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val inlineWidth = if (LocalDensity.current.fontScale > 1.3f) 360.dp else 320.dp
+                        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (maxWidth < inlineWidth) 1 else 2,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically) {
                             RecipePrimaryAction(stringResource(R.string.shopping_add_item), { model.openEditor() },
                                 Modifier.weight(1f).testTag("shopping-add"), enabled = state.canChange)
-                            if (state.items.isNotEmpty()) OutlinedButton({
+                            OutlinedButton({
                                 try { context.startActivity(Intent.createChooser(shoppingShareIntent(share), shareTitle)) }
                                 catch (_: Exception) { model.notice("No app could open the share panel.") }
                             }, Modifier.weight(1f).heightIn(min = 58.dp).testTag("shopping-share"),
                                 enabled = share.isNotEmpty() && state.canChange, shape = RoundedCornerShape(18.dp),
                                 border = BorderStroke(1.dp, colors.outlineVariant),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)) {
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                                 Icon(Icons.Default.Share, null, Modifier.size(19.dp))
                                 Spacer(Modifier.width(9.dp))
                                 Text(stringResource(R.string.shopping_share), textAlign = TextAlign.Center)
@@ -233,13 +242,14 @@ private fun ShoppingOverview(purchased: Int, total: Int) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 8.dp, topEnd = 26.dp, bottomEnd = 26.dp, bottomStart = 26.dp),
         color = colors.primaryContainer, shadowElevation = 2.dp, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .7f))) {
         Column(Modifier.background(Brush.linearGradient(listOf(colors.surface, colors.primaryContainer)))
-            .padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Text(stringResource(R.string.shopping_progress, purchased, total),
                     Modifier.weight(1f).testTag("shopping-progress").semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif,
-                        fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold), color = colors.onSurface)
-                if (LocalDensity.current.fontScale <= 1.3f) ShoppingStamp(purchased == total)
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), color = colors.onSurface)
+                if (LocalDensity.current.fontScale <= 1.3f) {
+                    IllustrationStamp(if (purchased == total) Icons.Default.Check else Icons.Default.ShoppingCart)
+                }
             }
             LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().height(7.dp),
                 color = colors.primary, trackColor = colors.primary.copy(alpha = .12f))
@@ -248,47 +258,17 @@ private fun ShoppingOverview(purchased: Int, total: Int) {
 }
 
 @Composable
-private fun ShoppingStamp(complete: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
-    Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(52.dp).graphicsLayer { rotationZ = -12f; translationX = -3.dp.toPx() }
-            .background(colors.primary.copy(alpha = .14f), RoundedCornerShape(14.dp)))
-        Surface(Modifier.size(52.dp).graphicsLayer { rotationZ = 8f }, shape = RoundedCornerShape(14.dp),
-            color = colors.surface, shadowElevation = 3.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(if (complete) Icons.Default.Check else Icons.Default.ShoppingCart, null, Modifier.size(28.dp), tint = colors.primary)
-            }
-        }
-    }
-}
-
-@Composable
 private fun ShoppingPurchaseHeading(purchased: Boolean, count: Int) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(if (purchased) R.string.shopping_purchased else R.string.shopping_to_buy), Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif, fontSize = 26.sp, lineHeight = 32.sp),
+        Text(stringResource(if (purchased) R.string.shopping_purchased else R.string.shopping_to_buy),
+            Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
             color = if (purchased) colors.onSurfaceVariant else colors.onSurface)
         Surface(shape = CircleShape, color = if (purchased) colors.surfaceVariant else colors.primaryContainer) {
             Text(count.toString(), Modifier.padding(horizontal = 11.dp, vertical = 5.dp), style = MaterialTheme.typography.labelLarge, color = colors.primary)
         }
-        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant.copy(alpha = .6f))
-    }
-}
-
-@Composable
-private fun ShoppingEmptyState(onBrowse: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(vertical = 20.dp).testTag("empty-state"),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        ShoppingStamp()
-        Text(stringResource(R.string.shopping_empty), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
-            textAlign = TextAlign.Center)
-        Text(stringResource(R.string.shopping_empty_hint), style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-        OutlinedButton(onBrowse, Modifier.heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, colors.outlineVariant)) { Text(stringResource(R.string.personal_browse)) }
     }
 }
 
@@ -306,8 +286,7 @@ private fun ShoppingDialog(title: String, onDismiss: () -> Unit, dismissEnabled:
                 Column(Modifier.padding(if (compact) 12.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(title, Modifier.weight(1f).semantics { heading() },
-                            style = (if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall)
-                                .copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold))
+                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif))
                         if (compact) actions(true)
                         else IconButton(onDismiss, Modifier.size(48.dp), enabled = dismissEnabled) {
                             Icon(Icons.Default.Close, stringResource(R.string.action_close), Modifier.size(21.dp), tint = colors.primary)
@@ -334,8 +313,8 @@ private fun ShoppingDialogActions(label: String, onConfirm: () -> Unit, onCancel
         else Button(onConfirm, Modifier.then(if (compact) Modifier else Modifier.fillMaxWidth())
             .heightIn(min = if (compact) 48.dp else 58.dp).testTag(tag), enabled = enabled,
             shape = RoundedCornerShape(if (compact) 12.dp else 18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = if (destructive) colors.error else colors.primary,
-                contentColor = if (destructive) colors.onError else colors.onPrimary)) { Text(label) }
+            colors = if (destructive) ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)
+                else primaryActionColors()) { Text(label) }
         TextButton(onCancel, Modifier.then(if (compact) Modifier else Modifier.fillMaxWidth()).heightIn(min = 48.dp), enabled = cancelEnabled) {
             Text(stringResource(R.string.personal_cancel))
         }
@@ -394,8 +373,8 @@ private fun ShoppingSectionHeader(section: ShoppingSection, purchased: Boolean, 
         Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(shoppingSectionTitle(section), style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif,
-                    fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold), color = accent)
+                Text(shoppingSectionTitle(section), style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
+                    color = accent)
                 Text(pluralStringResource(R.plurals.shopping_ingredient_count, section.items.size, section.items.size),
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 if (shared) Text(stringResource(R.string.shopping_amounts_combined), style = MaterialTheme.typography.bodySmall,
@@ -427,27 +406,30 @@ private fun ShoppingIngredientRow(item: ShoppingItem, enabled: Boolean, onPurcha
         color = rowColor, contentColor = colors.onSurface, shadowElevation = if (item.purchased) 0.dp else 1.dp,
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = if (item.purchased) .5f else .8f))) {
         Column {
-            Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).testTag("shopping-check-${item.key}")
+            BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 72.dp).testTag("shopping-check-${item.key}")
                 .toggleable(item.purchased, interactionSource = interaction, indication = LocalIndication.current,
                     enabled = enabled, role = Role.Checkbox, onValueChange = onPurchased)
                 .semantics { stateDescription = purchaseState }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(34.dp).background(if (item.purchased) colors.primaryContainer else colors.surfaceVariant.copy(alpha = .6f),
-                    RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                    ChecklistCheckbox(item.purchased, enabled)
-                }
-                BoxWithConstraints(Modifier.weight(1f)) {
-                    val amountWidth = maxWidth * .46f
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                propagateMinConstraints = true) {
+                val stacked = maxWidth / LocalDensity.current.fontScale < 220.dp
+                val amountWidth = if (stacked) Dp.Unspecified else maxWidth * .4f
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically) {
+                    Box(Modifier.size(34.dp).background(if (item.purchased) colors.primaryContainer else colors.surfaceVariant.copy(alpha = .6f),
+                        RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                        ChecklistCheckbox(item.purchased, enabled)
+                    }
+                    FlowRow(Modifier.weight(1f), maxItemsInEachRow = if (stacked) 1 else 2,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
                         Text(shoppingEntryName(item.entries.first()), Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp), fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
                             color = if (item.purchased) colors.onSurfaceVariant else colors.onSurface,
                             textDecoration = if (item.purchased) TextDecoration.LineThrough else TextDecoration.None)
                         Text(amount, Modifier.widthIn(max = amountWidth).testTag("shopping-total-${item.key}")
                             .background(if (item.purchased) colors.surfaceVariant.copy(alpha = .5f) else colors.primaryContainer.copy(alpha = .5f),
                                 RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif, fontSize = 17.sp, lineHeight = 22.sp),
-                            textAlign = TextAlign.End, color = colors.primary)
+                            style = MaterialTheme.typography.labelLarge, color = colors.primary)
                     }
                 }
             }

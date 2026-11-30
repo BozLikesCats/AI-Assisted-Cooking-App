@@ -301,8 +301,8 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                     border = BorderStroke(1.dp, if (expanded) colors.primary else colors.outlineVariant),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (expanded) colors.primary else colors.primaryContainer.copy(alpha = .35f),
-                        contentColor = if (expanded) colors.onPrimary else colors.primary)) {
+                        containerColor = if (expanded) colors.primaryContainer else colors.primaryContainer.copy(alpha = .35f),
+                        contentColor = if (expanded) colors.onPrimaryContainer else colors.primary)) {
                     Icon(if (expanded) Icons.Default.Check else Icons.Default.Edit, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(if (expanded) R.string.action_done else R.string.action_edit))

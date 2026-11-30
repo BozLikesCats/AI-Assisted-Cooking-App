@@ -174,10 +174,8 @@ class Phase5AiSmokeTest {
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.onNodeWithTag("ingredient-discovery-open").performClick()
         val sheet = "ingredient-discovery-list"
-        scroll(sheet, hasTestTag("ingredient-description"))
         compose.onNodeWithTag("ingredient-description")
             .performTextInput("I have garlic and onions. Find an Italian dish I can make within 60 minutes.")
-        scroll(sheet, hasTestTag("extract-ingredients"))
         compose.onNodeWithTag("extract-ingredients").performClick()
         awaitNode(sheet, ingredientCandidate("garlic"))
         awaitNode(sheet, ingredientCandidate("onions"))

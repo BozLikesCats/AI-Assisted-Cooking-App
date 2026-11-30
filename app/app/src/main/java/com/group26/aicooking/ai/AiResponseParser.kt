@@ -6,6 +6,19 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.*
 
 object AiResponseParser {
+    fun voiceIngredients(reply: AiReply, language: String): IngredientVoiceDraft = checked {
+        decode<IngredientVoiceDraft>(reply.content).also { draft ->
+            fun english(value: String, limit: Int) = value.isNotBlank() && value.length <= limit &&
+                value.any { it in 'A'..'Z' || it in 'a'..'z' } && value.none { it in '\u3400'..'\u9fff' }
+            require(draft.ingredients.size <= 12 && draft.ingredients.all {
+                english(it.name, 80) && it.displayName.isNotBlank() && it.displayName.length <= 80 &&
+                    if (language == "zh-CN") it.displayName.any { char -> char in '\u3400'..'\u9fff' } &&
+                        it.displayName.none { char -> char in 'A'..'Z' || char in 'a'..'z' }
+                    else english(it.displayName, 80)
+            })
+            require(draft.ingredients.map { it.name.trim().lowercase(java.util.Locale.ROOT) }.distinct().size == draft.ingredients.size)
+        }
+    }
     val json = Json { encodeDefaults = true; ignoreUnknownKeys = false; isLenient = false; coerceInputValues = false }
 
     fun envelope(text: String, request: AiRequest): AiReply = checked {

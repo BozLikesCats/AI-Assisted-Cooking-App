@@ -401,6 +401,7 @@
     <string name="preferences_show_all_cuisines">Show all %1$d cuisines</string>
     <string name="preferences_unsaved_changes">You have unsaved changes.</string>
     <string name="preferences_save">Save preferences</string>
+    <string name="preferences_confirm_setup">Confirm preferences</string>
     <string name="preferences_clear">Clear selections</string>
     <string name="preferences_saved">Preferences saved.</string>
     <string name="preferences_save_failed">Preferences could not be saved. Your selections are kept. Try saving again.</string>
@@ -512,7 +513,8 @@
     <string name="saved_load_failed">Saved recipes could not be loaded</string>
     <string name="saved_load_failed_hint">Your saved recipes have not been deleted.</string>
     <string name="saved_empty">No saved recipes yet</string>
-    <string name="saved_empty_hint">Save a recipe to find it here.</string>
+    <string name="saved_empty_hint">Open a recipe and tap the heart to save it here.</string>
+    <string name="saved_add_recipe">Add to favorites</string>
     <string name="saved_no_results">No matching saved recipes</string>
     <string name="saved_add_description">Save %1$s</string>
     <string name="saved_remove_description">Remove %1$s from saved recipes</string>
@@ -534,8 +536,8 @@
     <string name="shopping_loading">Loading shopping list…</string>
     <string name="shopping_load_failed">Shopping list could not be loaded</string>
     <string name="shopping_add_item">Add item</string>
-    <string name="shopping_empty">Your shopping list is empty</string>
-    <string name="shopping_empty_hint">Add ingredients from a recipe, or add an item here.</string>
+    <string name="shopping_empty">Shopping list is empty</string>
+    <string name="shopping_empty_hint">Add items here or from a recipe.</string>
     <string name="shopping_share">Share list</string>
     <string name="shopping_share_title">Share shopping list</string>
     <string name="shopping_share_unavailable">No app could open the share panel.</string>
@@ -694,7 +696,6 @@
     <string name="recommendation_eligible">Available under your current preferences</string>
     <string name="recommendation_viewed">Recently viewed</string>
     <string name="recommendation_cooking_started">Started cooking before</string>
-    <string name="recommendation_cooking_completed">Finished cooking before</string>
     <string name="recommendation_cooking_history_save_failed">Your cooking history could not be saved.</string>
     <string name="recommendation_ingredients">Matches %1$s</string>
     <string name="recommendation_flavors">Verified flavors · %1$s</string>

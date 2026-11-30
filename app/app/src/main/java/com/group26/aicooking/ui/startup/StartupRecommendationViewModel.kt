@@ -5,11 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.RecommendationSignals
 import com.group26.aicooking.domain.model.UserPreferences
-import com.group26.aicooking.domain.model.PreferenceOptions
 import com.group26.aicooking.domain.repository.RecipeDataSource
-import com.group26.aicooking.domain.usecase.checkRecipePreferences
-import com.group26.aicooking.domain.usecase.RecipeDetailStatus
-import com.group26.aicooking.domain.usecase.matchesCuisine
+import com.group26.aicooking.domain.usecase.recipesMatchingPreferences
 import java.time.LocalTime
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
@@ -44,13 +41,6 @@ internal fun Recipe.matchesStartupTime(time: LocalTime) = when (startupRecommend
     StartupRecommendationKind.BREAKFAST -> isBreakfast()
     StartupRecommendationKind.DESSERT -> isDessert()
     else -> !isBreakfast()
-}
-
-/** Use the same saved fields and evidence checks as the preference page and Browse. */
-internal fun preferredStartupRecipes(recipes: List<Recipe>, preferences: UserPreferences) = recipes.distinctBy { it.id }.filter { recipe ->
-    (preferences.cuisines.isEmpty() || preferences.cuisines.any { area ->
-        PreferenceOptions.cuisines.any { it.equals(area.trim(), true) } && recipe.matchesCuisine(area)
-    }) && checkRecipePreferences(recipe, preferences).first == RecipeDetailStatus.MATCH
 }
 
 /** Time is a preference within an already filtered pool, never a reason to bypass account preferences. */
@@ -118,7 +108,7 @@ class StartupRecommendationViewModel(
             val result = try {
                 val recipes = source.getRecipes()
                 withContext(Dispatchers.Default) {
-                    val eligible = preferredStartupRecipes(recipes, preferences)
+                    val eligible = recipesMatchingPreferences(recipes, preferences)
                     val candidates = startupRecommendationCandidates(eligible.filterNot { it.id == previous?.id }, time, signals)
                     val next = candidates.randomOrNull(random)
                     val recipe = next ?: eligible.firstOrNull { it.id == previous?.id }

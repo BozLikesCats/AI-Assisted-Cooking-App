@@ -116,6 +116,7 @@ internal fun RecordRecipeBrowse(model: PersonalizationViewModel, visitId: String
 internal fun RecommendationReasons(recipeId: String, signals: RecommendationSignals,
     flavors: Set<String> = emptySet(), ingredients: List<String> = emptyList(), modifier: Modifier = Modifier,
     fallback: String? = null, temporaryFlavors: Boolean = false, priorityIngredients: List<String> = emptyList()) {
+    val historyStage = signals.historyStage(recipeId)
     val reasons = buildList {
         if (priorityIngredients.isNotEmpty()) add(stringResource(R.string.recommendation_priority_ingredients,
             priorityIngredients.map { catalogLabel(it) }.joinToString()))
@@ -124,15 +125,15 @@ internal fun RecommendationReasons(recipeId: String, signals: RecommendationSign
         if (flavors.isNotEmpty()) add(stringResource(if (temporaryFlavors) R.string.recommendation_temporary_flavors else R.string.recommendation_flavors,
             flavors.sorted().map { appLabel(it) }.joinToString()))
         if (recipeId in signals.favoriteIds) add(stringResource(R.string.recommendation_saved))
-        when (signals.historyStage(recipeId)) {
-            RecipeHistoryStage.COMPLETED -> add(stringResource(R.string.recommendation_cooking_completed))
+        when (historyStage) {
             RecipeHistoryStage.STARTED -> add(stringResource(R.string.recommendation_cooking_started))
             RecipeHistoryStage.VIEWED -> add(stringResource(R.string.recommendation_viewed))
-            null -> Unit
+            RecipeHistoryStage.COMPLETED, null -> Unit
         }
         if (recipeId in signals.lessRecommendedIds) add(stringResource(R.string.recommendation_feedback_applied))
     }
-    val text = reasons.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: fallback
+    val text = reasons.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        ?: fallback.takeUnless { historyStage == RecipeHistoryStage.COMPLETED }
     if (text != null) Text(text, modifier.testTag("recommendation-reasons-$recipeId"),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 }

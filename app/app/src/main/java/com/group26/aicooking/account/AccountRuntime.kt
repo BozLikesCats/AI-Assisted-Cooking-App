@@ -30,7 +30,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class AccountState(val loading: Boolean = true, val session: AccountSession? = null, val epoch: Long = 0,
-    val busy: Boolean = false, val error: String? = null, val info: String? = null)
+    val busy: Boolean = false, val error: String? = null, val info: String? = null, val needsPreferenceSetup: Boolean = false)
 enum class SyncPhase { IDLE, SYNCING, SYNCED, PENDING, OFFLINE, ERROR }
 data class SyncState(val phase: SyncPhase = SyncPhase.IDLE, val pending: Int = 0, val lastSuccess: Long = 0, val error: String? = null)
 
@@ -62,7 +62,8 @@ class AccountRuntime internal constructor(context: Context,
                 contents = withContext(Dispatchers.IO) { vault.read() }
                 val restored = contents.session?.takeUnless { it.expired() }
                 if (restored == null && contents.session != null) persist { it.copy(session = null) }
-                mutable.value = AccountState(loading = false, session = restored)
+                mutable.value = AccountState(loading = false, session = restored,
+                    needsPreferenceSetup = restored != null && restored.userId in contents.pendingPreferenceSetup)
                 observePending(restored)
                 schedule()
                 requestSync()
@@ -114,17 +115,27 @@ class AccountRuntime internal constructor(context: Context,
         else {
             val session = accountJson.decodeFromJsonElement<AccountSession>(response)
             require(session.userId.isNotBlank() && session.token.isNotBlank() && !session.expired())
-            persist { it.copy(session = session) }
-            mutable.update { it.copy(session = session, epoch = it.epoch + 1) }
+            persist {
+                it.copy(session = session, pendingPreferenceSetup = if (challenge != null)
+                    it.pendingPreferenceSetup + session.userId else it.pendingPreferenceSetup)
+            }
+            mutable.update { it.copy(session = session, epoch = it.epoch + 1,
+                needsPreferenceSetup = session.userId in contents.pendingPreferenceSetup) }
             observePending(session)
             requestSync()
         }
     }
+    internal suspend fun finishPreferenceSetup(session: AccountSession) {
+        requireCurrentSession(session)
+        persist { it.copy(pendingPreferenceSetup = it.pendingPreferenceSetup - session.userId) }
+        mutable.update { if (it.session?.token == session.token) it.copy(needsPreferenceSetup = false) else it }
+    }
+
     fun signOut() = operation {
         val previous = state.value.session ?: return@operation
         foregroundSync?.cancel()
         persist { it.copy(session = null, revocations = (it.revocations + previous.token).distinct()) }
-        mutable.update { it.copy(session = null, epoch = it.epoch + 1) }
+        mutable.update { it.copy(session = null, epoch = it.epoch + 1, needsPreferenceSetup = false) }
         observePending(null)
         schedule()
     }
@@ -132,7 +143,7 @@ class AccountRuntime internal constructor(context: Context,
         if (state.value.session?.token != session.token) return
         persist { if (it.session?.token == session.token) it.copy(session = null) else it }
         if (state.value.session?.token != session.token) return
-        mutable.update { it.copy(session = null, epoch = it.epoch + 1, error = "SESSION_INVALID") }
+        mutable.update { it.copy(session = null, epoch = it.epoch + 1, error = "SESSION_INVALID", needsPreferenceSetup = false) }
         observePending(null)
     }
     fun repositories(ownerId: String) = AccountRepositories(database, ownerId) { schedule(); requestSync() }
@@ -162,6 +173,7 @@ class AccountRuntime internal constructor(context: Context,
             override suspend fun askCooking(request: AiRequest): AiReply = completeAiAs(session, request)
             override suspend fun prepareChecklist(request: AiRequest): AiReply = completeAiAs(session, request)
             override suspend fun extractIngredients(request: AiRequest): AiReply = completeAiAs(session, request)
+            override suspend fun interpretIngredients(request: AiRequest): AiReply = completeAiAs(session, request)
             override suspend fun prepareRecipe(request: AiRequest): AiReply = completeAiAs(session, request)
         }
 

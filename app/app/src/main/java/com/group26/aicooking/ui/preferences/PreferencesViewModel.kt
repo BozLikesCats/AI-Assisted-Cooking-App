@@ -99,15 +99,19 @@ class PreferencesViewModel(private val repository: UserPreferencesRepository) : 
         }
     }
 
-    private fun save() {
+    internal fun confirmSetup(onConfirmed: suspend () -> Unit) = save(onConfirmed)
+
+    private fun save(onConfirmed: (suspend () -> Unit)? = null) {
         val current = state.value
-        if (!current.canEdit || !current.hasChanges) return
+        if (!current.canEdit || (!current.hasChanges && onConfirmed == null)) return
         val target = current.draft.mergeInto(current.saved)
         mutableState.value = current.copy(isSaving = true, message = null, saveError = null)
         viewModelScope.launch {
             try {
                 repository.save(target)
-                mutableState.update { it.copy(saved = target, isSaving = false, message = "Preferences saved.") }
+                mutableState.update { it.copy(saved = target) }
+                onConfirmed?.invoke()
+                mutableState.update { it.copy(isSaving = false, message = "Preferences saved.") }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 mutableState.update { it.copy(isSaving = false,

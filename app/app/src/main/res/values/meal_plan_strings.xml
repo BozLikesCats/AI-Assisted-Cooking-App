@@ -4,6 +4,8 @@
     <string name="planner_groceries">Weekly grocery needs</string>
     <string name="planner_add">Schedule recipe</string>
     <string name="planner_choose">Choose a recipe</string>
+    <string name="planner_recommended">Recommended</string>
+    <string name="planner_no_matching_recommendations">No matching recommendations.</string>
     <string name="planner_change">Change %1$s recipe</string>
     <string name="planner_remove">Remove %1$s recipe</string>
     <string name="planner_confirm_replace">Replace this recipe?</string>

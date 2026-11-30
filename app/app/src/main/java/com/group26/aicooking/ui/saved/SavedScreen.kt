@@ -13,11 +13,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.recipe.CollectionRecipeCard
 import com.group26.aicooking.ui.recipe.ContentStatus
+import com.group26.aicooking.ui.recipe.RecipeCollectionAddFooter
 import com.group26.aicooking.R
 
 val LocalFavoriteSnackbarHost = staticCompositionLocalOf<SnackbarHostState?> { null }
@@ -47,17 +47,20 @@ fun FavoriteButton(id: String, title: String, state: FavoritesUiState, onClick: 
 @Composable
 fun SavedScreen(state: FavoritesUiState, onBrowse: () -> Unit, onOpen: (String) -> Unit,
     onRemove: (String) -> Unit, onRetry: () -> Unit, onSearch: (String) -> Unit) {
-    ScreenList("saved-screen") {
-        item { Text(stringResource(R.string.saved_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
-        item { RecipeSearchField(state.query, onSearch) }
+    CollectionScreen("saved-screen", stringResource(R.string.saved_title),
+        isEmpty = state.status == ContentStatus.READY && state.recipes.isEmpty(),
+        emptyIcon = Icons.Default.Favorite, emptyTitle = stringResource(R.string.saved_empty),
+        emptyMessage = stringResource(R.string.saved_empty_hint), footer = {
+            if (state.status == ContentStatus.READY) {
+                RecipeCollectionAddFooter(stringResource(R.string.saved_add_recipe), onBrowse, "saved-add-recipe")
+            }
+        }) {
+        if (state.recipes.isNotEmpty()) item { RecipeSearchField(state.query, onSearch) }
         when (state.status) {
             ContentStatus.LOADING -> item { LoadingState(stringResource(R.string.saved_loading)) }
             ContentStatus.ERROR -> item { ErrorState(stringResource(R.string.saved_load_failed),
                 stringResource(R.string.saved_load_failed_hint), onRetry = onRetry) }
-            ContentStatus.READY -> if (state.recipes.isEmpty()) {
-                item { EmptyState(stringResource(R.string.saved_empty), stringResource(R.string.saved_empty_hint)) }
-                item { PrimaryAction(stringResource(R.string.personal_browse), onBrowse) }
-            } else if (state.visible.isEmpty()) {
+            ContentStatus.READY -> if (state.visible.isEmpty()) {
                 item { Text(stringResource(R.string.saved_no_results)) }
             }
         }

@@ -7,8 +7,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.account.AccountApp
+import com.group26.aicooking.data.demo.InMemoryFavoriteRepository
 import com.group26.aicooking.data.demo.InMemoryUserPreferencesRepository
+import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.RecipeHistoryStage
 import com.group26.aicooking.domain.model.UserPreferences
+import com.group26.aicooking.domain.repository.InMemoryBrowseHistoryRepository
 import com.group26.aicooking.ui.CookingApp
 import com.group26.aicooking.ui.theme.CookingTheme
 import java.time.LocalTime
@@ -21,6 +25,21 @@ import org.junit.Test
 
 class StartupRecommendationUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun completedRecipeWithoutOtherReasonsDoesNotShowAHint() {
+        val recipeId = "demo-lemon-chicken"
+        val history = InMemoryBrowseHistoryRepository()
+        runBlocking { history.recordCooking(recipeId, "completed-session", RecipeHistoryStage.COMPLETED, 1L) }
+        val dependencies = AppDependencies.fixed(startupRecommendationEnabled = true, browseHistory = history,
+            localTimeProvider = { LocalTime.NOON })
+        compose.setContent { CookingTheme { CookingApp(dependencies) } }
+        val recommended = hasText("Lemon chicken bowl") and hasAnyAncestor(hasTestTag("browse-recommendation-sheet"))
+        compose.waitUntil(10_000) { compose.onAllNodes(recommended).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("recommendation-reasons-$recipeId").assertDoesNotExist()
+        compose.onNodeWithTag("browse-recommendation-sheet-close").performClick()
+        compose.onNodeWithTag("startup-recommendation").assertIsDisplayed()
+        compose.onNodeWithTag("recommendation-reasons-$recipeId").assertDoesNotExist()
+    }
 
     @Test fun noMatchesCanOpenPreferencesWithoutChangingSavedChoices() {
         val preferences = UserPreferences(time = "Under 10 min")
@@ -42,14 +61,27 @@ class StartupRecommendationUiTest {
 
     @Test fun skipClosesPromptAndKeepsBrowseUsable() {
         val repository = InMemoryUserPreferencesRepository()
+        val favorites = InMemoryFavoriteRepository()
         runBlocking { repository.save(UserPreferences(time = "Under 10 min")) }
-        val dependencies = AppDependencies.fixed(preferences = repository, startupRecommendationEnabled = true)
+        val dependencies = AppDependencies.fixed(preferences = repository, favorites = favorites, startupRecommendationEnabled = true)
         compose.setContent { CookingTheme { CookingApp(dependencies) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("startup-no-matches").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("startup-skip").assertIsDisplayed().performClick()
         compose.onNodeWithTag("startup-no-matches").assertDoesNotExist()
         compose.onNodeWithTag("nav-saved").performClick()
         compose.onNodeWithTag("saved-screen").assertExists()
+        compose.onNodeWithTag("empty-state").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-search").assertDoesNotExist()
+        compose.onNodeWithTag("saved-add-recipe").assertIsDisplayed().assertTextContains("Add to favorites").performClick()
+        compose.onNodeWithTag("recipes-screen").assertExists()
+
+        runBlocking { favorites.save(Recipe("demo-tomato-soup", "Garden tomato soup", rawInstructions = "Simmer the tomatoes."), null) }
+        compose.onNodeWithTag("nav-saved").performClick()
+        compose.onNodeWithTag("recipe-search").performTextReplacement("no matching dish")
+        compose.onNodeWithTag("recipe-search").assertIsDisplayed()
+        compose.onNodeWithTag("saved-add-recipe").assertIsDisplayed()
+        compose.onNodeWithText("No matching saved recipes").assertExists()
+        compose.onNodeWithTag("empty-state").assertDoesNotExist()
     }
 
     @Test fun startupSheetWaitsForLaunchAndOpensMatchingRecipe() {
@@ -102,5 +134,22 @@ class StartupRecommendationUiTest {
         compose.onNode(title).assertTextEquals(newTitle)
         compose.onNodeWithTag("startup-recommendation-open").performClick()
         compose.onNodeWithTag("recipe-detail-screen").assertIsDisplayed()
+    }
+
+    @Test fun initialRecommendationUsesTheConfirmedPreferences() {
+        val repository = InMemoryUserPreferencesRepository()
+        val dependencies = AppDependencies.fixed(preferences = repository, startupRecommendationEnabled = true,
+            localTimeProvider = { LocalTime.of(7, 0) })
+        val settingUp = mutableStateOf(true)
+        val confirmed: suspend () -> Unit = { settingUp.value = false }
+        compose.setContent {
+            CookingTheme { CookingApp(dependencies, completePreferenceSetup = confirmed.takeIf { settingUp.value }) }
+        }
+        compose.onNodeWithTag("browse-recommendation-sheet").assertDoesNotExist()
+        compose.onNodeWithText("30–60 min").performClick()
+        compose.onNodeWithTag("preferences-save").performClick()
+        val recommendation = hasText("Lemon chicken bowl") and hasAnyAncestor(hasTestTag("browse-recommendation-sheet"))
+        compose.waitUntil(10_000) { compose.onAllNodes(recommendation).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("30–60 min", runBlocking { repository.get().time })
     }
 }

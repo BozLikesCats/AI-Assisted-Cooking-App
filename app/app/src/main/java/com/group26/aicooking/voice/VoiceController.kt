@@ -17,6 +17,7 @@ data class VoiceState(
     val listening: Boolean = false,
     val speaking: Boolean = false,
     val processing: Boolean = false,
+    val error: Boolean = false,
 )
 enum class SpeechOutcome { COMPLETED, FAILED, CANCELLED }
 internal const val SPEECH_PLAYBACK_FAILED = "Speech playback failed. Read the text on screen."
@@ -59,6 +60,8 @@ class AndroidVoiceController(context: Context) : VoiceController {
     private val main = Handler(Looper.getMainLooper())
     override val state = MutableStateFlow(VoiceState())
     private var recognizer: SpeechRecognizer? = null
+    private var recognizerReady = false
+    private var finishRequested = false
     private var recognitionTimeout: Runnable? = null
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -72,15 +75,19 @@ class AndroidVoiceController(context: Context) : VoiceController {
         if (closed) return
         stop()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            state.value = VoiceState("No speech recognition service. Use text input."); return
+            state.value = VoiceState("No speech recognition service. Use text input.", error = true); return
         }
         val token = generation
         try {
             val speech = SpeechRecognizer.createSpeechRecognizer(context)
             recognizer = speech
+            recognizerReady = false
+            finishRequested = false
             speech.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (valid(token) && !state.value.processing) {
+                        recognizerReady = true
+                        if (finishRequested) { finishListening(); return }
                         state.value = VoiceState(language.listeningStatus, listening = true)
                     }
                 }
@@ -119,6 +126,11 @@ class AndroidVoiceController(context: Context) : VoiceController {
         check(Looper.myLooper() == Looper.getMainLooper())
         val speech = recognizer ?: return
         if (state.value.processing) return
+        if (!recognizerReady) {
+            finishRequested = true
+            scheduleRecognitionTimeout(generation, SPEECH_RESULT_TIMEOUT_MS) { completeRecognition(SPEECH_RESULT_TIMEOUT, cancel = true) }
+            return
+        }
         awaitRecognitionResult(generation)
         try {
             speech.stopListening()
@@ -145,7 +157,7 @@ class AndroidVoiceController(context: Context) : VoiceController {
     private fun completeRecognition(status: String, cancel: Boolean = false) {
         generation++
         releaseRecognition(cancel)
-        state.value = VoiceState(status)
+        state.value = VoiceState(status, error = status != "Speech recognized")
     }
 
     private fun releaseRecognition(cancel: Boolean) {
@@ -153,6 +165,8 @@ class AndroidVoiceController(context: Context) : VoiceController {
         recognitionTimeout = null
         val speech = recognizer
         recognizer = null
+        recognizerReady = false
+        finishRequested = false
         if (cancel) speech?.cancel()
         speech?.destroy()
     }

@@ -266,22 +266,31 @@ internal fun RecipeHeroImage(recipe: Recipe) {
 }
 
 @Composable
+internal fun RecipeCollectionAddFooter(label: String, onAdd: () -> Unit, tag: String, enabled: Boolean = true) {
+    ActionFooter {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            RecipePrimaryAction(label, onAdd,
+                Modifier.widthIn(max = 760.dp).padding(horizontal = 20.dp, vertical = 12.dp).testTag(tag), enabled = enabled)
+        }
+    }
+}
+
+@Composable
 internal fun RecipePrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     centerLabel: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val depth by animateFloatAsState(if (pressed) 1f else 0f, label = "Recipe primary action press")
     Button(onClick, modifier.fillMaxWidth().heightIn(min = 58.dp)
         .graphicsLayer { scaleX = 1f - .01f * depth; scaleY = scaleX }, enabled = enabled,
         shape = RoundedCornerShape(18.dp), interactionSource = interaction,
-        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+        colors = primaryActionColors(),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp, pressedElevation = 0.dp),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
         if (centerLabel) Spacer(Modifier.size(28.dp))
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
             textAlign = if (centerLabel) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start)
-        Box(Modifier.size(28.dp).background(colors.onPrimary.copy(alpha = .12f), CircleShape)
+        Box(Modifier.size(28.dp).background(LocalContentColor.current.copy(alpha = .12f), CircleShape)
             .graphicsLayer { translationX = 3.dp.toPx() * depth }, contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
         }

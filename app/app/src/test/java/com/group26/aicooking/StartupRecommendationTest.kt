@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModelStore
 import com.group26.aicooking.data.demo.DemoRecipeDataSource
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.RecipeDataSource
+import com.group26.aicooking.domain.usecase.recipesMatchingPreferences
+import com.group26.aicooking.ui.planner.mealRecommendations
 import com.group26.aicooking.ui.startup.*
 import java.time.LocalTime
 import kotlin.random.Random
@@ -17,6 +19,23 @@ import org.junit.Test
 
 class StartupRecommendationTest {
     @get:Rule val main = MainDispatcherRule()
+
+    @Test fun mealRecommendationsFilterPreferencesBeforeRankingTheSelectedMeal() {
+        val eligible = Recipe("base", "Main dish", cuisine = "Italian", ingredients = listOf(Ingredient("tomato", "2")))
+        val morning = eligible.copy(id = "morning", title = "Breakfast toast", category = "Breakfast")
+        val lunch = eligible.copy(id = "lunch", title = "Lunch bowl", tags = listOf("Lunch"))
+        val dinner = eligible.copy(id = "dinner", title = "Dinner pasta", tags = listOf("Dinner"))
+        val excluded = morning.copy(id = "excluded", cuisine = "British")
+        val missingIngredients = morning.copy(id = "incomplete", ingredients = emptyList())
+        val catalog = listOf(eligible, morning, lunch, dinner, excluded, missingIngredients)
+        val preferences = UserPreferences(cuisines = setOf("Italian"))
+        val signals = RecommendationSignals(favoriteIds = setOf(excluded.id, eligible.id))
+        assertEquals(morning, mealRecommendations(catalog, preferences, Meal.BREAKFAST, signals).first())
+        assertEquals(lunch, mealRecommendations(catalog, preferences, Meal.LUNCH, signals).first())
+        assertEquals(dinner, mealRecommendations(catalog, preferences, Meal.DINNER, signals).first())
+        assertEquals(setOf(eligible, morning, lunch, dinner),
+            mealRecommendations(catalog, preferences, Meal.BREAKFAST, signals).toSet())
+    }
     private val breakfast = Recipe("breakfast", "Morning toast", category = "Breakfast", cuisine = "Italian", minutes = 15,
         ingredients = listOf(Ingredient("Tomato", "1")), steps = listOf(Step("s", "Slice and serve.")),
         support = RecipeSupport(flavors = mapOf("Sweet" to RecipeFactSource("https://example.com/recipe", "2026-10-30")),
@@ -47,8 +66,8 @@ class StartupRecommendationTest {
             breakfast.copy(id = "meat", ingredients = listOf(Ingredient("Chicken", "1"))),
             breakfast.copy(id = "too-hard", support = breakfast.support.copy(estimatedDifficulty = RecipeDifficulty.HARD)),
             breakfast.copy(id = "unknown-flavor", support = RecipeSupport()))
-        assertEquals(listOf(breakfast), preferredStartupRecipes(rejected + breakfast, preferences))
-        val allowed = preferredStartupRecipes(listOf(breakfast.copy(cuisine = "Chinese"), dinner), preferences)
+        assertEquals(listOf(breakfast), recipesMatchingPreferences(rejected + breakfast, preferences))
+        val allowed = recipesMatchingPreferences(listOf(breakfast.copy(cuisine = "Chinese"), dinner), preferences)
         assertEquals(dinner, selectStartupRecipe(allowed, LocalTime.of(7, 0), Random(1)))
     }
 

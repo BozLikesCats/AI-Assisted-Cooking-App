@@ -26,6 +26,7 @@ from email_validator import validate_email, EmailNotValidError
 from pwdlib import PasswordHash
 
 from model_api import (AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH,
+                       INGREDIENT_VOICE_PATH, IngredientVoiceRequest, ingredient_voice_content,
                        CookingRequest, DiscoveryRequest, ModelFailure, ModelSettings, ModelStudio,
                        PreparationRequest, RecipeStepsRequest, cooking_content, discovery_content,
                        model_reply, preparation_content, recipe_steps_content)
@@ -370,7 +371,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     @app.middleware("http")
     async def bounds(request, call_next):
         if request.method == "POST":
-            ai_paths = {AI_PATH, PREPARATION_PATH, DISCOVERY_PATH, RECIPE_STEPS_PATH}
+            ai_paths = {AI_PATH, PREPARATION_PATH, DISCOVERY_PATH, RECIPE_STEPS_PATH, INGREDIENT_VOICE_PATH}
             limit = AI_REQUEST_LIMIT if request.url.path.rstrip("/") in ai_paths else 2 * 1024 * 1024
             data = bytearray()
             async for chunk in request.stream():
@@ -521,6 +522,10 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     @app.post(DISCOVERY_PATH)
     async def extract_ingredients(body: DiscoveryRequest, user=Depends(identity)):
         return await run_ai(body, user, discovery_content)
+
+    @app.post(INGREDIENT_VOICE_PATH)
+    async def interpret_ingredients(body: IngredientVoiceRequest, user=Depends(identity)):
+        return await run_ai(body, user, ingredient_voice_content)
 
     @app.post(RECIPE_STEPS_PATH)
     async def prepare_recipe(body: RecipeStepsRequest, request: Request, user=Depends(identity)):

@@ -50,6 +50,8 @@ class AccountSession(val userId: String, val email: String, val token: String, v
 class AccountFailure(val code: String, val status: Int = 0, val operationId: String? = null, val recordId: String? = null) : IOException(code)
 
 internal interface AccountWireApi {
+    @Streaming @POST("v1/ai/interpretIngredients") suspend fun interpretIngredients(@Header("Authorization") authorization: String,
+        @Body body: RequestBody): Response<ResponseBody>
     @Streaming @POST("v1/ai/askCooking") suspend fun askCooking(@Header("Authorization") authorization: String,
         @Body body: RequestBody): Response<ResponseBody>
     @Streaming @POST("v1/ai/prepareChecklist") suspend fun prepareChecklist(@Header("Authorization") authorization: String,
@@ -164,6 +166,7 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
             "askCooking" -> aiWire.askCooking("Bearer $token", body)
             "prepareChecklist" -> aiWire.prepareChecklist("Bearer $token", body)
             "extractIngredients" -> aiWire.extractIngredients("Bearer $token", body)
+            "interpretIngredients" -> aiWire.interpretIngredients("Bearer $token", body)
             "prepareRecipe" -> recipeStepsWire.prepareRecipe("Bearer $token", body)
             else -> throw AiFailure("OPERATION_NOT_AVAILABLE", "This AI feature is unavailable.")
         }

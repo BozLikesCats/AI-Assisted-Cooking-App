@@ -4,6 +4,8 @@
     <string name="planner_groceries">本周采购需求</string>
     <string name="planner_add">加入排餐</string>
     <string name="planner_choose">选择菜谱</string>
+    <string name="planner_recommended">推荐菜谱</string>
+    <string name="planner_no_matching_recommendations">没有匹配的推荐菜谱。</string>
     <string name="planner_change">更换%1$s菜谱</string>
     <string name="planner_remove">移除%1$s菜谱</string>
     <string name="planner_confirm_replace">更换这餐的菜谱？</string>

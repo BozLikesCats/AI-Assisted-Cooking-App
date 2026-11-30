@@ -29,17 +29,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.group26.aicooking.domain.model.Recipe
@@ -60,15 +65,18 @@ fun ActionFooter(content: @Composable () -> Unit) {
 
 @Composable
 fun ScreenList(tag: String, state: LazyListState = rememberLazyListState(), bottomPadding: Dp = 20.dp,
-    content: LazyListScope.() -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag(tag),
-            state = state,
-            contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-            content = content,
-        )
+    footer: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag(tag),
+                state = state,
+                contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                content = content,
+            )
+        }
+        footer()
     }
 }
 
@@ -125,9 +133,15 @@ fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modif
     minHeight: androidx.compose.ui.unit.Dp = 48.dp) {
     val colors = MaterialTheme.colorScheme
     Button(onClick, modifier.fillMaxWidth().heightIn(min = minHeight), enabled = enabled, shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
+        colors = primaryActionColors(),
         border = BorderStroke(1.dp, if (enabled) colors.outline else colors.outlineVariant),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) { Text(label) }
+}
+
+@Composable
+internal fun primaryActionColors(): ButtonColors {
+    val colors = MaterialTheme.colorScheme
+    return ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
 }
 
 @Composable
@@ -152,6 +166,48 @@ fun EmptyState(title: String, message: String) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(appLabel(title), style = MaterialTheme.typography.titleMedium)
             Text(appLabel(message), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+internal fun CollectionScreen(tag: String, title: String, isEmpty: Boolean, emptyIcon: ImageVector,
+    emptyTitle: String, emptyMessage: String, footer: @Composable () -> Unit,
+    emptyAction: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit = {}) {
+    ScreenList(tag, footer = footer) {
+        item {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        }
+        if (isEmpty) item { IllustratedEmptyState(emptyIcon, emptyTitle, emptyMessage, emptyAction) }
+        else content()
+    }
+}
+
+@Composable
+private fun IllustratedEmptyState(icon: ImageVector, title: String, message: String, action: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("empty-state"),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.testTag("empty-state-illustration")) { IllustrationStamp(icon) }
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), textAlign = TextAlign.Center)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+        action()
+    }
+}
+
+@Composable
+internal fun IllustrationStamp(icon: ImageVector) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(52.dp).graphicsLayer {
+            rotationZ = -12f
+            translationX = -3.dp.toPx()
+        }.background(colors.primary.copy(alpha = .14f), RoundedCornerShape(14.dp)))
+        Surface(Modifier.size(52.dp).graphicsLayer { rotationZ = 8f }, shape = RoundedCornerShape(14.dp),
+            color = colors.surface, shadowElevation = 3.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(28.dp), tint = colors.primary)
+            }
         }
     }
 }

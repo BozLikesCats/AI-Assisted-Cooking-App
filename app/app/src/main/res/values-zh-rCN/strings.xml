@@ -398,6 +398,7 @@
     <string name="preferences_show_all_cuisines">显示全部 %1$d 种地区菜系</string>
     <string name="preferences_unsaved_changes">你有尚未保存的更改。</string>
     <string name="preferences_save">保存偏好</string>
+    <string name="preferences_confirm_setup">确认偏好</string>
     <string name="preferences_clear">清除选择</string>
     <string name="preferences_saved">偏好已保存。</string>
     <string name="preferences_save_failed">无法保存偏好。你的选择仍在，请再试一次。</string>
@@ -509,7 +510,8 @@
     <string name="saved_load_failed">无法加载收藏的食谱</string>
     <string name="saved_load_failed_hint">已收藏的食谱没有被删除。</string>
     <string name="saved_empty">还没有收藏食谱</string>
-    <string name="saved_empty_hint">收藏食谱后就可以在这里找到。</string>
+    <string name="saved_empty_hint">打开食谱后，点击爱心即可收藏。</string>
+    <string name="saved_add_recipe">添加收藏</string>
     <string name="saved_no_results">没有匹配的收藏菜谱</string>
     <string name="saved_add_description">收藏%1$s</string>
     <string name="saved_remove_description">将%1$s从收藏中移除</string>
@@ -532,7 +534,7 @@
     <string name="shopping_load_failed">无法加载购物清单</string>
     <string name="shopping_add_item">添加条目</string>
     <string name="shopping_empty">购物清单还是空的</string>
-    <string name="shopping_empty_hint">可以从食谱添加食材，也可以在这里手动添加。</string>
+    <string name="shopping_empty_hint">在这里手动添加，或从食谱添加食材。</string>
     <string name="shopping_share">分享清单</string>
     <string name="shopping_share_title">分享购物清单</string>
     <string name="shopping_share_unavailable">没有应用可以打开分享面板。</string>
@@ -689,7 +691,6 @@
     <string name="recommendation_eligible">符合当前偏好的可用菜谱</string>
     <string name="recommendation_viewed">最近浏览过</string>
     <string name="recommendation_cooking_started">曾开始烹饪</string>
-    <string name="recommendation_cooking_completed">曾完成烹饪</string>
     <string name="recommendation_cooking_history_save_failed">烹饪历史未能保存。</string>
     <string name="recommendation_ingredients">命中食材 · %1$s</string>
     <string name="recommendation_flavors">已核对口味 · %1$s</string>

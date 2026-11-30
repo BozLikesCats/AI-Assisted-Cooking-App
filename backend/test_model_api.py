@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 import httpx
 
 from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, CookingRequest, cooking_content, ModelSettings, ModelStudio
-from model_api import DiscoveryRequest, discovery_content
+from model_api import DiscoveryRequest, discovery_content, INGREDIENT_VOICE_PATH
 from service import AI_LOG, Settings, create_app
 
 
@@ -169,6 +169,19 @@ class ModelApiTest(unittest.TestCase):
 
     def organize(self, headers, payload=None):
         return self.client.post(RECIPE_STEPS_PATH, headers=headers, json=recipe_steps() if payload is None else payload)
+
+    def test_ingredient_voice_route_preserves_native_language_and_authentication(self):
+        for language, transcript, display in (("zh-CN", "请添加番茄", "番茄"), ("en-US", "Add tomato", "tomato")):
+            payload = question(operation="interpretIngredients", promptVersion="ingredient-voice-v2",
+                context={"inputRevision": 1}, input={"language": language, "transcript": transcript, "previousIngredients": []})
+            self.assertEqual(401, self.client.post(INGREDIENT_VOICE_PATH, json=payload).status_code)
+            content = {"ingredients": [{"name": "tomato", "displayName": display}]}
+            self.provider = lambda _, content=content: httpx.Response(200, json=provider_completion(content))
+            result = self.client.post(INGREDIENT_VOICE_PATH, headers=self.a, json=payload)
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual(content, result.json()["content"])
+            self.assertEqual(payload["input"], json.loads(json.loads(self.requests[-1].content)["messages"][1]["content"]))
+        self.assertEqual(2, len(self.requests))
 
     def test_ai_status_distinguishes_configuration_and_model_verification_without_a_call(self):
         path = "/v1/ai/status"

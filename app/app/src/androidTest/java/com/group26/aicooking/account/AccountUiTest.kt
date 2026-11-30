@@ -37,6 +37,7 @@ class AccountUiTest {
     private val catalogFinished = CompletableDeferred<Unit>()
     private val recipeQueries = AtomicInteger()
     private val showContent = mutableStateOf(true)
+    private val launching = mutableStateOf(false)
     @Volatile private var aiStatus = AccountAiStatus(AccountAiConfiguration.CONFIGURED, null)
 
     @Before fun setup() {
@@ -71,6 +72,12 @@ class AccountUiTest {
                     """{"detail":"$AI_PROVIDER_AUTH_REJECTED"}"""
                 }
                 "/v1/sync/pull" -> "{\"changes\":[],\"cursor\":0,\"hasMore\":false}"
+                "/v1/sync/push" -> {
+                    val sent = accountJson.decodeFromString<PushRequest>(Buffer().also { request.body!!.writeTo(it) }.readUtf8())
+                    accountJson.encodeToJsonElement(PushResponse.serializer(), PushResponse(sent.operations.mapIndexed { index, op ->
+                        Acknowledgement(op.operationId, SyncRecord(op.kind, op.recordId, op.payload, index + 1L))
+                    })).toString()
+                }
                 else -> error("Unexpected fixture route: ${request.url.encodedPath}")
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("fixture")
@@ -90,7 +97,7 @@ class AccountUiTest {
             }
         }
         val dependencies = AppDependencies.fixed(recipes = recipes)
-        compose.setContent { if (showContent.value) CookingTheme { AccountContent(dependencies, runtime) } }
+        compose.setContent { if (showContent.value) CookingTheme { AccountContent(dependencies, runtime, launching.value) } }
         compose.waitUntil(10_000) { !runtime.state.value.loading }
     }
 
@@ -124,9 +131,21 @@ class AccountUiTest {
         }
         compose.onNodeWithTag("auth-password").performTextReplacement("12345678")
         compose.onNodeWithTag("auth-password-confirm").performTextReplacement("12345678")
+        compose.runOnIdle { launching.value = true }
         compose.onNodeWithTag("auth-submit").performScrollTo().performClick()
         compose.waitUntil(10_000) { runtime.state.value.session != null && !runtime.state.value.busy }
         assertEquals(1, registerCalls.get())
+        assertEquals(setOf("test-user"), SessionVault(context, vaultName).read().pendingPreferenceSetup)
+        compose.onNodeWithTag("preferences-screen").assertDoesNotExist()
+        assertEquals(0, recipeQueries.get())
+        compose.runOnIdle { launching.value = false }
+        compose.onNodeWithTag("preferences-screen").assertIsDisplayed()
+        compose.onNodeWithTag("recipes-screen").assertDoesNotExist()
+        compose.onNodeWithText("10–30 min").performClick()
+        compose.onNodeWithTag("preferences-save").assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { !runtime.state.value.needsPreferenceSetup && recipeQueries.get() > 0 }
+        assertEquals("10–30 min", runBlocking { runtime.repositories("test-user").preferences.get().time })
+        assertEquals(emptySet<String>(), SessionVault(context, vaultName).read().pendingPreferenceSetup)
     }
 
     @Test fun loginGateValidatesShowsServerErrorAndReturnsAfterLogout() {
@@ -186,10 +205,7 @@ class AccountUiTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.onNodeWithTag("ingredient-discovery-open").performClick()
-        val discovery = compose.onNodeWithTag("ingredient-discovery-list")
-        discovery.performScrollToNode(hasTestTag("ingredient-description"))
         compose.onNodeWithTag("ingredient-description").performTextInput("I have tomatoes.")
-        discovery.performScrollToNode(hasTestTag("extract-ingredients"))
         compose.onNodeWithTag("extract-ingredients").performClick()
         val rejected = context.getString(R.string.status_ai_provider_auth_rejected)
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("ai-error").fetchSemanticsNodes().isNotEmpty() }

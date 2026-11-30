@@ -45,6 +45,9 @@ import com.group26.aicooking.account.AccountAiStatus
 import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.MealSlot
 import com.group26.aicooking.voice.VoiceControls
+import com.group26.aicooking.voice.CookieGreetingSelector
+import com.group26.aicooking.voice.appVoiceLanguage
+import com.group26.aicooking.voice.rememberVoiceInput
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.group26.aicooking.ui.components.*
@@ -78,7 +81,7 @@ private val appDestinations = listOf(
 /** Shared real page frame; isolated layout fixtures must use the target route's frame too. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
+fun AppScaffold(route: String, onBack: (() -> Unit)?, onNavigate: (String) -> Unit,
     actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
     val root = appDestinations.any { it.route == route }
     val windowSize = LocalWindowInfo.current.containerSize
@@ -114,7 +117,7 @@ fun AppScaffold(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
                     if (root) Image(painterResource(R.drawable.ic_cooking), null,
                         Modifier.padding(start = 20.dp, end = 4.dp).size(32.dp).clip(RoundedCornerShape(10.dp))
                             .testTag("app-brand-icon"))
-                    else IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+                    else if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
                 },
                 actions = { if (root) {
                     val buttonColors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -193,7 +196,7 @@ private fun RowScope.AppNavigationItems(destinations: List<AppDestination>, rout
 }
 
 @Composable
-fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
+fun AppPage(route: String, onBack: (() -> Unit)?, onNavigate: (String) -> Unit,
     actions: @Composable RowScope.() -> Unit = {}, content: @Composable () -> Unit) {
     AppScaffold(route, onBack, onNavigate, actions) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { content() }
@@ -203,10 +206,31 @@ fun AppPage(route: String, onBack: () -> Unit, onNavigate: (String) -> Unit,
 @Composable
 fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> AccountAiStatus)? = null,
     launching: Boolean = false,
+    completePreferenceSetup: (suspend () -> Unit)? = null,
     accountPage: (@Composable (Boolean) -> Unit)? = null) {
     val nav = rememberNavController()
-    // Main-flow instances share the supplied account scope, outside navigation entries.
     val context = LocalContext.current.applicationContext
+    val preferences: PreferencesViewModel = viewModel(factory = viewModelFactory {
+        initializer { PreferencesViewModel(dependencies.createPreferencesRepository(context)) }
+    })
+    val preferenceState by preferences.state.collectAsStateWithLifecycle()
+    if (completePreferenceSetup != null) {
+        if (!launching) {
+            val region = remember(context, LocalConfiguration.current) { systemRegion(context) }
+            AppPage("preferences", onBack = null, onNavigate = {}) {
+                PreferencesScreen(preferenceState, preferences::onEvent,
+                    cuisineRecommendations = remember(region) { recommendedCuisines(emptyList(), emptyList(), region) },
+                    onConfirmSetup = { preferences.confirmSetup(completePreferenceSetup) })
+            }
+        }
+        return
+    }
+    // No recipe ViewModel (and therefore no default query) exists before storage is read.
+    if (preferenceState.loadStatus != PreferencesLoadStatus.READY) {
+        PreferencesLoadingScreen(preferenceState) { preferences.onEvent(PreferencesEvent.RetryLoad) }
+        return
+    }
+    // Main-flow instances share the supplied account scope, outside navigation entries.
     val personalization: PersonalizationViewModel = viewModel(factory = viewModelFactory {
         initializer { PersonalizationViewModel(dependencies.createFavoriteRepository(context),
             dependencies.createBrowseHistoryRepository(context), dependencies.createSearchPersonalizationRepository(context)) }
@@ -216,15 +240,6 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         initializer { StartupRecommendationViewModel(dependencies.recipes,
             dependencies.startupRecommendationEnabled, dependencies.localTimeProvider) }
     })
-    val preferences: PreferencesViewModel = viewModel(factory = viewModelFactory {
-        initializer { PreferencesViewModel(dependencies.createPreferencesRepository(context)) }
-    })
-    val preferenceState by preferences.state.collectAsStateWithLifecycle()
-    // No recipe ViewModel (and therefore no default query) exists before storage is read.
-    if (preferenceState.loadStatus != PreferencesLoadStatus.READY) {
-        PreferencesLoadingScreen(preferenceState) { preferences.onEvent(PreferencesEvent.RetryLoad) }
-        return
-    }
     val startupState by startup.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(startup, preferenceState.saved, personalizationState.copy(templates = emptyList())) {
         if (personalizationState.ready && !personalizationState.failed)
@@ -337,6 +352,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     val reviewState by review.state.collectAsStateWithLifecycle()
     LaunchedEffect(reviewState.pending?.previewId) { preparation.clearIfDifferent(reviewState.pending?.previewId) }
     val ingredientAi by ingredients.aiState.collectAsStateWithLifecycle()
+    val cookieGreetings = remember { CookieGreetingSelector() }
     var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
     var requestedPersonal by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun navigate(destination: String) {
@@ -425,10 +441,22 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
             }
             composable("whatcanicook") {
                 AiPageOperations(ingredients::enterPage)
+                var greetingId by rememberSaveable { mutableStateOf<Int?>(null) }
+                var introductionPending by rememberSaveable { mutableStateOf(false) }
+                val inputLanguage = appVoiceLanguage()
+                SideEffect { ingredients.setVoiceLanguage(inputLanguage.tag) }
+                val greeting = greetingId?.let {
+                    stringResource(R.string.cookie_greeting, stringResource(it)) + " " + stringResource(R.string.cookie_ingredients_question)
+                }
+                val ingredientVoice = rememberVoiceInput(dependencies,
+                    { "ingredients-${ingredients.state.value.inputRevision}-${ingredients.aiState.value.running}" },
+                    { text -> ingredients.onEvent(if (ingredients.state.value.discoveryEnabled) IngredientsEvent.VoiceTranscript(text)
+                        else IngredientsEvent.Description(text)) },
+                    introduction = greeting.takeIf { introductionPending }, onIntroductionStarted = { introductionPending = false })
                 AppPage("whatcanicook", back, ::navigate) {
                 WhatCanICookScreen(ingredientState, ingredients::onEvent,
                     aiTask = ingredientAi, onCancelAi = ingredients::cancelAi, onRetryAi = ingredients::retryAi,
-                    onDismissDiscovery = ingredients::dismissDiscovery,
+                    onDismissDiscovery = { introductionPending = false; ingredientVoice.stop(); ingredients.dismissDiscovery() },
                     canSaveFlavors = preferenceState.canEdit,
                     templates = personalizationState.templates,
                     onSaveTemplate = { template, create -> saveSearchChange { personalization.saveTemplate(template, create) } },
@@ -439,8 +467,17 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                             messageScope.launch { snackbar.showSnackbar(if (saved) flavorsSavedMessage else flavorsSaveFailedMessage) }
                         }
                     },
-                    voiceControls = { VoiceControls(dependencies, { "ingredients-${ingredients.state.value.inputRevision}" },
-                        { ingredients.onEvent(IngredientsEvent.Description(it)) }, compact = true) },
+                    greeting = greeting,
+                    voiceInput = ingredientVoice,
+                    onOpenAssistant = {
+                        ingredientVoice.stop()
+                        ingredients.startIngredientSession()
+                        if (greetingId == null) {
+                            greetingId = cookieGreetings.next(dependencies.localTimeProvider())
+                            introductionPending = true
+                        }
+                    },
+                    voiceControls = { VoiceControls(ingredientVoice, compact = true) },
                     onPreferences = { navigate("preferences") },
                     shoppingEnabled = shoppingState.canChange,
                     onAddMissing = { id ->
@@ -504,6 +541,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 val slot = MealSlot.parse(requireNotNull(entry.arguments?.getString("slot")))
                 AppPage("planner/pick", back, ::navigate) {
                     MealRecipePicker(slot, favoriteState, personalState, mealPlanState, mealPlan,
+                        catalog = dependencies.recipes, preferences = preferenceState.saved, signals = personalizationState.signals,
                         onRetrySaved = favorites::retryLoad, onRetryPersonal = personal::load, onSaved = back)
                 }
             }

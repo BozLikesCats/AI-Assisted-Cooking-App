@@ -11,6 +11,7 @@ const val COOKING_SESSION_PROMPT_VERSION = "cooking-session-v4"
 const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
 const val RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION = "recipe-discovery-v2"
 const val RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION = "recipe-discovery-v3"
+const val INGREDIENT_VOICE_PROMPT_VERSION = "ingredient-voice-v2"
 const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v1"
 internal const val RECIPE_STEPS_TIMEOUT_MS = 60_000L
 internal const val BILINGUAL_PROMPT_SUFFIX = "-bilingual"
@@ -55,6 +56,8 @@ data class AiReply(
 
 @Serializable data class ExtractedIngredient(val name: String, val quote: String, val canonicalName: String? = null)
 @Serializable data class IngredientExtractionDraft(val ingredients: List<ExtractedIngredient>)
+@Serializable data class VoiceIngredient(val name: String, val displayName: String)
+@Serializable data class IngredientVoiceDraft(val ingredients: List<VoiceIngredient>)
 @Serializable data class DiscoveryTime(val minutes: Int, val inclusive: Boolean, val quote: String)
 @Serializable data class DiscoveryCuisine(val name: String, val quote: String)
 @Serializable data class DiscoveryFlavor(val name: String, val quote: String)
@@ -104,6 +107,8 @@ interface AiGatewayClient {
     val checklistPromptVersion: String get() = PREPARATION_CHECKLIST_PROMPT_VERSION
     fun checkChecklistConfiguration() = Unit
     suspend fun extractIngredients(request: AiRequest): AiReply
+    suspend fun interpretIngredients(request: AiRequest): AiReply = throw AiFailure("OPERATION_NOT_AVAILABLE",
+        "Voice ingredient processing is unavailable.")
     suspend fun prepareRecipe(request: AiRequest): AiReply
     suspend fun askCooking(request: AiRequest): AiReply
     suspend fun prepareChecklist(request: AiRequest): AiReply = throw AiFailure("OPERATION_NOT_AVAILABLE",

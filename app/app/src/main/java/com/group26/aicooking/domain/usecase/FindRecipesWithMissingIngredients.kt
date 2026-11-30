@@ -9,6 +9,7 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.domain.model.PreferenceIssue
 import com.group26.aicooking.domain.model.PreferenceIssueKind
+import com.group26.aicooking.domain.model.PreferenceOptions
 import com.group26.aicooking.domain.repository.RecipeDataSource
 import java.util.Locale
 import kotlinx.coroutines.async
@@ -25,6 +26,7 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
         knownDetails: Map<String, Recipe?> = emptyMap(),
         lastAllowedMinute: Int? = null,
         excludedIngredients: Set<String> = emptySet(),
+        requireVerifiedPreferences: Boolean = false,
     ): MissingIngredientSearchResult {
         val available = availableIngredients.map(::normalizeIngredientName).filter(String::isNotEmpty).distinct()
         require(available.isNotEmpty() && available.size <= 12) { "Choose 1–12 ingredients." }
@@ -37,6 +39,10 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
         var excluded = checked.excludedCount
         for (preview in checked.matches + checked.unverified) {
             val recipe = checked.details[preview.id]
+            if (requireVerifiedPreferences && !matchesSavedIngredientPreferences(recipe, preferences)) {
+                excluded++
+                continue
+            }
             val match = recipe?.let { ingredientMatch(preview, it, available) }
             val issues = checked.unverifiedReasons[preview.id].orEmpty().toMutableList()
             if (excludedIngredients.isNotEmpty()) {
@@ -117,6 +123,19 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
         data class Unverified(val preview: RecipePreview) : CandidateResult
         data object Excluded : CandidateResult
     }
+}
+
+/** Unknown preference evidence cannot enter the AI ingredient results. */
+internal fun matchesSavedIngredientPreferences(recipe: Recipe?, preferences: UserPreferences): Boolean {
+    if (recipe == null || checkRecipePreferences(recipe, preferences).first != RecipeDetailStatus.MATCH) return false
+    if (preferences.flavors.any { it !in PreferenceOptions.flavors }) return false
+    if (preferences.cuisines.isNotEmpty() && preferences.cuisines.none(recipe::matchesCuisine)) return false
+    if (!preferences.defaultCategory.isNullOrBlank() && !recipe.category.equals(preferences.defaultCategory.trim(), true)) return false
+    if (!preferences.defaultArea.isNullOrBlank() && !recipe.matchesCuisine(preferences.defaultArea)) return false
+    if (preferences.requiredIngredients.any { name -> recipe.ingredients.none { IngredientNameMatcher.matches(it.name, name) } }) return false
+    if (preferences.excludedIngredients.isNotEmpty() && recipe.ingredients.any { it.name.isBlank() }) return false
+    return checkRecipeDetails(recipe, preferences.excludedIngredients.toSet(), requireIngredients = true,
+        specialRequirements = preferences.specialRequirements) == RecipeDetailStatus.MATCH
 }
 
 val ingredientMatchOrder: Comparator<MissingIngredientMatch> = ingredientMatchOrderFor(emptySet())

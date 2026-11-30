@@ -73,6 +73,7 @@ class AiTask(private val scope: CoroutineScope, private val client: AiGatewayCli
                 try {
                     val reply = when (attempt.operation) {
                         "extractIngredients" -> client.extractIngredients(attempt)
+                        "interpretIngredients" -> client.interpretIngredients(attempt)
                         "prepareRecipe" -> client.prepareRecipe(attempt)
                         "askCooking" -> client.askCooking(attempt)
                         "prepareChecklist" -> client.prepareChecklist(attempt)

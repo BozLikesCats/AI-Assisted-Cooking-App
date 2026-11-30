@@ -13,6 +13,7 @@
     <string name="personal_source">原菜谱：%1$s</string>
     <string name="personal_empty">还没有个人菜谱</string>
     <string name="personal_empty_help">打开原菜谱，选择“创建我的改良版”。</string>
+    <string name="personal_add_recipe">添加菜谱</string>
     <string name="personal_no_results">没有匹配的个人菜谱</string>
     <string name="personal_loading">正在加载个人菜谱…</string>
     <string name="personal_browse">浏览菜谱</string>

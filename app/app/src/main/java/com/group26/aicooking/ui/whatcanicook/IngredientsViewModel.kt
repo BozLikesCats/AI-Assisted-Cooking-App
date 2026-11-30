@@ -39,6 +39,7 @@ data class IngredientsUiState(
     val results: List<MissingIngredientMatch>? = null,
     val message: IngredientMessage? = null,
     val description: String = "",
+    val voiceTurn: IngredientVoiceTurn? = null,
     val inputRevision: Long = 0,
     val candidates: IngredientCandidateDraft? = null,
     val discoveryEnabled: Boolean = false,
@@ -61,13 +62,14 @@ data class IngredientsUiState(
     val searchOrigin: IngredientSearchOrigin = IngredientSearchOrigin.MANUAL,
     val recommendationSignals: RecommendationSignals = RecommendationSignals(),
 ) {
-    val candidateLimit get() = if (catalogDescription == null) 60 else Int.MAX_VALUE
+    val candidateLimit get() = if (!discoveryEnabled && catalogDescription == null) 60 else Int.MAX_VALUE
     val pendingCount get() = (minOf(totalCandidateCount, candidateLimit) - evaluatedCount).coerceAtLeast(0)
+    val effectiveSearchConditions get() = if (discoveryEnabled) IngredientSearchConditions() else searchConditions
     val effectiveIngredients get() = ingredients.filter { ingredient ->
-        searchConditions.excludedIngredients.none { IngredientNameMatcher.matches(ingredient, it) }
+        effectiveSearchConditions.excludedIngredients.none { IngredientNameMatcher.matches(ingredient, it) }
     }
-    val rankingFlavors get() = searchConditions.flavors.ifEmpty { savedPreferences.flavors }
-    val filterPreferences get() = if (searchConditions.flavors.isEmpty()) savedPreferences
+    val rankingFlavors get() = effectiveSearchConditions.flavors.ifEmpty { savedPreferences.flavors }
+    val filterPreferences get() = if (effectiveSearchConditions.flavors.isEmpty()) savedPreferences
         else savedPreferences.copy(flavors = emptySet())
 
     private val fewVerifiedResults get() = (results?.size ?: 3) in 0..2 && !loading &&
@@ -84,6 +86,10 @@ data class IngredientsUiState(
     val canSuggestClearingCuisine get() = fewVerifiedResults && searchConditions.cuisine != null &&
         (savedPreferences.cuisines.isEmpty() || (savedPreferences.cuisines - unsupportedCuisines.toSet()).size > 1)
 }
+
+data class IngredientVoiceTurn(val id: String, val text: String, val ingredients: List<String>, val language: String,
+    val displayNames: List<String> = ingredients, val processing: Boolean = false,
+    val approved: Boolean = false, val added: List<String> = emptyList())
 
 data class IngredientSearchConditions(val minutes: Int? = null, val inclusive: Boolean = true, val cuisine: String? = null,
     val flavors: Set<String> = emptySet(), val priorityIngredients: Set<String> = emptySet(),
@@ -107,6 +113,8 @@ data class IngredientCandidateDraft(val id: String, val revision: Long, val inpu
     val targetOrigin: IngredientSearchOrigin? = null)
 
 sealed interface IngredientsEvent {
+    data class VoiceTranscript(val text: String) : IngredientsEvent
+    data object ApproveVoiceIngredients : IngredientsEvent
     data class Input(val value: String) : IngredientsEvent
     data object Add : IngredientsEvent
     data class AddSuggestion(val value: String) : IngredientsEvent
@@ -160,7 +168,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private data class CandidateKey(val ingredients: Set<String>, val cuisines: Set<String>, val requestedCuisine: String?)
     private data class SearchKey(val candidates: CandidateKey, val time: String, val diets: Set<String>,
         val flavors: Set<String>, val difficulties: Set<String>, val lastAllowedMinute: Int?, val temporaryFlavors: Boolean,
-        val excludedIngredients: Set<String>,
+        val excludedIngredients: Set<String>, val savedConstraints: UserPreferences?,
         val supportVersion: String = VerifiedRecipeData.VERSION)
     private data class CandidatePool(val key: CandidateKey, val candidates: List<RecipePreview>, val total: Int,
         val cuisines: CuisineSelection, val emptyIngredients: List<String>)
@@ -170,10 +178,10 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     private var searchJob: Job? = null
     private var completedKey: SearchKey? = null
     private fun searchKey() = state.value.let { SearchKey(
-        CandidateKey(it.effectiveIngredients.toSet(), it.savedPreferences.cuisines.toSet(), it.searchConditions.cuisine),
+        CandidateKey(it.effectiveIngredients.toSet(), it.savedPreferences.cuisines.toSet(), it.effectiveSearchConditions.cuisine),
         it.savedPreferences.time, it.savedPreferences.diets.toSet(), it.rankingFlavors.toSet(),
-        it.savedPreferences.difficulties.toSet(), it.searchConditions.lastAllowedMinute, it.searchConditions.flavors.isNotEmpty(),
-        it.searchConditions.excludedIngredients) }
+        it.savedPreferences.difficulties.toSet(), it.effectiveSearchConditions.lastAllowedMinute, it.effectiveSearchConditions.flavors.isNotEmpty(),
+        it.effectiveSearchConditions.excludedIngredients, if (it.discoveryEnabled) it.savedPreferences else null) }
 
     private suspend fun ensureCurrent(key: SearchKey) {
         currentCoroutineContext().ensureActive()
@@ -302,7 +310,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                 do {
                     evaluateBatch(key)
                     kotlinx.coroutines.yield()
-                } while (source.catalogDescription != null && state.value.pendingCount > 0 && state.value.batchError == null)
+                } while ((state.value.discoveryEnabled || source.catalogDescription != null) && state.value.pendingCount > 0 && state.value.batchError == null)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 ensureCurrent(key)
@@ -325,7 +333,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         mutableState.update { it.copy(loading = true, errorMessage = null, batchError = null) }
         try {
             val checked = FindRecipesWithMissingIngredients(source).evaluateBatch(
-                batch, key.candidates.ingredients.toList(), preferences, details.toMap(), key.lastAllowedMinute, key.excludedIngredients)
+                batch, key.candidates.ingredients.toList(), preferences, details.toMap(), key.lastAllowedMinute, key.excludedIngredients,
+                requireVerifiedPreferences = state.value.discoveryEnabled)
             ensureCurrent(key)
             details.putAll(checked.details)
             completedKey = key
@@ -348,10 +357,24 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     }
     private val task = AiTask(viewModelScope, ai)
     val aiState = task.state
+    private var voiceLanguage = "en-US"
+    fun setVoiceLanguage(language: String) {
+        if (voiceLanguage == language) return
+        voiceLanguage = language
+        task.invalidate()
+        mutableState.update { it.copy(voiceTurn = null, description = "", candidates = null, message = null, inputRevision = it.inputRevision + 1) }
+    }
     fun enterPage() = task.enterPage()
     val attempts = task.attempts
     fun cancelAi() = task.invalidate("Extraction cancelled. Your description and list are kept.")
     fun retryAi() = task.retry()
+    fun startIngredientSession() {
+        val before = searchKey()
+        task.invalidate()
+        mutableState.update { it.copy(input = "", description = "", voiceTurn = null, candidates = null,
+            message = null, inputRevision = it.inputRevision + 1, searchConditions = IngredientSearchConditions()) }
+        if (before != searchKey()) invalidateResults()
+    }
     fun dismissDiscovery() {
         if (task.state.value.running) cancelAi()
     }
@@ -372,11 +395,17 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     }
 
     fun onEvent(event: IngredientsEvent) {
+        when (event) {
+            is IngredientsEvent.VoiceTranscript -> { interpretVoice(event.text); return }
+            IngredientsEvent.ApproveVoiceIngredients -> { approveVoiceIngredients(); return }
+            else -> Unit
+        }
         val before = searchKey()
         when (event) {
+            is IngredientsEvent.VoiceTranscript, IngredientsEvent.ApproveVoiceIngredients -> Unit
             is IngredientsEvent.Description -> {
                 task.invalidate()
-                mutableState.update { it.copy(description = event.value, inputRevision = it.inputRevision + 1, candidates = null) }
+                mutableState.update { it.copy(description = event.value, inputRevision = it.inputRevision + 1, candidates = null, message = null) }
             }
             IngredientsEvent.Extract -> extract()
             is IngredientsEvent.EditCandidate -> {
@@ -504,6 +533,15 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     }
 
     private fun extract() {
+        if (!matchesIngredientLanguage(state.value.description, voiceLanguage)) {
+            mutableState.update { it.copy(message = IngredientMessage.Resource(
+                if (voiceLanguage == "zh-CN") R.string.cookie_chinese_only else R.string.cookie_english_only)) }
+            return
+        }
+        if (state.value.voiceTurn?.approved == false) {
+            interpretVoice(state.value.description)
+            return
+        }
         val snapshot = state.value
         if (snapshot.description.isBlank() || snapshot.description.length > 1000) {
             mutableState.update { it.copy(message = IngredientMessage.Resource(R.string.ingredients_description_length)) }
@@ -523,6 +561,48 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                 message = if (items.isEmpty()) IngredientMessage.Text("No ingredients extracted. Edit your description or add manually.") else null)
             }
         }
+    }
+
+    private fun interpretVoice(text: String) {
+        if (text.isBlank() || text.length > 1000 || task.state.value.running) return
+        if (!matchesIngredientLanguage(text, voiceLanguage)) {
+            mutableState.update { it.copy(inputRevision = it.inputRevision + 1, message = IngredientMessage.Resource(
+                if (voiceLanguage == "zh-CN") R.string.cookie_chinese_only else R.string.cookie_english_only)) }
+            return
+        }
+        val language = voiceLanguage
+        val previous = state.value.voiceTurn?.displayNames.orEmpty()
+        val revision = state.value.inputRevision + 1
+        mutableState.update { it.copy(description = "", inputRevision = revision, candidates = null, message = null) }
+        val request = AiRequest(operation = "interpretIngredients", promptVersion = INGREDIENT_VOICE_PROMPT_VERSION,
+            context = AiContext(inputRevision = revision), input = buildJsonObject {
+                put("transcript", text)
+                put("language", language)
+                putJsonArray("previousIngredients") { previous.forEach { add(it) } }
+            })
+        mutableState.update { it.copy(voiceTurn = IngredientVoiceTurn(request.requestId, text, emptyList(), language, processing = true)) }
+        task.start(request, { state.value.inputRevision == revision && voiceLanguage == language }) { reply ->
+            val result = AiResponseParser.voiceIngredients(reply, language)
+            mutableState.update { it.copy(voiceTurn = IngredientVoiceTurn(request.requestId, text,
+                result.ingredients.map { item -> item.name }, language, result.ingredients.map { item -> item.displayName })) }
+            if (matchesIngredientAddCommand(text, result.ingredients.map { it.displayName }, language)) approveVoiceIngredients()
+        }
+    }
+
+    private fun approveVoiceIngredients() {
+        val turn = state.value.voiceTurn?.takeUnless { it.approved || it.processing || it.ingredients.isEmpty() } ?: return
+        val current = state.value.ingredients
+        val additions = turn.ingredients.filter { name -> current.none { searchIngredientKey(it) == searchIngredientKey(name) } }
+            .distinctBy(::searchIngredientKey)
+        if (current.size + additions.size > MAX_INGREDIENTS) {
+            mutableState.update { it.copy(message = IngredientMessage.Resource(R.string.ingredients_voice_limit)) }
+            return
+        }
+        if (additions.isNotEmpty()) {
+            additions.forEach(::add)
+            invalidateResults()
+        }
+        mutableState.update { it.copy(voiceTurn = turn.copy(approved = true, added = additions)) }
     }
 
     private fun editConditions(id: String, change: (IngredientCandidateDraft) -> IngredientCandidateDraft) {

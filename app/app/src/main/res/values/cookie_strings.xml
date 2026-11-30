@@ -1,0 +1,59 @@
+<resources>
+    <string name="cookie_chat_name" translatable="false">Cookie</string>
+    <string name="cookie_chat_input">Tell Cookie what ingredients you have…</string>
+    <string name="cookie_chat_review">Review</string>
+    <string name="cookie_preferences_applied">Recipes will follow your saved preferences.</string>
+    <string name="cookie_no_preference_recipes">No recipes match your preferences.</string>
+    <string name="cookie_add_more_ingredients">You can ask Cookie to add more ingredients.</string>
+    <string name="cookie_chinese_only">Please use Chinese in the Chinese app.</string>
+    <string name="cookie_english_only">Please use English in the English app.</string>
+    <string name="cookie_speech_not_recognized">I couldn\'t recognize that speech. You can type your ingredients below.</string>
+    <string name="cookie_request_failed">I couldn\'t process those ingredients. Your message is kept below.</string>
+    <string name="cookie_hold_to_talk">Hold to talk</string>
+    <string name="cookie_release_to_send">Release to send</string>
+    <string name="cookie_ingredients_added">Added %1$s to your ingredients.</string>
+    <string name="cookie_ingredients_already_added">%1$s is already on your ingredient list.</string>
+    <string name="cookie_ingredients_proposal">Suggested ingredients: %1$s. Accept them, or send a correction.</string>
+    <string name="cookie_ingredients_none">I need a little more detail</string>
+    <string name="cookie_ingredients_accept">Accept ingredients</string>
+    <string name="ingredients_voice_limit">Your ingredient list can contain up to 12 items. Remove an item before adding these suggestions.</string>
+    <string name="cookie_chat_conditions_ready">Here are the ingredients and conditions I found. Check them below, then confirm to find recipes.</string>
+    <string name="cookie_greeting">Hello, I\'m Cookie. %1$s</string>
+    <string name="cookie_ingredients_question">What ingredients do you have? I can help record them and update your list.</string>
+
+    <string name="cookie_early_1">Up before the sun? Let\'s make something warm and simple.</string>
+    <string name="cookie_early_2">The kitchen is quiet. Shall we put together a little bite?</string>
+    <string name="cookie_early_3">An early start calls for something comforting. Let\'s see what we can cook.</string>
+    <string name="cookie_early_4">Still awake, or just getting up? Let\'s make a simple meal together.</string>
+    <string name="cookie_early_5">Take your time this early morning. We can start with an easy dish.</string>
+
+    <string name="cookie_breakfast_1">A lovely day starts with breakfast. Shall we make yours together?</string>
+    <string name="cookie_breakfast_2">Good morning! Let\'s bring a little breakfast warmth to your table.</string>
+    <string name="cookie_breakfast_3">Ready for your first homemade bite of the day? Let\'s get cooking.</string>
+    <string name="cookie_breakfast_4">Let\'s turn what\'s in your kitchen into a cheerful breakfast.</string>
+    <string name="cookie_breakfast_5">Something tasty is a nice way to start the morning. What shall we make?</string>
+
+    <string name="cookie_lunch_1">Time for a lunch break. Let\'s make something you\'ll look forward to.</string>
+    <string name="cookie_lunch_2">Shall we give your busy day a homemade lunch?</string>
+    <string name="cookie_lunch_3">Let\'s take a little time to cook something tasty for lunch.</string>
+    <string name="cookie_lunch_4">Your midday table could use a favorite dish. Shall we make one?</string>
+    <string name="cookie_lunch_5">A good lunch can brighten the afternoon. Let\'s see what we can put together.</string>
+
+    <string name="cookie_afternoon_1">Fancy an afternoon treat? Let\'s make a little something together.</string>
+    <string name="cookie_afternoon_2">Take a small break. We could cook a snack or plan something for later.</string>
+    <string name="cookie_afternoon_3">Let\'s add a homemade bite to your afternoon.</string>
+    <string name="cookie_afternoon_4">Sweet or savory this afternoon? Let\'s find something you\'d enjoy making.</string>
+    <string name="cookie_afternoon_5">There\'s time for a little kitchen adventure. Shall we try an easy treat?</string>
+
+    <string name="cookie_dinner_1">Let\'s finish the day with a dinner made by you.</string>
+    <string name="cookie_dinner_2">Welcome to your evening kitchen. Shall we cook something comforting?</string>
+    <string name="cookie_dinner_3">Dinner is a chance to slow down. Let\'s make something you\'ll enjoy.</string>
+    <string name="cookie_dinner_4">Let\'s turn today\'s ingredients into tonight\'s favorite dish.</string>
+    <string name="cookie_dinner_5">Cooking for yourself or sharing tonight? Let\'s put a lovely dinner on the table.</string>
+
+    <string name="cookie_evening_1">Fancy a little evening bite? Let\'s keep it simple and cozy.</string>
+    <string name="cookie_evening_2">The day is winding down. Shall we make a small treat?</string>
+    <string name="cookie_evening_3">Let\'s make something easy to enjoy on this quiet evening.</string>
+    <string name="cookie_evening_4">A warm bowl or a little dessert? Let\'s find something for your evening.</string>
+    <string name="cookie_evening_5">If you\'re in the mood to cook, I\'m here. Let\'s make a little something together.</string>
+</resources>

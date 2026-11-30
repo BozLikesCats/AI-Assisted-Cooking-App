@@ -3,6 +3,8 @@ package com.group26.aicooking.ui.personal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,16 +35,18 @@ fun personalErrorResource(error: String?) = when (error) {
 
 @Composable
 fun PersonalRecipesScreen(state: PersonalRecipesState, model: PersonalRecipesViewModel, onBrowse: () -> Unit, onOpen: (String) -> Unit) {
-    ScreenList("personal-recipes-screen") {
-        item { Text(stringResource(R.string.personal_title), style = MaterialTheme.typography.headlineLarge) }
-        item { RecipeSearchField(state.query, model::search) }
+    CollectionScreen("personal-recipes-screen", stringResource(R.string.personal_title),
+        isEmpty = !state.loading && state.error == null && state.recipes.isEmpty(),
+        emptyIcon = Icons.Default.Edit, emptyTitle = stringResource(R.string.personal_empty),
+        emptyMessage = stringResource(R.string.personal_empty_help), footer = {
+            if (!state.loading && state.error == null) {
+                RecipeCollectionAddFooter(stringResource(R.string.personal_add_recipe), onBrowse, "personal-add-recipe")
+            }
+        }) {
+        if (state.recipes.isNotEmpty()) item { RecipeSearchField(state.query, model::search) }
         when {
             state.loading -> item { LoadingState(stringResource(R.string.personal_loading)) }
             state.error != null -> item { ErrorState(stringResource(personalErrorResource(state.error)), onRetry = model::load) }
-            state.recipes.isEmpty() -> {
-                item { EmptyState(stringResource(R.string.personal_empty), stringResource(R.string.personal_empty_help)) }
-                item { PrimaryAction(stringResource(R.string.personal_browse), onBrowse) }
-            }
             state.visible.isEmpty() -> item { Text(stringResource(R.string.personal_no_results)) }
         }
         items(state.visible, key = { it.id }) { value ->

@@ -1,5 +1,12 @@
 # Account service, Android synchronization and cooking AI
 
+The ingredient chat voice flow requires `POST /v1/ai/interpretIngredients` with prompt version `ingredient-voice-v2`.
+Its input contains `transcript`, `language` (`zh-CN` or `en-US`) and `previousIngredients` in that language.
+It returns `ingredients` objects with an English catalogue `name` and a `displayName` in the requested language.
+Android displays the native recognition transcript immediately, before waiting for this endpoint.
+Android applies explicit matching add commands, and asks for confirmation for other proposals.
+The new endpoint needs a server update before the production app can use this flow.
+
 Implemented locally on 2026-11-17 and deployed on 2026-11-18 to the existing Ubuntu server. The Android production URL is `https://bind.bestpresentapp.cn/group26-account/`. HTTPS health, unauthenticated sync rejection, request limits, service restart and a consistent SQLite backup/integrity check passed. All 13 backend tests also passed on the server. The owner configured Google SMTP credentials privately; health reports `mailConfigured: true`, a real registration-code request returned 200, and the owner confirmed inbox receipt. **Real app registration/login/reset and two-device cloud acceptance remain pending.** This service is independent of the historical AI gateway.
 
 ## Run and verify

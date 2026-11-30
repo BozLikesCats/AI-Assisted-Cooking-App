@@ -147,70 +147,54 @@ class IngredientsRecommendationStateTest {
         assertEquals(20, template.minutes)
     }
 
-    @Test fun discoveryConfirmsBeforeSearchingAndSeparatesExactAndOverlappingTimes() = runTest(dispatcher) {
-        val source = Source(6).apply { catalog = catalog.map { recipe -> when (recipe.id) {
-            "pantry-3" -> recipe.copy(minutes = null, support = RecipeSupport(estimatedTime = "10–30 min"))
-            "pantry-5" -> recipe.copy(minutes = 40)
-            else -> recipe
-        } } }
-        val saved = UserPreferences(cuisines = setOf("ITALIAN", "British"), time = "10–30 min")
+    @Test fun aiIngredientResultsRequireEvidenceForEverySavedPreference() = runTest(dispatcher) {
+        val fact = RecipeFactSource("https://example.com/recipe", "2026-11-26")
+        val source = Source(6).apply {
+            catalog = catalog.mapIndexed { index, recipe -> recipe.copy(cuisine = "Italian", minutes = 20,
+                ingredients = listOf(Ingredient("Tomato")), support = RecipeSupport(
+                    flavors = mapOf("Spicy" to fact), flavorAssessmentComplete = true)).let {
+                    when (index) {
+                        1 -> it.copy(support = RecipeSupport(flavors = mapOf("Sweet" to fact), flavorAssessmentComplete = true))
+                        2 -> it.copy(support = RecipeSupport())
+                        3 -> it.copy(minutes = 40)
+                        4 -> it.copy(cuisine = "British")
+                        5 -> it.copy(ingredients = listOf(Ingredient("Tomato"), Ingredient("Pork")))
+                        else -> it
+                    }
+                }
+            }
+        }
+        val saved = UserPreferences(cuisines = setOf("Italian"), time = "10–30 min", flavors = setOf("Spicy"),
+            diets = setOf("Vegetarian"), difficulties = setOf("Beginner"))
         val vm = discoveryModel(source, saved)
-        vm.enterPage()
-        vm.submitDescription()
-        advanceUntilIdle()
-        assertTrue(source.calls.isEmpty())
-        assertTrue(vm.state.value.ingredients.isEmpty())
-        assertEquals("20", vm.state.value.candidates?.timeInput)
-        assertEquals("Italian", vm.state.value.candidates?.cuisineInput)
-        vm.confirmDraft()
-        advanceUntilIdle()
-        val match = vm.state.value.results!!.single()
-        assertEquals("pantry-1", match.recipe.id)
-        assertEquals(listOf("Tomato"), match.availableIngredients)
-        assertEquals(listOf("Salt"), match.missingIngredients)
-        assertEquals(listOf("pantry-3"), vm.state.value.unverified.map { it.id })
-        assertEquals(PreferenceIssueKind.TIME_RANGE_OVERLAP, vm.state.value.unverifiedReasons["pantry-3"]?.single()?.kind)
-
-        vm.onEvent(IngredientsEvent.EditSearchConditions)
-        vm.onEvent(IngredientsEvent.IncludeTimeLimit(vm.state.value.candidates!!.id, false))
-        vm.confirmDraft()
-        advanceUntilIdle()
-        assertTrue(vm.state.value.results!!.isEmpty())
-        assertNull(vm.assessedDetail(match.recipe.id))
-        assertEquals(saved, vm.state.value.savedPreferences)
-        vm.leaveDiscovery()
-        assertFalse(vm.state.value.searchConditions.active)
-        assertEquals(listOf("tomato"), vm.state.value.ingredients)
-    }
-
-    @Test fun discoveryKeepsSavedConditionsWhenTemporaryTimeOrCuisineConflicts() = runTest(dispatcher) {
-        val source = Source(4)
-        val saved = UserPreferences(cuisines = setOf("British"), time = "30–60 min")
-        val vm = discoveryModel(source, saved)
-        vm.submitDescription()
-        advanceUntilIdle()
-        vm.confirmDraft()
-        advanceUntilIdle()
-        assertTrue((vm.state.value.message as? IngredientMessage.Text)?.value.orEmpty().contains("saved time"))
-        assertTrue(source.calls.isEmpty())
-        vm.submitDescription()
-        advanceUntilIdle()
-        vm.onEvent(IngredientsEvent.EditTime(vm.state.value.candidates!!.id, ""))
-        vm.confirmDraft()
-        advanceUntilIdle()
-        assertEquals(IngredientMessage.CuisineConflict("Italian", supportedByCatalogue = true), vm.state.value.message)
-        assertEquals(listOf("areas"), source.calls)
-        vm.onEvent(IngredientsEvent.EditSearchConditions)
-        vm.onEvent(IngredientsEvent.EditCuisine(checkNotNull(vm.state.value.candidates).id, "Unknown cuisine"))
-        vm.confirmDraft()
-        advanceUntilIdle()
-        assertEquals(IngredientMessage.CuisineConflict("Unknown cuisine", supportedByCatalogue = false), vm.state.value.message)
-        vm.onEvent(IngredientsEvent.ClearSearchConditions)
+        vm.startIngredientSession()
+        vm.onEvent(IngredientsEvent.AddSuggestion("tomato"))
         vm.onEvent(IngredientsEvent.Find)
         advanceUntilIdle()
+        assertEquals(listOf("pantry-1"), vm.state.value.results!!.map { it.recipe.id })
+        assertTrue(vm.state.value.unverified.isEmpty())
+        assertNull(vm.assessedDetail("pantry-3"))
         assertEquals(saved, vm.state.value.savedPreferences)
+    }
+
+    @Test fun aiIngredientResultsNeverRelaxPreferencesOrOfferUnverifiedFallbacks() = runTest(dispatcher) {
+        val source = Source(65).apply { catalog = catalog.map { it.copy(cuisine = "Italian") } }
+        val saved = UserPreferences(flavors = setOf("Spicy"))
+        val vm = discoveryModel(source, saved)
+        vm.onEvent(IngredientsEvent.AddSuggestion("tomato"))
+        // Old temporary conditions must not replace the saved flavor preference.
+        vm.onEvent(IngredientsEvent.EditSearchConditions)
+        vm.onEvent(IngredientsEvent.ToggleFlavor(vm.state.value.candidates!!.id, "Sweet"))
+        vm.confirmDraft()
+        advanceUntilIdle()
+        assertEquals(saved, vm.state.value.filterPreferences)
         assertTrue(vm.state.value.results!!.isEmpty())
-        assertEquals(listOf("British"), vm.state.value.appliedCuisines)
+        assertTrue(vm.state.value.unverified.isEmpty())
+        assertEquals(0, vm.state.value.pendingCount)
+        assertEquals(65, vm.state.value.evaluatedCount)
+        assertEquals(65, vm.state.value.excludedCount)
+        assertNull(vm.state.value.batchError)
+        assertNull(vm.state.value.errorMessage)
     }
 
     @Test fun editedInputOrLeavingDiscardsDelayedDiscoveryWithoutBreakingManualSearch() = runTest(dispatcher) {

@@ -69,6 +69,7 @@ class MealPlanUiTest {
         compose.onNodeWithTag("meal-plan-screen").assertIsDisplayed()
         compose.onNodeWithTag("meal-plan-day-0").performClick()
         openPicker("LUNCH")
+        compose.onNodeWithTag("meal-source-personal").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("meal-pick-personal-meal-soup"), 10_000)
         compose.onNodeWithTag("meal-pick-demo-mushroom-pasta").assertDoesNotExist()
         compose.onNodeWithTag("recipe-search").performTextReplacement("mushroom")
@@ -107,6 +108,14 @@ class MealPlanUiTest {
         compose.scrollToNode("meal-plan-screen", hasTestTag("meal-plan-groceries"))
         compose.onNodeWithTag("meal-plan-groceries").performClick()
         compose.onNodeWithTag("meal-grocery-tomato").assertDoesNotExist()
+    }
+
+    @Test fun recommendedRecipesCanBeScheduledFromThePicker() {
+        compose.onNodeWithTag("open-meal-plan").performClick()
+        openPicker("BREAKFAST")
+        compose.onNodeWithTag("meal-source-recommended").assertIsSelected()
+        chooseRecipe("demo-egg-toast")
+        compose.onNodeWithTag("meal-change-BREAKFAST").assertIsDisplayed()
     }
 
     @Test fun recipeDetailSchedulesIntoTheSelectedMeal() {

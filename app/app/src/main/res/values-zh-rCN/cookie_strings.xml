@@ -1,0 +1,58 @@
+<resources>
+    <string name="cookie_chat_input">告诉 Cookie，你有哪些食材…</string>
+    <string name="cookie_chat_review">核对原料</string>
+    <string name="cookie_preferences_applied">食谱将按你已保存的偏好筛选。</string>
+    <string name="cookie_no_preference_recipes">没有符合偏好的食谱</string>
+    <string name="cookie_add_more_ingredients">你可以请 Cookie 继续添加原料。</string>
+    <string name="cookie_chinese_only">当前是中文应用，请使用中文输入。</string>
+    <string name="cookie_english_only">当前是英文应用，请使用英文输入。</string>
+    <string name="cookie_speech_not_recognized">我没有听清这段语音，你可以在下方输入原料。</string>
+    <string name="cookie_request_failed">暂时无法处理这些原料，你发送的文字已保留。</string>
+    <string name="cookie_hold_to_talk">按住说话</string>
+    <string name="cookie_release_to_send">松开发送</string>
+    <string name="cookie_ingredients_added">已添加 %1$s 原料。</string>
+    <string name="cookie_ingredients_already_added">%1$s 已在原料清单中。</string>
+    <string name="cookie_ingredients_proposal">建议原料为 %1$s。你可以直接同意，也可以发送新的修改。</string>
+    <string name="cookie_ingredients_none">还需要更详细的描述</string>
+    <string name="cookie_ingredients_accept">同意添加原料</string>
+    <string name="ingredients_voice_limit">原料清单最多包含 12 项，请先移除部分原料再添加这些建议。</string>
+    <string name="cookie_chat_conditions_ready">我整理好了食材和选菜条件。请在下方核对，确认后就可以查找菜谱。</string>
+    <string name="cookie_greeting">你好，我是 Cookie。%1$s</string>
+    <string name="cookie_ingredients_question">你现在有哪些食材？我可以帮你记录和补充清单。</string>
+
+    <string name="cookie_early_1">天还没亮，要不要一起做点简单又暖乎的吃食？</string>
+    <string name="cookie_early_2">厨房里静悄悄的，来一起准备一小份好吃的吧。</string>
+    <string name="cookie_early_3">这么早就开始新的一天啦，一起做点暖心的饭菜吧。</string>
+    <string name="cookie_early_4">是还没睡，还是刚起床？我们一起做顿简单的饭吧。</string>
+    <string name="cookie_early_5">清晨可以慢慢来，先从一道轻松的小菜开始吧。</string>
+
+    <string name="cookie_breakfast_1">美好的一天从做早餐开始，我们一起动手吧。</string>
+    <string name="cookie_breakfast_2">早上好，让一份热乎的早餐唤醒今天的好心情吧。</string>
+    <string name="cookie_breakfast_3">今天的第一口美味，由我们一起准备吧。</string>
+    <string name="cookie_breakfast_4">看看厨房里有什么，一起把它们变成可口的早餐吧。</string>
+    <string name="cookie_breakfast_5">给早晨添一点香气吧，今天想做什么好吃的？</string>
+
+    <string name="cookie_lunch_1">到午饭时间啦，一起做点让人期待的饭菜吧。</string>
+    <string name="cookie_lunch_2">忙了一上午，要不要给自己做顿喜欢的午餐？</string>
+    <string name="cookie_lunch_3">给自己留一点做饭的时间，一起准备今天的午餐吧。</string>
+    <string name="cookie_lunch_4">中午的餐桌上，放一道自己喜欢的菜吧。</string>
+    <string name="cookie_lunch_5">一顿可口的午饭，能让下午也多些好心情，一起来做吧。</string>
+
+    <string name="cookie_afternoon_1">下午想来点小惊喜吗？一起做份小点心吧。</string>
+    <string name="cookie_afternoon_2">歇一会儿吧，我们可以做点小吃，也可以提前准备下一餐。</string>
+    <string name="cookie_afternoon_3">给这个下午添一口亲手做的美味吧。</string>
+    <string name="cookie_afternoon_4">下午想吃甜的还是咸的？一起找点喜欢的来做吧。</string>
+    <string name="cookie_afternoon_5">来一场轻松的厨房小尝试吧，从一份简单的小点开始。</string>
+
+    <string name="cookie_dinner_1">用一顿亲手做的晚饭，给今天一个温暖的收尾吧。</string>
+    <string name="cookie_dinner_2">欢迎回到晚间的厨房，要不要一起做点暖心的饭菜？</string>
+    <string name="cookie_dinner_3">到了晚饭时间，让我们慢下来，做点自己喜欢的吧。</string>
+    <string name="cookie_dinner_4">把手边的食材，变成今晚最期待的那道菜吧。</string>
+    <string name="cookie_dinner_5">今晚是一个人吃，还是和大家分享？一起把晚餐准备好吧。</string>
+
+    <string name="cookie_evening_1">夜里想吃点什么吗？一起做份简单又暖心的小食吧。</string>
+    <string name="cookie_evening_2">一天快结束了，要不要亲手做一点喜欢的小点心？</string>
+    <string name="cookie_evening_3">安静的夜晚，也可以有一点亲手做的美味。</string>
+    <string name="cookie_evening_4">想来一碗热乎的，还是一点甜的？一起看看能做什么吧。</string>
+    <string name="cookie_evening_5">如果现在想动手做点吃的，我就在这里陪你一起。</string>
+</resources>

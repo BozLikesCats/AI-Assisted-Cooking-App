@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -35,6 +36,7 @@ import com.group26.aicooking.ui.recipe.recipeInstructionParagraphs
 import com.group26.aicooking.ui.review.RecipeReviewViewModel
 import com.group26.aicooking.ai.DEFAULT_MODEL_BASE_URL
 import com.group26.aicooking.ai.DEFAULT_MODEL_NAME
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class PrototypeUiTest {
@@ -142,6 +144,20 @@ class PrototypeUiTest {
             compose.onNodeWithTag("empty-state").assertExists()
             compose.onNodeWithTag("shopping-add").assertIsDisplayed().assertIsEnabled()
             snapshot("shopping-empty")
+            val illustration = compose.onNodeWithTag("empty-state-illustration").getUnclippedBoundsInRoot()
+            val addButton = compose.onNodeWithTag("shopping-add").getUnclippedBoundsInRoot()
+            listOf("saved" to "saved-add-recipe", "personal" to "personal-add-recipe").forEach { (page, action) ->
+                compose.onNodeWithTag("nav-$page").performClick()
+                assertEquals(illustration, compose.onNodeWithTag("empty-state-illustration").getUnclippedBoundsInRoot())
+                assertEquals(addButton, compose.onNodeWithTag(action).getUnclippedBoundsInRoot())
+            }
+            compose.onNodeWithTag("nav-shopping").performClick()
+            val largeFontLayout = arguments.getString("shoppingLayout") == "large-font"
+            if (largeFontLayout) {
+                val browse = compose.onNodeWithTag("shopping-browse").assertIsDisplayed().getUnclippedBoundsInRoot()
+                val list = compose.onNodeWithTag("shopping-screen").getUnclippedBoundsInRoot()
+                assertTrue("Browse recipes fits above the footer without scrolling", browse.bottom <= list.bottom)
+            }
 
             val repository = AppDependencyProvider.current().createShoppingRepository(compose.activity)
             fun rows() = runBlocking { repository.observe().first() }
@@ -197,11 +213,24 @@ class PrototypeUiTest {
             val nameBounds = compose.onNode(hasText(longName) and hasAnyAncestor(hasTestTag("shopping-check-${entries[2].key}")),
                 useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val amountBounds = compose.onNodeWithTag("shopping-total-${entries[2].key}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertTrue("Amount stays to the right of the full ingredient name", amountBounds.left >= nameBounds.right)
+            if (largeFontLayout) {
+                assertTrue("The amount wraps below the ingredient name", amountBounds.top >= nameBounds.bottom)
+            } else {
+                assertTrue("The ingredient name and amount stay separate",
+                    amountBounds.left >= nameBounds.right || amountBounds.top >= nameBounds.bottom)
+            }
             snapshot("shopping-long-name")
             scrollTo("shopping-screen", hasTestTag("shopping-clear-all"))
             compose.onNodeWithTag("shopping-add").assertIsDisplayed()
             compose.onNodeWithTag("shopping-share").assertIsDisplayed().assertIsEnabled()
+            if (largeFontLayout) {
+                val add = compose.onNodeWithTag("shopping-add").getUnclippedBoundsInRoot()
+                val share = compose.onNodeWithTag("shopping-share").getUnclippedBoundsInRoot()
+                assertTrue("The footer buttons share a compact row: add=$add, share=$share",
+                    add.right <= share.left && abs((add.top - share.top).value) <= 2f &&
+                        abs((add.bottom - share.bottom).value) <= 2f &&
+                        add.bottom - add.top <= 64.dp && share.bottom - share.top <= 64.dp)
+            }
             snapshot("shopping-list-bottom")
             compose.onNodeWithTag("shopping-clear-purchased").performClick()
             compose.onNodeWithTag("shopping-delete-dialog").assertIsDisplayed()
@@ -1012,12 +1041,10 @@ class PrototypeUiTest {
         scrollTo("ingredients-screen", hasTestTag("missing-list-demo-tomato-soup"))
         compose.onNodeWithTag("missing-list-demo-tomato-soup").assertTextContains("onion")
         capture("ingredient-results-missing")
-        for (ingredient in listOf("onion", "garlic", "vegetable stock")) {
-            scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
-            compose.onNodeWithTag("ingredient-input").performTextReplacement(ingredient)
-            compose.hideKeyboard()
-            scrollTo("ingredients-screen", hasTestTag("add-ingredient"))
-            compose.onNodeWithTag("add-ingredient").performClick()
+        for (ingredient in listOf("onion", "garlic")) compose.toggleIngredientSuggestion(ingredient)
+        compose.runOnIdle {
+            ViewModelProvider(compose.activity)[com.group26.aicooking.ui.whatcanicook.IngredientsViewModel::class.java]
+                .onEvent(com.group26.aicooking.ui.whatcanicook.IngredientsEvent.AddSuggestion("vegetable stock"))
         }
         scrollTo("ingredients-screen", hasTestTag("find-ingredient-recipes"))
         compose.onNodeWithTag("find-ingredient-recipes").performClick()
@@ -1031,11 +1058,7 @@ class PrototypeUiTest {
             scrollTo("ingredients-screen", hasTestTag("ingredient-$ingredient"))
             compose.onNodeWithTag("ingredient-$ingredient").performClick()
         }
-        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
-        compose.onNodeWithTag("ingredient-input").performTextReplacement("zzzz-no-ingredient")
-        compose.hideKeyboard()
-        scrollTo("ingredients-screen", hasTestTag("add-ingredient"))
-        compose.onNodeWithTag("add-ingredient").performClick()
+        compose.toggleIngredientSuggestion("zucchini")
         scrollTo("ingredients-screen", hasTestTag("find-ingredient-recipes"))
         compose.onNodeWithTag("find-ingredient-recipes").performClick()
         compose.onNodeWithTag("ingredient-results-summary").assertIsDisplayed()
@@ -1044,7 +1067,7 @@ class PrototypeUiTest {
         capture("ingredient-results-empty")
     }
 
-    @Test fun savingPreferencesInvalidatesIngredientResultsWithoutLosingInput() {
+    @Test fun savingPreferencesInvalidatesIngredientResultsWithoutLosingIngredients() {
         waitForRecipes()
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.toggleIngredientSuggestion("tomato")
@@ -1052,16 +1075,12 @@ class PrototypeUiTest {
         compose.onNodeWithText("Find recipes").performClick()
         scrollTo("ingredients-screen", hasTestTag("recipe-card-demo-tomato-soup"))
         compose.onNodeWithTag("recipe-card-demo-tomato-soup").assertIsDisplayed()
-        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
-        compose.onNodeWithTag("ingredient-input").performTextReplacement("keep this input")
-        compose.hideKeyboard()
         compose.onNodeWithTag("nav-preferences").performClick()
         scrollTo("preferences-screen", hasText("Italian"))
         compose.onNodeWithText("Italian").performClick()
         compose.onNodeWithTag("preferences-save").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Back").performClick()
-        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
-        compose.onNodeWithTag("ingredient-input").assertTextContains("keep this input")
+        compose.onNodeWithTag("ingredient-input").assertDoesNotExist()
         compose.runOnIdle {
             val state = ViewModelProvider(compose.activity)[com.group26.aicooking.ui.whatcanicook.IngredientsViewModel::class.java].state.value
             assertEquals(listOf("tomato"), state.ingredients)
@@ -1109,13 +1128,9 @@ class PrototypeUiTest {
         compose.onNodeWithTag("ingredient-tomato").assertDoesNotExist()
         compose.toggleIngredientSuggestion("garlic")
         compose.onNodeWithTag("ingredient-garlic").assertDoesNotExist()
-        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
-        compose.onNodeWithTag("ingredient-input").performTextReplacement("tomato")
-        compose.onNodeWithTag("ingredient-input").assertTextContains("tomato")
-        compose.hideKeyboard()
-        scrollTo("ingredients-screen", hasTestTag("add-ingredient"))
-        compose.onNodeWithTag("add-ingredient").performClick()
-        compose.hideKeyboard()
+        compose.onNodeWithTag("ingredient-input").assertDoesNotExist()
+        compose.onNodeWithTag("add-ingredient").assertDoesNotExist()
+        compose.toggleIngredientSuggestion("tomato")
         scrollTo("ingredients-screen", hasTestTag("ingredient-tomato"))
         compose.onNodeWithTag("ingredient-tomato").assertExists()
         capture("07-ingredients")
@@ -1350,7 +1365,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("confirm-candidates").performClick()
         scrollTo("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
         compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
-        scrollTo("ingredients-screen", hasTestTag("ingredient-input"))
+        scrollTo("ingredients-screen", hasTestTag("ingredient-picker-button"))
         capture("ingredients-selected")
         scrollTo("ingredients-screen", hasText("Find recipes"))
         compose.onNodeWithText("Find recipes").performClick()

@@ -59,6 +59,8 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
     explanations: List<CandidateExplanation>? = null, aiTask: AiTaskState = AiTaskState(),
     onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
     voiceControls: (@Composable () -> Unit)? = null, onPreferences: () -> Unit = {},
+    greeting: String? = null, onOpenAssistant: () -> Unit = {},
+    voiceInput: com.group26.aicooking.voice.VoiceInputUi? = null,
     shoppingEnabled: Boolean = false, onAddMissing: ((String) -> Unit)? = null,
     onDismissDiscovery: () -> Unit = {}, onSaveFlavors: ((Set<String>) -> Unit)? = null,
     canSaveFlavors: Boolean = true, templates: List<SavedIngredientSearch> = emptyList(),
@@ -68,16 +70,39 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     var showAssistant by rememberSaveable { mutableStateOf(false) }
+    var chatDraft by rememberSaveable { mutableStateOf(state.description) }
+    var submittedDescriptions by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var spokenReplyIds by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var handledVoiceTurn by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.voiceTurn?.id) {
+        state.voiceTurn?.takeIf { it.id != handledVoiceTurn }?.let {
+            submittedDescriptions = (submittedDescriptions + it.text).takeLast(20)
+            handledVoiceTurn = it.id
+            chatDraft = ""
+        }
+    }
+    LaunchedEffect(state.inputRevision) { chatDraft = state.description }
+    fun openAssistant() {
+        if (showAssistant) return
+        chatDraft = ""
+        submittedDescriptions = emptyList()
+        spokenReplyIds = emptyList()
+        handledVoiceTurn = null
+        onOpenAssistant()
+        showAssistant = true
+    }
     var showTemplates by rememberSaveable { mutableStateOf(false) }
     var templateOrigin by rememberSaveable { mutableStateOf(IngredientSearchOrigin.MANUAL) }
     var revealResults by remember { mutableStateOf(false) }
     val ingredientList = rememberLazyListState()
     val discoveryList = rememberLazyListState()
+    LaunchedEffect(showAssistant) { if (showAssistant) discoveryList.scrollToItem(0) }
     val hasSearchStatus = state.loading || state.results != null || state.errorMessage != null || state.batchError != null
     val hasInlineMessage = (!state.discoveryEnabled || !showAssistant) && state.message != null
     LaunchedEffect(revealResults, state.loading, hasSearchStatus, hasInlineMessage) {
         if (revealResults && !state.loading) {
-            if (hasSearchStatus) ingredientList.animateScrollToItem(if (hasInlineMessage) 5 else 4)
+            if (hasSearchStatus) ingredientList.animateScrollToItem(
+                (if (state.discoveryEnabled) 3 else 4) + (if (hasInlineMessage) 1 else 0))
             if (hasSearchStatus || hasInlineMessage) revealResults = false
         }
     }
@@ -93,16 +118,10 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                     style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif,
                         fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp))
             }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    IngredientInput(state.input, { onEvent(IngredientsEvent.Input(it)) }) {
-                        onEvent(IngredientsEvent.Add)
-                        focus.clearFocus()
-                    }
-                    IngredientPicker(state.ingredients) { ingredient ->
-                        onEvent(if (ingredient in state.ingredients) IngredientsEvent.Remove(ingredient)
-                            else IngredientsEvent.AddSuggestion(ingredient))
-                    }
+            if (!state.discoveryEnabled) item(key = "ingredient-picker") {
+                IngredientPicker(state.ingredients) { ingredient ->
+                    onEvent(if (ingredient in state.ingredients) IngredientsEvent.Remove(ingredient)
+                        else IngredientsEvent.AddSuggestion(ingredient))
                 }
             }
             item(key = "selected") {
@@ -135,36 +154,40 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val preferences = state.savedPreferences
                     SavedConditionsSummary(state.filterPreferences)
-                    IngredientSearchActions(onEditConditions = {
-                            showAssistant = true
-                            onEvent(IngredientsEvent.EditConditionsFor(IngredientSearchOrigin.MANUAL))
-                        }, onTemplates = if (onSaveTemplate == null) null else ({
-                            templateOrigin = IngredientSearchOrigin.MANUAL
-                            showTemplates = true
-                        }), onPreferences = onPreferences)
-                    if (state.searchConditions.flavors.isNotEmpty()) {
-                        Text(stringResource(R.string.ingredients_temporary_flavors_hint))
-                        TemporaryFlavorActions(state.searchConditions.flavors, canSaveFlavors && preferences.flavors != state.searchConditions.flavors,
-                            { onEvent(IngredientsEvent.ClearTemporaryFlavors) }, onSaveFlavors)
-                    }
-                    if (state.searchConditions.active) {
-                        SearchConditionsSummary(state.searchConditions, Modifier.testTag("ingredient-search-conditions"))
-                        FlowRow {
-                            TextButton({ onEvent(IngredientsEvent.ClearSearchConditions) },
-                                Modifier.testTag("clear-ingredient-search-conditions")) { Text(stringResource(R.string.ui_clear_conditions)) }
+                    if (state.discoveryEnabled) Text(stringResource(R.string.cookie_preferences_applied),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    else {
+                        IngredientSearchActions(onEditConditions = {
+                                showAssistant = true
+                                onEvent(IngredientsEvent.EditConditionsFor(IngredientSearchOrigin.MANUAL))
+                            }, onTemplates = if (onSaveTemplate == null) null else ({
+                                templateOrigin = IngredientSearchOrigin.MANUAL
+                                showTemplates = true
+                            }), onPreferences = onPreferences)
+                        if (state.searchConditions.flavors.isNotEmpty()) {
+                            Text(stringResource(R.string.ingredients_temporary_flavors_hint))
+                            TemporaryFlavorActions(state.searchConditions.flavors, canSaveFlavors && preferences.flavors != state.searchConditions.flavors,
+                                { onEvent(IngredientsEvent.ClearTemporaryFlavors) }, onSaveFlavors)
                         }
+                        if (state.searchConditions.active) {
+                            SearchConditionsSummary(state.searchConditions, Modifier.testTag("ingredient-search-conditions"))
+                            FlowRow {
+                                TextButton({ onEvent(IngredientsEvent.ClearSearchConditions) },
+                                    Modifier.testTag("clear-ingredient-search-conditions")) { Text(stringResource(R.string.ui_clear_conditions)) }
+                            }
+                        }
+                        if (preferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" })
+                            Text(stringResource(R.string.ui_ingredient_rules_are_limited_and_do_not_provide_diet), style = MaterialTheme.typography.bodySmall)
                     }
-                    if (preferences.diets.any { it == "Vegetarian" || it == "Halal-friendly" })
-                        Text(stringResource(R.string.ui_ingredient_rules_are_limited_and_do_not_provide_diet), style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (state.searchOrigin == IngredientSearchOrigin.MANUAL) {
+            if (state.discoveryEnabled || state.searchOrigin == IngredientSearchOrigin.MANUAL) {
                 ingredientSearchResultItems(state, onEvent, explanations, onRecipe, shoppingEnabled, onAddMissing, onRecipeFeedback)
             }
             if (!state.discoveryEnabled) {
                 item(key = "assistant-toggle") {
                     val expansion = stringResource(if (showAssistant) R.string.detail_expanded else R.string.detail_collapsed)
-                    Surface({ showAssistant = !showAssistant }, Modifier.fillMaxWidth().testTag("ingredient-assistant-toggle")
+                    Surface({ if (showAssistant) { showAssistant = false; onDismissDiscovery() } else openAssistant() }, Modifier.fillMaxWidth().testTag("ingredient-assistant-toggle")
                         .semantics { stateDescription = expansion },
                         shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -177,7 +200,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         }
                     }
                 }
-                if (showAssistant) ingredientAssistantItems(state, onEvent, aiTask, onCancelAi, onRetryAi, voiceControls) {
+                if (showAssistant) ingredientAssistantItems(state, onEvent, aiTask, onCancelAi, onRetryAi, voiceControls, greeting) {
                     onEvent(IngredientsEvent.ConfirmCandidates(it.id, it.revision))
                 }
             }
@@ -187,94 +210,34 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                 description = stringResource(R.string.ui_find_recipes_with_ai),
                 onClick = {
                     focus.clearFocus()
-                    showAssistant = true
+                    openAssistant()
                 },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
                     .testTag("ingredient-discovery-open"),
             )
             if (showAssistant) {
-                var confirmingRevision by remember { mutableStateOf<Long?>(null) }
-                val manualReview = state.candidates?.targetOrigin == IngredientSearchOrigin.MANUAL
-                val dismiss = {
-                    showAssistant = false
-                    onDismissDiscovery()
-                }
-                LaunchedEffect(state.candidates?.id, state.inputRevision, state.searchOrigin) {
-                    if (state.candidates != null) {
-                        discoveryList.scrollToItem(if (manualReview) 0 else 1)
-                    } else if (confirmingRevision == state.inputRevision) {
-                        confirmingRevision = null
-                        if (state.searchOrigin == IngredientSearchOrigin.DISCOVERY) discoveryList.scrollToItem(1)
-                        else {
-                            showAssistant = false
-                            revealResults = true
+                IngredientChat(
+                    greeting = greeting, messages = submittedDescriptions, draft = chatDraft,
+                    onDraft = { chatDraft = it; onEvent(IngredientsEvent.Description(it)) },
+                    onReview = {
+                        if (chatDraft.isNotBlank() && !aiTask.running) {
+                            voiceInput?.stop()
+                            onEvent(IngredientsEvent.VoiceTranscript(chatDraft))
+                            chatDraft = ""
                         }
-                    }
-                }
-                ModalBottomSheet(
-                    onDismissRequest = dismiss,
-                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    modifier = Modifier.testTag("ingredient-discovery-sheet"),
-                    containerColor = colors.surface,
-                ) {
-                    Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(if (manualReview) R.string.ui_edit_conditions else R.string.ui_find_recipes_with_ai),
-                                Modifier.weight(1f).semantics { heading() },
-                                style = MaterialTheme.typography.titleLarge)
-                            IconButton(dismiss, Modifier.testTag("ingredient-discovery-close")) {
-                                Icon(Icons.Default.Close, stringResource(R.string.ui_close_ai_recipe_search))
-                            }
-                        }
-                        if (onSaveTemplate != null && !manualReview) TextButton({
-                            templateOrigin = IngredientSearchOrigin.DISCOVERY
-                            showTemplates = true
-                        },
-                            Modifier.padding(horizontal = 16.dp).testTag("open-discovery-templates")) {
-                            Text(stringResource(R.string.ingredients_search_templates))
-                        }
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ingredient-discovery-list"),
-                            state = discoveryList, contentPadding = PaddingValues(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ingredientAssistantItems(state, onEvent, aiTask, onCancelAi, onRetryAi, voiceControls) {
-                                confirmingRevision = it.inputRevision
-                                onEvent(IngredientsEvent.ConfirmCandidates(it.id, it.revision))
-                            }
-                            if (state.candidates == null && state.searchOrigin == IngredientSearchOrigin.DISCOVERY &&
-                                !aiTask.running) {
-                                item(key = "discovery-search-status") {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        state.message?.let { IngredientNotice(it) }
-                                        TextButton({ onEvent(IngredientsEvent.EditSearchConditions) },
-                                            Modifier.testTag("edit-discovery-flavors")) { Text(stringResource(R.string.ui_edit_conditions)) }
-                                        if (state.searchConditions.active) {
-                                            SearchConditionsSummary(state.searchConditions, Modifier.testTag("ingredient-discovery-conditions"))
-                                            if (state.searchConditions.flavors.isNotEmpty()) {
-                                                Text(stringResource(R.string.ingredients_temporary_flavors_hint))
-                                                TemporaryFlavorActions(state.searchConditions.flavors,
-                                                    canSaveFlavors && state.savedPreferences.flavors != state.searchConditions.flavors,
-                                                    { onEvent(IngredientsEvent.ClearTemporaryFlavors) }, onSaveFlavors)
-                                            }
-                                        }
-                                        if (state.results != null && !state.loading &&
-                                            (state.results.size > 1 || state.unverified.size > 1)) {
-                                            SecondaryAction(stringResource(R.string.browse_shuffle_recipes), { onEvent(IngredientsEvent.Shuffle) })
-                                        }
-                                    }
-                                }
-                                ingredientSearchResultItems(state, onEvent, explanations, onRecipe,
-                                    shoppingEnabled, onAddMissing, onRecipeFeedback, inDiscovery = true)
-                            } else {
-                                state.message?.let { item(key = "discovery-message") { IngredientNotice(it) } }
-                            }
-                        }
-                    }
-                }
+                    }, aiTask = aiTask, onCancelAi = onCancelAi, onRetryAi = onRetryAi,
+                    voice = voiceInput, listState = discoveryList,
+                    voiceTurn = state.voiceTurn, onApproveVoice = { onEvent(IngredientsEvent.ApproveVoiceIngredients) },
+                    spokenReplyIds = spokenReplyIds, onReplySpoken = { spokenReplyIds = spokenReplyIds + it },
+                    inputRevision = state.inputRevision,
+                    inputNotice = (state.message as? IngredientMessage.Resource)?.id?.takeIf {
+                        it in setOf(R.string.cookie_chinese_only, R.string.cookie_english_only, R.string.ingredients_voice_limit)
+                    }?.let { stringResource(it) },
+                    onDismiss = { showAssistant = false; onDismissDiscovery() })
             }
         }
     }
-    if (showTemplates && onSaveTemplate != null && onDeleteTemplate != null) {
+    if (!state.discoveryEnabled && showTemplates && onSaveTemplate != null && onDeleteTemplate != null) {
         SearchTemplatesDialog(templates, state.searchConditions, onSaveTemplate, onDeleteTemplate, onLoad = {
             showTemplates = false
             showAssistant = true
@@ -423,12 +386,18 @@ private fun SearchPreferenceNotices(state: IngredientsUiState) {
 private fun LazyListScope.ingredientAssistantItems(
     state: IngredientsUiState, onEvent: (IngredientsEvent) -> Unit, aiTask: AiTaskState,
     onCancelAi: () -> Unit, onRetryAi: () -> Unit, voiceControls: (@Composable () -> Unit)?,
+    greeting: String?,
+    includeInput: Boolean = true,
     onConfirm: (IngredientCandidateDraft) -> Unit,
 ) {
-    if (state.candidates?.targetOrigin != IngredientSearchOrigin.MANUAL || !state.discoveryEnabled) item(key = "assistant-input") {
+    if (includeInput) item(key = "assistant-input") {
         val focus = LocalFocusManager.current
         val colors = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            greeting?.let {
+                Text(it, Modifier.testTag("ingredient-cookie-greeting"),
+                    style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+            }
             OutlinedTextField(state.description, { onEvent(IngredientsEvent.Description(it)) },
                 Modifier.fillMaxWidth().testTag("ingredient-description"), label = {
                     Text(if (state.discoveryEnabled) stringResource(R.string.language_describe_search) else appLabel("Describe what you have (English)"))
@@ -525,6 +494,31 @@ private fun LazyListScope.ingredientSearchResultItems(
     onRecipe: (Recipe) -> Unit, shoppingEnabled: Boolean, onAddMissing: ((String) -> Unit)?,
     onRecipeFeedback: ((String, Boolean) -> Unit)?, inDiscovery: Boolean = false,
 ) {
+    if (state.discoveryEnabled) {
+        if (state.loading || state.results != null || state.errorMessage != null || state.batchError != null) item {
+            Column(Modifier.fillMaxWidth().testTag("ingredient-results-summary").semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.ingredients_results_title), style = MaterialTheme.typography.titleLarge)
+                if (!state.results.isNullOrEmpty()) Text(stringResource(R.string.ingredients_confirmed_results, state.results.size),
+                    Modifier.testTag("ingredient-passed-results"), color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (state.loading) item { LoadingState(stringResource(R.string.ingredients_checking_recipes)) }
+        (state.errorMessage ?: state.batchError)?.let { message -> item {
+            ErrorState(message = message, recoveryLabel = stringResource(R.string.preferences_try_again)) { onEvent(IngredientsEvent.Retry) }
+        } }
+        state.results?.let { results ->
+            if (results.isEmpty() && !state.loading && state.pendingCount == 0 && state.batchError == null && state.errorMessage == null) item {
+                EmptyState(stringResource(R.string.cookie_no_preference_recipes), stringResource(R.string.cookie_add_more_ingredients))
+            }
+            results.forEach { match -> item(key = match.recipe.id) {
+                IngredientResultCard(match.recipe, match, emptyList(), explanations, onRecipe, shoppingEnabled, onAddMissing,
+                    state.recommendationSignals, match.recipe.support.matchedFlavors(state.savedPreferences.flavors),
+                    IngredientSearchConditions(), onRecipeFeedback)
+            } }
+        }
+        return
+    }
     val checking = state.loading ||
         (inDiscovery && state.catalogDescription != null && state.pendingCount > 0 && state.batchError == null)
     if (checking || state.results != null || state.errorMessage != null || state.batchError != null) {

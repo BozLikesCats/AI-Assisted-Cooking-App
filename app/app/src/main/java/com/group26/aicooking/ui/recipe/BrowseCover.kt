@@ -56,6 +56,7 @@ import com.group26.aicooking.ui.components.appLabel
 import com.group26.aicooking.ui.components.catalogLabel
 import com.group26.aicooking.ui.components.localRecipeTime
 import com.group26.aicooking.ui.components.localRecipeTimeValue
+import com.group26.aicooking.ui.components.primaryActionColors
 import com.group26.aicooking.ui.components.recipeTitle
 import com.group26.aicooking.ui.startup.StartupRecommendationKind
 import com.group26.aicooking.ui.startup.StartupRecommendationState
@@ -264,7 +265,7 @@ internal fun BrowseNoRecommendation(onAdjust: () -> Unit, onDismiss: () -> Unit,
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onAdjust, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("startup-adjust-preferences"),
                     shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)) {
+                    colors = primaryActionColors()) {
                     Text(stringResource(R.string.startup_adjust_preferences), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(10.dp))
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp))

@@ -46,6 +46,7 @@ import com.group26.aicooking.R
 import com.group26.aicooking.ui.CookingApp
 import com.group26.aicooking.ui.components.ConfirmationDialog
 import com.group26.aicooking.ui.components.LanguageSelector
+import com.group26.aicooking.ui.components.primaryActionColors
 import com.group26.aicooking.ui.recipe.RecipePrimaryAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -114,9 +115,11 @@ internal fun AccountContent(dependencies: AppDependencies, runtime: AccountRunti
             val loadAiStatus = remember(runtime, session) { suspend { runtime.aiStatus(session) } }
             key(key) {
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    val finishSetup = remember(runtime, session) { suspend { runtime.finishPreferenceSetup(session) } }
                     CookingApp(scoped, loadAiStatus = loadAiStatus, launching = launching,
+                        completePreferenceSetup = finishSetup.takeIf { auth.needsPreferenceSetup },
                         accountPage = { hasDrafts -> AccountPanel(runtime, repositories, hasDrafts) })
-                    if (!launching) LegacyImportPrompt(runtime, repositories)
+                    if (!launching && !auth.needsPreferenceSetup) LegacyImportPrompt(runtime, repositories)
                 }
             }
         }
@@ -307,7 +310,8 @@ private fun AccountPanel(runtime: AccountRuntime, repositories: AccountRepositor
         if (sync.lastSuccess > 0) Text(stringResource(R.string.account_last_sync, DateFormat.format("yyyy-MM-dd HH:mm", sync.lastSuccess).toString()))
         sync.error?.let { Text(stringResource(accountMessage(it)), color = MaterialTheme.colorScheme.error) }
         auth.error?.let { Text(stringResource(accountMessage(it)), color = MaterialTheme.colorScheme.error) }
-        Button(runtime::requestSync, enabled = sync.phase != SyncPhase.SYNCING, modifier = Modifier.testTag("account-sync")) { Text(stringResource(R.string.account_sync_now)) }
+        Button(runtime::requestSync, enabled = sync.phase != SyncPhase.SYNCING, modifier = Modifier.testTag("account-sync"),
+            colors = primaryActionColors()) { Text(stringResource(R.string.account_sync_now)) }
         Text(stringResource(R.string.account_sync_policy), style = MaterialTheme.typography.bodySmall)
         OutlinedButton({ import = true }) { Text(stringResource(R.string.account_import)) }
         OutlinedButton({ if (hasDrafts || sync.pending > 0) confirm = true else runtime.signOut() }, enabled = !auth.busy,

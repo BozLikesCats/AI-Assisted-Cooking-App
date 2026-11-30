@@ -52,6 +52,13 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
 
 }
 
+internal fun recipesMatchingPreferences(recipes: List<Recipe>, preferences: UserPreferences) =
+    recipes.distinctBy { it.id }.filter { recipe ->
+        (preferences.cuisines.isEmpty() || preferences.cuisines.any { area ->
+            PreferenceOptions.cuisines.any { it.equals(area.trim(), true) } && recipe.matchesCuisine(area)
+        }) && checkRecipePreferences(recipe, preferences).first == RecipeDetailStatus.MATCH
+    }
+
 internal fun preferenceTimeRange(option: String) = when (option) {
     "Under 10 min" -> 1..9
     "10–30 min" -> 10..29

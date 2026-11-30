@@ -117,9 +117,7 @@ class AccountAiLoopbackTest {
             compose.onNodeWithTag("nav-whatcanicook").performClick()
             compose.toggleIngredientSuggestion("chicken")
             openDiscovery(enter = false)
-            scroll("ingredient-discovery-list", hasTestTag("voice-listen"))
             compose.onNodeWithTag("voice-listen").performClick()
-            scroll("ingredient-discovery-list", hasTestTag("ingredient-description"))
             compose.onNodeWithTag("ingredient-description").assertTextContains("tomato and garlic")
             assertEquals(1, discoveryCalls.get())
             confirmDiscovery()
@@ -261,11 +259,9 @@ class AccountAiLoopbackTest {
         if (enter) compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.onNodeWithTag("ingredient-assistant-toggle").assertDoesNotExist()
         compose.onNodeWithTag("ingredient-discovery-open").performClick()
-        scroll("ingredient-discovery-list", hasTestTag("ingredient-description"))
     }
 
     private fun confirmDiscovery(checkIngredientConditions: Boolean = false) {
-        scroll("ingredient-discovery-list", hasTestTag("extract-ingredients"))
         compose.onNodeWithTag("extract-ingredients").performClick()
         awaitText("ingredient-discovery-list", "Confirm and find recipes")
         if (checkIngredientConditions) {

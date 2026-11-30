@@ -12,7 +12,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-@Serializable internal data class VaultContents(val session: AccountSession? = null, val revocations: List<String> = emptyList()) {
+@Serializable internal data class VaultContents(val session: AccountSession? = null, val revocations: List<String> = emptyList(),
+    val pendingPreferenceSetup: Set<String> = emptySet()) {
     override fun toString() = "VaultContents(<redacted>)"
 }
 

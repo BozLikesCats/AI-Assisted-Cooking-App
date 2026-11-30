@@ -105,6 +105,10 @@ class PersonalRecipesUiTest {
     }
 
     @Test fun createCopyRenameConflictSearchAndDeleteKeepOriginalSeparate() {
+        openMyRecipes()
+        compose.onNodeWithTag("empty-state").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-search").assertDoesNotExist()
+        compose.onNodeWithTag("personal-add-recipe").assertIsDisplayed().assertTextContains("Add a recipe").performClick()
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("loading-state").fetchSemanticsNodes().isEmpty() }
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup"))
         compose.openRecipeDetails("recipe-card-demo-tomato-soup")
@@ -138,6 +142,8 @@ class PersonalRecipesUiTest {
         compose.onNodeWithTag("recipe-search").performTextReplacement("no matching dish")
         compose.hideKeyboard()
         compose.onNodeWithText("No matching personal recipes").assertExists()
+        compose.onNodeWithTag("recipe-search").assertIsDisplayed()
+        compose.onNodeWithTag("personal-add-recipe").assertIsDisplayed()
         compose.onNodeWithTag("recipe-search").performTextReplacement("My soup A")
         compose.hideKeyboard()
         compose.scrollToNode("personal-recipes-screen", hasTestTag("recipe-card-${first.id}"))

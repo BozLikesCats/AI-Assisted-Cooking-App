@@ -136,7 +136,7 @@ fun PreferencesPage(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Un
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button({ leaveAfterSave = true; onEvent(PreferencesEvent.Save) },
                     Modifier.fillMaxWidth().testTag("preferences-save-exit"),
-                    enabled = state.canEdit && state.hasChanges) {
+                    enabled = state.canEdit && state.hasChanges, colors = primaryActionColors()) {
                     Text(stringResource(if (state.isSaving) R.string.action_saving else R.string.preferences_save_leave))
                 }
                 OutlinedButton({
@@ -178,12 +178,13 @@ fun PreferencesLoadingScreen(state: PreferencesUiState, onRetry: () -> Unit) {
 
 @Composable
 fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> Unit,
-    storageNotice: String? = null, cuisineRecommendations: List<String> = defaultCuisineRecommendations) {
+    storageNotice: String? = null, cuisineRecommendations: List<String> = defaultCuisineRecommendations,
+    onConfirmSetup: (() -> Unit)? = null) {
     if (state.loadStatus != PreferencesLoadStatus.READY) {
         PreferencesLoadingScreen(state) { onEvent(PreferencesEvent.RetryLoad) }
         return
     }
-    val showSaveBar = state.hasChanges || state.isSaving
+    val showSaveBar = onConfirmSetup != null || state.hasChanges || state.isSaving
     val feedback = remember { SnackbarHostState() }
     val notification = state.message.takeUnless { showSaveBar }
     var previousNotification by remember { mutableStateOf(notification) }
@@ -198,7 +199,8 @@ fun PreferencesScreen(state: PreferencesUiState, onEvent: (PreferencesEvent) -> 
             PreferencesOptions(state, onEvent, storageNotice, cuisineRecommendations)
         }
         LocalizedSnackbarHost(feedback, Modifier.widthIn(max = 760.dp))
-        if (showSaveBar) PreferencesSaveBar(state) { onEvent(PreferencesEvent.Save) }
+        if (showSaveBar) PreferencesSaveBar(state, confirmingSetup = onConfirmSetup != null,
+            onSave = onConfirmSetup ?: { onEvent(PreferencesEvent.Save) })
     }
 }
 
@@ -283,14 +285,14 @@ private fun PreferencesOptions(state: PreferencesUiState, onEvent: (PreferencesE
 }
 
 @Composable
-private fun PreferencesSaveBar(state: PreferencesUiState, onSave: () -> Unit) {
+private fun PreferencesSaveBar(state: PreferencesUiState, confirmingSetup: Boolean, onSave: () -> Unit) {
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
     ActionFooter {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!state.isSaving) {
+                if (!state.isSaving && (!confirmingSetup || state.saveError != null)) {
                     val message = state.saveError ?: state.message
                     Text(message?.let { appLabel(it) } ?: stringResource(R.string.preferences_unsaved_changes),
                         Modifier.testTag(if (state.saveError != null) "preferences-save-error" else "preferences-message")
@@ -301,11 +303,16 @@ private fun PreferencesSaveBar(state: PreferencesUiState, onSave: () -> Unit) {
                 Button({ focus.clearFocus(); onSave() },
                     Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("preferences-save")
                         .semantics { liveRegion = LiveRegionMode.Polite },
-                    enabled = state.canEdit && state.hasChanges,
+                    enabled = state.canEdit && (confirmingSetup || state.hasChanges),
+                    colors = primaryActionColors(),
                     shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(16.dp)) {
                     Icon(Icons.Default.Check, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(if (state.isSaving) R.string.action_saving else R.string.preferences_save),
+                    Text(stringResource(when {
+                        state.isSaving -> R.string.action_saving
+                        confirmingSetup -> R.string.preferences_confirm_setup
+                        else -> R.string.preferences_save
+                    }),
                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -353,20 +360,20 @@ private fun PreferenceTile(label: String, selected: Boolean, modifier: Modifier 
     val selection = if (singleChoice) Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         else Modifier.toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
     Surface(modifier.fillMaxWidth().clip(shape).then(selection), shape = shape,
-        color = if (selected) colors.primary else colors.background,
+        color = if (selected) colors.primaryContainer else colors.background,
         border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)) {
         Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(appLabel(catalogLabel(label)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-                color = if (selected) colors.onPrimary else colors.onSurface)
+                color = if (selected) colors.onPrimaryContainer else colors.onSurface)
             if (singleChoice) {
                 RadioButton(selected, onClick = null, modifier = Modifier.size(20.dp), enabled = enabled,
-                    colors = RadioButtonDefaults.colors(selectedColor = colors.onPrimary, unselectedColor = colors.onSurfaceVariant))
+                    colors = RadioButtonDefaults.colors(selectedColor = colors.primary, unselectedColor = colors.onSurfaceVariant))
             } else {
                 Checkbox(selected, onCheckedChange = null, modifier = Modifier.size(20.dp), enabled = enabled,
-                    colors = CheckboxDefaults.colors(checkedColor = colors.onPrimary,
-                        checkmarkColor = colors.primary, uncheckedColor = colors.onSurfaceVariant))
+                    colors = CheckboxDefaults.colors(checkedColor = colors.primary,
+                        checkmarkColor = colors.onPrimary, uncheckedColor = colors.onSurfaceVariant))
             }
         }
     }

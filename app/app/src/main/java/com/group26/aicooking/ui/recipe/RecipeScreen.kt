@@ -289,7 +289,7 @@ private fun RecipeCategoryFilter(categories: List<String>, selectedCategory: Str
                                 shape = RoundedCornerShape(14.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = colors.surface, labelColor = colors.onSurface,
-                                    selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                                    selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer),
                                 border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant))
                         }
                         if (row.size < columns) Spacer(Modifier.weight(1f))

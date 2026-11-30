@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
@@ -67,6 +68,7 @@ class CookingVoiceUiTest {
     private val calls = CopyOnWriteArrayList<Call>()
     private val inputs = CopyOnWriteArrayList<JsonObject>()
     private val spoken = CopyOnWriteArrayList<String>()
+    private val speechTags = CopyOnWriteArrayList<String>()
     private val recognitionTags = CopyOnWriteArrayList<String>()
     private val voices = CopyOnWriteArrayList<ControlledVoice>()
     private val wakeDetectors = CopyOnWriteArrayList<ControlledWakeWordDetector>()
@@ -131,6 +133,7 @@ class CookingVoiceUiTest {
         override fun speak(utterance: VoiceUtterance, onFinished: (SpeechOutcome) -> Unit) {
             val text = utterance.text
             spoken += text
+            speechTags += utterance.language.tag
             completion = onFinished
             state.value = if (failNextSpeech) {
                 failNextSpeech = false; VoiceState("Synthetic TTS playback failed. Read the text on screen.")
@@ -197,13 +200,14 @@ class CookingVoiceUiTest {
         openSampleCooking()
     }
     private fun openSampleCooking() {
+        val previousSpeechCount = spoken.size
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("recipes-screen").fetchSemanticsNodes().isNotEmpty() }
         // Voice cases use an in-memory synthetic key.
         assertEquals(0, calls.size)
         compose.scrollToNode("recipes-screen", hasTestTag("recipe-card-demo-tomato-soup")); compose.openRecipeDetails("recipe-card-demo-tomato-soup")
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("start-cooking").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("start-cooking").performClick(); compose.confirmReviewAndStart()
-        compose.waitUntil(5000) { spoken.size == 1 }
+        compose.waitUntil(5000) { spoken.size == previousSpeechCount + 1 }
     }
 
     @Test fun cookieWakeWordStartsVoiceInputAndRearmsAfterCancellation() {
@@ -230,6 +234,7 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
         compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
+        compose.runOnIdle { voice.finish() }
         fun recognizeIngredients(text: String) {
             compose.scrollToNode("ingredients-screen", hasTestTag("voice-listen"))
             compose.onNodeWithTag("voice-listen").performClick()
@@ -262,11 +267,184 @@ class CookingVoiceUiTest {
         assertEquals(listOf("zh-CN", "en-US", "zh-CN", "zh-CN", "en-US"), recognitionTags.toList())
     }
 
+    @Test fun ingredientGreetingDoesNotReplayAfterReopeningOrRestoration() {
+        val client = object : AiGatewayClient by dependencies.ai {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
+        }
+        val app = AppDependencies(client, settings, false, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
+            dependencies.createPreferencesRepository, dependencies.createFavoriteRepository)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { CookingTheme { CookingApp(app) } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("nav-whatcanicook").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.waitUntil(5000) { spoken.size == 1 }
+        val greeting = spoken.single()
+        compose.onNodeWithTag("ingredient-cookie-greeting").assertTextEquals(greeting)
+        compose.onNodeWithTag("ingredient-discovery-close").performClick()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.runOnIdle { assertEquals(1, spoken.size) }
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("ingredient-cookie-greeting").assertTextEquals(greeting)
+        compose.onNodeWithTag("ingredient-description").performTextInput("tomato")
+        compose.onNodeWithTag("ingredient-discovery-close").performClick()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.onNodeWithTag("ingredient-description").assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.runOnIdle { assertEquals(1, spoken.size); assertEquals(0, listens.get()) }
+    }
+
+    @Test fun ingredientChatUsesFullScreenAndSubmitsTextWithReview() {
+        val client = object : AiGatewayClient by dependencies.ai {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
+            override suspend fun interpretIngredients(request: AiRequest): AiReply {
+                val content = buildJsonObject {
+                    putJsonArray("ingredients") { add(buildJsonObject { put("name", "tomato"); put("displayName", "tomato") }) }
+                }
+                return AiReply(1, request.requestId, request.operation, request.promptVersion, request.context, "fixture", "stop", content)
+            }
+        }
+        val app = AppDependencies(client, settings, false, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
+            dependencies.createPreferencesRepository, dependencies.createFavoriteRepository)
+        compose.setContent { CookingTheme { CookingApp(app) } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("nav-whatcanicook").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.onNodeWithTag("ingredient-input").assertDoesNotExist()
+        compose.onNodeWithTag("edit-temporary-flavors").assertDoesNotExist()
+        compose.onNodeWithTag("open-search-templates").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.onNodeWithTag("ingredient-discovery-sheet").assertIsDisplayed()
+        compose.onNodeWithText("Cookie").assertIsDisplayed()
+        compose.onNodeWithText("Find recipes with AI").assertDoesNotExist()
+        compose.runOnIdle { voice.finish() }
+        compose.onNodeWithText("Speech finished").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-description").performTextInput("tomato")
+        compose.onNodeWithTag("extract-ingredients").assertIsEnabled().performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("approve-voice-ingredients").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("ingredient-description").assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        compose.onNodeWithTag("extract-ingredients").assertIsNotEnabled()
+        compose.onNodeWithTag("ingredient-user-message-0").assertTextEquals("tomato").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-draft-time").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-draft-cuisine").assertDoesNotExist()
+        compose.onNodeWithTag("temporary-flavor-Spicy").assertDoesNotExist()
+        compose.onNodeWithTag("open-discovery-templates").assertDoesNotExist()
+        compose.runOnIdle { voice.finish() }
+        compose.onNodeWithTag("approve-voice-ingredients").performClick()
+        capture("chat-layout")
+        compose.onNodeWithTag("ingredient-discovery-close").performClick()
+        compose.onNodeWithTag("ingredient-discovery-sheet").assertDoesNotExist()
+    }
+
+    @Test fun ingredientNoMatchShowsThePreferenceMessageWithoutFallbacks() {
+        val state = com.group26.aicooking.ui.whatcanicook.IngredientsUiState(
+            discoveryEnabled = true, ingredients = listOf("tomato"), results = emptyList(),
+            savedPreferences = com.group26.aicooking.domain.model.UserPreferences(flavors = setOf("Spicy")),
+            unverified = listOf(com.group26.aicooking.domain.model.RecipePreview("uncertain", "Unverified recipe")))
+        compose.setContent { CookingTheme {
+            com.group26.aicooking.ui.whatcanicook.WhatCanICookScreen(state, {}) {}
+        } }
+        compose.onNodeWithText("No recipes match your preferences.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Unverified recipe").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-unverified-results").assertDoesNotExist()
+        compose.onNodeWithTag("edit-temporary-flavors").assertDoesNotExist()
+    }
+
+    @Test fun ingredientVoiceUsesChineseAndDoesNotReplayReadReplies() = ingredientVoiceInLanguage(Locale.SIMPLIFIED_CHINESE)
+
+    @Test fun ingredientEmptyResultsShowNoPreferenceMatchesWithoutFallbacks() {
+        val state = com.group26.aicooking.ui.whatcanicook.IngredientsUiState(discoveryEnabled = true,
+            ingredients = listOf("tomato"), savedPreferences = com.group26.aicooking.domain.model.UserPreferences(flavors = setOf("Spicy")),
+            results = emptyList(), unverified = listOf(com.group26.aicooking.domain.model.RecipePreview("unknown", "Unverified recipe")))
+        compose.setContent { CookingTheme {
+            com.group26.aicooking.ui.whatcanicook.WhatCanICookScreen(state, {}) {}
+        } }
+        compose.onNodeWithText("No recipes match your preferences.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Unverified recipe").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-unverified-results").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-input").assertDoesNotExist()
+        compose.onNodeWithTag("edit-temporary-flavors").assertDoesNotExist()
+    }
+
+    @Test fun ingredientVoiceUsesEnglishAndDoesNotReplayReadReplies() = ingredientVoiceInLanguage(Locale.US)
+
+    private fun ingredientVoiceInLanguage(locale: Locale) {
+        val chinese = locale.language == "zh"
+        val transcript = if (chinese) "请添加番茄" else "Add tomato"
+        val languageTag = if (chinese) "zh-CN" else "en-US"
+        val displayName = if (chinese) "番茄" else "tomato"
+        val interpretations = AtomicInteger()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val client = object : AiGatewayClient by dependencies.ai {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
+            override suspend fun interpretIngredients(request: AiRequest): AiReply {
+                interpretations.incrementAndGet()
+                assertEquals(transcript, request.input.getValue("transcript").jsonPrimitive.content)
+                assertEquals(languageTag, request.input.getValue("language").jsonPrimitive.content)
+                gate.await()
+                return AiReply(1, request.requestId, request.operation, request.promptVersion, request.context, "fixture", "stop",
+                    buildJsonObject { putJsonArray("ingredients") { add(buildJsonObject {
+                        put("name", "tomato"); put("displayName", displayName)
+                    }) } })
+            }
+        }
+        val app = AppDependencies(client, settings, false, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
+            dependencies.createPreferencesRepository, dependencies.createFavoriteRepository)
+        compose.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(locale) }
+            val context = compose.activity.createConfigurationContext(configuration)
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides context,
+                LocalActivityResultRegistryOwner provides compose.activity, LocalConfiguration provides configuration) {
+                CookingTheme { CookingApp(app) }
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("nav-whatcanicook").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.waitUntil(5000) { spoken.size == 1 }
+        compose.onNodeWithTag("voice-hold").performTouchInput { down(center) }
+        compose.runOnIdle { voice.final(transcript) }
+        assertEquals(0, interpretations.get())
+        compose.onNodeWithTag("voice-hold").performTouchInput { up() }
+        compose.waitUntil(5_000) { interpretations.get() == 1 && compose.onAllNodesWithTag("ingredient-user-message-0").fetchSemanticsNodes().isNotEmpty() }
+        // Native transcript appears while the AI request is still waiting.
+        compose.onNodeWithTag("ingredient-user-message-0").assertTextEquals(transcript)
+        compose.runOnIdle { assertEquals(1, spoken.size); gate.complete(Unit) }
+        val context = compose.activity.createConfigurationContext(Configuration().apply { setLocale(locale) })
+        val reply = context.getString(R.string.cookie_ingredients_added, displayName)
+        compose.waitUntil(5_000) { spoken.size == 2 }
+        compose.onNodeWithText(reply).assertIsDisplayed()
+        assertEquals(reply, spoken.last())
+        assertEquals(languageTag, speechTags.last())
+        assertEquals(languageTag, recognitionTags.last())
+        compose.onNodeWithText("No speech match. Try again or type.").assertDoesNotExist()
+        // Closing during speech consumes the reply; returning must not restart it.
+        compose.onNodeWithTag("ingredient-discovery-close").performClick()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.runOnIdle { assertEquals(2, spoken.size) }
+        compose.onNodeWithTag("ingredient-user-message-0").assertDoesNotExist()
+        compose.onNodeWithText(reply).assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-description").assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        // A new command receives a new reply, including when its text repeats.
+        compose.onNodeWithTag("voice-hold").performTouchInput { down(center) }
+        compose.runOnIdle { voice.final(transcript) }
+        compose.onNodeWithTag("voice-hold").performTouchInput { up() }
+        compose.waitUntil(5_000) { spoken.size == 3 }
+        assertEquals(context.getString(R.string.cookie_ingredients_already_added, displayName), spoken.last())
+        compose.onNodeWithTag("ingredient-discovery-close").performClick()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.runOnIdle { assertEquals(3, spoken.size) }
+    }
+
     @Test fun finishIngredientRecordingKeepsResultAndCancelDiscardsIt() {
         setContentWithAppLocale(mutableStateOf(Locale.SIMPLIFIED_CHINESE))
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-assistant-toggle"))
         compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
+        compose.runOnIdle { voice.finish() }
         compose.scrollToNode("ingredients-screen", hasTestTag("voice-listen"))
         compose.onNodeWithTag("voice-listen").performClick()
         compose.scrollToNode("ingredients-screen", hasTestTag("voice-finish"))

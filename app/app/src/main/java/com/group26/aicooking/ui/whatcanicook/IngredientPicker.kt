@@ -2,6 +2,7 @@ package com.group26.aicooking.ui.whatcanicook
 
 import com.group26.aicooking.ui.components.catalogLabel
 import com.group26.aicooking.ui.components.appLabel
+import com.group26.aicooking.ui.components.primaryActionColors
 import androidx.compose.ui.res.stringResource
 import com.group26.aicooking.R
 import androidx.compose.foundation.BorderStroke
@@ -97,8 +98,8 @@ internal fun IngredientPicker(selected: List<String>, onToggle: (String) -> Unit
                                             leadingIcon = if (checked) { { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) } } else null,
                                             shape = RoundedCornerShape(14.dp),
                                             colors = FilterChipDefaults.filterChipColors(containerColor = colors.surface,
-                                                labelColor = colors.onSurface, selectedContainerColor = colors.primary,
-                                                selectedLabelColor = colors.onPrimary, selectedLeadingIconColor = colors.onPrimary),
+                                                labelColor = colors.onSurface, selectedContainerColor = colors.primaryContainer,
+                                                selectedLabelColor = colors.onPrimaryContainer, selectedLeadingIconColor = colors.onPrimaryContainer),
                                             border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant))
                                     }
                                     if (row.size < columns) Spacer(Modifier.weight(1f))
@@ -109,7 +110,8 @@ internal fun IngredientPicker(selected: List<String>, onToggle: (String) -> Unit
                 }
             },
             confirmButton = {
-                Button({ expanded = false }, Modifier.testTag("ingredient-picker-done")) { Text(stringResource(R.string.action_done)) }
+                Button({ expanded = false }, Modifier.testTag("ingredient-picker-done"),
+                    colors = primaryActionColors()) { Text(stringResource(R.string.action_done)) }
             },
         )
     }

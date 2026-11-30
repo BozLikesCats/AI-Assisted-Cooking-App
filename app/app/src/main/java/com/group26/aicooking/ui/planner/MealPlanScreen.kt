@@ -44,6 +44,7 @@ import com.group26.aicooking.ui.components.RecipeImage
 import com.group26.aicooking.ui.components.ScreenList
 import com.group26.aicooking.ui.components.TonalToolButton
 import com.group26.aicooking.ui.components.catalogLabel
+import com.group26.aicooking.ui.components.primaryActionColors
 import com.group26.aicooking.ui.components.recipeTitle
 import com.group26.aicooking.ui.recipe.ContentStatus
 import java.time.LocalDate
@@ -74,7 +75,8 @@ internal fun MealPlanScreen(
                     onRemove = { edit = MealPlanEdit(slot, recipe, null) })
             }
             item {
-                Button({ onGroceries(date) }, Modifier.fillMaxWidth().testTag("meal-plan-groceries")) {
+                Button({ onGroceries(date) }, Modifier.fillMaxWidth().testTag("meal-plan-groceries"),
+                    colors = primaryActionColors()) {
                     Icon(Icons.Default.ShoppingCart, null)
                     Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.planner_groceries))

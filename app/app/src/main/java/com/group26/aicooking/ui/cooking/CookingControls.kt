@@ -168,7 +168,6 @@ private fun CookingConfirmationButtons(label: String, onConfirm: () -> Unit, onD
         }
         Button(onConfirm, Modifier.weight(1f).heightIn(min = 52.dp).testTag("cooking-confirm-action"),
             shape = RoundedCornerShape(16.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary)) { Text(label) }
+            colors = primaryActionColors()) { Text(label) }
     }
 }

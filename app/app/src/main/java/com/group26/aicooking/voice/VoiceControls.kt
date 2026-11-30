@@ -28,8 +28,8 @@ internal fun appVoiceLanguage(): VoiceLanguage =
     if (chineseUi()) VoiceLanguage.MANDARIN else VoiceLanguage.ENGLISH
 
 @Composable
-fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, onTranscript: (String) -> Unit,
-    utterances: List<Pair<String, VoiceUtterance>> = emptyList(), compact: Boolean = false) {
+fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> String, onTranscript: (String) -> Unit,
+    introduction: String? = null, onIntroductionStarted: () -> Unit = {}): VoiceInputUi {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val voice = remember(dependencies, lifecycle) { dependencies.createVoice(context.applicationContext) }
@@ -42,6 +42,8 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
     val transcript by rememberUpdatedState(onTranscript)
     var round by remember { mutableLongStateOf(0) }
     var pending by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var holding by remember { mutableStateOf(false) }
+    var heldTranscript by remember { mutableStateOf<Pair<String, String>?>(null) }
     var permissionNotice by remember { mutableStateOf<String?>(null) }
     var showStatus by remember(renderedIdentity) { mutableStateOf(false) }
     fun listen(identity: Pair<Long, String>) {
@@ -49,7 +51,9 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
         val language = currentLanguage
         voice.listen(language) { text ->
             if (language == currentLanguage && identity.first == round && identity.second == currentIdentity() &&
-                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) transcript(text)
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                if (holding) heldTranscript = identity.second to text else transcript(text)
+            }
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -58,48 +62,79 @@ fun VoiceControls(dependencies: AppDependencies, inputIdentity: () -> String, on
             if (granted) listen(identity) else permissionNotice = "Microphone denied. Use text input; enable it in Android app settings if needed."
         }
     }
-    DisposableEffect(renderedIdentity, voiceLanguage) { round++; pending = null; voice.stop(); onDispose {} }
-    PageOperations({}, { round++; pending = null; showStatus = false; voice.stop() })
+    DisposableEffect(renderedIdentity, voiceLanguage) { round++; pending = null; holding = false; heldTranscript = null; voice.stop(); onDispose {} }
+    PageOperations({}, { round++; pending = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() })
     DisposableEffect(voice) { onDispose { round++; pending = null; voice.close() } }
-    val active = state.listening || state.speaking || pending != null
-    val stop = { round++; pending = null; showStatus = false; voice.stop() }
+    LaunchedEffect(voice, introduction) {
+        if (!introduction.isNullOrBlank() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            // Consume the opening before the asynchronous TTS callback, including during recreation.
+            onIntroductionStarted()
+            round++; pending = null; permissionNotice = null; showStatus = true
+            voice.speak(VoiceUtterance(introduction, voiceLanguage))
+        }
+    }
+    val active = holding || state.listening || state.speaking || pending != null
+    val stop = { round++; pending = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() }
     val start = {
         permissionNotice = null; showStatus = true; round++
         val identity = round to currentIdentity()
         if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(identity)
         else { pending = identity; permission.launch(Manifest.permission.RECORD_AUDIO) }
     }
+    return VoiceInputUi(state, permissionNotice, showStatus, active, start, stop, voice::finishListening,
+        holding = holding,
+        eventId = round,
+        startHeld = { stop(); holding = true; start() },
+        releaseHeld = {
+            if (holding) {
+                holding = false
+                val result = heldTranscript
+                heldTranscript = null
+                if (pending != null) stop()
+                else if (result != null && result.first == currentIdentity() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) transcript(result.second)
+                else if (voice.state.value.listening) voice.finishListening()
+            }
+        },
+        read = { utterance ->
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                round++; pending = null; permissionNotice = null; showStatus = true; voice.speak(utterance)
+            }
+        })
+}
+
+/** The route owns audio so scrolling input controls out of view cannot interrupt a greeting. */
+class VoiceInputUi(val state: VoiceState, val permissionNotice: String?, val showStatus: Boolean, val active: Boolean,
+    val start: () -> Unit, val stop: () -> Unit, val finishListening: () -> Unit, val holding: Boolean,
+    val startHeld: () -> Unit, val releaseHeld: () -> Unit, val read: (VoiceUtterance) -> Unit, val eventId: Long)
+
+@Composable
+fun VoiceControls(ui: VoiceInputUi, utterances: List<Pair<String, VoiceUtterance>> = emptyList(), compact: Boolean = false) {
+    val state = ui.state
     val voiceButtonLabel = when {
         compact && state.listening -> R.string.voice_cancel_recording
-        compact && active -> R.string.voice_stop
+        compact && ui.active -> R.string.voice_stop
         else -> R.string.voice_use
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (compact && state.listening && !state.processing) {
-            SecondaryAction(stringResource(R.string.voice_finish_recording), voice::finishListening, Modifier.testTag("voice-finish"))
+            SecondaryAction(stringResource(R.string.voice_finish_recording), ui.finishListening, Modifier.testTag("voice-finish"))
         }
         if (compact && utterances.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(if (active) stop else start, Modifier.testTag(if (active) "voice-stop" else "voice-listen"),
+                OutlinedButton(if (ui.active) ui.stop else ui.start, Modifier.testTag(if (ui.active) "voice-stop" else "voice-listen"),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
                     Text(stringResource(voiceButtonLabel))
                 }
-                VoiceReadMenu(utterances, true) { utterance ->
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        round++; pending = null; permissionNotice = null; showStatus = true; voice.speak(utterance)
-                    }
-                }
+                VoiceReadMenu(utterances, true, ui.read)
             }
         } else {
             SecondaryAction(stringResource(voiceButtonLabel), {
-                if (compact && active) stop() else start()
-            }, Modifier.testTag(if (compact && active) "voice-stop" else "voice-listen"))
-            utterances.forEach { (label, utterance) -> SecondaryAction(label, {
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { round++; pending = null; voice.speak(utterance) }
-            }, enabled = utterance.text.isNotBlank()) }
-            if (!compact) SecondaryAction(stringResource(R.string.voice_stop), stop, Modifier.testTag("voice-stop"))
+                if (compact && ui.active) ui.stop() else ui.start()
+            }, Modifier.testTag(if (compact && ui.active) "voice-stop" else "voice-listen"))
+            utterances.forEach { (label, utterance) -> SecondaryAction(label, { ui.read(utterance) }, enabled = utterance.text.isNotBlank()) }
+            if (!compact) SecondaryAction(stringResource(R.string.voice_stop), ui.stop, Modifier.testTag("voice-stop"))
         }
-        if (!compact || permissionNotice != null || showStatus) Text(appLabel(permissionNotice ?: state.status),
+        if (!compact || ui.permissionNotice != null || ui.showStatus) Text(appLabel(ui.permissionNotice ?: state.status),
             Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
