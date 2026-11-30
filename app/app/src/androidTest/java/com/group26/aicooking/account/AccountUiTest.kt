@@ -166,6 +166,7 @@ class AccountUiTest {
         compose.onNodeWithTag("auth-password").performTextInput("a valid fixture password")
         compose.onNodeWithTag("auth-submit").performScrollTo().performClick()
         compose.waitUntil(10_000) { runtime.state.value.session != null && !runtime.state.value.busy }
+        compose.waitUntilAtLeastOneExists(hasTestTag("nav-settings"), 10_000)
         compose.onNodeWithTag("nav-settings").performClick()
 
         fun awaitVerification(outcome: Int) {

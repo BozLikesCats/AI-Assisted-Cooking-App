@@ -10,6 +10,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,10 +59,13 @@ fun SettingsScreen(dependencies: AppDependencies? = null, onRegisterSource: ((Re
         ScreenList("settings-screen") {
             item { LanguageSelector() }
             if (loadAiStatus != null) item { AccountAiStatusCard(loadAiStatus) }
-            item { PrimaryAction(stringResource(com.group26.aicooking.R.string.account_title), onAccount,
-                Modifier.testTag("settings-account")) }
+            item { TonalToolButton(stringResource(R.string.account_title), onAccount,
+                { Icon(Icons.Default.Person, null, Modifier.size(20.dp)) },
+                Modifier.fillMaxWidth().testTag("settings-account")) }
             if (debuggable) item {
-                SecondaryAction(stringResource(R.string.settings_developer_tools), { developerTools = true }, Modifier.testTag("settings-more"))
+                TonalToolButton(stringResource(R.string.settings_developer_tools), { developerTools = true },
+                    { Icon(Icons.Default.Settings, null, Modifier.size(20.dp)) },
+                    Modifier.fillMaxWidth().testTag("settings-more"))
             }
         }
         return
@@ -218,8 +224,9 @@ private fun AccountAiStatusCard(loadAiStatus: suspend () -> AccountAiStatus) {
                     }
                 }
             }
-            SecondaryAction(stringResource(R.string.settings_account_ai_refresh), { refresh++ },
-                Modifier.testTag("account-ai-status-refresh"), enabled = result != null)
+            TonalToolButton(stringResource(R.string.settings_account_ai_refresh), { refresh++ },
+                { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp)) },
+                Modifier.fillMaxWidth().testTag("account-ai-status-refresh"), enabled = result != null)
         }
     }
 }
