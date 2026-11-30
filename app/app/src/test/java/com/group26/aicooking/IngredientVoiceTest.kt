@@ -84,6 +84,34 @@ class IngredientVoiceTest {
         assertTrue(vm.state.value.ingredients.isEmpty())
     }
 
+    @Test fun consecutiveMessagesKeepEachTranscriptAndAiReplyInOrder() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val client = object : AiGatewayClient by FixedAiGatewayClient() {
+            override suspend fun interpretIngredients(request: AiRequest): AiReply {
+                val text = request.input.getValue("transcript").jsonPrimitive.content
+                if (text == "Add eggs") gate.await()
+                return if (text == "Add tomato") reply(request, "tomato" to "tomato")
+                    else reply(request, "egg" to "eggs")
+            }
+        }
+        val vm = IngredientsViewModel(client, DemoRecipeDataSource())
+        vm.onEvent(IngredientsEvent.VoiceTranscript("Add tomato"))
+        withTimeout(1000) { vm.state.first { it.voiceTurn?.approved == true } }
+        val firstTurn = vm.state.value.voiceTurn!!
+        vm.onEvent(IngredientsEvent.VoiceTranscript("Add eggs"))
+        assertEquals(listOf("Add tomato", "Add eggs"), vm.state.value.voiceTurns.map { it.text })
+        assertEquals(firstTurn, vm.state.value.voiceTurns.first())
+        assertTrue(vm.state.value.voiceTurn!!.processing)
+        gate.complete(Unit)
+        withTimeout(1000) { vm.state.first { it.voiceTurn?.approved == true } }
+        assertEquals(firstTurn, vm.state.value.voiceTurns.first())
+        assertEquals(listOf(listOf("tomato"), listOf("eggs")), vm.state.value.voiceTurns.map { it.displayNames })
+        assertTrue(vm.state.value.voiceTurns.all { it.approved && !it.processing })
+        assertEquals(listOf("tomato", "egg"), vm.state.value.ingredients)
+        vm.startIngredientSession()
+        assertTrue(vm.state.value.voiceTurns.isEmpty())
+    }
+
     @Test fun wrongLanguageIsRejectedAndLanguageChangeDiscardsOldAiReply() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         var calls = 0

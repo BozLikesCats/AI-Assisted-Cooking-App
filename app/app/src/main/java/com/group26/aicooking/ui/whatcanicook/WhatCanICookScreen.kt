@@ -71,23 +71,12 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
     val focus = LocalFocusManager.current
     var showAssistant by rememberSaveable { mutableStateOf(false) }
     var chatDraft by rememberSaveable { mutableStateOf(state.description) }
-    var submittedDescriptions by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var spokenReplyIds by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    var handledVoiceTurn by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(state.voiceTurn?.id) {
-        state.voiceTurn?.takeIf { it.id != handledVoiceTurn }?.let {
-            submittedDescriptions = (submittedDescriptions + it.text).takeLast(20)
-            handledVoiceTurn = it.id
-            chatDraft = ""
-        }
-    }
     LaunchedEffect(state.inputRevision) { chatDraft = state.description }
     fun openAssistant() {
         if (showAssistant) return
         chatDraft = ""
-        submittedDescriptions = emptyList()
         spokenReplyIds = emptyList()
-        handledVoiceTurn = null
         onOpenAssistant()
         showAssistant = true
     }
@@ -217,7 +206,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
             )
             if (showAssistant) {
                 IngredientChat(
-                    greeting = greeting, messages = submittedDescriptions, draft = chatDraft,
+                    greeting = greeting, draft = chatDraft,
                     onDraft = { chatDraft = it; onEvent(IngredientsEvent.Description(it)) },
                     onReview = {
                         if (chatDraft.isNotBlank() && !aiTask.running) {
@@ -227,7 +216,7 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                         }
                     }, aiTask = aiTask, onCancelAi = onCancelAi, onRetryAi = onRetryAi,
                     voice = voiceInput, listState = discoveryList,
-                    voiceTurn = state.voiceTurn, onApproveVoice = { onEvent(IngredientsEvent.ApproveVoiceIngredients) },
+                    voiceTurns = state.voiceTurns, onApproveVoice = { onEvent(IngredientsEvent.ApproveVoiceIngredients) },
                     spokenReplyIds = spokenReplyIds, onReplySpoken = { spokenReplyIds = spokenReplyIds + it },
                     inputRevision = state.inputRevision,
                     inputNotice = (state.message as? IngredientMessage.Resource)?.id?.takeIf {

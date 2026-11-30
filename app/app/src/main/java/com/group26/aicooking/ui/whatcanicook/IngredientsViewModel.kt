@@ -39,7 +39,7 @@ data class IngredientsUiState(
     val results: List<MissingIngredientMatch>? = null,
     val message: IngredientMessage? = null,
     val description: String = "",
-    val voiceTurn: IngredientVoiceTurn? = null,
+    val voiceTurns: List<IngredientVoiceTurn> = emptyList(),
     val inputRevision: Long = 0,
     val candidates: IngredientCandidateDraft? = null,
     val discoveryEnabled: Boolean = false,
@@ -62,6 +62,7 @@ data class IngredientsUiState(
     val searchOrigin: IngredientSearchOrigin = IngredientSearchOrigin.MANUAL,
     val recommendationSignals: RecommendationSignals = RecommendationSignals(),
 ) {
+    val voiceTurn get() = voiceTurns.lastOrNull()
     val candidateLimit get() = if (!discoveryEnabled && catalogDescription == null) 60 else Int.MAX_VALUE
     val pendingCount get() = (minOf(totalCandidateCount, candidateLimit) - evaluatedCount).coerceAtLeast(0)
     val effectiveSearchConditions get() = if (discoveryEnabled) IngredientSearchConditions() else searchConditions
@@ -362,7 +363,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         if (voiceLanguage == language) return
         voiceLanguage = language
         task.invalidate()
-        mutableState.update { it.copy(voiceTurn = null, description = "", candidates = null, message = null, inputRevision = it.inputRevision + 1) }
+        mutableState.update { it.copy(voiceTurns = emptyList(), description = "", candidates = null, message = null, inputRevision = it.inputRevision + 1) }
     }
     fun enterPage() = task.enterPage()
     val attempts = task.attempts
@@ -371,7 +372,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     fun startIngredientSession() {
         val before = searchKey()
         task.invalidate()
-        mutableState.update { it.copy(input = "", description = "", voiceTurn = null, candidates = null,
+        mutableState.update { it.copy(input = "", description = "", voiceTurns = emptyList(), candidates = null,
             message = null, inputRevision = it.inputRevision + 1, searchConditions = IngredientSearchConditions()) }
         if (before != searchKey()) invalidateResults()
     }
@@ -580,11 +581,14 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                 put("language", language)
                 putJsonArray("previousIngredients") { previous.forEach { add(it) } }
             })
-        mutableState.update { it.copy(voiceTurn = IngredientVoiceTurn(request.requestId, text, emptyList(), language, processing = true)) }
+        mutableState.update { it.copy(voiceTurns = it.voiceTurns +
+            IngredientVoiceTurn(request.requestId, text, emptyList(), language, processing = true)) }
         task.start(request, { state.value.inputRevision == revision && voiceLanguage == language }) { reply ->
             val result = AiResponseParser.voiceIngredients(reply, language)
-            mutableState.update { it.copy(voiceTurn = IngredientVoiceTurn(request.requestId, text,
-                result.ingredients.map { item -> item.name }, language, result.ingredients.map { item -> item.displayName })) }
+            mutableState.update { it.copy(voiceTurns = it.voiceTurns.map { turn ->
+                if (turn.id != request.requestId) turn else IngredientVoiceTurn(request.requestId, text,
+                    result.ingredients.map { item -> item.name }, language, result.ingredients.map { item -> item.displayName })
+            }) }
             if (matchesIngredientAddCommand(text, result.ingredients.map { it.displayName }, language)) approveVoiceIngredients()
         }
     }
@@ -602,7 +606,9 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             additions.forEach(::add)
             invalidateResults()
         }
-        mutableState.update { it.copy(voiceTurn = turn.copy(approved = true, added = additions)) }
+        mutableState.update { it.copy(voiceTurns = it.voiceTurns.map { previous ->
+            if (previous.id == turn.id) turn.copy(approved = true, added = additions) else previous
+        }) }
     }
 
     private fun editConditions(id: String, change: (IngredientCandidateDraft) -> IngredientCandidateDraft) {

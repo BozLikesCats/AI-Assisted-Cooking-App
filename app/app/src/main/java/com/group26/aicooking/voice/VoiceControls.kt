@@ -32,6 +32,7 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
     introduction: String? = null, onIntroductionStarted: () -> Unit = {}): VoiceInputUi {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     val voice = remember(dependencies, lifecycle) { dependencies.createVoice(context.applicationContext) }
     val voiceLanguage = appVoiceLanguage()
     val currentLanguage by rememberUpdatedState(voiceLanguage)
@@ -42,6 +43,7 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
     val transcript by rememberUpdatedState(onTranscript)
     var round by remember { mutableLongStateOf(0) }
     var pending by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var grantedStart by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var holding by remember { mutableStateOf(false) }
     var heldTranscript by remember { mutableStateOf<Pair<String, String>?>(null) }
     var permissionNotice by remember { mutableStateOf<String?>(null) }
@@ -52,6 +54,8 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
         voice.listen(language) { text ->
             if (language == currentLanguage && identity.first == round && identity.second == currentIdentity() &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                // A recognition service may deliver the final result more than once.
+                round++
                 if (holding) heldTranscript = identity.second to text else transcript(text)
             }
         }
@@ -59,11 +63,18 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val identity = pending; pending = null
         if (identity != null && identity.first == round && identity.second == currentIdentity()) {
-            if (granted) listen(identity) else permissionNotice = "Microphone denied. Use text input; enable it in Android app settings if needed."
+            if (granted) grantedStart = identity else permissionNotice = "Microphone denied. Use text input; enable it in Android app settings if needed."
         }
     }
-    DisposableEffect(renderedIdentity, voiceLanguage) { round++; pending = null; holding = false; heldTranscript = null; voice.stop(); onDispose {} }
-    PageOperations({}, { round++; pending = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() })
+    // Permission results can arrive before the Activity resumes from the system dialog.
+    LaunchedEffect(grantedStart, lifecycleState) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) grantedStart?.let {
+            grantedStart = null
+            listen(it)
+        }
+    }
+    DisposableEffect(renderedIdentity, voiceLanguage) { round++; pending = null; grantedStart = null; holding = false; heldTranscript = null; voice.stop(); onDispose {} }
+    PageOperations({}, { round++; pending = null; grantedStart = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() })
     DisposableEffect(voice) { onDispose { round++; pending = null; voice.close() } }
     LaunchedEffect(voice, introduction) {
         if (!introduction.isNullOrBlank() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -73,8 +84,8 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
             voice.speak(VoiceUtterance(introduction, voiceLanguage))
         }
     }
-    val active = holding || state.listening || state.speaking || pending != null
-    val stop = { round++; pending = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() }
+    val active = holding || state.listening || state.speaking || pending != null || grantedStart != null
+    val stop = { round++; pending = null; grantedStart = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() }
     val start = {
         permissionNotice = null; showStatus = true; round++
         val identity = round to currentIdentity()

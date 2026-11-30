@@ -1,7 +1,7 @@
 <resources>
     <string name="cookie_chat_name" translatable="false">Cookie</string>
     <string name="cookie_chat_input">Tell Cookie what ingredients you have…</string>
-    <string name="cookie_chat_review">Review</string>
+    <string name="cookie_chat_review">Send</string>
     <string name="cookie_preferences_applied">Recipes will follow your saved preferences.</string>
     <string name="cookie_no_preference_recipes">No recipes match your preferences.</string>
     <string name="cookie_add_more_ingredients">You can ask Cookie to add more ingredients.</string>
@@ -10,6 +10,8 @@
     <string name="cookie_speech_not_recognized">I couldn\'t recognize that speech. You can type your ingredients below.</string>
     <string name="cookie_request_failed">I couldn\'t process those ingredients. Your message is kept below.</string>
     <string name="cookie_hold_to_talk">Hold to talk</string>
+    <string name="cookie_tap_to_talk">Tap to speak</string>
+    <string name="cookie_finish_and_send">Finish and send</string>
     <string name="cookie_release_to_send">Release to send</string>
     <string name="cookie_ingredients_added">Added %1$s to your ingredients.</string>
     <string name="cookie_ingredients_already_added">%1$s is already on your ingredient list.</string>
