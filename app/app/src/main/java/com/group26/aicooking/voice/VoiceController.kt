@@ -3,6 +3,7 @@ package com.group26.aicooking.voice
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.*
@@ -11,6 +12,7 @@ import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
+import com.group26.aicooking.domain.usecase.matchesIngredientLanguage
 
 data class VoiceState(
     val status: String = "Voice idle",
@@ -31,6 +33,16 @@ enum class VoiceLanguage(val tag: String, internal val listeningStatus: String, 
     MANDARIN("zh-CN", "Listening in Mandarin Chinese…", "Mandarin Chinese recognition is unavailable. Check language data or type instead."),
 }
 
+internal fun VoiceLanguage.recognitionText(results: List<String>?): String? = results?.asSequence()
+    ?.map(String::trim)?.firstOrNull { text ->
+        text.isNotBlank() && (matchesIngredientLanguage(text, tag) ||
+            text.any(Char::isDigit) && text.none(Char::isLetter))
+    }
+
+internal val VoiceLanguage.requiredLanguageStatus: String get() =
+    if (this == VoiceLanguage.MANDARIN) "Please use Chinese in the Chinese app."
+    else "Please use English in the English app."
+
 data class VoiceUtterance(val text: String, val language: VoiceLanguage)
 
 internal fun VoiceLanguage.utterance(original: String, chinese: String?): VoiceUtterance = when {
@@ -43,6 +55,7 @@ internal fun VoiceLanguage.utterance(original: String, chinese: String?): VoiceU
 internal fun recognitionIntent(language: VoiceLanguage) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.tag)
+    if (Build.VERSION.SDK_INT >= 34) putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, false)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
 }
 
@@ -109,9 +122,14 @@ class AndroidVoiceController(context: Context) : VoiceController {
                 }
                 override fun onResults(results: Bundle?) {
                     if (!valid(token)) return
-                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    completeRecognition(if (text.isNullOrBlank()) "No speech match. Try again or type." else "Speech recognized")
-                    if (!text.isNullOrBlank()) onText(text)
+                    val alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val text = language.recognitionText(alternatives)
+                    completeRecognition(when {
+                        text != null -> "Speech recognized"
+                        alternatives.orEmpty().any { it.any(Char::isLetter) } -> language.requiredLanguageStatus
+                        else -> "No speech match. Try again or type."
+                    })
+                    if (text != null) onText(text)
                 }
             })
             state.value = VoiceState("Starting speech recognition…", listening = true)
@@ -258,7 +276,7 @@ class FixedVoiceController : VoiceController {
     override val state = MutableStateFlow(VoiceState("Voice test double · no audio"))
     override fun listen(language: VoiceLanguage, onText: (String) -> Unit) {
         state.value = VoiceState("Fixed transcript · no recording")
-        onText("tomato and garlic")
+        onText(if (language == VoiceLanguage.MANDARIN) "番茄和大蒜" else "tomato and garlic")
     }
     override fun finishListening() = Unit
     override fun speak(utterance: VoiceUtterance, onFinished: (SpeechOutcome) -> Unit) {

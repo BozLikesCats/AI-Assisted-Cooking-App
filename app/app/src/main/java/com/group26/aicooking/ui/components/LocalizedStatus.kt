@@ -263,6 +263,8 @@ private val statusResources = mapOf(
     SPEECH_LANGUAGE_UNAVAILABLE to R.string.voice_speech_language_unavailable,
     SPEECH_PLAYBACK_FAILED to R.string.voice_playback_failed,
     "Speech recognized" to R.string.voice_recognized,
+    "Please use Chinese in the Chinese app." to R.string.cookie_chinese_only,
+    "Please use English in the English app." to R.string.cookie_english_only,
     "Speech service could not start. Use text input." to R.string.voice_service_could_not_start,
     "Spicy" to R.string.status_spicy,
     "Start timer" to R.string.cooking_start_timer,

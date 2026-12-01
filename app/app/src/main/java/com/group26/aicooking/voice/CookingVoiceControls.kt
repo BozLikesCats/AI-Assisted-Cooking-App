@@ -228,7 +228,10 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
         if (current.processing) {
             cooking.onVoiceProcessing(round)
         } else if (!current.listening) {
-            cooking.stopVoice()
+            if (current.error) {
+                cooking.voiceFailed(current.status)
+                showQuestion()
+            } else cooking.stopVoice()
             syncStop()
             notice = current.status
         }

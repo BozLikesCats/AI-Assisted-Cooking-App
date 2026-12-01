@@ -112,7 +112,7 @@ class IngredientsRecommendationStateTest {
         vm.onRecommendationSignals(favorite.copy(lessRecommendedIds = setOf("pantry-1")))
         assertEquals(listOf("pantry-2", "pantry-1"), vm.state.value.results!!.map { it.recipe.id })
         vm.onEvent(IngredientsEvent.Shuffle)
-        assertEquals(listOf("pantry-2", "pantry-1"), vm.state.value.results!!.map { it.recipe.id })
+        assertEquals(listOf("pantry-1", "pantry-2"), vm.state.value.results!!.map { it.recipe.id })
         vm.onRecommendationSignals(favorite)
         assertEquals("pantry-1", vm.state.value.results!!.first().recipe.id)
         assertEquals(calls, source.calls)
@@ -287,7 +287,7 @@ class IngredientsRecommendationStateTest {
         assertEquals(2, vm.state.value.results!!.size)
     }
 
-    @Test fun accountSignalsReorderCheckedResultsAndShuffleOnlyEqualCandidates() = runTest(dispatcher) {
+    @Test fun accountSignalsRankResultsAndExplicitShufflePreservesTheFilteredCandidates() = runTest(dispatcher) {
         val source = Source(5).apply { catalog = catalog.map { recipe -> when (recipe.id) {
             "pantry-2", "pantry-3" -> recipe.copy(ingredients = recipe.ingredients + Ingredient("Oil"))
             "pantry-5" -> recipe.copy(minutes = 45)
@@ -303,10 +303,39 @@ class IngredientsRecommendationStateTest {
         val calls = source.calls.toList()
         val signals = RecommendationSignals(setOf("pantry-4", "pantry-5"), recent)
         vm.onRecommendationSignals(signals)
+        val ranked = vm.state.value.results!!
         vm.onEvent(IngredientsEvent.Shuffle)
-        assertEquals(listOf("pantry-4", "pantry-2"), vm.state.value.results!!.take(2).map { it.recipe.id })
+        assertNotEquals(ranked, vm.state.value.results)
+        assertEquals(ranked.toSet(), vm.state.value.results!!.toSet())
         assertEquals(signals, vm.state.value.recommendationSignals)
         assertEquals(calls, source.calls)
+    }
+
+    @Test fun aiOriginShuffleChangesUnequalMatchesWithoutRepeatingTheSearch() = runTest(dispatcher) {
+        val source = Source(3).apply { catalog = catalog.mapIndexed { index, recipe ->
+            recipe.copy(ingredients = recipe.ingredients + List(index) { Ingredient("Extra $it") })
+        } }
+        val ai = object : AiGatewayClient by FixedAiGatewayClient() {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION
+        }
+        val vm = IngredientsViewModel(ai, source)
+        vm.onEvent(IngredientsEvent.AddSuggestion("tomato"))
+        vm.onEvent(IngredientsEvent.EditConditionsFor(IngredientSearchOrigin.DISCOVERY))
+        vm.confirmDraft(); advanceUntilIdle()
+        val original = vm.state.value
+        assertTrue(original.discoveryEnabled)
+        assertEquals(IngredientSearchOrigin.DISCOVERY, original.searchOrigin)
+        assertEquals(3, original.results!!.size)
+        val calls = source.calls.toList()
+        repeat(3) {
+            val before = vm.state.value
+            vm.onEvent(IngredientsEvent.Shuffle)
+            val after = vm.state.value
+            assertNotEquals(before.results, after.results)
+            assertEquals(original.results.toSet(), after.results!!.toSet())
+            assertEquals(original.copy(results = after.results), after)
+            assertEquals(calls, source.calls)
+        }
     }
 
     @Test fun shuffleKeepsMatchesCountsConditionsAndCachedDetailsWithoutSourceRequests() = runTest(dispatcher) {

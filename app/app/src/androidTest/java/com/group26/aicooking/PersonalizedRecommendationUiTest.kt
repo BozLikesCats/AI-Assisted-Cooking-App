@@ -31,10 +31,10 @@ import org.junit.Test
 class PersonalizedRecommendationUiTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun checkedReasonsAreShownInEnglish() = showReasons("en", "Saved recipe", "Recently viewed", "Matches")
-    @Test fun checkedReasonsAreShownInChinese() = showReasons("zh-CN", "已收藏", "最近浏览过", "命中食材")
+    @Test fun searchResultsHideReasonsInEnglish() = hideReasons("en")
+    @Test fun searchResultsHideReasonsInChinese() = hideReasons("zh-CN")
 
-    private fun showReasons(language: String, saved: String, viewed: String, matched: String) {
+    private fun hideReasons(language: String) {
         val preview = RecipePreview("reason-recipe", "Tomato soup")
         val match = MissingIngredientMatch(preview, listOf("Salt"), 1, 2, listOf("Tomato"))
         val state = IngredientsUiState(ingredients = listOf("Tomato"), results = listOf(match),
@@ -46,10 +46,9 @@ class PersonalizedRecommendationUiTest {
                 CookingTheme { WhatCanICookScreen(state, {}) {} }
             }
         }
-        compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag("recommendation-reasons-${preview.id}"))
-        compose.onNodeWithTag("recommendation-reasons-${preview.id}")
-            .performScrollTo().assertIsDisplayed()
-            .assertTextContains(saved, substring = true).assertTextContains(viewed, substring = true).assertTextContains(matched, substring = true)
+        compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag("recipe-card-${preview.id}"))
+        compose.onNodeWithTag("recipe-card-${preview.id}").assertIsDisplayed()
+        compose.onNodeWithTag("recommendation-reasons-${preview.id}").assertDoesNotExist()
         val bitmap = compose.onNodeWithTag("ingredients-screen").captureToImage().asAndroidBitmap()
         val output = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,
             "screenshots/personalized-reasons-$language.png").apply { parentFile!!.mkdirs() }
@@ -57,7 +56,7 @@ class PersonalizedRecommendationUiTest {
     }
 
     @OptIn(ExperimentalTestApi::class)
-    @Test fun manualConditionsShowPriorityReasonAndSupportTemplateAndFeedbackActions() {
+    @Test fun manualConditionsSupportTemplateAndFeedbackActions() {
         val vm = IngredientsViewModel(FixedAiGatewayClient(), DemoRecipeDataSource())
         val store = InMemorySearchPersonalizationRepository()
         val language = InstrumentationRegistry.getArguments().getString("actionLanguage") ?: "en"
@@ -110,9 +109,8 @@ class PersonalizedRecommendationUiTest {
         compose.waitUntil(10_000) { vm.state.value.results != null }
         compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-results-summary"))
         val recipeId = "demo-tomato-soup"
-        val reason = "recommendation-reasons-$recipeId"
-        compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag(reason))
-        compose.onNodeWithTag(reason).assertIsDisplayed()
+        compose.onNodeWithTag("ingredients-screen").performScrollToNode(hasTestTag("recipe-card-$recipeId"))
+        compose.onNodeWithTag("recommendation-reasons-$recipeId").assertDoesNotExist()
         assertEquals(setOf("tomato"), vm.state.value.searchConditions.priorityIngredients)
         click("recipe-feedback-$recipeId")
         assertEquals(setOf(recipeId), vm.state.value.recommendationSignals.lessRecommendedIds)

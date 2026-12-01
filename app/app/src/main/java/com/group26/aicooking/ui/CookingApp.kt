@@ -455,6 +455,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     introduction = greeting.takeIf { introductionPending }, onIntroductionStarted = { introductionPending = false })
                 AppPage("whatcanicook", back, ::navigate) {
                 WhatCanICookScreen(ingredientState, ingredients::onEvent,
+                    recipeDetail = { ingredients.assessedDetail(it)?.recipe },
                     aiTask = ingredientAi, onCancelAi = ingredients::cancelAi, onRetryAi = ingredients::retryAi,
                     onDismissDiscovery = { introductionPending = false; ingredientVoice.stop(); ingredients.dismissDiscovery() },
                     canSaveFlavors = preferenceState.canEdit,

@@ -253,8 +253,12 @@ class DirectCookingIntegrationTest {
             assertEquals(vm.state.value.step!!.instruction, vm.voiceState.value.speech!!.text)
             vm.submitVoiceTranscript(checkNotNull(vm.beginVoiceInput()), "next step")
             assertEquals(1, vm.state.value.stepIndex)
-            assertNull(vm.state.value.pending)
+            assertEquals(listOf("repeat this step", "next step"), vm.state.value.messages.filter { it.fromUser }.map { it.text })
             assertEquals(vm.state.value.step!!.instruction, vm.voiceState.value.speech!!.text)
+            vm.voiceFailed("No speech match. Try again or type.")
+            vm.beginVoiceInput(); vm.stopVoice()
+            assertEquals("No speech match. Try again or type.", vm.state.value.messages.last().text)
+            assertNull(vm.state.value.pending)
             assertTrue(vm.attempts.value.isEmpty()); assertTrue(calls.isEmpty())
         }
     }

@@ -65,7 +65,7 @@ class CookingSessionMemoryTest {
         val vm = cooking(client)
         ask(vm, "I only have a small pot"); runCurrent()
         vm.onEvent(CookingEvent.Next); vm.onEvent(CookingEvent.Confirm)
-        assertTrue(vm.state.value.messages.isEmpty())
+        assertEquals(listOf("I only have a small pot", "Check the current step."), vm.state.value.messages.map { it.text })
         ask(vm, "Can I cook it all at once?"); runCurrent()
         val second = client.requests[1].input
         assertEquals(2, second.getValue("currentStepNumber").jsonPrimitive.int)

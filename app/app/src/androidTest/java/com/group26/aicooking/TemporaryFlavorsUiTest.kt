@@ -96,10 +96,9 @@ class TemporaryFlavorsUiTest {
             scroll("temporary-flavor-Spicy")
             compose.onNodeWithTag("temporary-flavor-Spicy").assertIsNotSelected().performClick()
             confirm()
-            scroll("recommendation-reasons-flavor-Spicy")
-            compose.onNodeWithTag("recommendation-reasons-flavor-Spicy").assertTextContains(
-                if (chinese) "符合本次口味" else "Matches tastes for this search", substring = true)
-            compose.onNodeWithTag("recommendation-reasons-flavor-Spicy").performScrollTo().assertIsDisplayed()
+            scroll("recipe-card-flavor-Spicy")
+            compose.onNodeWithTag("recipe-card-flavor-Spicy").assertIsDisplayed()
+            compose.onNodeWithTag("recommendation-reasons-flavor-Spicy").assertDoesNotExist()
             snapshot(language, "results")
             assertEquals(setOf("Sweet"), runBlocking { preferences.get().flavors })
 

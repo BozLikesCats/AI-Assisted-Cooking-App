@@ -57,7 +57,8 @@ import com.group26.aicooking.ui.components.*
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(),
-    trailingAction: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    trailingAction: (@Composable () -> Unit)? = null, bottomContent: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit) {
     var preview by rememberSaveable(recipe.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
@@ -93,6 +94,7 @@ fun CollectionRecipeCard(recipe: Recipe, issues: List<PreferenceIssue> = emptyLi
             }
             if (issues.isNotEmpty()) Text(stringResource(R.string.browse_missing_information, issues.map { it.description() }.joinToString("; ")),
                 Modifier.testTag("recipe-issues-${recipe.id}"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            bottomContent?.invoke()
         }
     }
     if (preview) RecipePreviewSheet(recipe, issues, selectedFlavors,

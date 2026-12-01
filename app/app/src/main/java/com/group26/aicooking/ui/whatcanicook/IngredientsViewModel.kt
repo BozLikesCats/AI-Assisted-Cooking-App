@@ -220,13 +220,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         mutableState.update { current ->
             if (current.loading || current.results == null || (current.results.size < 2 && current.unverified.size < 2)) current
             else {
-                val priorities = current.searchConditions.priorityIngredients
-                val results = shuffledEquivalents(current.results, ingredientMatchPriority(current.rankingFlavors, current.recommendationSignals, priorities))
-                val unverified = shuffledEquivalents(current.unverified, unverifiedIngredientPriority(
-                    current.unverifiedIngredientMatches, current.rankingFlavors, current.recommendationSignals, priorities))
-                current.copy(results = results, unverified = unverified,
-                    message = if (results == current.results && unverified == current.unverified)
-                        IngredientMessage.Resource(R.string.recommendation_no_equal_candidates) else null)
+                current.copy(results = shuffledRecipes(current.results), unverified = shuffledRecipes(current.unverified), message = null)
             }
         }
     }
@@ -235,16 +229,6 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         if (recipes.size < 2) return recipes
         val shuffled = recipes.shuffled()
         return if (shuffled == recipes) recipes.drop(1) + recipes.first() else shuffled
-    }
-
-    private fun <T> shuffledEquivalents(recipes: List<T>, priority: Comparator<T>): List<T> {
-        val groups = mutableListOf<MutableList<T>>()
-        for (recipe in recipes.sortedWith(priority)) {
-            val group = groups.lastOrNull()
-            if (group == null || priority.compare(group.first(), recipe) != 0) groups += mutableListOf(recipe)
-            else group += recipe
-        }
-        return groups.flatMap { shuffledRecipes(it) }
     }
 
     private fun find(origin: IngredientSearchOrigin, refresh: Boolean = false) {

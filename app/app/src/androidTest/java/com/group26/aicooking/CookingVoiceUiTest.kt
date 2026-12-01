@@ -227,6 +227,12 @@ class CookingVoiceUiTest {
     }
 
     @Test fun recognitionUsesTheAppLanguageOnBothPagesAndDiscardsOldLanguageResults() {
+        for (language in VoiceLanguage.entries) {
+            val intent = recognitionIntent(language)
+            assertEquals(language.tag, intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+            assertFalse(intent.getBooleanExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, false))
+            assertFalse(intent.hasExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH))
+        }
         val locale = mutableStateOf(Locale.SIMPLIFIED_CHINESE)
         configureSyntheticModel()
         setContentWithAppLocale(locale)
@@ -427,6 +433,61 @@ class CookingVoiceUiTest {
     }
 
     @Test fun ingredientVoiceUsesEnglishAndDoesNotReplayReadReplies() = ingredientVoiceInLanguage(Locale.US)
+
+    @Test fun chineseSpeechFailureStaysInChatDuringPlaybackAndLaterMessages() = ingredientSpeechFailure(Locale.SIMPLIFIED_CHINESE)
+
+    @Test fun englishSpeechFailureStaysInChatDuringPlaybackAndLaterMessages() = ingredientSpeechFailure(Locale.US)
+
+    private fun ingredientSpeechFailure(locale: Locale) {
+        val chinese = locale.language == "zh"
+        val client = object : AiGatewayClient by dependencies.ai {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
+            override suspend fun interpretIngredients(request: AiRequest) = AiReply(
+                1, request.requestId, request.operation, request.promptVersion, request.context, "fixture", "stop",
+                buildJsonObject { putJsonArray("ingredients") {} })
+        }
+        val app = AppDependencies(client, settings, false, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
+            dependencies.createPreferencesRepository, dependencies.createFavoriteRepository)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(locale) }
+            CompositionLocalProvider(LocalConfiguration provides configuration,
+                LocalActivityResultRegistryOwner provides compose.activity,
+                androidx.compose.ui.platform.LocalContext provides compose.activity.createConfigurationContext(configuration)) {
+                CookingTheme { CookingApp(app) }
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("nav-whatcanicook").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("nav-whatcanicook").performClick()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.waitUntil(5_000) { spoken.size == 1 }
+        compose.runOnIdle { voice.finish() }
+        val context = compose.activity.createConfigurationContext(Configuration().apply { setLocale(locale) })
+        val failure = context.getString(R.string.cookie_speech_not_recognized)
+        repeat(2) { index ->
+            compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
+            compose.onNodeWithTag("ingredient-voice").performTouchInput { up() }
+            compose.runOnIdle { voice.state.value = VoiceState("No speech match. Try again or type.", error = true) }
+            compose.waitUntil(5_000) { spoken.count { it == failure } == index + 1 }
+            // Starting playback resets VoiceState.error; it must not remove the chat bubble.
+            compose.onAllNodesWithText(failure).assertCountEquals(index + 1)
+            compose.runOnIdle { voice.finish(SpeechOutcome.FAILED) }
+            compose.onAllNodesWithText(failure).assertCountEquals(index + 1)
+        }
+        val text = if (chinese) "我想喝汤" else "I would like soup"
+        compose.onNodeWithTag("ingredient-description").performTextInput(text)
+        compose.onNodeWithTag("extract-ingredients").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("ingredient-ai-message-0").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("ingredient-discovery-list").performScrollToIndex(0)
+        compose.onAllNodesWithText(failure).assertCountEquals(2)
+        compose.waitUntil(5_000) { spoken.size == 4 }
+        compose.runOnIdle { voice.finish() }
+        val playbackCount = spoken.size
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("ingredient-discovery-list").performScrollToIndex(0)
+        compose.onAllNodesWithText(failure).assertCountEquals(2)
+        compose.runOnIdle { assertEquals(playbackCount, spoken.size) }
+    }
 
     private fun ingredientVoiceInLanguage(locale: Locale) {
         val chinese = locale.language == "zh"
@@ -762,10 +823,11 @@ class CookingVoiceUiTest {
         compose.runOnUiThread { old("Obsolete callback") }; compose.waitForIdle(); assertEquals(0, calls.size)
         val stopped = ask(); compose.onNodeWithTag("voice-stop").performClick()
         compose.runOnUiThread { stopped("Stopped callback") }; assertEquals(0, calls.size)
-        ask(); compose.runOnUiThread { voice.state.value = VoiceState("Synthetic no speech match. Use text input.") }
+        ask(); compose.runOnUiThread { voice.state.value = VoiceState("Synthetic no speech match. Use text input.", error = true) }
         compose.waitUntil(5000) { vm.voiceState.value.round == null }
         compose.onNodeWithTag("voice-listen").assertIsEnabled()
         compose.onNodeWithTag("voice-status").assertTextContains("no speech match", substring = true)
+        assertEquals("Synthetic no speech match. Use text input.", vm.state.value.messages.last().text)
         assertEquals("New draft", vm.state.value.question); assertEquals(3, listens.get())
     }
 

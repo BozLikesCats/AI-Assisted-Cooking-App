@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -42,6 +43,7 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
     val renderedIdentity = inputIdentity()
     val transcript by rememberUpdatedState(onTranscript)
     var round by remember { mutableLongStateOf(0) }
+    var inputEventId by rememberSaveable { mutableLongStateOf(0) }
     var pending by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var grantedStart by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var holding by remember { mutableStateOf(false) }
@@ -87,14 +89,14 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
     val active = holding || state.listening || state.speaking || pending != null || grantedStart != null
     val stop = { round++; pending = null; grantedStart = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() }
     val start = {
-        permissionNotice = null; showStatus = true; round++
+        permissionNotice = null; showStatus = true; round++; inputEventId++
         val identity = round to currentIdentity()
         if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(identity)
         else { pending = identity; permission.launch(Manifest.permission.RECORD_AUDIO) }
     }
     return VoiceInputUi(state, permissionNotice, showStatus, active, start, stop, voice::finishListening,
         holding = holding,
-        eventId = round,
+        eventId = inputEventId,
         startHeld = { stop(); holding = true; start() },
         releaseHeld = {
             if (holding) {

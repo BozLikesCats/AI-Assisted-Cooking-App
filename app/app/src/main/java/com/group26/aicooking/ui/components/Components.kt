@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -280,26 +279,6 @@ fun RecipeImage(recipe: Recipe, modifier: Modifier = Modifier, contentScale: Con
         }, onError = { imageState = R.string.detail_image_load_failed },
         placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
         error = painterResource(R.drawable.ic_cooking), fallback = painterResource(R.drawable.ic_cooking))
-    }
-}
-
-@Composable
-fun RecipeCard(recipe: Recipe, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val title = recipeTitle(recipe)
-    val openLabel = stringResource(R.string.browse_open_recipe, title)
-    ElevatedCard(onClick, modifier.fillMaxWidth().testTag("recipe-card-${recipe.id}")
-        .semantics { onClick(label = openLabel, action = null) },
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ExpandableRecipeImage(recipe, Modifier.fillMaxWidth().height(156.dp))
-            Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("${catalogLabel(recipe.category).uppercase()}  ·  ${localRecipeTime(recipe)}",
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(title, Modifier.testTag("recipe-card-title-${recipe.id}"), style = MaterialTheme.typography.titleLarge)
-                Text(catalogLabel(recipe.cuisine), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
     }
 }
 

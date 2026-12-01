@@ -210,6 +210,9 @@ class CookingViewModel(
             return VoiceSubmission.REJECTED
         }
         val intent = parseCookingVoiceIntent(question, round.purpose == CookingVoicePurpose.CONFIRMATION)
+        if (intent != null || round.purpose == CookingVoicePurpose.CONFIRMATION) {
+            mutableState.update { it.copy(messages = (it.messages + ChatMessage(question, true)).takeLast(20)) }
+        }
         if (round.purpose == CookingVoicePurpose.CONFIRMATION) {
             when (intent) {
                 CookingVoiceIntent.CONFIRM -> onEvent(CookingEvent.Confirm)
@@ -253,7 +256,7 @@ class CookingViewModel(
 
     fun voiceFailed(message: String) {
         stopVoice()
-        mutableState.update { it.copy(notice = message) }
+        mutableState.update { it.copy(notice = message, messages = (it.messages + ChatMessage(message)).takeLast(20)) }
     }
 
     fun prepareManualSpeech(): Boolean {
@@ -577,7 +580,7 @@ class CookingViewModel(
                 if (action == PendingCookingAction.NEXT) memory?.action("STEP_CONFIRMED", current.step!!.id)
                 if (action == PendingCookingAction.GO_TO_STEP) memory?.action("STEP_CHANGED", current.step!!.id)
                 changeContext(ready.copy(stepIndex = checkNotNull(current.destinationIndex(action, target)),
-                    timer = null, messages = emptyList(), question = "", notice = null))
+                    timer = null, question = "", notice = null))
             }
             PendingCookingAction.FINISH, PendingCookingAction.END -> {
                 cancelCurrentTimer()

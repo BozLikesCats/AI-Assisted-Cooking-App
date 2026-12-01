@@ -1033,7 +1033,7 @@ class PrototypeUiTest {
         scrollTo("ingredients-screen", hasTestTag("find-ingredient-recipes"))
         compose.onNodeWithTag("find-ingredient-recipes").performClick()
         compose.onNodeWithTag("ingredient-results-summary").assertIsDisplayed()
-        compose.onNodeWithText("Matches: 1 · To confirm: 0").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matching recipes (1)").assertIsDisplayed()
         capture("ingredient-results-matched")
 
         scrollTo("ingredients-screen", hasTestTag("missing-ingredients-demo-tomato-soup"))
@@ -1062,7 +1062,7 @@ class PrototypeUiTest {
         scrollTo("ingredients-screen", hasTestTag("find-ingredient-recipes"))
         compose.onNodeWithTag("find-ingredient-recipes").performClick()
         compose.onNodeWithTag("ingredient-results-summary").assertIsDisplayed()
-        compose.onNodeWithText("Matches: 0 · To confirm: 0").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-passed-results").assertTextEquals("Matching recipes (0)").assertIsDisplayed()
         compose.onNodeWithText("No matching recipes").assertIsDisplayed()
         capture("ingredient-results-empty")
     }

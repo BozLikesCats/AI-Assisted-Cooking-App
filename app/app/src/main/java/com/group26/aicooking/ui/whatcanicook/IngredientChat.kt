@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,7 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -51,6 +55,7 @@ import com.group26.aicooking.ui.components.appLabel
 import com.group26.aicooking.voice.VoiceInputUi
 import com.group26.aicooking.voice.VoiceUtterance
 import com.group26.aicooking.voice.appVoiceLanguage
+import com.group26.aicooking.voice.requiredLanguageStatus
 
 @Composable
 internal fun IngredientChat(greeting: String?, draft: String,
@@ -71,17 +76,27 @@ internal fun IngredientChat(greeting: String?, draft: String,
             names.joinToString(if (language.tag == "zh-CN") "、" else ", ")
                 .ifBlank { stringResource(R.string.cookie_ingredients_none) })
     }
-    val speechError = if (voice?.state?.error == true) stringResource(R.string.cookie_speech_not_recognized) else null
+    val speechError = if (voice?.state?.error == true) {
+        val status = appLabel(voice.state.status)
+        if (voice.state.status == language.requiredLanguageStatus) status
+        else stringResource(R.string.cookie_speech_not_recognized)
+    } else null
     val taskError = aiTask.error?.let { appLabel(it) }.let { translated ->
         if (language.tag == "zh-CN" && translated?.any { it in 'A'..'Z' || it in 'a'..'z' } == true)
             stringResource(R.string.cookie_request_failed) else translated
     }
     val latestTurn = voiceTurns.lastOrNull()
-    val replies = listOfNotNull(
-        latestTurn?.let { turn -> turnReplies[turn.id]?.let { "turn-${turn.id}-${turn.approved}" to it } },
+    var noticeHistory by rememberSaveable(language) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val currentNotices = listOfNotNull(
         inputNotice?.let { "input-$inputRevision-$it" to it },
         taskError?.let { "error-${aiTask.requestId}-$it" to it },
         speechError?.let { "speech-${voice?.eventId}" to it })
+        .map { (id, text) -> "${latestTurn?.id.orEmpty()}:$id" to text }
+    // Audio status changes as soon as TTS starts. Keep replies independently in the conversation.
+    val notices = noticeHistory + currentNotices
+    LaunchedEffect(currentNotices) { noticeHistory = noticeHistory + currentNotices }
+    val replies = listOfNotNull(
+        latestTurn?.let { turn -> turnReplies[turn.id]?.let { "turn-${turn.id}-${turn.approved}" to it } }) + notices.toList()
     val nextReply = replies.firstOrNull { it.first !in spokenReplyIds }
     // Consume before playback so returning to the dialog cannot restart interrupted speech.
     LaunchedEffect(nextReply?.first, aiTask.running, voice?.active) {
@@ -92,7 +107,7 @@ internal fun IngredientChat(greeting: String?, draft: String,
     }
     val itemCount = (if (greeting == null) 0 else 1) + voiceTurns.size + turnReplies.size +
         (if (aiTask.running || aiTask.error != null) 1 else 0) +
-        (if (inputNotice == null) 0 else 1) + (if (speechError == null) 0 else 1)
+        notices.size
     LaunchedEffect(itemCount, latestTurn) {
         if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
     }
@@ -129,6 +144,7 @@ internal fun IngredientChat(greeting: String?, draft: String,
                     if (greeting != null) item(key = "cookie-greeting") {
                         IngredientChatBubble(greeting, false, Modifier.testTag("ingredient-cookie-greeting"))
                     }
+                    noticeBubbles(notices, null)
                     voiceTurns.forEachIndexed { index, turn ->
                         item(key = "user-message-${turn.id}") {
                             IngredientChatBubble(turn.text, true, Modifier.testTag("ingredient-user-message-$index"))
@@ -146,14 +162,11 @@ internal fun IngredientChat(greeting: String?, draft: String,
                                     }
                             }
                         } }
+                        noticeBubbles(notices, turn.id)
                     }
                     if (aiTask.running || aiTask.error != null) item {
                         AiRequestPanel(aiTask.copy(error = taskError), onCancelAi, onRetryAi)
                     }
-                    inputNotice?.let { reply -> item { IngredientChatBubble(reply, false) } }
-                    speechError?.let { reply -> item {
-                        IngredientChatBubble(reply, false, Modifier.testTag("cookie-speech-error"))
-                    } }
                 }
                 Surface(color = colors.surface, shadowElevation = 3.dp) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -205,6 +218,14 @@ private fun IngredientChatBubble(text: String, fromUser: Boolean, modifier: Modi
                     bottomStart = 18.dp, bottomEnd = 18.dp)) {
                 Text(text, modifier.padding(horizontal = 16.dp, vertical = 13.dp), style = MaterialTheme.typography.bodyLarge)
             }
+        }
+    }
+}
+
+private fun LazyListScope.noticeBubbles(notices: Map<String, String>, turnId: String?) {
+    notices.filterKeys { it.startsWith("${turnId.orEmpty()}:") }.forEach { (id, text) ->
+        item(key = id) {
+            IngredientChatBubble(text, false, Modifier.testTag("ingredient-notice-message"))
         }
     }
 }
