@@ -542,7 +542,8 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 AppPage("planner/pick", back, ::navigate) {
                     MealRecipePicker(slot, favoriteState, personalState, mealPlanState, mealPlan,
                         catalog = dependencies.recipes, preferences = preferenceState.saved, signals = personalizationState.signals,
-                        onRetrySaved = favorites::retryLoad, onRetryPersonal = personal::load, onSaved = back)
+                        onRetrySaved = favorites::retryLoad, onRetryPersonal = personal::load,
+                        onBrowse = ::recoverToBrowse, onSaved = back)
                 }
             }
             composable("planner/groceries/{date}") { entry ->

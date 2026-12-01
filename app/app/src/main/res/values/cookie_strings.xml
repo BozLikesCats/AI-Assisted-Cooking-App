@@ -2,7 +2,6 @@
     <string name="cookie_chat_name" translatable="false">Cookie</string>
     <string name="cookie_chat_input">Tell Cookie what ingredients you have…</string>
     <string name="cookie_chat_review">Send</string>
-    <string name="cookie_preferences_applied">Recipes will follow your saved preferences.</string>
     <string name="cookie_no_preference_recipes">No recipes match your preferences.</string>
     <string name="cookie_add_more_ingredients">You can ask Cookie to add more ingredients.</string>
     <string name="cookie_chinese_only">Please use Chinese in the Chinese app.</string>

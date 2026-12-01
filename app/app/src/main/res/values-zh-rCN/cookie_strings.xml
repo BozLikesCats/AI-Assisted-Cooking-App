@@ -1,7 +1,6 @@
 <resources>
     <string name="cookie_chat_input">告诉 Cookie，你有哪些食材…</string>
     <string name="cookie_chat_review">发送</string>
-    <string name="cookie_preferences_applied">食谱将按你已保存的偏好筛选。</string>
     <string name="cookie_no_preference_recipes">没有符合偏好的食谱</string>
     <string name="cookie_add_more_ingredients">你可以请 Cookie 继续添加原料。</string>
     <string name="cookie_chinese_only">当前是中文应用，请使用中文输入。</string>

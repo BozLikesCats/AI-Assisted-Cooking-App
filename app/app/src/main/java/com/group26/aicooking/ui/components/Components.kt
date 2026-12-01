@@ -65,11 +65,11 @@ fun ActionFooter(content: @Composable () -> Unit) {
 
 @Composable
 fun ScreenList(tag: String, state: LazyListState = rememberLazyListState(), bottomPadding: Dp = 20.dp,
-    footer: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) {
+    footer: @Composable () -> Unit = {}, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
-                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag(tag),
+                modifier = modifier.widthIn(max = 760.dp).fillMaxWidth().testTag(tag),
                 state = state,
                 contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -175,22 +175,29 @@ internal fun CollectionScreen(tag: String, title: String, isEmpty: Boolean, empt
     emptyTitle: String, emptyMessage: String, footer: @Composable () -> Unit,
     emptyAction: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit = {}) {
     ScreenList(tag, footer = footer) {
-        item {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-        }
+        item { CollectionHeading(title) }
         if (isEmpty) item { IllustratedEmptyState(emptyIcon, emptyTitle, emptyMessage, emptyAction) }
         else content()
     }
 }
 
 @Composable
-private fun IllustratedEmptyState(icon: ImageVector, title: String, message: String, action: @Composable () -> Unit) {
+internal fun CollectionHeading(title: String) {
+    Text(title, Modifier.testTag("collection-heading").semantics { heading() },
+        style = MaterialTheme.typography.headlineLarge)
+}
+
+@Composable
+internal fun IllustratedEmptyState(icon: ImageVector, title: String? = null, message: String? = null,
+    action: @Composable () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("empty-state"),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.testTag("empty-state-illustration")) { IllustrationStamp(icon) }
-        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), textAlign = TextAlign.Center)
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (title != null) Text(title, Modifier.testTag("empty-state-title"),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif), textAlign = TextAlign.Center)
+        if (message != null) Text(message, Modifier.testTag("empty-state-message"), style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
         action()
     }
 }

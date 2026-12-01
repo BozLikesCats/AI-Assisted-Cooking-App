@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -27,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -180,7 +182,8 @@ private fun RecipePreviewSheet(recipe: Recipe, issues: List<PreferenceIssue>, se
             .testTag("recipe-preview-sheet")) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_startup_chef_hat), null, Modifier.size(25.dp), tint = colors.primary)
+                Image(painterResource(R.drawable.ic_cooking), null,
+                    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)))
                 Text(stringResource(R.string.detail_recipe_information), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                     color = colors.primary)
                 IconButton(onDismiss, Modifier.size(48.dp).background(colors.surfaceContainerHigh, CircleShape)

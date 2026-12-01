@@ -2,6 +2,9 @@ package com.group26.aicooking.ui.planner
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,11 +27,13 @@ import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.domain.usecase.preferenceTimeRange
 import com.group26.aicooking.domain.usecase.recipesMatchingPreferences
 import com.group26.aicooking.ui.components.RecipeImage
+import com.group26.aicooking.ui.components.IllustratedEmptyState
 import com.group26.aicooking.ui.components.RecipeSearchField
 import com.group26.aicooking.ui.components.ScreenList
 import com.group26.aicooking.ui.components.recipeTitle
 import com.group26.aicooking.ui.personal.PersonalRecipesState
 import com.group26.aicooking.ui.recipe.ContentStatus
+import com.group26.aicooking.ui.recipe.RecipeCollectionAddFooter
 import com.group26.aicooking.ui.saved.FavoritesUiState
 import com.group26.aicooking.ui.startup.isBreakfast
 import com.group26.aicooking.ui.startup.isDessert
@@ -73,6 +78,7 @@ internal fun MealRecipePicker(
     signals: RecommendationSignals,
     onRetrySaved: () -> Unit,
     onRetryPersonal: () -> Unit,
+    onBrowse: () -> Unit,
     onSaved: () -> Unit,
 ) {
     var queryText by rememberSaveable(slot.id) { mutableStateOf("") }
@@ -110,11 +116,20 @@ internal fun MealRecipePicker(
         MealRecipeSource.SAVED -> saved.copy(query = queryText).visible.map { it.recipe }
     }
     val choices = recipes.filter { it.canPlanMeal() }
-    ScreenList("meal-recipe-picker") {
+    val emptyCollection = state.status == ContentStatus.READY && sourceStatus == ContentStatus.READY && when (source) {
+        MealRecipeSource.PERSONAL -> personal.recipes.isEmpty()
+        MealRecipeSource.SAVED -> saved.recipes.isEmpty()
+        MealRecipeSource.RECOMMENDED -> false
+    }
+    ScreenList("meal-recipe-picker", footer = {
+        if (emptyCollection) RecipeCollectionAddFooter(
+            stringResource(if (source == MealRecipeSource.PERSONAL) R.string.personal_add_recipe else R.string.saved_add_recipe),
+            onBrowse, "meal-add-recipe")
+    }) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(slotLabel(slot), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-                RecipeSearchField(queryText) { queryText = it }
+                if (!emptyCollection) RecipeSearchField(queryText) { queryText = it }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     val colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primaryContainer)
                     MealRecipeSource.entries.forEachIndexed { index, tab ->
@@ -139,12 +154,16 @@ internal fun MealRecipePicker(
                 }
                 TextButton(retry) { Text(stringResource(R.string.action_retry)) }
             }
+            emptyCollection -> item {
+                IllustratedEmptyState(
+                    if (source == MealRecipeSource.PERSONAL) Icons.Default.Edit else Icons.Default.Favorite,
+                    stringResource(if (source == MealRecipeSource.PERSONAL) R.string.personal_empty else R.string.saved_empty),
+                    stringResource(if (source == MealRecipeSource.PERSONAL) R.string.personal_empty_help else R.string.saved_empty_hint))
+            }
             choices.isEmpty() -> item {
                 Text(stringResource(when {
                     source == MealRecipeSource.RECOMMENDED -> if (ranked.isEmpty()) R.string.startup_no_matches_message
                         else R.string.planner_no_matching_recommendations
-                    source == MealRecipeSource.PERSONAL && personal.recipes.isEmpty() -> R.string.personal_empty
-                    source == MealRecipeSource.SAVED && saved.recipes.isEmpty() -> R.string.saved_empty
                     source == MealRecipeSource.PERSONAL && recipes.isEmpty() -> R.string.personal_no_results
                     recipes.isEmpty() -> R.string.saved_no_results
                     else -> R.string.planner_no_eligible_recipes

@@ -1,6 +1,7 @@
 package com.group26.aicooking.ui.whatcanicook
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -15,10 +16,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -28,8 +32,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -52,7 +61,7 @@ internal fun IngredientChat(greeting: String?, draft: String,
     spokenReplyIds: List<String>, onReplySpoken: (String) -> Unit, inputNotice: String?, inputRevision: Long) {
     val colors = MaterialTheme.colorScheme
     val language = appVoiceLanguage()
-    val canReview = draft.isNotBlank() && !aiTask.running
+    val canReview = draft.isNotBlank() && !aiTask.running && voice?.holding != true
     val turnReplies = voiceTurns.filterNot { it.processing }.associate { turn ->
         val names = if (turn.approved && turn.added.isNotEmpty()) turn.ingredients.zip(turn.displayNames)
             .filter { it.first in turn.added }.map { it.second } else turn.displayNames
@@ -149,33 +158,30 @@ internal fun IngredientChat(greeting: String?, draft: String,
                 Surface(color = colors.surface, shadowElevation = 3.dp) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(draft, onDraft,
-                            Modifier.fillMaxWidth().testTag("ingredient-description"),
-                            placeholder = { Text(stringResource(R.string.cookie_chat_input)) },
-                            enabled = !aiTask.running, minLines = 1, maxLines = 4,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = { review() }))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
                             if (voice != null) IngredientChatVoiceButton(voice, enabled = !aiTask.running)
                             else Spacer(Modifier.size(48.dp))
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                FilledTonalButton(review, Modifier.heightIn(min = 48.dp).testTag("extract-ingredients"),
-                                    enabled = canReview, shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
-                                        disabledContainerColor = colors.primaryContainer.copy(alpha = .45f),
-                                        disabledContentColor = colors.onPrimaryContainer.copy(alpha = .45f))) {
-                                    Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.cookie_chat_review))
-                                }
+                            OutlinedTextField(draft, onDraft,
+                                Modifier.weight(1f).testTag("ingredient-description"),
+                                placeholder = { Text(stringResource(R.string.cookie_chat_input),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                enabled = !aiTask.running && voice?.holding != true, minLines = 1, maxLines = 4,
+                                shape = RoundedCornerShape(16.dp),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(onSend = { review() }))
+                            FilledTonalIconButton(review, Modifier.size(48.dp).testTag("extract-ingredients"),
+                                enabled = canReview, shape = RoundedCornerShape(14.dp),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+                                    disabledContainerColor = colors.primaryContainer.copy(alpha = .45f),
+                                    disabledContentColor = colors.onPrimaryContainer.copy(alpha = .45f))) {
+                                Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.cookie_chat_review), Modifier.size(24.dp))
                             }
-                            Spacer(Modifier.size(48.dp))
                         }
                         if (voice != null) Text(
-                            appLabel(voice.permissionNotice ?: if (voice.showStatus) voice.state.status
-                                else stringResource(R.string.cookie_tap_to_talk)),
+                            appLabel(voice.permissionNotice ?: if (voice.holding) stringResource(R.string.cookie_release_to_send)
+                                else if (voice.showStatus) voice.state.status else stringResource(R.string.cookie_hold_to_talk)),
                             Modifier.testTag("ingredient-voice-status").semantics { liveRegion = LiveRegionMode.Polite },
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
@@ -205,13 +211,32 @@ private fun IngredientChatBubble(text: String, fromUser: Boolean, modifier: Modi
 
 @Composable
 private fun IngredientChatVoiceButton(voice: VoiceInputUi, enabled: Boolean) {
-    val label = stringResource(if (voice.state.listening) R.string.cookie_finish_and_send else R.string.cookie_tap_to_talk)
-    FilledTonalIconButton(
-        onClick = { if (voice.state.listening) voice.finishListening() else voice.start() },
-        modifier = Modifier.size(48.dp).testTag("ingredient-voice"),
-        enabled = enabled && !voice.state.processing,
+    val current by rememberUpdatedState(voice)
+    val canRecord = enabled && (!voice.state.processing || voice.holding)
+    val label = stringResource(if (voice.holding) R.string.cookie_release_to_send else R.string.cookie_hold_to_talk)
+    Surface(Modifier.size(48.dp).testTag("ingredient-voice").semantics {
+        contentDescription = label
+        role = Role.Button
+        if (!canRecord) disabled()
+        onClick(label) {
+            if (canRecord) { if (current.holding) current.releaseHeld() else current.startHeld() }
+            canRecord
+        }
+    }.pointerInput(canRecord) {
+        if (canRecord) detectTapGestures(onPress = {
+            current.startHeld()
+            var released = false
+            try {
+                released = tryAwaitRelease()
+                if (released) current.releaseHeld()
+            } finally {
+                if (!released) current.stop()
+            }
+        })
+    },
         shape = RoundedCornerShape(14.dp),
-        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Icon(painterResource(R.drawable.ic_voice_message), label, Modifier.size(24.dp))
+        color = if (voice.holding) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+        contentColor = if (voice.holding) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer) {
+        Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_voice_message), null, Modifier.size(24.dp)) }
     }
 }

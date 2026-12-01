@@ -296,6 +296,58 @@ class CookingVoiceUiTest {
         compose.runOnIdle { assertEquals(1, spoken.size); assertEquals(0, listens.get()) }
     }
 
+    @Test fun emptyIngredientsReuseSavedArtworkAndKeepManualSelectionWithAi() {
+        val client = object : AiGatewayClient by dependencies.ai {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
+        }
+        val app = AppDependencies(client, settings, false, dependencies.createVoice, dependencies.createCamera, dependencies.recipes,
+            dependencies.createPreferencesRepository, dependencies.createFavoriteRepository)
+        compose.setContent { CookingTheme { CookingApp(app) } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("nav-saved").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("nav-saved").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("empty-state-illustration").fetchSemanticsNodes().isNotEmpty() }
+        val layoutTags = listOf("collection-heading", "empty-state-illustration", "empty-state-title", "empty-state-message")
+        val savedBounds = layoutTags.associateWith { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        fun textStyle(tag: String): androidx.compose.ui.text.TextStyle {
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) {
+                assertTrue(it(layouts))
+            }
+            return layouts.single().layoutInput.style
+        }
+        val textTags = layoutTags - "empty-state-illustration"
+        val savedStyles = textTags.associateWith(::textStyle)
+        for (page in listOf("shopping", "personal", "whatcanicook")) {
+            compose.onNodeWithTag("nav-$page").performClick()
+            for (tag in layoutTags) {
+                val expected = savedBounds.getValue(tag)
+                val actual = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertEquals("$page: $tag vertical position", expected.top, actual.top)
+                if (tag != "empty-state-message") assertEquals("$page: $tag height", expected.height, actual.height)
+                if (tag == "empty-state-illustration") assertEquals(expected, actual)
+            }
+            textTags.forEach { assertEquals("$page: $it typography", savedStyles.getValue(it), textStyle(it)) }
+        }
+        compose.onNodeWithTag("find-ingredient-recipes").assertDoesNotExist()
+        compose.onNodeWithTag("refresh-ingredient-recipes").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-picker-button").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("ingredient-discovery-open").assertIsDisplayed()
+        compose.toggleIngredientSuggestion("tomato")
+        compose.onNodeWithTag("empty-state-illustration").assertDoesNotExist()
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-tomato"))
+        compose.onNodeWithTag("ingredient-tomato").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-discovery-open").performClick()
+        compose.onNodeWithTag("ingredient-discovery-close").performClick()
+        compose.scrollToNode("ingredients-screen", hasTestTag("find-ingredient-recipes"))
+        compose.onNodeWithTag("find-ingredient-recipes").assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("ingredient-results-summary").fetchSemanticsNodes().isNotEmpty() }
+        compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-tomato"))
+        compose.onNodeWithTag("ingredient-tomato").performClick()
+        compose.onNodeWithTag("empty-state-illustration").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-picker-button").assertIsEnabled()
+        compose.onNodeWithTag("find-ingredient-recipes").assertDoesNotExist()
+    }
+
     @Test fun ingredientChatUsesFullScreenAndSubmitsTextWithReview() {
         val client = object : AiGatewayClient by dependencies.ai {
             override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
@@ -316,6 +368,12 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("open-search-templates").assertDoesNotExist()
         compose.onNodeWithTag("ingredient-discovery-open").performClick()
         compose.onNodeWithTag("ingredient-discovery-sheet").assertIsDisplayed()
+        val microphone = compose.onNodeWithTag("ingredient-voice").fetchSemanticsNode().boundsInRoot
+        val textInput = compose.onNodeWithTag("ingredient-description").fetchSemanticsNode().boundsInRoot
+        val send = compose.onNodeWithTag("extract-ingredients").fetchSemanticsNode().boundsInRoot
+        assertTrue(microphone.right <= textInput.left && textInput.right <= send.left)
+        assertEquals(textInput.center.y, microphone.center.y, 1f)
+        assertEquals(textInput.center.y, send.center.y, 1f)
         compose.onNodeWithText("Cookie").assertIsDisplayed()
         compose.onNodeWithText("Find recipes with AI").assertDoesNotExist()
         compose.runOnIdle { voice.finish() }
@@ -404,14 +462,15 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.onNodeWithTag("ingredient-discovery-open").performClick()
         compose.waitUntil(5000) { spoken.size == 1 }
-        compose.onNodeWithTag("ingredient-voice").performClick()
+        compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
         assertEquals(0, interpretations.get())
         compose.onNodeWithTag("ingredient-voice-status").assertIsDisplayed()
-        compose.onNodeWithTag("ingredient-voice").performClick()
         compose.runOnIdle {
-            assertEquals(1, voice.recognitionFinishes)
             voice.final(transcript, duplicate = true)
         }
+        assertEquals(0, interpretations.get())
+        compose.onNodeWithTag("ingredient-user-message-0").assertDoesNotExist()
+        compose.onNodeWithTag("ingredient-voice").performTouchInput { up() }
         compose.waitUntil(5_000) { interpretations.get() == 1 && compose.onAllNodesWithTag("ingredient-user-message-0").fetchSemanticsNodes().isNotEmpty() }
         // Native transcript appears while the AI request is still waiting.
         compose.onNodeWithTag("ingredient-user-message-0").assertTextEquals(transcript)
@@ -425,7 +484,9 @@ class CookingVoiceUiTest {
         assertEquals(languageTag, recognitionTags.last())
         compose.onNodeWithText("No speech match. Try again or type.").assertDoesNotExist()
         // The next recognized message must keep both sides of the first exchange.
-        compose.onNodeWithTag("ingredient-voice").performClick()
+        compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
+        compose.onNodeWithTag("ingredient-voice").performTouchInput { up() }
+        compose.runOnIdle { assertEquals(1, voice.recognitionFinishes) }
         compose.runOnIdle { voice.final(transcript, duplicate = true) }
         compose.waitUntil(5_000) { spoken.size == 3 }
         assertEquals(2, interpretations.get())
@@ -444,8 +505,14 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("ingredient-description").assert(SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
         // A new command receives a new reply, including when its text repeats.
-        compose.onNodeWithTag("ingredient-voice").performClick()
+        // Cancelling a press must discard a result already received while holding.
+        compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
         compose.runOnIdle { voice.final(transcript) }
+        compose.onNodeWithTag("ingredient-voice").performTouchInput { cancel() }
+        compose.runOnIdle { assertEquals(2, interpretations.get()) }
+        compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
+        compose.runOnIdle { voice.final(transcript) }
+        compose.onNodeWithTag("ingredient-voice").performTouchInput { up() }
         compose.waitUntil(5_000) { spoken.size == 4 }
         assertEquals(context.getString(R.string.cookie_ingredients_already_added, displayName), spoken.last())
         compose.onNodeWithTag("ingredient-discovery-close").performClick()

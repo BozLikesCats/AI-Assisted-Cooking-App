@@ -1352,7 +1352,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("ingredient-assistant-toggle").performClick()
         scrollTo("ingredients-screen", hasTestTag("voice-listen"))
         compose.onAllNodesWithTag("voice-stop").assertCountEquals(0)
-        compose.onAllNodesWithTag("voice-status").assertCountEquals(0)
+        compose.onNodeWithTag("voice-status").assertIsDisplayed()
         compose.onNodeWithTag("voice-listen").performClick()
         scrollTo("ingredients-screen", hasTestTag("ingredient-description"))
         compose.onNodeWithTag("ingredient-description").assertTextContains("tomato and garlic")

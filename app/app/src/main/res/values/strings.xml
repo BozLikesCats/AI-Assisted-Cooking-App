@@ -317,6 +317,7 @@
     <string name="ingredients_choose">Choose ingredients</string>
     <string name="ingredients_your_list">Your ingredients</string>
     <string name="ingredients_none_added">No ingredients added yet.</string>
+    <string name="ingredients_empty_hint">Select what you have to find recipes.</string>
     <string name="ingredients_find_recipes">Find recipes</string>
     <string name="ingredients_select">Select ingredients</string>
     <string name="ingredients_search">Search ingredients</string>

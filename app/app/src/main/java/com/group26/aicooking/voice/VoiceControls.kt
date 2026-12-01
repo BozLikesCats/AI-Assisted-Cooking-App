@@ -101,7 +101,7 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
                 holding = false
                 val result = heldTranscript
                 heldTranscript = null
-                if (pending != null) stop()
+                if (pending != null || grantedStart != null) stop()
                 else if (result != null && result.first == currentIdentity() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) transcript(result.second)
                 else if (voice.state.value.listening) voice.finishListening()
             }

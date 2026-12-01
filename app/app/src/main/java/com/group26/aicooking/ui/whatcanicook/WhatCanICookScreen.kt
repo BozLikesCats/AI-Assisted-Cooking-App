@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +37,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,37 +89,27 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
     LaunchedEffect(revealResults, state.loading, hasSearchStatus, hasInlineMessage) {
         if (revealResults && !state.loading) {
             if (hasSearchStatus) ingredientList.animateScrollToItem(
-                (if (state.discoveryEnabled) 3 else 4) + (if (hasInlineMessage) 1 else 0))
+                4 + (if (hasInlineMessage) 1 else 0))
             if (hasSearchStatus || hasInlineMessage) revealResults = false
         }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxWidth().testTag("ingredients-screen").semantics {
+        ScreenList("ingredients-screen", state = ingredientList,
+            bottomPadding = if (state.discoveryEnabled) 88.dp else 24.dp,
+            modifier = Modifier.semantics {
             stateDescription = if (state.loading) "Checking recipes" else "Ready for ingredients"
-        },
-            state = ingredientList,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = if (state.discoveryEnabled) 88.dp else 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item(key = "heading") {
-                Text(stringResource(R.string.browse_choose_ingredients), Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif,
-                        fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp))
-            }
-            if (!state.discoveryEnabled) item(key = "ingredient-picker") {
-                IngredientPicker(state.ingredients) { ingredient ->
-                    onEvent(if (ingredient in state.ingredients) IngredientsEvent.Remove(ingredient)
-                        else IngredientsEvent.AddSuggestion(ingredient))
-                }
-            }
+        }) {
+            item(key = "heading") { CollectionHeading(stringResource(R.string.browse_choose_ingredients)) }
             item(key = "selected") {
-                Surface(shape = RoundedCornerShape(20.dp), color = colors.surface,
+                if (state.ingredients.isEmpty()) {
+                    IllustratedEmptyState(Icons.AutoMirrored.Filled.List, stringResource(R.string.ingredients_none_added),
+                        stringResource(R.string.ingredients_empty_hint)) {}
+                } else Surface(shape = RoundedCornerShape(20.dp), color = colors.surface,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.preparation_group_count, stringResource(R.string.ingredients_your_list), state.ingredients.size),
                             Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                        if (state.ingredients.isEmpty()) Text(stringResource(R.string.ingredients_none_added), style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant)
-                        else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             state.ingredients.forEach { ingredient ->
                                 IngredientTag(ingredient) { onEvent(IngredientsEvent.Remove(ingredient)) }
                             }
@@ -138,14 +126,18 @@ fun WhatCanICookScreen(state: IngredientsUiState, onEvent: (IngredientsEvent) ->
                     }
                 }
             }
+            item(key = "ingredient-picker") {
+                IngredientPicker(state.ingredients) { ingredient ->
+                    onEvent(if (ingredient in state.ingredients) IngredientsEvent.Remove(ingredient)
+                        else IngredientsEvent.AddSuggestion(ingredient))
+                }
+            }
             if (!state.discoveryEnabled || !showAssistant) state.message?.let { item { IngredientNotice(it) } }
             item(key = "preferences") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val preferences = state.savedPreferences
                     SavedConditionsSummary(state.filterPreferences)
-                    if (state.discoveryEnabled) Text(stringResource(R.string.cookie_preferences_applied),
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    else {
+                    if (!state.discoveryEnabled) {
                         IngredientSearchActions(onEditConditions = {
                                 showAssistant = true
                                 onEvent(IngredientsEvent.EditConditionsFor(IngredientSearchOrigin.MANUAL))

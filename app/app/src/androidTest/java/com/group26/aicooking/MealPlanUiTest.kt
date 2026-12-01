@@ -64,6 +64,37 @@ class MealPlanUiTest {
         compose.onNodeWithContentDescription("Back").performClick()
     }
 
+    @Test fun emptyPersonalAndSavedSourcesShowArtworkDescriptionsAndAnAddActionForEveryMeal() {
+        val dependencies = AppDependencyProvider.current()
+        runBlocking {
+            dependencies.createFavoriteRepository(compose.activity).remove("demo-mushroom-pasta")
+            dependencies.createPersonalRepository(compose.activity).remove("personal-meal-soup")
+        }
+        for (meal in listOf("BREAKFAST", "LUNCH", "DINNER")) {
+            for ((source, label) in listOf("personal" to R.string.personal_add_recipe, "saved" to R.string.saved_add_recipe)) {
+                compose.waitUntilAtLeastOneExists(hasTestTag("open-meal-plan"), 10_000)
+                compose.onNodeWithTag("open-meal-plan").performClick()
+                compose.onNodeWithTag("meal-plan-day-0").performClick()
+                openPicker(meal)
+                compose.onNodeWithTag("meal-source-$source").performClick()
+                compose.waitUntilAtLeastOneExists(hasTestTag("empty-state-illustration"), 10_000)
+                compose.onNodeWithTag("empty-state-illustration").assertIsDisplayed()
+                val personalSource = source == "personal"
+                compose.onNodeWithTag("empty-state-title").assertIsDisplayed().assertTextEquals(
+                    compose.activity.getString(if (personalSource) R.string.personal_empty else R.string.saved_empty))
+                compose.onNodeWithTag("empty-state-message").assertIsDisplayed().assertTextEquals(
+                    compose.activity.getString(if (personalSource) R.string.personal_empty_help else R.string.saved_empty_hint))
+                compose.onNodeWithTag("recipe-search").assertDoesNotExist()
+                compose.onNodeWithTag("meal-add-recipe").assertIsDisplayed().assertIsEnabled()
+                    .assertTextContains(compose.activity.getString(label)).performClick()
+                compose.waitUntil(10_000) {
+                    runCatching { compose.onNodeWithTag("recipes-screen").assertIsDisplayed() }.isSuccess
+                }
+                compose.onNodeWithTag("recipes-screen").assertIsDisplayed()
+            }
+        }
+    }
+
     @Test fun repeatsARecipeAcrossDaysAndRecalculatesAfterRemoval() {
         compose.onNodeWithTag("open-meal-plan").assertIsDisplayed().performClick()
         compose.onNodeWithTag("meal-plan-screen").assertIsDisplayed()

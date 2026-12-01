@@ -314,6 +314,7 @@
     <string name="ingredients_choose">选择食材</string>
     <string name="ingredients_your_list">你的食材</string>
     <string name="ingredients_none_added">还没有添加食材。</string>
+    <string name="ingredients_empty_hint">选择你已有的食材，开始查找菜谱。</string>
     <string name="ingredients_find_recipes">查找食谱</string>
     <string name="ingredients_select">选择食材</string>
     <string name="ingredients_search">搜索食材</string>
