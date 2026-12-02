@@ -1,32 +1,34 @@
 package com.group26.aicooking.ui.review
 
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
 import com.group26.aicooking.R
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.group26.aicooking.ai.AiTaskState
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.prototype.*
 import com.group26.aicooking.ui.cooking.*
@@ -110,19 +113,14 @@ fun RecipeReviewScreen(
                 } }
                 item(key = "review-tools") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onAdd, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("add-step"),
-                            shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                            Icon(Icons.Default.Add, null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.personal_add_step), Modifier.weight(1f))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
+                        TonalToolButton(stringResource(R.string.personal_add_step), onAdd,
+                            { Icon(Icons.Default.Add, null, Modifier.size(20.dp)) },
+                            Modifier.fillMaxWidth().testTag("add-step"))
+                        savePersonal?.let { save ->
+                            TonalToolButton(stringResource(R.string.personal_save_review), save,
+                                { Icon(Icons.Default.Check, null, Modifier.size(20.dp)) },
+                                Modifier.fillMaxWidth().testTag("review-save-personal"))
                         }
-                        savePersonal?.let { save -> TextButton(save,
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("review-save-personal")) {
-                            Text(stringResource(R.string.personal_save_review), Modifier.weight(1f))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
-                        } }
                     }
                 }
             }
@@ -154,11 +152,9 @@ fun RecipeReviewScreen(
         stringResource(R.string.review_replace_start), { onConfirmReplacement(pendingId, activeId) }, onCancelReplacement)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReviewOverview(state: RecipeReviewState) {
     val colors = MaterialTheme.colorScheme
-    val timers = state.steps.count { (it.reminderInput.trim().toIntOrNull() ?: 0) > 0 }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
         color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .65f)), shadowElevation = 1.dp) {
         Column(Modifier.background(Brush.linearGradient(listOf(colors.surfaceContainerLow, colors.surfaceContainerHigh)))
@@ -170,30 +166,6 @@ private fun ReviewOverview(state: RecipeReviewState) {
             Text(state.source?.recipe?.let { recipeTitle(it) } ?: stringResource(R.string.nav_recipe_check),
                 Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge.copy(
                     fontFamily = FontFamily.Serif, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold))
-            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 2,
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReviewCountBadge(pluralStringResource(R.plurals.review_design_steps, state.steps.size, state.steps.size)) {
-                    Icon(Icons.AutoMirrored.Filled.List, null, Modifier.size(18.dp))
-                }
-                ReviewCountBadge(pluralStringResource(R.plurals.review_design_timers, timers, timers)) {
-                    Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.size(18.dp))
-                }
-            }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = .65f))
-            Text(stringResource(R.string.review_check_steps_hint), style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun ReviewCountBadge(label: String, icon: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.primary) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            icon()
-            AnimatedContent(label, label = "Review count") { Text(it, style = MaterialTheme.typography.labelLarge) }
         }
     }
 }
@@ -324,6 +296,7 @@ private fun ReviewPreparationNotice(candidate: PrototypeRecipe) {
 @Composable
 internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeReviewViewModel,
     onDismiss: () -> Unit, onUse: (PrototypeRecipe) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val state by review.state.collectAsStateWithLifecycle()
     val aiState by review.aiState.collectAsStateWithLifecycle()
     val candidate = state.preparedCandidate?.takeIf { it.sourceKey == input.key && it.version == input.version }
@@ -333,61 +306,128 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
     }
     ModalBottomSheet(onDismissRequest = dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = Modifier.testTag("recipe-organize-sheet"), containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_organize_recipe_steps), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                IconButton(dismiss, Modifier.size(48.dp).testTag("recipe-organize-close")) {
-                    Icon(Icons.Default.Close, stringResource(R.string.ui_close_recipe_organization))
+        modifier = Modifier.testTag("recipe-organize-sheet"), containerColor = colors.background) {
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            val contentHeight = maxHeight * .92f
+            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().then(
+                if (candidate == null) Modifier.heightIn(max = contentHeight) else Modifier.height(contentHeight))) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.ic_cooking), null, Modifier.size(40.dp).clip(CircleShape))
+                    Text(stringResource(R.string.ui_organize_recipe_steps), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge)
+                    FilledTonalIconButton(dismiss, Modifier.size(48.dp).testTag("recipe-organize-close"),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = colors.primaryContainer.copy(alpha = .55f), contentColor = colors.primary)) {
+                        Icon(Icons.Default.Close, stringResource(R.string.ui_close_recipe_organization), Modifier.size(20.dp))
+                    }
                 }
-            }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("organized-recipe-preview"),
-                contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item(key = "organization-controls") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(recipeTitle(input.recipe), style = MaterialTheme.typography.titleMedium)
-                        if (candidate == null) Text(stringResource(R.string.ui_create_a_step_by_step_draft_from_the_original_recipe))
-                        if (aiState.running || aiState.error != null) AiRequestPanel(aiState, review::cancelAi, review::retryAi)
-                        if (!aiState.running && !aiState.canRetry) SecondaryAction(
-                            if (candidate == null) "Organize steps with AI" else "Organize again",
-                            { review.prepare(input) }, Modifier.testTag("organize-recipe-steps"))
+                LazyColumn(Modifier.weight(1f, fill = candidate != null).fillMaxWidth().testTag("organized-recipe-preview"),
+                    contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    item(key = "organization-controls") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = colors.surface,
+                                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .75f))) {
+                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(recipeTitle(input.recipe), style = MaterialTheme.typography.titleLarge.copy(
+                                        fontFamily = FontFamily.Serif, fontSize = 26.sp, lineHeight = 32.sp))
+                                    if (candidate == null) Text(stringResource(R.string.ui_create_a_step_by_step_draft_from_the_original_recipe),
+                                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                }
+                            }
+                            if (aiState.running || aiState.error != null) OrganizationRequestPanel(aiState, review::cancelAi, review::retryAi)
+                            if (!aiState.running && !aiState.canRetry) TonalToolButton(
+                                stringResource(if (candidate == null) R.string.detail_organize_steps else R.string.review_organize_again),
+                                { review.prepare(input) },
+                                { Icon(if (candidate == null) Icons.AutoMirrored.Filled.List else Icons.Default.Refresh, null, Modifier.size(20.dp)) },
+                                Modifier.fillMaxWidth().testTag("organize-recipe-steps"))
+                        }
+                    }
+                    if (candidate != null) {
+                        item(key = "organization-result-title") {
+                            Text(stringResource(if (aiState.running || aiState.error != null) R.string.ui_previous_organized_draft else R.string.ui_organized_draft),
+                                Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        }
+                        itemsIndexed(candidate.recipe.steps, key = { _, step -> step.id }) { index, step ->
+                            val original = candidate.originals.getValue(step.id)
+                            Surface(Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
+                                color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
+                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        StepNumber(index + 1, Modifier.testTag("organized-step-number-${step.id}"))
+                                        Text(stepInstruction(step, candidate.recipe.id), Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
+                                    }
+                                    original.originalQuote?.let {
+                                        Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerLow) {
+                                            Text(stringResource(R.string.ui_from_the_original, it), Modifier.fillMaxWidth().padding(12.dp),
+                                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                    val timing = step.timerSeconds?.let { stringResource(R.string.language_step_timing, it, stepCondition(step).orEmpty()) }
+                                        ?: (if (chineseUi()) original.durationHintZh ?: original.durationHint else original.durationHint)
+                                    timing?.let {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                                            Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.padding(top = 2.dp).size(18.dp), tint = colors.primary)
+                                            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.primary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item(key = "organization-review-note") { ReviewPreparationNotice(candidate) }
                     }
                 }
                 if (candidate != null) {
-                    item(key = "organization-result-title") {
-                        Text(stringResource(if (aiState.running || aiState.error != null) R.string.ui_previous_organized_draft else R.string.ui_organized_draft),
-                            Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    }
-                    itemsIndexed(candidate.recipe.steps, key = { _, step -> step.id }) { index, step ->
-                        val original = candidate.originals.getValue(step.id)
-                        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    StepNumber(index + 1, Modifier.testTag("organized-step-number-${step.id}"))
-                                    Text(stepInstruction(step, candidate.recipe.id), Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
-                                }
-                                original.originalQuote?.let { Text(stringResource(R.string.ui_from_the_original, it)) }
-                                val timing = step.timerSeconds?.let { stringResource(R.string.language_step_timing, it, stepCondition(step).orEmpty()) }
-                                    ?: (if (chineseUi()) original.durationHintZh ?: original.durationHint else original.durationHint)
-                                timing?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
+                        Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                            Button({
+                                if (!review.aiState.value.running && review.state.value.preparedCandidate === candidate) onUse(candidate)
+                            }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("use-organized-recipe"), enabled = !aiState.running,
+                                shape = RoundedCornerShape(16.dp), colors = primaryActionColors(),
+                                border = BorderStroke(1.dp, if (aiState.running) colors.outlineVariant else colors.outline),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
+                                Icon(Icons.Default.Check, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.review_use_organized_draft))
                             }
                         }
-                    }
-                    item(key = "organization-review-note") { ReviewPreparationNotice(candidate) }
-                }
-            }
-            if (candidate != null) {
-                Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
-                    Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        PrimaryAction(stringResource(R.string.review_use_organized_draft), {
-                            if (!review.aiState.value.running && review.state.value.preparedCandidate === candidate) onUse(candidate)
-                        }, Modifier.testTag("use-organized-recipe"), enabled = !aiState.running)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OrganizationRequestPanel(state: AiTaskState, onCancel: () -> Unit, onRetry: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (state.running) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                color = colors.primaryContainer.copy(alpha = .35f), contentColor = colors.primary) {
+                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    Text(stringResource(R.string.review_organizing_steps), Modifier.testTag("ai-waiting"),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            TonalToolButton(stringResource(R.string.review_ai_cancel), onCancel,
+                { Icon(Icons.Default.Close, null, Modifier.size(20.dp)) }, Modifier.fillMaxWidth().testTag("ai-cancel"))
+        }
+        state.error?.let {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                color = colors.errorContainer, contentColor = colors.onErrorContainer) {
+                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Default.Info, null, Modifier.size(20.dp))
+                    Text(appLabel(it), Modifier.weight(1f).testTag("ai-error"), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (state.canRetry) TonalToolButton(stringResource(R.string.review_ai_retry_once), onRetry,
+            { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp)) }, Modifier.fillMaxWidth().testTag("ai-retry"))
     }
 }
 

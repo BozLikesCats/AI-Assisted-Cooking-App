@@ -154,7 +154,7 @@ class AccountAiLoopbackTest {
         }
     }
 
-    @Test fun twoCatalogueRecipesOrganizeExplicitlyAndPassReviewedStepsThroughCooking() {
+    @Test fun twoCatalogueRecipesOrganizeAndPassDraftsDirectlyThroughPreparation() {
         val port = InstrumentationRegistry.getArguments().getString("accountLoopbackPort")?.toIntOrNull()
         assumeTrue("Run backend/offline_ai_smoke.py and set accountLoopbackPort", port != null && port in 1..65535)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -164,44 +164,28 @@ class AccountAiLoopbackTest {
         val recipes = CatalogRecipeDataSource()
         val dependencies = AppDependencies.fixed(recipes = recipes)
         val shown = mutableStateOf(true)
-        val revised = "Preheat the oven to 350° F and set out the baking pan."
+        val instruction = "Preheat the oven to 350° F and spray the baking pan."
         try {
             compose.setContent { if (shown.value) CookingTheme { AccountContent(dependencies, runtime) } }
             login("steps-alice@example.com", "recipe-search")
             openCatalogueRecipe("Teriyaki Chicken Casserole", "52772")
-            compose.onNodeWithTag("start-cooking").performClick()
-            compose.openRecipeSource()
-            val original = runBlocking { checkNotNull(recipes.getRecipe("themealdb-52772")?.rawInstructions) }
-            compose.onNodeWithTag("review-original").assertTextEquals(original)
-            compose.onNodeWithTag("recipe-source-close").performClick()
-            awaitText("review-screen", "Preheat oven to 350° F. Spray a 9x13-inch baking pan")
-            val manual = "Keep this change until a replacement is confirmed."
-            replaceFirstReviewInstruction(manual)
-            requestOrganizedDraft("review-organize-ai-open")
+            requestOrganizedDraft("detail-organize-ai-open")
             compose.onNodeWithTag("organized-recipe-preview").assertIsDisplayed()
             compose.onAllNodesWithText("From the original", substring = true).onFirst().assertExists()
             compose.onNodeWithTag("use-organized-recipe").performClick()
-            compose.onNodeWithText("Replace the editable draft?").assertIsDisplayed()
-            compose.onNodeWithText("Cancel", useUnmergedTree = true).performClick()
-            awaitText("review-screen", manual)
-            compose.onNodeWithTag("review-organize-ai-open").performClick()
-            compose.onNodeWithTag("use-organized-recipe").performClick()
-            compose.onNodeWithText("Replace draft").performClick()
-            awaitText("review-screen", "Preheat the oven to 350° F and spray the baking pan.")
-            replaceFirstReviewInstruction(revised)
-            compose.onNodeWithTag("confirm-review").performClick()
-            compose.waitUntilAtLeastOneExists(hasTestTag("preparation-start"), 10_000)
+            compose.onNodeWithTag("review-screen").assertDoesNotExist()
+            compose.onNodeWithTag("preparation-screen").assertExists()
             generatePreparation("Set out the baking pan")
             compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
             startCooking()
-            compose.onNodeWithTag("step-instruction").assertTextEquals(revised)
+            compose.onNodeWithTag("step-instruction").assertTextEquals(instruction)
             compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
             ask("What do I do first?")
-            awaitCookingText("Offline model: $revised")
+            awaitCookingText("Offline model: $instruction")
             compose.closeCookingChat()
             assertFalse(dependencies.modelSettings.state.value.configured)
 
-            repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
+            repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
             signOut()
             login("steps-bob@example.com", "recipe-search")
             openCatalogueRecipe("Rigatoni with fennel sausage sauce", "52783")
@@ -209,7 +193,8 @@ class AccountAiLoopbackTest {
             compose.onNodeWithTag("organized-recipe-preview").performScrollToNode(hasText("720–840 seconds", substring = true))
             compose.onNodeWithText("720–840 seconds", substring = true).assertIsDisplayed()
             compose.onNodeWithTag("use-organized-recipe").performClick()
-            compose.onNodeWithTag("review-screen").assertExists()
+            compose.onNodeWithTag("review-screen").assertDoesNotExist()
+            compose.onNodeWithTag("preparation-screen").assertExists()
             compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
         } finally {
             compose.runOnIdle { shown.value = false }
@@ -234,14 +219,6 @@ class AccountAiLoopbackTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("use-organized-recipe"), 15_000)
     }
 
-    private fun replaceFirstReviewInstruction(value: String) {
-        val edits = tagStartingWith("edit-")
-        scroll("review-screen", edits)
-        compose.onAllNodes(edits).onFirst().performClick()
-        val instructions = tagStartingWith("instruction-")
-        scroll("review-screen", instructions)
-        compose.onAllNodes(instructions).onFirst().performTextReplacement(value)
-    }
 
     private fun tagStartingWith(prefix: String) = SemanticsMatcher("test tag starts with $prefix") {
         it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
@@ -304,7 +281,6 @@ class AccountAiLoopbackTest {
     private fun openPreparation() {
         compose.waitUntilAtLeastOneExists(hasTestTag("start-cooking"), 10_000)
         compose.onNodeWithTag("start-cooking").performClick()
-        compose.onNodeWithTag("confirm-review").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("preparation-start"), 10_000)
     }
 

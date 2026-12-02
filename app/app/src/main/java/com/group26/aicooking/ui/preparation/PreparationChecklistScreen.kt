@@ -1,8 +1,11 @@
 package com.group26.aicooking.ui.preparation
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.painterResource
 import com.group26.aicooking.R
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -32,14 +35,20 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -173,35 +182,8 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
             }
         }
     }
-    state.shoppingSelection?.let { selection ->
-        val selected = state.shoppingEntriesToAdd(shoppingState.items)
-        val canAdd = state.canChange && shoppingState.canChange && selected.isNotEmpty()
-        AlertDialog(onDismissRequest = model::closeShoppingSelection,
-            title = { Text(stringResource(R.string.preparation_add_missing_ingredients)) },
-            text = { Column(Modifier.testTag("preparation-shopping-picker").verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.preparation_shopping_selection_hint))
-                state.shoppingCandidates.forEach { entry ->
-                    val inShopping = shoppingItemFor(entry, shoppingState.items) != null
-                    val enabled = state.canChange && shoppingState.canChange && !inShopping
-                    val checked = !inShopping && entry.id in selection.selectedIds
-                    val textColor = if (enabled) LocalContentColor.current else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    Row(Modifier.fillMaxWidth().testTag("preparation-shopping-pick-${entry.id}")
-                        .toggleable(checked, enabled = enabled,
-                            role = Role.Checkbox, onValueChange = { model.toggleShoppingSelection(entry.id, shoppingState.items) })
-                        .heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked, null, enabled = enabled)
-                        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(shoppingEntryName(entry), style = MaterialTheme.typography.bodyLarge, color = textColor)
-                            Text(entry.amountLabel, style = MaterialTheme.typography.bodyMedium, color = textColor)
-                        }
-                    }
-                }
-            } },
-            confirmButton = { TextButton(onAddMissing, Modifier.testTag("preparation-shopping-add-selected"), enabled = canAdd) {
-                Text(stringResource(R.string.ui_add_selected, selected.size))
-            } },
-            dismissButton = { TextButton(model::closeShoppingSelection) { Text(stringResource(R.string.personal_cancel)) } })
+    state.shoppingSelection?.let {
+        PreparationShoppingSheet(state, model, shoppingState, onReloadShopping, onAddMissing)
     }
     if (state.confirmStart) PreparationStartDialog(state, { onStart(true) }, model::dismissStart)
     if (showSuggestions && previewId != null && state.canChange) {
@@ -224,6 +206,8 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
 @Composable
 private fun PreparationStartDialog(state: PreparationChecklistState, onStart: () -> Unit, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val compactHeight = with(LocalDensity.current) { windowHeight.toDp() < 480.dp }
     val title = stringResource(R.string.preparation_start_now_title)
     val remainingDescription = stringResource(R.string.ui_checklist_items_are_not_marked_ready, state.remaining)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -231,7 +215,8 @@ private fun PreparationStartDialog(state: PreparationChecklistState, onStart: ()
             .semantics { paneTitle = title },
             shape = RoundedCornerShape(topStart = 8.dp, topEnd = 28.dp, bottomEnd = 28.dp, bottomStart = 28.dp),
             color = colors.surface, shadowElevation = 12.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.padding(if (compactHeight) 12.dp else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 20.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BasicText(title, Modifier.weight(1f).semantics { heading() },
@@ -269,10 +254,11 @@ private fun PreparationStartDialog(state: PreparationChecklistState, onStart: ()
                     }
                 }
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = .65f))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (compactHeight) 2 else 1,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     RecipePrimaryAction(stringResource(R.string.preparation_start_anyway), onStart,
-                        Modifier.testTag("preparation-start-anyway"), enabled = state.canChange, centerLabel = true)
-                    OutlinedButton(onDismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        Modifier.weight(1f).testTag("preparation-start-anyway"), enabled = state.canChange, centerLabel = true)
+                    OutlinedButton(onDismiss, Modifier.weight(1f).heightIn(min = 52.dp)
                         .testTag("preparation-keep-preparing"), shape = RoundedCornerShape(18.dp),
                         border = BorderStroke(1.dp, colors.outlineVariant),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
@@ -476,74 +462,220 @@ private fun PreparationIngredientAmount(amount: String, checked: Boolean, style:
         style = style, color = colors.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
 }
 
+@Composable
+private fun PreparationSheetHeader(title: String, closeLabel: String, closeTag: String, onClose: () -> Unit,
+    icon: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).background(colors.primaryContainer.copy(alpha = .55f), CircleShape),
+            contentAlignment = Alignment.Center) { icon() }
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        FilledTonalIconButton(onClose, Modifier.size(48.dp).testTag(closeTag),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = colors.primaryContainer.copy(alpha = .55f), contentColor = colors.primary)) {
+            Icon(Icons.Default.Close, closeLabel, Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun PreparationSheetRecipe(state: PreparationChecklistState, description: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .75f))) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.snapshot?.recipe?.let { Text(recipeTitle(it), style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = FontFamily.Serif, fontSize = 26.sp, lineHeight = 32.sp)) }
+            description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+        }
+    }
+}
+
+@Composable
+private fun PreparationSheetAction(label: String, onClick: () -> Unit, icon: ImageVector,
+    modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick, modifier.heightIn(min = 56.dp), enabled = enabled, shape = RoundedCornerShape(16.dp),
+        colors = primaryActionColors(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+        Icon(icon, null, Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreparationShoppingSheet(state: PreparationChecklistState, model: PreparationChecklistViewModel,
+    shoppingState: ShoppingUiState, onReloadShopping: () -> Unit, onAdd: () -> Unit) {
+    val selection = state.shoppingSelection ?: return
+    val colors = MaterialTheme.colorScheme
+    val selected = state.shoppingEntriesToAdd(shoppingState.items)
+    val canAdd = state.canChange && shoppingState.canChange && selected.isNotEmpty()
+    ModalBottomSheet(onDismissRequest = model::closeShoppingSelection,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier.testTag("preparation-shopping-sheet"), containerColor = colors.background) {
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            val contentHeight = maxHeight * .92f
+            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().heightIn(max = contentHeight)) {
+                PreparationSheetHeader(stringResource(R.string.preparation_add_missing_ingredients),
+                    stringResource(R.string.preparation_shopping_close), "preparation-shopping-close", model::closeShoppingSelection) {
+                    Icon(Icons.Default.ShoppingCart, null, Modifier.size(20.dp), tint = colors.primary)
+                }
+                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().testTag("preparation-shopping-picker"),
+                    contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item(key = "shopping-recipe") {
+                        PreparationSheetRecipe(state, stringResource(R.string.preparation_shopping_selection_hint))
+                    }
+                    if (shoppingState.status == ContentStatus.ERROR) item(key = "shopping-error") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(shape = RoundedCornerShape(16.dp), color = colors.errorContainer,
+                                contentColor = colors.onErrorContainer) {
+                                Text(stringResource(R.string.preparation_shopping_load_failed), Modifier.fillMaxWidth().padding(16.dp))
+                            }
+                            TonalToolButton(stringResource(R.string.preparation_retry_shopping), onReloadShopping,
+                                { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp)) },
+                                Modifier.fillMaxWidth().testTag("preparation-shopping-retry"))
+                        }
+                    }
+                    if (shoppingState.status == ContentStatus.LOADING) item(key = "shopping-loading") {
+                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Text(stringResource(R.string.preparation_shopping_loading), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (state.shoppingCandidates.isEmpty()) item(key = "shopping-empty") {
+                        Notice(stringResource(R.string.preparation_shopping_empty))
+                    }
+                    state.shoppingCandidates.forEachIndexed { index, entry -> item(key = "shopping-$index-${entry.id}") {
+                        val inShopping = shoppingItemFor(entry, shoppingState.items) != null
+                        val enabled = state.canChange && shoppingState.canChange && !inShopping
+                        val checked = !inShopping && entry.id in selection.selectedIds
+                        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                            color = if (checked) colors.primaryContainer else colors.surface,
+                            contentColor = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                            border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant)) {
+                            Row(Modifier.fillMaxWidth().testTag("preparation-shopping-pick-${entry.id}")
+                                .toggleable(checked, enabled = enabled, role = Role.Checkbox,
+                                    onValueChange = { model.toggleShoppingSelection(entry.id, shoppingState.items) })
+                                .heightIn(min = 72.dp).padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ChecklistCheckbox(checked, enabled = enabled)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(shoppingEntryName(entry), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text(entry.amountLabel, Modifier.background(colors.primaryContainer.copy(alpha = .45f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                                    if (inShopping) Text(stringResource(R.string.preparation_already_in_shopping),
+                                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    } }
+                }
+                Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TonalToolButton(stringResource(R.string.personal_cancel), model::closeShoppingSelection,
+                            { Icon(Icons.Default.Close, null, Modifier.size(20.dp)) },
+                            Modifier.weight(1f).fillMaxHeight().testTag("preparation-shopping-cancel"))
+                        PreparationSheetAction(stringResource(R.string.preparation_add_selected, selected.size), onAdd,
+                            Icons.Default.ShoppingCart, Modifier.weight(1.5f).fillMaxHeight()
+                                .testTag("preparation-shopping-add-selected"), enabled = canAdd)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreparationGenerationStatus(state: PreparationChecklistState, suggestions: Int) {
+    val colors = MaterialTheme.colorScheme
+    val label = when (state.generation) {
+        ChecklistGeneration.NOT_STARTED -> null
+        ChecklistGeneration.GENERATING -> stringResource(R.string.preparation_generating)
+        ChecklistGeneration.READY -> stringResource(when {
+            state.suggestedCount == 0 -> R.string.preparation_no_extra_tasks
+            state.pendingSuggestions == null -> R.string.language_preparation_added
+            suggestions == 0 -> R.string.language_preparation_removed
+            else -> R.string.preparation_review_suggestions
+        })
+        else -> state.message?.let { appLabel(it) }
+    } ?: return
+    val error = state.generation in setOf(ChecklistGeneration.FAILED, ChecklistGeneration.UNAVAILABLE)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        color = if (error) colors.errorContainer else colors.primaryContainer.copy(alpha = .35f),
+        contentColor = if (error) colors.onErrorContainer else colors.primary) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            if (state.generation == ChecklistGeneration.GENERATING)
+                CircularProgressIndicator(Modifier.padding(top = 2.dp).size(20.dp), strokeWidth = 2.dp)
+            else Icon(if (state.generation == ChecklistGeneration.READY) Icons.Default.Check else Icons.Default.Info,
+                null, Modifier.size(20.dp))
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model: PreparationChecklistViewModel,
     onDismiss: () -> Unit, onSettings: (() -> Unit)?, onAdd: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val suggestions = state.pendingSuggestions.orEmpty()
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = Modifier.testTag("preparation-ai-sheet"),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_ai_preparation_suggestions), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge)
-                IconButton(onDismiss, Modifier.testTag("preparation-ai-close")) {
-                    Icon(Icons.Default.Close, stringResource(R.string.ui_close_preparation_suggestions))
+        modifier = Modifier.testTag("preparation-ai-sheet"), containerColor = colors.background) {
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            val contentHeight = maxHeight * .92f
+            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().heightIn(max = contentHeight)) {
+                PreparationSheetHeader(stringResource(R.string.ui_ai_preparation_suggestions),
+                    stringResource(R.string.ui_close_preparation_suggestions), "preparation-ai-close", onDismiss) {
+                    Image(painterResource(R.drawable.ic_cooking), null, Modifier.size(40.dp).clip(CircleShape))
                 }
-            }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("preparation-suggestions-list"),
-                contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    Column(Modifier.testTag("preparation-generation")
-                        .semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when (state.generation) {
-                            ChecklistGeneration.NOT_STARTED -> Text(stringResource(R.string.ui_generate_preparation_tasks_and_equipment_suggestions))
-                            ChecklistGeneration.GENERATING -> {
-                                LinearProgressIndicator(Modifier.fillMaxWidth())
-                                Text(stringResource(R.string.preparation_generating))
-                            }
-                            ChecklistGeneration.READY -> Text(when {
-                                state.suggestedCount == 0 -> stringResource(R.string.preparation_no_extra_tasks)
-                                state.pendingSuggestions == null -> stringResource(R.string.language_preparation_added)
-                                suggestions.isEmpty() -> stringResource(R.string.language_preparation_removed)
-                                else -> stringResource(R.string.preparation_review_suggestions)
-                            })
-                            else -> state.message?.let { Text(appLabel(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().testTag("preparation-suggestions-list"),
+                    contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    item(key = "suggestions-recipe") {
+                        PreparationSheetRecipe(state, if (state.generation == ChecklistGeneration.NOT_STARTED)
+                            stringResource(R.string.preparation_suggestions_intro) else null)
+                    }
+                    item(key = "suggestions-generation") {
+                        Column(Modifier.testTag("preparation-generation").semantics { liveRegion = LiveRegionMode.Polite },
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PreparationGenerationStatus(state, suggestions.size)
+                            if (state.canGenerate) TonalToolButton(
+                                stringResource(if (state.attempts == 0) R.string.preparation_generate_suggestions else R.string.preparation_try_once_more),
+                                model::generate,
+                                { Icon(if (state.attempts == 0) Icons.AutoMirrored.Filled.List else Icons.Default.Refresh, null, Modifier.size(20.dp)) },
+                                Modifier.fillMaxWidth().testTag("preparation-generate"))
+                            if (state.generation == ChecklistGeneration.UNAVAILABLE && onSettings != null)
+                                TonalToolButton(stringResource(R.string.preparation_open_settings), { onDismiss(); onSettings() },
+                                    { Icon(Icons.Default.Settings, null, Modifier.size(20.dp)) },
+                                    Modifier.fillMaxWidth().testTag("preparation-settings"))
+                            if (state.generation in setOf(ChecklistGeneration.FAILED, ChecklistGeneration.CANCELLED) && !state.canGenerate)
+                                Text(stringResource(R.string.preparation_manual_fallback), style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant)
                         }
-                        if (state.canGenerate) PrimaryAction(
-                            if (state.attempts == 0) "Generate suggestions" else "Try once more",
-                            model::generate, Modifier.testTag("preparation-generate"))
-                        if (state.generation == ChecklistGeneration.UNAVAILABLE && onSettings != null) {
-                            TextButton({ onDismiss(); onSettings() }, Modifier.testTag("preparation-settings")) {
-                                Text(stringResource(R.string.preparation_open_settings))
+                    }
+                    listOf(ChecklistGroup.PREPARATION, ChecklistGroup.EQUIPMENT).forEach { group ->
+                        val items = suggestions.filter { it.group == group }
+                        if (items.isNotEmpty()) {
+                            item(key = group.name) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (group == ChecklistGroup.PREPARATION) Icons.AutoMirrored.Filled.List else Icons.Default.Settings,
+                                        null, Modifier.size(20.dp), tint = colors.primary)
+                                    Text(appLabel(group.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                                }
                             }
+                            items.forEach { item -> item(key = item.id) {
+                                PreparationItem(item, state, { model.openEditor(item.id) }, { model.delete(item.id) })
+                            } }
                         }
-                        if (state.generation in setOf(ChecklistGeneration.FAILED, ChecklistGeneration.CANCELLED) &&
-                            !state.canGenerate) Text(stringResource(R.string.preparation_manual_fallback), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                listOf(ChecklistGroup.PREPARATION, ChecklistGroup.EQUIPMENT).forEach { group ->
-                    val items = suggestions.filter { it.group == group }
-                    if (items.isNotEmpty()) {
-                        item(key = group.name) {
-                            Text(appLabel(group.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                        }
-                        items.forEach { item -> item(key = item.id) {
-                            PreparationItem(item, state, { model.openEditor(item.id) }, { model.delete(item.id) })
-                        } }
-                    }
-                }
-            }
-            if (suggestions.isNotEmpty()) {
-                Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
-                    Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        val label = if (suggestions.size == 1) "Add 1 suggestion" else "Add ${suggestions.size} suggestions"
-                        PrimaryAction(label, onAdd, Modifier.testTag("preparation-apply-suggestions"), enabled = state.canChange)
+                if (suggestions.isNotEmpty()) Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                        PreparationSheetAction(pluralStringResource(R.plurals.preparation_add_suggestions, suggestions.size, suggestions.size),
+                            onAdd, Icons.Default.Add, Modifier.fillMaxWidth().testTag("preparation-apply-suggestions"), enabled = state.canChange)
                     }
                 }
             }
@@ -557,6 +689,14 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
     reserveFabSpace: Boolean = false) {
     var sourceExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val preview = onToggle == null
+    val previewButtonColors = ButtonDefaults.textButtonColors(
+        containerColor = colors.primaryContainer.copy(alpha = .55f), contentColor = colors.primary,
+        disabledContainerColor = colors.primaryContainer.copy(alpha = .25f),
+        disabledContentColor = colors.primary.copy(alpha = .38f))
+    val actionShape = if (preview) RoundedCornerShape(16.dp) else RoundedCornerShape(50)
+    val actionSize = if (preview) 20.dp else 16.dp
+    val actionHeight = if (preview) Modifier.heightIn(min = 56.dp) else Modifier
     val background by animateColorAsState(if (item.checked) colors.primaryContainer else colors.surface,
         label = "Preparation item background")
     val readiness = stringResource(if (item.checked) R.string.checklist_ready else R.string.checklist_not_ready)
@@ -591,26 +731,32 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
             if (item.group != ChecklistGroup.INGREDIENTS) Column(Modifier.padding(start = 14.dp,
                 end = if (reserveFabSpace) 70.dp else 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(when { item.originalSuggestion == null -> R.string.preparation_added_by_you; item.edited -> R.string.preparation_ai_suggested_edited; else -> R.string.preparation_ai_suggested }),
+                    Modifier.then(if (preview) Modifier.background(colors.primaryContainer.copy(alpha = .35f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp) else Modifier),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onEdit, Modifier.testTag("preparation-edit-${item.id}"), enabled = state.canChange) {
-                        Icon(Icons.Default.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.action_edit))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (preview) 8.dp else 0.dp)) {
+                    TextButton(onEdit, Modifier.then(actionHeight).testTag("preparation-edit-${item.id}"), enabled = state.canChange,
+                        shape = actionShape, colors = if (preview) previewButtonColors else ButtonDefaults.textButtonColors()) {
+                        Icon(Icons.Default.Edit, null, Modifier.size(actionSize)); Spacer(Modifier.width(if (preview) 8.dp else 5.dp)); Text(stringResource(R.string.action_edit))
                     }
-                    TextButton(onDelete, Modifier.testTag("preparation-delete-${item.id}"), enabled = state.canChange,
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
-                        Icon(Icons.Default.Delete, null, Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.personal_remove))
+                    TextButton(onDelete, Modifier.then(actionHeight).testTag("preparation-delete-${item.id}"), enabled = state.canChange,
+                        shape = actionShape, colors = if (preview) previewButtonColors else ButtonDefaults.textButtonColors(contentColor = colors.error)) {
+                        Icon(Icons.Default.Delete, null, Modifier.size(actionSize)); Spacer(Modifier.width(if (preview) 8.dp else 5.dp)); Text(stringResource(R.string.personal_remove))
                     }
                     if (item.sources.isNotEmpty()) {
                         val expansion = stringResource(if (sourceExpanded) R.string.detail_expanded else R.string.detail_collapsed)
                         TextButton({ sourceExpanded = !sourceExpanded },
-                            Modifier.testTag("preparation-source-${item.id}").semantics { stateDescription = expansion }) {
+                            Modifier.then(actionHeight).testTag("preparation-source-${item.id}").semantics { stateDescription = expansion },
+                            shape = actionShape, colors = if (preview) previewButtonColors else ButtonDefaults.textButtonColors()) {
                             Text(stringResource(if (sourceExpanded) R.string.preparation_hide_source else R.string.preparation_view_source))
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(17.dp).graphicsLayer { rotationZ = sourceRotation })
+                            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(if (preview) 20.dp else 17.dp).graphicsLayer { rotationZ = sourceRotation })
                         }
                     }
                 }
-                if (sourceExpanded) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (sourceExpanded) Column(Modifier.then(if (preview) Modifier.background(colors.surfaceContainerLow, RoundedCornerShape(12.dp))
+                    .padding(12.dp) else Modifier), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (item.edited) {
                         val original = if (chineseUi()) item.textZh ?: item.originalSuggestion else item.originalSuggestion
                         Text(stringResource(R.string.preparation_original_suggestion, original.orEmpty()), style = MaterialTheme.typography.bodySmall)

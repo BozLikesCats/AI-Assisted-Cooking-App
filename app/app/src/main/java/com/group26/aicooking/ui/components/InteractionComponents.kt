@@ -169,13 +169,20 @@ fun TimerStatusCard(seconds: Int, status: String, finished: Boolean = false, act
 
 @Composable
 fun ChatBubble(text: String, fromUser: Boolean, assistantLabel: String = "PRESET DEMO") {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
-        Surface(Modifier.widthIn(max = 500.dp),
-            color = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-            shape = MaterialTheme.shapes.medium) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (fromUser) stringResource(R.string.chat_you) else appLabel(assistantLabel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(text)
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val bubbleWidth = minOf(maxWidth * .86f, 500.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
+            Surface(Modifier.widthIn(max = bubbleWidth),
+                color = if (fromUser) colors.primaryContainer else colors.surface, contentColor = colors.onSurface,
+                border = if (fromUser) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .7f)),
+                shape = RoundedCornerShape(topStart = if (fromUser) 18.dp else 4.dp, topEnd = if (fromUser) 4.dp else 18.dp,
+                    bottomStart = 18.dp, bottomEnd = 18.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (fromUser) stringResource(R.string.chat_you) else appLabel(assistantLabel),
+                        style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    Text(text, style = MaterialTheme.typography.bodyLarge)
+                }
             }
         }
     }

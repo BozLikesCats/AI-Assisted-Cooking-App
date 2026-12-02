@@ -159,6 +159,7 @@
     <string name="detail_amount_unspecified">未注明用量</string>
     <string name="detail_preparation_steps">制作步骤</string>
     <string name="detail_review_and_start">核对并开始</string>
+    <string name="detail_steps_need_changes">当前菜谱步骤需要补充或修改，请创建我的版本进行编辑。</string>
     <string name="detail_step_number">第 %1$d 步</string>
     <string name="detail_expanded">已展开</string>
     <string name="detail_collapsed">已收起</string>
@@ -258,6 +259,8 @@
     <string name="review_submission_expired">本次提交已过期。请编辑草稿并重新开始。</string>
     <string name="review_recipe_invalid">无法接受这份食谱。请检查步骤和计时开始条件。</string>
     <string name="review_ai_waiting">正在等待 AI…</string>
+    <string name="review_organizing_steps">正在整理步骤…</string>
+    <string name="review_organize_again">重新整理</string>
     <string name="review_ai_cancel">取消 AI 请求</string>
     <string name="review_ai_retry_once">再试一次此请求</string>
     <plurals name="review_step_count">
@@ -612,6 +615,9 @@
     <string name="cooking_need_help">需要帮助吗？</string>
     <string name="cooking_ask_current_step">%1$s · 可以询问当前步骤。</string>
     <string name="cooking_explain_step">解释步骤</string>
+    <string name="cooking_chat_title">烹饪助手</string>
+    <string name="cooking_chat_empty">可以询问这一步怎么做，或使用语音提问。</string>
+    <string name="cooking_chat_waiting">正在回复…</string>
     <string name="cooking_repeat_instruction">重复步骤内容</string>
     <string name="cooking_hide_older_messages">隐藏较早的消息</string>
     <string name="cooking_show_older_messages">显示较早的消息（%1$d）</string>

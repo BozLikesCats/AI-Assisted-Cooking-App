@@ -22,7 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -34,7 +34,6 @@ import kotlinx.coroutines.launch
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ui.components.PageOperations
 import com.group26.aicooking.ui.components.appLabel
-import com.group26.aicooking.ui.components.TonalToolButton
 import com.group26.aicooking.ui.cooking.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -309,9 +308,7 @@ fun CookingVoiceControls(ui: CookingVoiceUi, utterances: List<Pair<String, Voice
     showStatus: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (utterances.any { it.second.text.isNotBlank() }) VoiceReadMenu(utterances, ui.canRead, ui.read)
-        if (showStatus) Text(appLabel(ui.notice ?: ui.state.status),
-            Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (showStatus) CookingVoiceStatus(ui, "voice-status")
         if (!rejectedTranscript.isNullOrBlank()) SelectionContainer {
             Text(rejectedTranscript, Modifier.testTag("voice-transcript"), style = MaterialTheme.typography.bodyMedium)
         }
@@ -320,7 +317,7 @@ fun CookingVoiceControls(ui: CookingVoiceUi, utterances: List<Pair<String, Voice
 
 /** 同一页面音频控制器对应固定入口或当前弹窗，不在列表内重建。 */
 @Composable
-fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullStatus: Boolean = false, toolbar: Boolean = false) {
+fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullStatus: Boolean = false) {
     val focus = LocalFocusManager.current
     val statusTag = when {
         confirmation -> "voice-confirm-status"
@@ -340,33 +337,45 @@ fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullS
                     Modifier.weight(1f).testTag(if (confirmation) "voice-confirm-listen" else "voice-listen"),
                     enabled = if (confirmation) ui.canConfirm else ui.canListen)
             }
-            TonalToolButton(stringResource(R.string.voice_stop), ui.stop,
-                { Icon(painterResource(R.drawable.ic_voice_muted), null, Modifier.size(20.dp)) },
-                Modifier.weight(1f).testTag("voice-stop"), enabled = ui.active)
+            CookingVoiceActionButton(stringResource(R.string.voice_stop), ui.stop,
+                Modifier.weight(1f).testTag("voice-stop"), enabled = ui.active, icon = R.drawable.ic_voice_muted)
         }
-        if (!toolbar) Text(appLabel(ui.notice ?: ui.state.status), Modifier.testTag(statusTag)
-            .semantics { liveRegion = LiveRegionMode.Polite }, maxLines = if (confirmation || fullStatus) Int.MAX_VALUE else 1,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        CookingVoiceStatus(ui, statusTag)
     }
 }
 
 @Composable
 private fun CookingVoiceActionButton(label: String, onClick: () -> Unit, modifier: Modifier,
-    enabled: Boolean = true) {
-    TonalToolButton(label, onClick,
-        { Icon(painterResource(R.drawable.ic_voice_mic), null, Modifier.size(20.dp)) }, modifier, enabled)
+    enabled: Boolean = true, icon: Int = R.drawable.ic_voice_mic) {
+    val colors = MaterialTheme.colorScheme
+    FilledTonalButton(onClick, modifier.heightIn(min = 56.dp), enabled = enabled,
+        shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = colors.primaryContainer.copy(alpha = .55f), contentColor = colors.primary,
+            disabledContainerColor = colors.primaryContainer.copy(alpha = .25f),
+            disabledContentColor = colors.primary.copy(alpha = .38f))) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable
-fun CookingVoiceSummary(ui: CookingVoiceUi) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f)) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+private fun CookingVoiceStatus(ui: CookingVoiceUi, tag: String) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+        color = if (ui.state.error) colors.errorContainer else colors.surfaceVariant.copy(alpha = .35f),
+        contentColor = if (ui.state.error) colors.onErrorContainer else colors.onSurfaceVariant) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(painterResource(R.drawable.ic_voice_mic), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(appLabel(ui.notice ?: ui.state.status), Modifier.testTag("voice-summary")
-                .semantics { liveRegion = LiveRegionMode.Polite }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (ui.state.processing) CircularProgressIndicator(Modifier.padding(top = 2.dp).size(16.dp), strokeWidth = 2.dp)
+            else Icon(painterResource(when {
+                ui.state.error -> R.drawable.ic_voice_muted
+                ui.state.speaking -> R.drawable.ic_voice_message
+                else -> R.drawable.ic_voice_mic
+            }), null, Modifier.padding(top = 1.dp).size(18.dp))
+            Text(appLabel(ui.notice ?: ui.state.status), Modifier.weight(1f).testTag(tag)
+                .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

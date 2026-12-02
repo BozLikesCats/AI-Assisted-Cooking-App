@@ -388,12 +388,10 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                     item(key = "detail-data") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             preparationControls?.invoke()
-                            TextButton({ scope.launch { listState.animateScrollToItem(0) } },
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("detail-back-to-top")) {
-                                Icon(Icons.Default.KeyboardArrowUp, null, Modifier.size(20.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.recipe_detail_back_to_top))
-                            }
+                            TonalToolButton(stringResource(R.string.recipe_detail_back_to_top),
+                                { scope.launch { listState.animateScrollToItem(0) } },
+                                { Icon(Icons.Default.KeyboardArrowUp, null, Modifier.size(20.dp)) },
+                                Modifier.fillMaxWidth().testTag("detail-back-to-top"))
                         }
                     }
                 }
@@ -404,7 +402,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                 BoxWithConstraints(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                     val stacked = maxWidth < 330.dp || LocalDensity.current.fontScale > 1.3f
                     val start: @Composable (Modifier) -> Unit = { modifier ->
-                        RecipePrimaryAction(stringResource(R.string.detail_review_and_start), { onStart(checkNotNull(recipe)) },
+                        RecipePrimaryAction(stringResource(R.string.review_continue_preparation), { onStart(checkNotNull(recipe)) },
                             modifier.testTag("start-cooking"), enabled = !preparing)
                     }
                     if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

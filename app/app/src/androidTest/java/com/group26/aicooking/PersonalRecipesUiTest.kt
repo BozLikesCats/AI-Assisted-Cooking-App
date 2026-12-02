@@ -1,5 +1,9 @@
 package com.group26.aicooking
 
+import android.graphics.Bitmap
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -8,12 +12,21 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.group26.aicooking.domain.model.*
+import com.group26.aicooking.ai.*
+import com.group26.aicooking.ui.preparation.ChecklistGeneration
+import com.group26.aicooking.ui.preparation.ChecklistGroup
+import com.group26.aicooking.ui.preparation.PreparationChecklistViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.group26.aicooking.ui.cooking.CookingViewModel
 import com.group26.aicooking.ui.personal.PersonalRecipesViewModel
 import com.group26.aicooking.ui.preferences.systemRegion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.awaitCancellation
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -25,15 +38,47 @@ import org.junit.runner.RunWith
 class PersonalRecipesUiTest {
     private val compose = createAndroidComposeRule<MainActivity>()
     private lateinit var dependencies: AppDependencies
+    private val checklistCalls = AtomicInteger()
+    private var originalAppLocales: LocaleListCompat? = null
     @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
         private lateinit var previous: AppDependencies
         override fun before() {
             previous = AppDependencyProvider.current()
-            dependencies = AppDependencies.fixed()
+            dependencies = AppDependencies.fixed(checklist = {
+                if (checklistCalls.incrementAndGet() == 1) awaitCancellation()
+                val source = listOf(PreparationSourceReference("cut", "Dice three onions."))
+                PreparationChecklistDraft(listOf(
+                    PreparationSuggestion(PreparationTaskGroup.PREPARATION, PreparationAction.CUT,
+                        "Dice the onions carefully before cooking.", listOf("ingredient:0"), source,
+                        textZh = "烹饪前把洋葱仔细切丁。"),
+                    PreparationSuggestion(PreparationTaskGroup.EQUIPMENT, PreparationAction.READY_TOOL,
+                        "Set out a cutting board.", emptyList(), source, textZh = "准备一块砧板。")))
+            })
             AppDependencyProvider.installForTests(dependencies)
         }
         override fun after() { AppDependencyProvider.installForTests(previous) }
     }).around(compose)
+
+    @After fun restoreLanguage() {
+        originalAppLocales?.let { locales -> compose.runOnIdle { AppCompatDelegate.setApplicationLocales(locales) } }
+    }
+
+    private fun capture(name: String) {
+        val runId = InstrumentationRegistry.getArguments().getString("runId") ?: return
+        require(runId.matches(Regex("[A-Za-z0-9_-]+")))
+        compose.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.uiAutomation.waitForIdle(300, 3_000)
+        val file = File(instrumentation.targetContext.filesDir, "screenshots/$runId/preparation-$name.png")
+        file.parentFile!!.mkdirs()
+        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        val configuration = compose.activity.resources.configuration
+        File(file.parentFile, "preparation-$name.json").writeText(JSONObject().put("runId", runId).put("frame", "real-route")
+            .put("screenWidthDp", configuration.screenWidthDp).put("screenHeightDp", configuration.screenHeightDp)
+            .put("fontScale", configuration.fontScale).put("language", configuration.locales[0].toLanguageTag()).toString())
+    }
 
     private fun rows(): List<PersonalRecipe> = runBlocking {
         dependencies.createPersonalRepository(compose.activity).observeAll().first()
@@ -168,10 +213,16 @@ class PersonalRecipesUiTest {
     }
 
     @Test fun personalRecipeFeedsPreparationShoppingAndIndependentCookingSnapshot() {
+        InstrumentationRegistry.getArguments().getString("preparationUiLanguage")?.let { language ->
+            originalAppLocales = AppCompatDelegate.getApplicationLocales()
+            compose.runOnUiThread { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language)) }
+            compose.waitUntil(10_000) { compose.activity.resources.configuration.locales[0].language == language.substringBefore('-') }
+        }
+        val quantity = "3 medium onions (about 450 g), peeled"
         val original = Recipe("soup", "Original soup", ingredients = listOf(Ingredient("Onion", "1")),
             steps = listOf(Step("cut", "Cut one onion.")), rawInstructions = "Cut one onion.")
-        val saved = PersonalRecipe(original.copy(id = "personal-integration", title = "My cooking soup",
-            ingredients = listOf(Ingredient("Onion", "3", "onion")),
+        val saved = PersonalRecipe(original.copy(id = "personal-integration", title = "My cooking soup with caramelized onions and fresh garden herbs",
+            ingredients = listOf(Ingredient("Onion", quantity, "onion")),
             steps = listOf(Step("cut", "Dice three onions."))).asPersonalContent(), SavedRecipe(original, 0))
         val repository = dependencies.createPersonalRepository(compose.activity)
         runBlocking { repository.save(saved, true) }
@@ -179,37 +230,83 @@ class PersonalRecipesUiTest {
         compose.scrollToNode("personal-recipes-screen", hasTestTag("recipe-card-${saved.id}"))
         compose.openRecipeDetails("recipe-card-${saved.id}")
         compose.onNodeWithTag("start-cooking").performClick()
-        compose.scrollToNode("review-screen", hasTestTag("step-summary-cut"))
-        compose.onNodeWithTag("step-summary-cut").assertTextEquals("Dice three onions.")
-        compose.onNodeWithTag("confirm-review").performClick()
+        compose.onNodeWithTag("review-screen").assertDoesNotExist()
         compose.onNodeWithTag("preparation-screen").assertExists()
+        val preparation = ViewModelProvider(compose.activity)[PreparationChecklistViewModel::class.java]
+        compose.onNodeWithTag("preparation-ai-open").performClick()
+        capture("ai-initial")
+        compose.scrollToNode("preparation-suggestions-list", hasTestTag("preparation-generate"))
+        compose.onNodeWithTag("preparation-generate").performClick()
+        compose.waitUntil(5_000) { preparation.state.value.generation == ChecklistGeneration.GENERATING }
+        capture("ai-loading")
+        compose.onNodeWithTag("preparation-ai-close").performClick()
+        assertEquals(ChecklistGeneration.CANCELLED, preparation.state.value.generation)
+        compose.onNodeWithTag("preparation-ai-open").performClick()
+        capture("ai-cancelled")
+        compose.scrollToNode("preparation-suggestions-list", hasTestTag("preparation-generate"))
+        compose.onNodeWithTag("preparation-generate").performClick()
+        compose.waitUntil(5_000) { preparation.state.value.pendingSuggestions?.size == 2 }
+        assertEquals(2, checklistCalls.get())
+        val suggestions = checkNotNull(preparation.state.value.pendingSuggestions)
+        val taskId = suggestions.single { it.group == ChecklistGroup.PREPARATION }.id
+        val equipmentId = suggestions.single { it.group == ChecklistGroup.EQUIPMENT }.id
+        capture("ai-ready")
+        compose.scrollToNode("preparation-suggestions-list", hasTestTag("preparation-source-$taskId"))
+        compose.onNodeWithTag("preparation-source-$taskId").performClick()
+        assertTrue(compose.onAllNodesWithText("Dice three onions.", substring = true).fetchSemanticsNodes().isNotEmpty())
+        capture("ai-source")
+        compose.scrollToNode("preparation-suggestions-list", hasTestTag("preparation-edit-$taskId"))
+        compose.onNodeWithTag("preparation-edit-$taskId").performClick()
+        compose.onNodeWithTag("preparation-task-text").performTextReplacement("Dice the onions carefully.")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("preparation-save").performClick()
+        assertEquals("Dice the onions carefully.", preparation.state.value.pendingSuggestions?.first()?.text)
+        compose.scrollToNode("preparation-suggestions-list", hasTestTag("preparation-delete-$equipmentId"))
+        compose.onNodeWithTag("preparation-delete-$equipmentId").performClick()
+        compose.onNodeWithTag("preparation-apply-suggestions").assertIsEnabled().performClick()
+        compose.onNodeWithTag("preparation-ai-sheet").assertDoesNotExist()
+        assertTrue(preparation.state.value.items.any { it.id == taskId && it.edited && !it.checked })
+        assertEquals("Dice three onions.", preparation.state.value.snapshot?.recipe?.steps?.single()?.instruction)
         compose.scrollToNode("preparation-screen", hasTestTag("preparation-check-ingredient:0"))
-        compose.onNodeWithText("3").assertExists()
+        compose.onNodeWithText(quantity).assertExists()
         val preparationCheck = compose.onNodeWithTag("preparation-check-ingredient:0")
         preparationCheck.assertIsOff().performClick()
         preparationCheck.assertIsOn().performClick()
         compose.onNodeWithTag("preparation-add").performClick()
         compose.onNodeWithTag("preparation-task-editor").assertIsDisplayed()
         compose.onNodeWithTag("preparation-save").performClick()
-        compose.onNodeWithText("Enter 1–200 characters.").assertIsDisplayed()
-        compose.onNodeWithTag("preparation-task-group-EQUIPMENT").assertIsNotSelected().performClick().assertIsSelected()
+        compose.onNodeWithText(compose.activity.getString(R.string.preparation_task_length_error)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("preparation-task-group-EQUIPMENT").performScrollTo().assertIsNotSelected().performClick().assertIsSelected()
         val taskText = "Set out a bowl temporarily"
-        compose.onNodeWithTag("preparation-task-text").performTextInput(taskText)
+        compose.onNodeWithTag("preparation-task-text").performScrollTo().performTextInput(taskText)
+        compose.hideKeyboard()
         compose.onNodeWithTag("preparation-task-count", useUnmergedTree = true).assertTextEquals("${taskText.length} / 200")
         compose.onNodeWithTag("preparation-save").performClick()
         compose.onNodeWithTag("preparation-task-editor").assertDoesNotExist()
-        compose.scrollToNode("preparation-screen", hasContentDescription("Equipment (1)"))
-        compose.onNodeWithContentDescription("Equipment (1)").assertIsDisplayed()
+        val equipmentHeading = compose.activity.getString(R.string.preparation_group_count,
+            compose.activity.getString(R.string.preparation_group_equipment), 1)
+        compose.scrollToNode("preparation-screen", hasContentDescription(equipmentHeading))
+        compose.onNodeWithContentDescription(equipmentHeading).assertIsDisplayed()
         compose.scrollToNode("preparation-screen", hasTestTag("preparation-add-missing"))
         compose.onNodeWithTag("preparation-add-missing").performClick()
         val entry = shoppingEntries(saved.recipe).single()
+        compose.onNodeWithTag("preparation-shopping-add-selected").assertIsNotEnabled()
+        capture("shopping-initial")
+        compose.scrollToNode("preparation-shopping-picker", hasTestTag("preparation-shopping-pick-${entry.id}"))
+        compose.onNodeWithTag("preparation-shopping-pick-${entry.id}").performClick()
+        compose.onNodeWithTag("preparation-shopping-pick-${entry.id}").assertIsOn()
+        capture("shopping-selected")
+        compose.onNodeWithTag("preparation-shopping-cancel").performClick()
+        assertTrue(runBlocking { dependencies.createShoppingRepository(compose.activity).observe().first().isEmpty() })
+        compose.onNodeWithTag("preparation-add-missing").performClick()
+        compose.scrollToNode("preparation-shopping-picker", hasTestTag("preparation-shopping-pick-${entry.id}"))
         compose.onNodeWithTag("preparation-shopping-pick-${entry.id}").performClick()
         compose.onNodeWithTag("preparation-shopping-add-selected").performClick()
         compose.waitUntil(5_000) { runBlocking {
             dependencies.createShoppingRepository(compose.activity).observe().first().isNotEmpty()
         } }
         val shopping = runBlocking { dependencies.createShoppingRepository(compose.activity).observe().first() }
-        assertEquals("3", shopping.single().entries.single().amount)
+        assertEquals(quantity, shopping.single().entries.single().amount)
         assertEquals(saved.id, shopping.single().entries.single().recipeId)
         compose.waitUntil(5_000) { compose.onAllNodesWithText("View shopping").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("View shopping").performClick()
@@ -222,14 +319,23 @@ class PersonalRecipesUiTest {
         compose.scrollToNode("shopping-screen", hasTestTag(shoppingCheck))
         compose.onNodeWithTag(shoppingCheck).assertIsOn()
         compose.scrollToNode("shopping-screen", hasTestTag("shopping-progress"))
-        compose.onNodeWithTag("shopping-progress").assertTextEquals("1 of 1 purchased")
-        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("shopping-progress").assertTextEquals(compose.activity.getString(R.string.shopping_progress, 1, 1))
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.action_back)).performClick()
         assertEquals(saved, runBlocking { repository.get(saved.id) })
+        compose.scrollToNode("preparation-screen", hasTestTag("preparation-add-missing"))
+        compose.onNodeWithTag("preparation-add-missing").performClick()
+        compose.scrollToNode("preparation-shopping-picker", hasTestTag("preparation-shopping-pick-${entry.id}"))
+        compose.onNodeWithTag("preparation-shopping-pick-${entry.id}").assertIsNotEnabled()
+        compose.onNodeWithTag("preparation-shopping-add-selected").assertIsNotEnabled()
+        compose.onNodeWithText(compose.activity.getString(R.string.preparation_already_in_shopping)).assertIsDisplayed()
+        capture("shopping-existing")
+        compose.onNodeWithTag("preparation-shopping-cancel").performClick()
         compose.onNodeWithTag("preparation-start").performClick()
         compose.onNodeWithTag("preparation-start-dialog").assertIsDisplayed()
-        compose.onNodeWithContentDescription("2 checklist items are not marked ready.").assertIsDisplayed()
+        capture("start-confirmation")
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.ui_checklist_items_are_not_marked_ready, 3)).assertIsDisplayed()
         val titleLayout = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("Start cooking now?", useUnmergedTree = true)
+        compose.onNodeWithText(compose.activity.getString(R.string.preparation_start_now_title), useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(titleLayout) }
         assertEquals(1, titleLayout.single().lineCount)
         assertFalse(titleLayout.single().hasVisualOverflow)

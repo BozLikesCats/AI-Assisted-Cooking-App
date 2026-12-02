@@ -100,11 +100,16 @@ class BilingualPlaybackUiTest {
 
         fun speak(text: String) {
             compose.runOnIdle { voice.finish() }
+            compose.openCookingChat()
             compose.onNodeWithTag("voice-listen").performClick()
             compose.runOnIdle { checkNotNull(voice.transcript)(text) }
         }
 
         fun readFrom(screen: String, label: String) {
+            if (screen == "cooking-screen" && compose.onAllNodesWithTag("cooking-ai-sheet").fetchSemanticsNodes().isNotEmpty())
+                compose.closeCookingChat()
+            if (screen == "cooking-chat-list" && compose.onAllNodesWithTag("cooking-ai-sheet").fetchSemanticsNodes().isEmpty())
+                compose.openCookingChat()
             val menu = hasTestTag("voice-read-menu") and hasAnyAncestor(hasTestTag(screen))
             compose.scrollToNode(screen, menu)
             compose.onNode(menu).performClick()
@@ -142,6 +147,7 @@ class BilingualPlaybackUiTest {
             speak("下一步")
             expectPlayback(chineseOnly.instruction, VoiceLanguage.MANDARIN)
             speak("完成这一步")
+            compose.onNodeWithTag("cooking-confirm-action").assertIsDisplayed().performClick()
             expectPlayback("烹饪已完成。", VoiceLanguage.MANDARIN)
         } finally {
             compose.runOnIdle {

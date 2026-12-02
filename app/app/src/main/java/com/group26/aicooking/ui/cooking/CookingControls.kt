@@ -10,6 +10,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -162,12 +164,15 @@ internal fun CookingTimerConfirmation(state: CookingUiState, onConfirm: () -> Un
 private fun CookingConfirmationButtons(label: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onDismiss, Modifier.weight(1f).heightIn(min = 52.dp).testTag("cooking-confirm-cancel"),
-            shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Text(stringResource(R.string.personal_cancel))
-        }
-        Button(onConfirm, Modifier.weight(1f).heightIn(min = 52.dp).testTag("cooking-confirm-action"),
+        TonalToolButton(stringResource(R.string.personal_cancel), onDismiss,
+            { Icon(Icons.Default.Close, null, Modifier.size(20.dp)) },
+            Modifier.weight(1f).testTag("cooking-confirm-cancel"))
+        Button(onConfirm, Modifier.weight(1f).heightIn(min = 56.dp).testTag("cooking-confirm-action"),
             shape = RoundedCornerShape(16.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
-            colors = primaryActionColors()) { Text(label) }
+            colors = primaryActionColors()) {
+            Icon(Icons.Default.Check, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label)
+        }
     }
 }

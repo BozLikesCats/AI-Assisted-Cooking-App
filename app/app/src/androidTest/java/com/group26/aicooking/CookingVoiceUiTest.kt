@@ -75,6 +75,7 @@ class CookingVoiceUiTest {
     private val listens = AtomicInteger()
     private val unexpected = AtomicInteger()
     private var standaloneModel: CookingViewModel? = null
+    private var originalResourceConfiguration: Configuration? = null
     private val transport = OkHttpClient.Builder().dns(object : Dns {
         override fun lookup(hostname: String): List<java.net.InetAddress> = throw IOException("Offline voice test forbids DNS")
     }).addInterceptor { chain ->
@@ -180,6 +181,10 @@ class CookingVoiceUiTest {
         }
     }
     @After fun cleanup() {
+        originalResourceConfiguration?.let { configuration -> compose.runOnUiThread {
+            val resources = compose.activity.resources
+            resources.updateConfiguration(configuration, resources.displayMetrics)
+        } }
         setHardwareKeyboardIme(false)
         gates.forEach { it.countDown() }
         compose.runOnUiThread { settings.clear(); standaloneModel?.viewModelScope?.cancel(); voices.forEach { it.close() } }
@@ -665,8 +670,15 @@ class CookingVoiceUiTest {
 
     @Test fun mandarinCommandsAndConfirmationsUseTheCurrentCookingStep() {
         configureSyntheticModel()
+        originalResourceConfiguration = Configuration(compose.activity.resources.configuration)
+        compose.runOnUiThread {
+            val resources = compose.activity.resources
+            resources.updateConfiguration(Configuration(resources.configuration).apply { setLocale(Locale.SIMPLIFIED_CHINESE) },
+                resources.displayMetrics)
+        }
         setContentWithAppLocale(mutableStateOf(Locale.SIMPLIFIED_CHINESE))
         openSampleCooking()
+        capture("cooking-toolbar-chinese")
 
         fun speakCommand(text: String) {
             compose.runOnIdle { voice.finish() }
@@ -721,6 +733,8 @@ class CookingVoiceUiTest {
         assertEquals("可以进入下一步吗？", inputs.single().getValue("question").jsonPrimitive.content)
         assertEquals(2, vm.state.value.stepIndex)
         assertFalse(vm.state.value.completed)
+        compose.openCookingChat()
+        capture("cooking-chat-chinese")
     }
     private fun draft(text: String) {
         compose.openCookingChat()
@@ -728,6 +742,7 @@ class CookingVoiceUiTest {
         compose.runOnIdle { assertEquals("Draft input must reach the ViewModel", text, vm.state.value.question) }
     }
     private fun ask(): (String) -> Unit {
+        compose.openCookingChat()
         if (compose.onAllNodesWithTag("cooking-ai-sheet").fetchSemanticsNodes().isNotEmpty() &&
             !compose.onNodeWithTag("voice-listen").isDisplayed()) {
             compose.scrollToNode("cooking-chat-list", hasTestTag("voice-listen"))
@@ -757,7 +772,9 @@ class CookingVoiceUiTest {
         assertEquals(TimerStatus.RUNNING, vm.state.value.timer?.status)
     }
     private fun capture(name: String) {
+        compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.uiAutomation.waitForIdle(300, 3_000)
         val run = InstrumentationRegistry.getArguments().getString("runId") ?: "stage5-offline"
         require(run.matches(Regex("[A-Za-z0-9_-]+")))
         val file = File(instrumentation.targetContext.filesDir, "screenshots/$run/$name-synthetic.png")
@@ -765,6 +782,7 @@ class CookingVoiceUiTest {
         val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle()
         File(file.parentFile, "$name-synthetic.json").writeText(buildJsonObject {
+            put("runId", run)
             put("synthetic", true); put("realModel", false); put("realAudio", false)
             put("requests", calls.size); put("speechAttempts", spoken.size)
             put("fontScale", compose.activity.resources.configuration.fontScale)
@@ -794,7 +812,9 @@ class CookingVoiceUiTest {
         val history = inputs[1].getValue("history").jsonArray.map { it.jsonObject.getValue("text").jsonPrimitive.content }
         assertEquals(listOf("Synthetic spoken question", "Synthetic voice answer"), history)
         enqueue(text = "Synthetic explanation")
-        compose.scrollToNode("cooking-chat-list", hasText("Explain step")); compose.onNodeWithText("Explain step").performClick(); settled()
+        if (!compose.onNodeWithText("Explain step").isDisplayed())
+            compose.scrollToNode("cooking-chat-list", hasText("Explain step"))
+        compose.onNodeWithText("Explain step").performClick(); settled()
         compose.waitUntil(5000) { spoken.size == 4 }
         assertEquals(3, calls.size); assertEquals("Synthetic explanation", spoken.last())
         compose.scrollToNode("cooking-chat-list", hasText("Synthetic explanation")); capture("voice-and-text")
@@ -802,7 +822,9 @@ class CookingVoiceUiTest {
 
     @Test fun automaticStepsSurviveScrollingAndDoNotReplayAfterReturnOrRotation() {
         show(false); assertEquals(vm.state.value.step!!.instruction, spoken.single())
-        compose.onNodeWithTag("voice-stop").assertIsDisplayed()
+        compose.onNodeWithTag("voice-listen").assertDoesNotExist()
+        compose.onNodeWithTag("voice-stop").assertDoesNotExist()
+        compose.onNodeWithTag("cooking-ai-open").assertIsDisplayed()
         val stops = voice.stops
         compose.scrollToNode("cooking-screen", hasTestTag("step-counter"))
         assertEquals(stops, voice.stops); assertTrue(voice.state.value.speaking)

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preparation_suggestions_intro">根据这份菜谱生成备料任务和器具建议。</string>
+    <string name="preparation_shopping_close">关闭食材选择</string>
+    <string name="preparation_already_in_shopping">已在购物清单</string>
+    <string name="preparation_shopping_empty">没有需要添加的食材。</string>
+    <string name="preparation_shopping_load_failed">购物清单加载失败，请重试后选择食材。</string>
+    <string name="preparation_shopping_loading">正在加载购物清单…</string>
+    <plurals name="preparation_add_suggestions">
+        <item quantity="other">添加 %1$d 条建议</item>
+    </plurals>
+</resources>

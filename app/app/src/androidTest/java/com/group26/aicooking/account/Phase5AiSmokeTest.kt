@@ -203,7 +203,8 @@ class Phase5AiSmokeTest {
         compose.onAllNodesWithText("From the original", substring = true).onFirst().assertExists()
         compose.onNodeWithTag("use-organized-recipe").performClick()
         compose.onNodeWithTag("recipe-organize-sheet").assertDoesNotExist()
-        compose.onNodeWithTag("review-screen").assertExists()
+        compose.onNodeWithTag("review-screen").assertDoesNotExist()
+        compose.onNodeWithTag("preparation-screen").assertExists()
         compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
     }
 
@@ -227,7 +228,6 @@ class Phase5AiSmokeTest {
     private fun openCasserolePreparation() {
         openCatalogueRecipe("Teriyaki Chicken Casserole", "52772")
         compose.onNodeWithTag("start-cooking").performClick()
-        compose.onNodeWithTag("confirm-review").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("preparation-start"), 10_000)
     }
 

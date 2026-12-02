@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Search
@@ -365,7 +366,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         }
     }
     fun recoverToBrowse() {
-        // Tab restoration would restore the expired Review/Cooking stack again.
+        // Tab restoration would restore the expired Preparation/Cooking stack again.
         nav.navigate("recipes") {
             popUpTo(nav.graph.findStartDestination().id) { inclusive = true }
             launchSingleTop = true
@@ -382,8 +383,34 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         }
         if (!open(false)) requestedPersonal = { open(true); Unit }
     }
-    fun openReview(target: PrototypeRecipe) {
-        if (review.open(target)) navigate("review/${target.sourceKey}") else requestedDraft = target
+    val stepsNeedChanges = stringResource(R.string.detail_steps_need_changes)
+    val createVersion = stringResource(R.string.personal_create)
+    val recipeUnavailable = stringResource(R.string.detail_unavailable)
+    fun openPreparation(target: PrototypeRecipe, discardConfirmed: Boolean = false) {
+        val input = reviewInput(target.sourceKey)
+        if (input == null) {
+            messageScope.launch { snackbar.showSnackbar(recipeUnavailable) }
+            return
+        }
+        if (!review.open(target, discardConfirmed)) {
+            requestedDraft = target
+            return
+        }
+        review.state.value.acceptedId?.let { accepted ->
+            if (cooking.state.value.previewId == accepted) navigate("cooking/$accepted")
+            else messageScope.launch { snackbar.showSnackbar(recipeUnavailable) }
+            return
+        }
+        val snapshot = review.beginSubmission(input)
+        if (snapshot == null) {
+            messageScope.launch {
+                if (snackbar.showSnackbar(stepsNeedChanges, createVersion) == SnackbarResult.ActionPerformed)
+                    openPersonal(input)
+            }
+            return
+        }
+        preparation.open(snapshot, target.sourceKey, review.state.value.editRevision)
+        navigate("preparation/${snapshot.previewId}")
     }
     LaunchedEffect(shoppingState.message?.id) {
         shoppingState.message?.let { message ->
@@ -521,7 +548,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                             onCopy = { openPersonal(personal.reviewInput(value), copy = true) },
                             onDelete = { personal.remove(id) { navigate("personal") } },
                             onShopping = { shopping.addPersonal(shoppingEntries(value.recipe), replaceAll = true, recipeId = value.id) },
-                            onReview = { openReview(personal.reviewInput(value).reviewSource()) },
+                            onReview = { openPreparation(personal.reviewInput(value).reviewSource()) },
                             schedule = { ScheduleRecipeButton(value.recipe, mealPlanState, mealPlan) { navigate("planner/$it") } })
                     }
                 }
@@ -608,32 +635,15 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     },
                      onOpenOrganization = eligibleSource?.let { { showOrganization = true } },
                     preparationControls = {
-                         if (input != null) SecondaryAction(stringResource(R.string.personal_create), { openPersonal(input) })
+                         if (input != null) TonalToolButton(stringResource(R.string.personal_create), { openPersonal(input) },
+                             { Icon(Icons.Default.Edit, null, Modifier.size(20.dp)) }, Modifier.fillMaxWidth())
                     }) {
-                    input?.let { openReview(it.reviewSource()) }
+                    input?.let { openPreparation(it.reviewSource()) }
                 }
                  if (showOrganization && eligibleSource != null) RecipeOrganizationSheet(eligibleSource, review, { showOrganization = false }) {
                      showOrganization = false
-                     openReview(it)
+                     openPreparation(it)
                 }
-                }
-            }
-            composable("review/{recipeId}") { backStack ->
-                AppPage("review/check", back, ::navigate, actions = {
-                    reviewState.source?.takeIf { it.sourceKey == backStack.arguments?.getString("recipeId") }?.let {
-                        RecipeSourceMenu(it, reviewInput(it.sourceKey)?.rawTags, showOriginalText = true)
-                    }
-                }) {
-                if (reviewState.source?.sourceKey == backStack.arguments?.getString("recipeId")) {
-                    ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") }, sourceInput = reviewState.source?.sourceKey?.let(::reviewInput),
-                        onSavePersonal = { snapshot ->
-                            reviewState.source?.sourceKey?.let(::reviewInput)?.let { openPersonal(it, snapshot.recipe) }
-                        },
-                        onPreparationRequested = { snapshot ->
-                            preparation.open(snapshot, checkNotNull(review.state.value.source).sourceKey, review.state.value.editRevision)
-                            navigate("preparation/${snapshot.previewId}")
-                        })
-                } else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }
             composable("preparation/{previewId}") { backStack ->
@@ -678,11 +688,8 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     }
     requestedDraft?.let { target -> ConfirmationDialog(stringResource(R.string.ui_discard_the_previous_recipe_draft),
         stringResource(R.string.ui_opening_a_different_recipe_replaces_the_editable_dra), stringResource(R.string.ui_discard_open), {
-            if (reviewInput(target.sourceKey) != null) {
-                review.open(target, discardConfirmed = true)
-                navigate("review/${target.sourceKey}")
-            } else review.showNotice("The source is no longer available. Open it again from Browse.")
             requestedDraft = null
+            openPreparation(target, discardConfirmed = true)
         }, { requestedDraft = null }) }
     requestedPersonal?.let { open -> ConfirmationDialog(stringResource(R.string.personal_replace_draft),
         stringResource(R.string.personal_replace_text), stringResource(R.string.personal_discard),

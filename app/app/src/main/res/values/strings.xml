@@ -159,6 +159,7 @@
     <string name="detail_amount_unspecified">Amount not specified</string>
     <string name="detail_preparation_steps">Preparation steps</string>
     <string name="detail_review_and_start">Review &amp; start</string>
+    <string name="detail_steps_need_changes">These recipe steps need changes. Create your own version to edit them.</string>
     <string name="detail_step_number">Step %1$d</string>
     <string name="detail_expanded">Expanded</string>
     <string name="detail_collapsed">Collapsed</string>
@@ -259,6 +260,8 @@
     <string name="review_submission_expired">This submission has expired. Edit your draft and start again.</string>
     <string name="review_recipe_invalid">The recipe could not be accepted. Check the steps and reminder conditions.</string>
     <string name="review_ai_waiting">Waiting for AI…</string>
+    <string name="review_organizing_steps">Organizing recipe steps…</string>
+    <string name="review_organize_again">Organize again</string>
     <string name="review_ai_cancel">Cancel AI request</string>
     <string name="review_ai_retry_once">Retry this request once</string>
     <plurals name="review_step_count">
@@ -617,6 +620,9 @@
     <string name="cooking_need_help">Need a hand?</string>
     <string name="cooking_ask_current_step">%1$s · Ask about the current step.</string>
     <string name="cooking_explain_step">Explain step</string>
+    <string name="cooking_chat_title">Cooking assistant</string>
+    <string name="cooking_chat_empty">Ask how to do this step, or use voice to ask a question.</string>
+    <string name="cooking_chat_waiting">Preparing a reply…</string>
     <string name="cooking_repeat_instruction">Repeat instruction</string>
     <string name="cooking_hide_older_messages">Hide older messages</string>
     <string name="cooking_show_older_messages">Show older messages (%1$d)</string>

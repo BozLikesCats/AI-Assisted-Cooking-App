@@ -15,7 +15,8 @@ import androidx.compose.ui.test.performScrollToNode
 
 /** Exercise the actual preparation route; explicit continuation keeps older cooking tests focused. */
 internal fun ComposeTestRule.confirmReviewAndStart() {
-    onNodeWithTag("confirm-review").performClick()
+    if (onAllNodes(hasTestTag("confirm-review")).fetchSemanticsNodes().isNotEmpty())
+        onNodeWithTag("confirm-review").performClick()
     waitUntil(10_000) {
         onAllNodes(hasTestTag("preparation-start")).fetchSemanticsNodes().isNotEmpty() ||
             onAllNodes(hasTestTag("cooking-screen")).fetchSemanticsNodes().isNotEmpty()
