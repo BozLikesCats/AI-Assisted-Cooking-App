@@ -12,6 +12,7 @@ const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
 const val RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION = "recipe-discovery-v2"
 const val RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION = "recipe-discovery-v3"
 const val INGREDIENT_VOICE_PROMPT_VERSION = "ingredient-voice-v2"
+const val COOKIE_SEARCH_PROMPT_VERSION = "ingredient-voice-v3"
 const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v1"
 internal const val RECIPE_STEPS_TIMEOUT_MS = 60_000L
 internal const val BILINGUAL_PROMPT_SUFFIX = "-bilingual"
@@ -58,6 +59,16 @@ data class AiReply(
 @Serializable data class IngredientExtractionDraft(val ingredients: List<ExtractedIngredient>)
 @Serializable data class VoiceIngredient(val name: String, val displayName: String)
 @Serializable data class IngredientVoiceDraft(val ingredients: List<VoiceIngredient>)
+@Serializable data class CookieTime(val minMinutes: Int? = null, val maxMinutes: Int? = null)
+/** Null leaves an attribute unmentioned. Empty choices represent an explicit unrestricted preference. */
+@Serializable data class CookieSearchCriteria(
+    val ingredients: List<VoiceIngredient>? = null,
+    val cuisines: Set<String>? = null,
+    val time: CookieTime? = null,
+    val difficulties: Set<String>? = null,
+    val flavors: Set<String>? = null,
+    val diets: Set<String>? = null,
+)
 @Serializable data class DiscoveryTime(val minutes: Int, val inclusive: Boolean, val quote: String)
 @Serializable data class DiscoveryCuisine(val name: String, val quote: String)
 @Serializable data class DiscoveryFlavor(val name: String, val quote: String)
@@ -103,6 +114,7 @@ interface AiGatewayClient {
     val label: String
     val cookingPromptVersion: String get() = "alpha-ask-v1"
     val ingredientPromptVersion: String get() = AI_PROMPT_VERSION
+    val cookieRecipeSearch: Boolean get() = false
     val recipeStepsPromptVersion: String get() = AI_PROMPT_VERSION
     val checklistPromptVersion: String get() = PREPARATION_CHECKLIST_PROMPT_VERSION
     fun checkChecklistConfiguration() = Unit

@@ -27,11 +27,13 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
         lastAllowedMinute: Int? = null,
         excludedIngredients: Set<String> = emptySet(),
         requireVerifiedPreferences: Boolean = false,
+        firstAllowedMinute: Int? = null,
+        allowEmptyPantry: Boolean = false,
     ): MissingIngredientSearchResult {
         val available = availableIngredients.map(::normalizeIngredientName).filter(String::isNotEmpty).distinct()
-        require(available.isNotEmpty() && available.size <= 12) { "Choose 1–12 ingredients." }
+        require((allowEmptyPantry || available.isNotEmpty()) && available.size <= 12) { "Choose 1–12 ingredients." }
         val checked = EvaluateRecipePreferences(source).evaluate(candidates, preferences, knownDetails,
-            requireIngredientDetails = true, lastAllowedMinute = lastAllowedMinute)
+            requireIngredientDetails = true, lastAllowedMinute = lastAllowedMinute, firstAllowedMinute = firstAllowedMinute)
         val matches = mutableListOf<MissingIngredientMatch>()
         val unverified = mutableListOf<RecipePreview>()
         val reasons = mutableMapOf<String, List<PreferenceIssue>>()
@@ -52,7 +54,7 @@ class FindRecipesWithMissingIngredients(private val source: RecipeDataSource) {
                     issues += PreferenceIssue("Excluded ingredients", PreferenceIssueKind.MISSING_INGREDIENTS, excludedIngredients.sorted())
             }
             when {
-                match != null && match.matchedIngredientCount == 0 -> { excluded++; continue }
+                available.isNotEmpty() && match != null && match.matchedIngredientCount == 0 -> { excluded++; continue }
                 recipe == null -> issues += PreferenceIssue("Available ingredients", PreferenceIssueKind.MISSING_DETAIL)
                 match == null -> issues += PreferenceIssue("Available ingredients", PreferenceIssueKind.MISSING_INGREDIENTS)
             }

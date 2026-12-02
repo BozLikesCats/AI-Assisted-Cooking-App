@@ -331,6 +331,10 @@
     <string name="ingredients_group_fruit_nuts">水果和坚果</string>
     <string name="ingredients_group_herbs_seasonings">香草和调味料</string>
     <string name="ingredients_saved_conditions">已保存的条件：%1$s</string>
+    <string name="pantry_filter_any">不限</string>
+    <string name="pantry_use_saved_preferences">恢复已保存的偏好</string>
+    <string name="pantry_no_cuisine_match">没有匹配的菜系。</string>
+    <string name="pantry_no_results_hint">可以调整筛选条件，或添加更多食材。</string>
     <string name="ingredients_saved_cuisines">菜系：%1$s</string>
     <string name="ingredients_saved_time">耗时：%1$s</string>
     <string name="ingredients_saved_diets">饮食偏好：%1$s</string>

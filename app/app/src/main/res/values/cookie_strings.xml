@@ -1,6 +1,18 @@
 <resources>
     <string name="cookie_chat_name" translatable="false">Cookie</string>
     <string name="cookie_chat_input">Tell Cookie what ingredients you have…</string>
+    <string name="cookie_search_input">Tell Cookie what you want to cook…</string>
+    <string name="cookie_search_intro">What would you like to cook? Tell me your ingredients or what matters to you.</string>
+    <string name="cookie_search_understood">So far: %1$s</string>
+    <string name="cookie_search_followup">Want to add anything about %1$s?</string>
+    <string name="cookie_search_automatic">I’ll look for recipes that fit.</string>
+    <string name="cookie_search_now">Find recipes now</string>
+    <string name="cookie_search_results">Recipes for you</string>
+    <string name="cookie_search_failed">The recipe catalogue couldn’t be loaded.</string>
+    <string name="cookie_search_no_results">No matching recipes. You can change a condition above or tell Cookie what to change.</string>
+    <string name="cookie_search_time_range">%1$d–%2$d min</string>
+    <string name="cookie_search_time_min">%1$d min or more</string>
+    <string name="cookie_search_time_max">Up to %1$d min</string>
     <string name="cookie_chat_review">Send</string>
     <string name="cookie_no_preference_recipes">No recipes match your preferences.</string>
     <string name="cookie_add_more_ingredients">You can ask Cookie to add more ingredients.</string>

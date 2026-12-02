@@ -1,5 +1,17 @@
 <resources>
     <string name="cookie_chat_input">告诉 Cookie，你有哪些食材…</string>
+    <string name="cookie_search_input">告诉 Cookie，你想做什么菜…</string>
+    <string name="cookie_search_intro">今天想做什么？告诉我你有什么食材，或者对菜品有什么要求。</string>
+    <string name="cookie_search_understood">已记下：%1$s</string>
+    <string name="cookie_search_followup">还想补充%1$s方面的要求吗？</string>
+    <string name="cookie_search_automatic">我来找符合这些条件的菜品。</string>
+    <string name="cookie_search_now">直接查菜</string>
+    <string name="cookie_search_results">为你找到的菜品</string>
+    <string name="cookie_search_failed">暂时无法加载菜谱库。</string>
+    <string name="cookie_search_no_results">还没有符合条件的菜品。可以告诉 Cookie 想放宽哪项要求。</string>
+    <string name="cookie_search_time_range">%1$d–%2$d 分钟</string>
+    <string name="cookie_search_time_min">至少 %1$d 分钟</string>
+    <string name="cookie_search_time_max">最多 %1$d 分钟</string>
     <string name="cookie_chat_review">发送</string>
     <string name="cookie_no_preference_recipes">没有符合偏好的食谱</string>
     <string name="cookie_add_more_ingredients">你可以请 Cookie 继续添加原料。</string>

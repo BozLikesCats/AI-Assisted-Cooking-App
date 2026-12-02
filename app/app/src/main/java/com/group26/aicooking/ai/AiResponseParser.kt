@@ -1,5 +1,6 @@
 package com.group26.aicooking.ai
 
+import com.group26.aicooking.domain.model.PreferenceOptions
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -7,17 +8,37 @@ import kotlinx.serialization.json.*
 
 object AiResponseParser {
     fun voiceIngredients(reply: AiReply, language: String): IngredientVoiceDraft = checked {
-        decode<IngredientVoiceDraft>(reply.content).also { draft ->
-            fun english(value: String, limit: Int) = value.isNotBlank() && value.length <= limit &&
-                value.any { it in 'A'..'Z' || it in 'a'..'z' } && value.none { it in '\u3400'..'\u9fff' }
-            require(draft.ingredients.size <= 12 && draft.ingredients.all {
-                english(it.name, 80) && it.displayName.isNotBlank() && it.displayName.length <= 80 &&
-                    if (language == "zh-CN") it.displayName.any { char -> char in '\u3400'..'\u9fff' } &&
-                        it.displayName.none { char -> char in 'A'..'Z' || char in 'a'..'z' }
-                    else english(it.displayName, 80)
+        decode<IngredientVoiceDraft>(reply.content).also { validateVoiceIngredients(it.ingredients, language) }
+    }
+
+    fun cookieSearch(reply: AiReply, language: String): CookieSearchCriteria = checked {
+        require(reply.content.keys == setOf("ingredients", "cuisines", "time", "difficulties", "flavors", "diets"))
+        decode<CookieSearchCriteria>(reply.content).also { criteria ->
+            criteria.ingredients?.let { validateVoiceIngredients(it, language) }
+            criteria.time?.let {
+                require(it.minMinutes == null || it.minMinutes in 1..1440)
+                require(it.maxMinutes == null || it.maxMinutes in 1..1440)
+                require((it.minMinutes ?: 1) <= (it.maxMinutes ?: 1440))
+            }
+            require(criteria.cuisines.orEmpty().let { choices ->
+                choices.size <= 12 && choices.all { it.isNotBlank() && it.length <= 40 }
             })
-            require(draft.ingredients.map { it.name.trim().lowercase(java.util.Locale.ROOT) }.distinct().size == draft.ingredients.size)
+            require(PreferenceOptions.difficulties.containsAll(criteria.difficulties.orEmpty()))
+            require(PreferenceOptions.flavors.containsAll(criteria.flavors.orEmpty()))
+            require(PreferenceOptions.diets.containsAll(criteria.diets.orEmpty()))
         }
+    }
+
+    private fun validateVoiceIngredients(ingredients: List<VoiceIngredient>, language: String) {
+        fun english(value: String) = value.isNotBlank() && value.length <= 80 &&
+            value.any { it in 'A'..'Z' || it in 'a'..'z' } && value.none { it in '\u3400'..'\u9fff' }
+        require(ingredients.size <= 12 && ingredients.all {
+            english(it.name) && it.displayName.isNotBlank() && it.displayName.length <= 80 &&
+                if (language == "zh-CN") it.displayName.any { char -> char in '\u3400'..'\u9fff' } &&
+                    it.displayName.none { char -> char in 'A'..'Z' || char in 'a'..'z' }
+                else english(it.displayName)
+        })
+        require(ingredients.distinctBy { it.name.trim().lowercase(java.util.Locale.ROOT) }.size == ingredients.size)
     }
     val json = Json { encodeDefaults = true; ignoreUnknownKeys = false; isLenient = false; coerceInputValues = false }
 
@@ -168,7 +189,7 @@ object AiResponseParser {
             is JsonPrimitive -> if (value != JsonNull) {
                 when (field) {
                     "schemaVersion", "inputRevision", "draftRevision", "contextGeneration", "minSeconds", "maxSeconds",
-                    "inputTokens", "outputTokens", "minutes", "durationSeconds", "targetStepNumber" -> require(!value.isString && value.longOrNull != null)
+                    "inputTokens", "outputTokens", "minutes", "minMinutes", "maxMinutes", "durationSeconds", "targetStepNumber" -> require(!value.isString && value.longOrNull != null)
                     "inclusive" -> require(!value.isString && value.booleanOrNull != null)
                     else -> require(value.isString)
                 }

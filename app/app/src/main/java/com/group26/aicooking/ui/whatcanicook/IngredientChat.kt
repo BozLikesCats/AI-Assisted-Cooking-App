@@ -52,6 +52,8 @@ import com.group26.aicooking.R
 import com.group26.aicooking.ai.AiTaskState
 import com.group26.aicooking.ui.components.AiRequestPanel
 import com.group26.aicooking.ui.components.appLabel
+import com.group26.aicooking.ui.components.PrimaryAction
+import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.voice.VoiceInputUi
 import com.group26.aicooking.voice.VoiceUtterance
 import com.group26.aicooking.voice.appVoiceLanguage
@@ -62,12 +64,17 @@ internal fun IngredientChat(greeting: String?, draft: String,
     onDraft: (String) -> Unit, onReview: () -> Unit, aiTask: AiTaskState,
     onCancelAi: () -> Unit, onRetryAi: () -> Unit, voice: VoiceInputUi?, listState: LazyListState,
     onDismiss: () -> Unit,
-    voiceTurns: List<IngredientVoiceTurn>, onApproveVoice: () -> Unit,
+    state: IngredientsUiState, onApproveVoice: () -> Unit, onSearch: () -> Unit, onRetrySearch: () -> Unit,
+    recipeDetail: (String) -> Recipe?, onRecipe: (Recipe) -> Unit,
     spokenReplyIds: List<String>, onReplySpoken: (String) -> Unit, inputNotice: String?, inputRevision: Long) {
     val colors = MaterialTheme.colorScheme
     val language = appVoiceLanguage()
+    val voiceTurns = state.voiceTurns
+    val showSearchResults = state.activeCookieCriteria != null
     val canReview = draft.isNotBlank() && !aiTask.running && voice?.holding != true
-    val turnReplies = voiceTurns.filterNot { it.processing }.associate { turn ->
+    val turnReplies = voiceTurns.filterNot { it.processing }.mapNotNull { turn ->
+        turn.cookieCriteria?.let { return@mapNotNull turn.id to cookieSearchReply(it) }
+        if (state.cookieRecipeSearch) return@mapNotNull null
         val names = if (turn.approved && turn.added.isNotEmpty()) turn.ingredients.zip(turn.displayNames)
             .filter { it.first in turn.added }.map { it.second } else turn.displayNames
         turn.id to stringResource(if (turn.approved) {
@@ -75,7 +82,7 @@ internal fun IngredientChat(greeting: String?, draft: String,
         } else R.string.cookie_ingredients_proposal,
             names.joinToString(if (language.tag == "zh-CN") "、" else ", ")
                 .ifBlank { stringResource(R.string.cookie_ingredients_none) })
-    }
+    }.toMap()
     val speechError = if (voice?.state?.error == true) {
         val status = appLabel(voice.state.status)
         if (voice.state.status == language.requiredLanguageStatus) status
@@ -108,8 +115,9 @@ internal fun IngredientChat(greeting: String?, draft: String,
     val itemCount = (if (greeting == null) 0 else 1) + voiceTurns.size + turnReplies.size +
         (if (aiTask.running || aiTask.error != null) 1 else 0) +
         notices.size
-    LaunchedEffect(itemCount, latestTurn) {
-        if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
+    LaunchedEffect(itemCount, latestTurn, showSearchResults) {
+        if (showSearchResults) listState.animateScrollToItem(itemCount)
+        else if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
     }
     Dialog(onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -152,6 +160,10 @@ internal fun IngredientChat(greeting: String?, draft: String,
                         turnReplies[turn.id]?.let { reply -> item(key = "voice-result-${turn.id}") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 IngredientChatBubble(reply, false, Modifier.testTag("ingredient-ai-message-$index"))
+                                if (turn.cookieCriteria != null && turn.id == latestTurn?.id && !showSearchResults) {
+                                    PrimaryAction(stringResource(R.string.cookie_search_now), onSearch,
+                                        Modifier.testTag("cookie-search-now"), enabled = !aiTask.running)
+                                }
                                 if (!turn.approved && turn.id == latestTurn?.id && turn.ingredients.isNotEmpty())
                                     FilledTonalButton(onApproveVoice,
                                         Modifier.testTag("approve-voice-ingredients"), enabled = !aiTask.running,
@@ -167,6 +179,7 @@ internal fun IngredientChat(greeting: String?, draft: String,
                     if (aiTask.running || aiTask.error != null) item {
                         AiRequestPanel(aiTask.copy(error = taskError), onCancelAi, onRetryAi)
                     }
+                    if (showSearchResults) cookieSearchResults(state, onRetrySearch, recipeDetail, onRecipe)
                 }
                 Surface(color = colors.surface, shadowElevation = 3.dp) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -177,7 +190,8 @@ internal fun IngredientChat(greeting: String?, draft: String,
                             else Spacer(Modifier.size(48.dp))
                             OutlinedTextField(draft, onDraft,
                                 Modifier.weight(1f).testTag("ingredient-description"),
-                                placeholder = { Text(stringResource(R.string.cookie_chat_input),
+                                placeholder = { Text(stringResource(if (state.cookieRecipeSearch)
+                                    R.string.cookie_search_input else R.string.cookie_chat_input),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 enabled = !aiTask.running && voice?.holding != true, minLines = 1, maxLines = 4,
                                 shape = RoundedCornerShape(16.dp),

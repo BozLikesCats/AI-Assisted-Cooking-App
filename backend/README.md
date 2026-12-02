@@ -1,6 +1,6 @@
 # Account service, Android synchronization and cooking AI
 
-The ingredient chat voice flow requires `POST /v1/ai/interpretIngredients` with prompt version `ingredient-voice-v2`.
+Cookie recipe search uses `POST /v1/ai/interpretIngredients` with prompt version `ingredient-voice-v3`. The route also supports `ingredient-voice-v2` for ingredient-only clients.
 Its input contains `transcript`, `language` (`zh-CN` or `en-US`) and `previousIngredients` in that language.
 It returns `ingredients` objects with an English catalogue `name` and a `displayName` in the requested language.
 Android displays the native recognition transcript immediately, before waiting for this endpoint.

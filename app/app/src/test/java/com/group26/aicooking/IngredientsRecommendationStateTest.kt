@@ -8,6 +8,7 @@ import com.group26.aicooking.ui.recipe.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -81,6 +82,53 @@ class IngredientsRecommendationStateTest {
     private fun IngredientsViewModel.confirmDraft() {
         val draft = checkNotNull(state.value.candidates)
         onEvent(IngredientsEvent.ConfirmCandidates(draft.id, draft.revision))
+    }
+
+    @Test fun cookieOffersDirectSearchAndAutomaticallySearchesWhenTheSixthConditionArrives() = runTest(dispatcher) {
+        val fact = RecipeFactSource("https://example.com/recipe", "2026-11-26")
+        val source = Source(3).apply {
+            catalog = catalog.mapIndexed { index, recipe ->
+                recipe.copy(minutes = listOf(9, 15, 25)[index], cuisine = "Italian",
+                    support = RecipeSupport(estimatedDifficulty = RecipeDifficulty.EASY, flavors = mapOf("Spicy" to fact),
+                        flavorAssessmentComplete = true))
+            }
+        }
+        val ai = object : AiGatewayClient by FixedAiGatewayClient() {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
+            override val cookieRecipeSearch = true
+            override suspend fun interpretIngredients(request: AiRequest): AiReply {
+                assertEquals(COOKIE_SEARCH_PROMPT_VERSION, request.promptVersion)
+                val patch = if (request.context.inputRevision == 1L) CookieSearchCriteria(time = CookieTime(10, 20))
+                    else CookieSearchCriteria(ingredients = listOf(VoiceIngredient("tomato", "tomato")),
+                        cuisines = setOf("Italian"), difficulties = setOf("Easy"), flavors = setOf("Spicy"), diets = emptySet())
+                return AiReply(1, request.requestId, request.operation, request.promptVersion, request.context, "fixture", "stop",
+                    AiResponseParser.json.encodeToJsonElement(patch).jsonObject)
+            }
+        }
+        val searchSource = object : RecipeDataSource by source {
+            override suspend fun getRecipes(query: String, category: String): List<Recipe> {
+                source.calls += "browse"
+                return source.catalog
+            }
+        }
+        val vm = IngredientsViewModel(ai, searchSource, UserPreferences(diets = setOf("High protein")))
+        vm.onEvent(IngredientsEvent.VoiceTranscript("Between ten and twenty minutes"))
+        advanceUntilIdle()
+        assertEquals(5, vm.state.value.cookieCriteria.missingAttributes().size)
+        assertTrue(source.calls.isEmpty())
+        vm.onEvent(IngredientsEvent.SearchInCookie)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.cookieSearchRequested)
+        assertTrue(vm.state.value.results!!.isEmpty()) // The unspecified diet inherits the saved preference.
+
+        vm.onEvent(IngredientsEvent.VoiceTranscript("Tomato, Italian, easy and spicy, any diet"))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.cookieCriteria.missingAttributes().isEmpty())
+        assertEquals(IngredientSearchOrigin.COOKIE, vm.state.value.searchOrigin)
+        assertEquals(listOf("pantry-2"), vm.state.value.results!!.map { it.recipe.id })
+        assertTrue(vm.state.value.ingredients.isEmpty())
+        assertEquals(setOf("High protein"), vm.state.value.savedPreferences.diets)
+        assertTrue("browse" in source.calls && "ingredient:tomato" in source.calls)
     }
 
     @Test fun exclusionsKeepUnknownsSeparateAndFeedbackOverridesThePriorityTier() = runTest(dispatcher) {

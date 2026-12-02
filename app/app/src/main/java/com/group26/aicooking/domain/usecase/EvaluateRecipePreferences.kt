@@ -18,10 +18,12 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
         knownDetails: Map<String, Recipe?> = emptyMap(),
         requireIngredientDetails: Boolean = false,
         lastAllowedMinute: Int? = null,
+        firstAllowedMinute: Int? = null,
     ): RecipeSearchResult {
         val distinct = candidates.distinctBy { it.id }
         require(distinct.size <= 20) { "Evaluate at most 20 candidates per batch." }
-        val needsDetail = requireIngredientDetails || lastAllowedMinute != null || preferences.time in PreferenceOptions.times.drop(1) ||
+        val needsDetail = requireIngredientDetails || lastAllowedMinute != null || firstAllowedMinute != null ||
+            preferences.time in PreferenceOptions.times.drop(1) ||
             preferences.diets.any { it in PreferenceOptions.diets } ||
             preferences.flavors.any { it in PreferenceOptions.flavors } || preferences.difficulties.isNotEmpty()
         val permits = Semaphore(4)
@@ -33,7 +35,8 @@ class EvaluateRecipePreferences(private val source: RecipeDataSource) {
                         knownDetails[preview.id] else source.getRecipe(preview.id)
                     currentCoroutineContext().ensureActive()
                     require(recipe == null || recipe.id == preview.id) { "Detail ID does not match candidate." }
-                    Triple(preview.withDetailData(recipe), recipe, checkRecipePreferences(recipe, preferences, lastAllowedMinute))
+                    Triple(preview.withDetailData(recipe), recipe,
+                        checkRecipePreferences(recipe, preferences, lastAllowedMinute, firstAllowedMinute))
                 }
             } }.awaitAll()
         }
@@ -68,7 +71,7 @@ internal fun preferenceTimeRange(option: String) = when (option) {
 }
 
 internal fun checkRecipePreferences(recipe: Recipe?, preferences: UserPreferences,
-    lastAllowedMinute: Int? = null): Pair<RecipeDetailStatus, List<PreferenceIssue>> {
+    lastAllowedMinute: Int? = null, firstAllowedMinute: Int? = null): Pair<RecipeDetailStatus, List<PreferenceIssue>> {
         val issues = mutableListOf<PreferenceIssue>()
         var excluded = false
         val time = preferences.time
@@ -84,17 +87,18 @@ internal fun checkRecipePreferences(recipe: Recipe?, preferences: UserPreference
                 else -> excluded = preferenceTimeRange(time)?.contains(recipe.minutes) != true
             }
         }
-        if (lastAllowedMinute != null) {
+        if (lastAllowedMinute != null || firstAllowedMinute != null) {
             val label = "This search's time limit"
+            val range = (firstAllowedMinute ?: 1)..(lastAllowedMinute ?: Int.MAX_VALUE)
             val estimated = recipe?.support?.estimatedTime?.let(::preferenceTimeRange)
             when {
                 recipe == null -> issues += PreferenceIssue(label, PreferenceIssueKind.MISSING_DETAIL)
                 recipe.support.stale -> issues += PreferenceIssue(label, PreferenceIssueKind.STALE_SUPPLEMENT)
                 recipe.minutes != null && recipe.minutes <= 0 -> issues += PreferenceIssue(label, PreferenceIssueKind.INVALID_TIME)
-                recipe.minutes != null -> excluded = excluded || recipe.minutes > lastAllowedMinute
+                recipe.minutes != null -> excluded = excluded || recipe.minutes !in range
                 estimated == null -> issues += PreferenceIssue(label, PreferenceIssueKind.UNKNOWN_TIME)
-                estimated.first > lastAllowedMinute -> excluded = true
-                estimated.last > lastAllowedMinute -> issues += PreferenceIssue(label, PreferenceIssueKind.TIME_RANGE_OVERLAP)
+                estimated.first > range.last || estimated.last < range.first -> excluded = true
+                estimated.first !in range || estimated.last !in range -> issues += PreferenceIssue(label, PreferenceIssueKind.TIME_RANGE_OVERLAP)
             }
         }
         for (diet in preferences.diets.sorted()) {

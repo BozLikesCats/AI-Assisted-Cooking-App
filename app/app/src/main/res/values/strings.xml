@@ -322,6 +322,10 @@
     <string name="ingredients_none_added">No ingredients added yet.</string>
     <string name="ingredients_empty_hint">Select what you have to find recipes.</string>
     <string name="ingredients_find_recipes">Find recipes</string>
+    <string name="pantry_filter_any">Any</string>
+    <string name="pantry_use_saved_preferences">Use saved preferences</string>
+    <string name="pantry_no_cuisine_match">No cuisines match your search.</string>
+    <string name="pantry_no_results_hint">Try changing a filter or adding more ingredients.</string>
     <string name="ingredients_select">Select ingredients</string>
     <string name="ingredients_search">Search ingredients</string>
     <string name="ingredients_clear_search">Clear ingredient search</string>

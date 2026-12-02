@@ -23,6 +23,8 @@ import com.group26.aicooking.ui.AppPage
 import com.group26.aicooking.ui.theme.CookingTheme
 import com.group26.aicooking.ui.whatcanicook.*
 import kotlinx.coroutines.cancel
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -36,6 +38,126 @@ class IngredientResultsUiTest {
     @Test fun aiResultsUseCollectionCardsAndShuffle() = results(true, Locale.US)
     @Test fun chineseAiResultsKeepTheCountOnTheRight() = results(true, Locale.SIMPLIFIED_CHINESE)
     @Test fun largeTextResultsKeepTheCountOnTheRight() = results(false, Locale.US, 1.6f)
+
+    @Test fun cookieShowsRecipeCardsForDirectAndAutomaticSearches() {
+        val recipe = Recipe("cookie-tomato", "Tomato toast", category = "Vegetarian", cuisine = "Italian",
+            minutes = 15, ingredients = listOf(Ingredient("Tomato")))
+        val source = object : RecipeDataSource by DemoRecipeDataSource() {
+            override suspend fun findByIngredient(ingredient: String) = listOf(
+                RecipePreview(recipe.id, recipe.title, category = recipe.category, cuisine = recipe.cuisine))
+            override suspend fun getRecipe(id: String) = recipe.takeIf { it.id == id }
+        }
+        val ai = object : AiGatewayClient by FixedAiGatewayClient() {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
+            override val cookieRecipeSearch = true
+            override suspend fun interpretIngredients(request: AiRequest): AiReply {
+                val patch = if ("tomato" in request.input.getValue("transcript").toString().lowercase()) {
+                    CookieSearchCriteria(ingredients = listOf(VoiceIngredient("tomato", "tomato")))
+                } else CookieSearchCriteria(cuisines = emptySet(), time = CookieTime(), difficulties = emptySet(),
+                    flavors = emptySet(), diets = emptySet())
+                return AiReply(1, request.requestId, request.operation, request.promptVersion, request.context, "fixture", "stop",
+                    AiResponseParser.json.encodeToJsonElement(patch).jsonObject)
+            }
+        }
+        val vm = IngredientsViewModel(ai, source)
+        compose.setContent {
+            val state by vm.state.collectAsState()
+            CookingTheme { AppPage("whatcanicook", {}, {}) {
+                WhatCanICookScreen(state, vm::onEvent, onOpenAssistant = vm::startIngredientSession,
+                    recipeDetail = { vm.assessedDetail(it)?.recipe }, onRecipe = {})
+            } }
+        }
+        val chat = "ingredient-discovery-list"
+        val card = hasTestTag("recipe-card-cookie-tomato") and hasAnyAncestor(hasTestTag(chat))
+        fun send(text: String) {
+            compose.onNodeWithTag("ingredient-description").performTextInput(text)
+            compose.onNodeWithTag("extract-ingredients").performClick()
+        }
+        try {
+            compose.onNodeWithTag("ingredient-discovery-open").performClick()
+            send("I have tomato")
+            compose.waitUntil(10_000) { vm.state.value.cookieCriteria.ingredients?.size == 1 }
+            compose.scrollToNode(chat, hasTestTag("cookie-search-now"))
+            compose.onNodeWithTag("ingredient-ai-message-0").assertIsDisplayed()
+            assertEquals(5, vm.state.value.cookieCriteria.missingAttributes().size)
+            compose.onNodeWithTag("cookie-search-now").performClick()
+            compose.waitUntil(10_000) { vm.state.value.results?.size == 1 }
+            compose.scrollToNode(chat, card)
+            compose.onNode(card).assertIsDisplayed()
+
+            send("No other requirements")
+            compose.waitUntil(10_000) {
+                vm.state.value.cookieCriteria.missingAttributes().isEmpty() && vm.state.value.results?.size == 1
+            }
+            compose.onNodeWithTag("cookie-search-now").assertDoesNotExist()
+            compose.scrollToNode(chat, card)
+            compose.onNode(card).assertIsDisplayed()
+        } finally {
+            compose.runOnIdle { vm.viewModelScope.cancel() }
+        }
+    }
+
+    @Test fun pantryShowsSixSearchRowsAndFindsRecipesUsingTheSelectedTime() {
+        val recipes = listOf(15, 45).map { minutes ->
+            Recipe("pantry-$minutes", "Tomato in $minutes minutes", category = "Vegetarian",
+                cuisine = "Italian", minutes = minutes, ingredients = listOf(Ingredient("Tomato")))
+        }
+        val source = object : RecipeDataSource by DemoRecipeDataSource() {
+            override suspend fun findByIngredient(ingredient: String) =
+                recipes.map { RecipePreview(it.id, it.title, category = it.category, cuisine = it.cuisine) }
+
+            override suspend fun getRecipe(id: String) = recipes.firstOrNull { it.id == id }
+        }
+        val ai = object : AiGatewayClient by FixedAiGatewayClient() {
+            override val ingredientPromptVersion = RECIPE_DISCOVERY_PROMPT_VERSION
+        }
+        val vm = IngredientsViewModel(ai, source)
+        compose.setContent {
+            val state by vm.state.collectAsState()
+            CookingTheme { AppPage("whatcanicook", {}, {}) {
+                WhatCanICookScreen(state, vm::onEvent, onRecipe = {})
+            } }
+        }
+        try {
+            compose.scrollToNode("ingredients-screen", hasTestTag("ingredient-picker-button"))
+            compose.onNodeWithTag("ingredient-picker-button").performClick()
+            compose.scrollToNode("ingredient-picker-list", hasTestTag("suggestion-tomato"))
+            compose.onNodeWithTag("suggestion-tomato").performClick()
+            compose.onNodeWithTag("ingredient-picker-done").performClick()
+            compose.onNodeWithTag("ingredient-picker-dialog").assertDoesNotExist()
+            val rows = listOf("ingredient-picker-button") +
+                listOf("CUISINES", "TIME", "DIFFICULTY", "FLAVORS", "DIET").map { "pantry-filter-group-$it" }
+            rows.forEach { compose.onNodeWithTag(it).assertExists() }
+            val positions = rows.map { compose.onNodeWithTag(it).fetchSemanticsNode().positionInRoot.y }
+            assertTrue(positions.zipWithNext().all { (above, below) -> above < below })
+            val options = mapOf("CUISINES" to "pantry-cuisine-search", "DIFFICULTY" to "pantry-option-Beginner",
+                "FLAVORS" to "pantry-option-Spicy", "DIET" to "pantry-option-Vegetarian")
+            options.forEach { (group, control) ->
+                val row = "pantry-filter-group-$group"
+                compose.scrollToNode("ingredients-screen", hasTestTag(row))
+                compose.onNodeWithTag(row).performClick()
+                compose.onNodeWithTag(control).assertIsDisplayed()
+                compose.onNodeWithTag("ingredient-picker-done").performClick()
+            }
+            compose.scrollToNode("ingredients-screen", hasTestTag("pantry-filter-group-TIME"))
+            compose.onNodeWithTag("pantry-filter-group-TIME").performClick()
+            compose.onNodeWithTag("pantry-option-10–30 min").performClick().assertIsSelected()
+            snapshot("pantry-time", "pantry-filter-dialog")
+            compose.onNodeWithTag("ingredient-picker-done").performClick()
+            compose.onNodeWithTag("pantry-filter-group-TIME").assertTextContains(
+                compose.activity.getString(R.string.status_10_30_min))
+            compose.scrollToNode("ingredients-screen", hasTestTag("pantry-search-fields"))
+            snapshot("pantry-six-rows", "pantry-search-fields")
+            compose.onNodeWithTag("pantry-filter-group-TIME").performClick()
+            compose.onNodeWithTag("pantry-option-10–30 min").assertIsSelected()
+            compose.onNodeWithTag("pantry-find-recipes").performClick()
+            compose.onNodeWithTag("pantry-filter-dialog").assertDoesNotExist()
+            compose.waitUntil(10_000) { vm.state.value.results?.size == 1 && !vm.state.value.loading }
+            compose.runOnIdle { assertEquals("pantry-15", vm.state.value.results!!.single().recipe.id) }
+        } finally {
+            compose.runOnIdle { vm.viewModelScope.cancel() }
+        }
+    }
 
     private fun results(discovery: Boolean, locale: Locale, fontScale: Float = 1f) {
         val recipes = (1..3).map { index -> Recipe("demo-results-$index", "Tomato recipe $index",
@@ -143,8 +265,8 @@ class IngredientResultsUiTest {
         }
     }
 
-    private fun snapshot(name: String) {
-        val bitmap = compose.onNodeWithTag("ingredients-screen").captureToImage().asAndroidBitmap()
+    private fun snapshot(name: String, tag: String = "ingredients-screen") {
+        val bitmap = compose.onNodeWithTag(tag).captureToImage().asAndroidBitmap()
         val output = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,
             "screenshots/ingredient-results-$name.png").apply { parentFile!!.mkdirs() }
         output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }

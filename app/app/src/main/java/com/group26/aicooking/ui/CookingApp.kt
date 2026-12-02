@@ -473,7 +473,9 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 val inputLanguage = appVoiceLanguage()
                 SideEffect { ingredients.setVoiceLanguage(inputLanguage.tag) }
                 val greeting = greetingId?.let {
-                    stringResource(R.string.cookie_greeting, stringResource(it)) + " " + stringResource(R.string.cookie_ingredients_question)
+                    stringResource(R.string.cookie_greeting, stringResource(it)) + " " +
+                        stringResource(if (ingredientState.cookieRecipeSearch)
+                            R.string.cookie_search_intro else R.string.cookie_ingredients_question)
                 }
                 val ingredientVoice = rememberVoiceInput(dependencies,
                     { "ingredients-${ingredients.state.value.inputRevision}-${ingredients.aiState.value.running}" },
