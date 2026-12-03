@@ -23,7 +23,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.update
 
 data class ChatMessage(val text: String, val fromUser: Boolean = false, val label: String = "LOCAL",
@@ -121,6 +123,8 @@ class CookingViewModel(
     private val consumedIds = mutableSetOf<String>()
     private val task = AiTask(viewModelScope, ai)
     private val timers = TimerManager(viewModelScope, nowMillis)
+    private val mutableTimerAlerts = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val timerAlerts = mutableTimerAlerts.asSharedFlow()
     private var memory: CookingSessionMemory? = null
     private val mutableVoice = MutableStateFlow(CookingVoiceState())
     val voiceState = mutableVoice.asStateFlow()
@@ -346,6 +350,7 @@ class CookingViewModel(
             (current.messages + ChatMessage("The reminder has ended. Check the food and confirm when ready; the current step is unchanged.", label = "TIMER")).takeLast(20)
             else current.messages)
         if (statusChanged) changeContext(next) else mutableState.value = next
+        if (statusChanged && timer.status == TimerStatus.FINISHED) mutableTimerAlerts.tryEmit(timer.timerId)
     }
 
     private fun ask(question: String, clearEditor: Boolean, spokenQuestion: Boolean = false) {

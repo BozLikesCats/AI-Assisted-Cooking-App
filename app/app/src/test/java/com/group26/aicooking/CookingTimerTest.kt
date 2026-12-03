@@ -34,6 +34,9 @@ class CookingTimerTest {
 
     @Test fun conditionAndDuplicateConfirmationProduceOneTimerAndOneReminder() = runTest(dispatcher) {
         val vm = cooking()
+        val alerts = mutableListOf<String>()
+        backgroundScope.launch { vm.timerAlerts.collect { alerts += it } }
+        runCurrent()
         vm.onEvent(CookingEvent.StartTimer)
         assertNull(vm.state.value.timer)
         vm.onEvent(CookingEvent.Dismiss); vm.onEvent(CookingEvent.Confirm)
@@ -47,8 +50,10 @@ class CookingTimerTest {
         assertEquals(0, vm.state.value.timer!!.remainingSeconds)
         assertEquals(0, vm.state.value.stepIndex)
         assertEquals(1, reminders(vm))
+        assertEquals(listOf(id), alerts)
         vm.onCookingVisible(); runCurrent(); advanceTimeBy(5000); runCurrent()
         assertEquals(1, reminders(vm))
+        assertEquals(listOf(id), alerts)
     }
 
     @Test fun cancelAndRestartUseTheFullDurationAndRejectTheOldTimer() = runTest(dispatcher) {

@@ -36,6 +36,7 @@ import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ui.components.PageOperations
 import com.group26.aicooking.ui.components.appLabel
 import com.group26.aicooking.ui.cooking.*
+import com.group26.aicooking.domain.model.TimerStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 页面持有音频与权限回调；固定区、列表和弹窗仅展示操作。 */
@@ -48,6 +49,10 @@ class CookingVoiceUi(val state: VoiceState, val notice: String?, val active: Boo
 fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencies,
     hasPermission: (() -> Boolean)? = null, onQuestionSubmitted: () -> Unit = {}): CookingVoiceUi {
     val context = LocalContext.current
+    val timerAlert = remember(dependencies) {
+        if (dependencies.realDevices) AndroidTimerAlertPlayer(context.applicationContext) else FixedTimerAlertPlayer()
+    }
+    DisposableEffect(timerAlert) { onDispose { timerAlert.close() } }
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val voiceLanguage = appVoiceLanguage()
@@ -64,6 +69,17 @@ fun rememberCookingVoice(cooking: CookingViewModel, dependencies: AppDependencie
     val deviceState by (voice?.state ?: idle).collectAsStateWithLifecycle()
     val audio by cooking.voiceState.collectAsStateWithLifecycle()
     val business by cooking.state.collectAsStateWithLifecycle()
+    LaunchedEffect(foreground, cooking, timerAlert) {
+        if (foreground) cooking.timerAlerts.collect { timerId ->
+            val current = cooking.state.value.timer
+            if (current?.timerId == timerId && current.status == TimerStatus.FINISHED)
+                timerAlert.play()
+        }
+    }
+    LaunchedEffect(foreground, business.timer?.timerId, business.timer?.status) {
+        if (!foreground || business.timer?.status != TimerStatus.FINISHED)
+            timerAlert.stop()
+    }
     val ai by cooking.aiState.collectAsStateWithLifecycle()
     var pendingPermission by remember { mutableStateOf<CookingVoiceRound?>(null) }
     var startedRound by remember { mutableStateOf<Long?>(null) }
