@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -43,11 +42,8 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
     val renderedIdentity = inputIdentity()
     val transcript by rememberUpdatedState(onTranscript)
     var round by remember { mutableLongStateOf(0) }
-    var inputEventId by rememberSaveable { mutableLongStateOf(0) }
     var pending by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var grantedStart by remember { mutableStateOf<Pair<Long, String>?>(null) }
-    var holding by remember { mutableStateOf(false) }
-    var heldTranscript by remember { mutableStateOf<Pair<String, String>?>(null) }
     var permissionNotice by remember { mutableStateOf<String?>(null) }
     var showStatus by remember(renderedIdentity) { mutableStateOf(false) }
     fun listen(identity: Pair<Long, String>) {
@@ -58,7 +54,7 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 // A recognition service may deliver the final result more than once.
                 round++
-                if (holding) heldTranscript = identity.second to text else transcript(text)
+                transcript(text)
             }
         }
     }
@@ -75,8 +71,16 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
             listen(it)
         }
     }
-    DisposableEffect(renderedIdentity, voiceLanguage) { round++; pending = null; grantedStart = null; holding = false; heldTranscript = null; voice.stop(); onDispose {} }
-    PageOperations({}, { round++; pending = null; grantedStart = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() })
+    val stop = {
+        round++
+        pending = null
+        grantedStart = null
+        permissionNotice = null
+        showStatus = false
+        voice.stop()
+    }
+    DisposableEffect(renderedIdentity, voiceLanguage) { stop(); onDispose {} }
+    PageOperations({}, stop)
     DisposableEffect(voice) { onDispose { round++; pending = null; voice.close() } }
     LaunchedEffect(voice, introduction) {
         if (!introduction.isNullOrBlank() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -86,28 +90,16 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
             voice.speak(VoiceUtterance(introduction, voiceLanguage))
         }
     }
-    val active = holding || state.listening || state.speaking || pending != null || grantedStart != null
-    val stop = { round++; pending = null; grantedStart = null; holding = false; heldTranscript = null; showStatus = false; voice.stop() }
+    val capturing = state.listening || state.processing || pending != null || grantedStart != null
+    val active = capturing || state.speaking
     val start = {
-        permissionNotice = null; showStatus = true; round++; inputEventId++
+        stop()
+        showStatus = true
         val identity = round to currentIdentity()
         if (!dependencies.realDevices || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(identity)
         else { pending = identity; permission.launch(Manifest.permission.RECORD_AUDIO) }
     }
-    return VoiceInputUi(state, permissionNotice, showStatus, active, start, stop, voice::finishListening,
-        holding = holding,
-        eventId = inputEventId,
-        startHeld = { stop(); holding = true; start() },
-        releaseHeld = {
-            if (holding) {
-                holding = false
-                val result = heldTranscript
-                heldTranscript = null
-                if (pending != null || grantedStart != null) stop()
-                else if (result != null && result.first == currentIdentity() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) transcript(result.second)
-                else if (voice.state.value.listening) voice.finishListening()
-            }
-        },
+    return VoiceInputUi(state, permissionNotice, showStatus, active, capturing, start, stop, voice::finishListening,
         read = { utterance ->
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 round++; pending = null; permissionNotice = null; showStatus = true; voice.speak(utterance)
@@ -117,8 +109,8 @@ fun rememberVoiceInput(dependencies: AppDependencies, inputIdentity: () -> Strin
 
 /** The route owns audio so scrolling input controls out of view cannot interrupt a greeting. */
 class VoiceInputUi(val state: VoiceState, val permissionNotice: String?, val showStatus: Boolean, val active: Boolean,
-    val start: () -> Unit, val stop: () -> Unit, val finishListening: () -> Unit, val holding: Boolean,
-    val startHeld: () -> Unit, val releaseHeld: () -> Unit, val read: (VoiceUtterance) -> Unit, val eventId: Long)
+    val capturing: Boolean, val start: () -> Unit, val stop: () -> Unit, val finishListening: () -> Unit,
+    val read: (VoiceUtterance) -> Unit)
 
 @Composable
 fun VoiceControls(ui: VoiceInputUi, utterances: List<Pair<String, VoiceUtterance>> = emptyList(), compact: Boolean = false) {

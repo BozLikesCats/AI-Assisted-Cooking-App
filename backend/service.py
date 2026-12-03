@@ -178,7 +178,8 @@ def recipe_signature(recipe):
     def clean(value):
         return re.sub(r"\s+", " ", value.strip())
     ingredients = sorted((clean(row["name"]), clean(row["amount"])) for row in recipe["ingredients"])
-    steps = [(clean(row["instruction"]), row.get("timerSeconds"), clean(row.get("startCondition") or "")) for row in recipe["steps"]]
+    steps = [(clean(row["instruction"]), row.get("timerSeconds"), clean(row.get("startCondition") or ""),
+              clean(row.get("heatSetting") or ""), clean(row.get("completionCue") or "")) for row in recipe["steps"]]
     return ingredients, steps
 
 
@@ -204,6 +205,7 @@ def validate_personal(payload, record_id):
             need(all(isinstance(s, str) and s for s in step_ids) and len(set(step_ids)) == len(step_ids))
             for row in snapshot["steps"]:
                 need(isinstance(row["instruction"], str) and row["instruction"].strip())
+                need(all(row.get(key) is None or isinstance(row[key], str) for key in ("heatSetting", "completionCue")))
                 seconds = row.get("timerSeconds")
                 need(seconds is None or (type(seconds) is int and 0 < seconds <= 2147483647 and isinstance(row.get("startCondition"), str) and row["startCondition"].strip()))
         ingredient_ids = [r["id"] for r in recipe["ingredients"]]

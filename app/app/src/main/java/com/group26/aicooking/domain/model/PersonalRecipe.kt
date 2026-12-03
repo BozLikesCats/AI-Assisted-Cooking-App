@@ -35,8 +35,9 @@ fun cleanRecipeText(value: String) = value.replace(Regex("[\\s\\p{Z}\\u001c-\\u0
 fun hasRecipeChanges(current: Recipe, original: Recipe): Boolean {
     fun Recipe.ingredientsSignature() = ingredients.map { cleanRecipeText(it.name) to cleanRecipeText(it.amount) }
         .sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
-    fun Recipe.stepsSignature() = steps.map { Triple(cleanRecipeText(it.instruction), it.timerSeconds,
-        cleanRecipeText(it.startCondition.orEmpty())) }
+    fun Recipe.stepsSignature() = steps.map { listOf(cleanRecipeText(it.instruction), it.timerSeconds,
+        cleanRecipeText(it.startCondition.orEmpty()), cleanRecipeText(it.heatSetting.orEmpty()),
+        cleanRecipeText(it.completionCue.orEmpty())) }
     return current.ingredientsSignature() != original.ingredientsSignature() || current.stepsSignature() != original.stepsSignature()
 }
 
@@ -44,7 +45,9 @@ fun hasRecipeChanges(current: Recipe, original: Recipe): Boolean {
 fun Recipe.asPersonalContent() = copy(title = cleanRecipeText(title),
     ingredients = ingredients.map { it.copy(name = cleanRecipeText(it.name), amount = it.amount.trim()) },
     steps = steps.map { it.copy(instruction = it.instruction.trim(), explanation = "",
-        startCondition = it.startCondition?.trim()?.takeIf { text -> text.isNotEmpty() }) },
+        startCondition = it.startCondition?.trim()?.takeIf(String::isNotEmpty),
+        heatSetting = it.heatSetting?.trim()?.takeIf(String::isNotEmpty),
+        completionCue = it.completionCue?.trim()?.takeIf(String::isNotEmpty)) },
     rawInstructions = steps.joinToString("\n\n") { it.instruction.trim() },
     minutes = null, description = "", tags = emptyList(), support = RecipeSupport())
 

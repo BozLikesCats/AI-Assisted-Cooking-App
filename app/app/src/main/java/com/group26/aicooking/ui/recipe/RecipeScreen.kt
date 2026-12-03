@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.group26.aicooking.R
 import com.group26.aicooking.domain.model.Recipe
+import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.domain.model.PreferenceIssue
 import com.group26.aicooking.domain.model.PreferenceIssueKind
 import com.group26.aicooking.ui.components.*
@@ -310,7 +312,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
     preparationControls: (@Composable () -> Unit)? = null,
     shoppingControls: (@Composable (Recipe) -> Unit)? = null,
     preferenceIssues: List<PreferenceIssue> = emptyList(), selectedFlavors: Set<String> = emptySet(),
-    onOpenOrganization: (() -> Unit)? = null, onStart: (Recipe) -> Unit) {
+    onOpenOrganization: (() -> Unit)? = null, onEditStep: ((String?) -> Unit)? = null, onStart: (Recipe) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -326,6 +328,10 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                 else {
                     val metadata = source ?: PrototypeFixtures.recipe(recipe)
                     val instructions = recipeInstructionParagraphs(metadata.rawText)
+                    val matchingSteps = instructions.mapIndexed { index, paragraph ->
+                        metadata.recipe.steps.getOrNull(index)?.takeIf { it.instruction == paragraph.text }
+                            ?: metadata.recipe.steps.singleOrNull { it.instruction == paragraph.text }
+                    }
                     // These positions follow the fixed intro, ingredients heading/table, and optional shopping group.
                     val stepsIndex = 3 + if (shoppingControls != null) 1 else 0
                     item(key = "detail-summary") {
@@ -380,10 +386,19 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
                             RecipeDetailSection(2, stringResource(R.string.detail_preparation_steps),
                                 pluralStringResource(R.plurals.recipe_detail_step_count, instructions.size, instructions.size))
                             if (instructions.isEmpty()) Notice(stringResource(R.string.recipe_detail_no_instructions))
+                            if (onEditStep != null && (matchingSteps.isEmpty() || matchingSteps.any { it == null })) {
+                                TonalToolButton(stringResource(R.string.review_edit_steps), { onEditStep(null) },
+                                    { Icon(Icons.Default.Edit, null, Modifier.size(20.dp)) },
+                                    Modifier.fillMaxWidth().testTag("detail-edit-steps"))
+                            }
                         }
                     }
                     instructions.forEachIndexed { index, paragraph -> item(key = "detail-step-${paragraph.id}-${paragraph.start}") {
-                        RecipeInstructionCard(index + 1, recipe.id, paragraph.text)
+                        val step = matchingSteps[index]
+                        val edit = step?.let { row ->
+                            onEditStep?.let { open -> { open(row.id) } }
+                        }
+                        RecipeInstructionCard(index + 1, recipe.id, paragraph.text, step, edit)
                     } }
                     item(key = "detail-data") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -421,7 +436,7 @@ fun RecipeDetailScreen(recipe: Recipe?, loading: Boolean, source: PrototypeRecip
 }
 
 @Composable
-private fun RecipeInstructionCard(number: Int, recipeId: String, source: String) {
+private fun RecipeInstructionCard(number: Int, recipeId: String, source: String, step: Step?, onEdit: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(source) { mutableStateOf(false) }
     var canExpand by remember(source) { mutableStateOf(false) }
@@ -439,7 +454,9 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String)
                     style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
                     maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
                     onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
+                if (onEdit != null) EditRecipeStepButton(number, onEdit, Modifier.testTag("detail-edit-step-$number"))
             }
+            if (step != null) StepCues(step.heatSetting, step.completionCue)
             if (!showOriginal && chineseUi() &&
                 com.group26.aicooking.data.remote.themealdb.CatalogTranslations.needsQuantityReview(recipeId, source)) {
                 Notice(stringResource(R.string.language_recipe_translation_review))
@@ -461,6 +478,16 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String)
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun EditRecipeStepButton(number: Int, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
+    FilledTonalIconButton(onClick, modifier.size(48.dp), enabled = enabled,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = colors.primaryContainer.copy(alpha = .5f), contentColor = colors.primary)) {
+        Icon(Icons.Default.Edit, stringResource(R.string.review_edit_step, number), Modifier.size(18.dp))
     }
 }
 

@@ -311,6 +311,20 @@ class AccountServiceTest(unittest.TestCase):
         changed_source["payload"]["originalSnapshotJson"] = json.dumps(original)
         self.assertEqual(409, self.push(user, changed_source).status_code)
 
+    def test_personal_validation_accepts_step_cues_as_the_only_change(self):
+        user = self.register()
+        operation = self.personal_op(amount="1")
+        recipe = json.loads(operation["payload"]["recipeSnapshotJson"])
+        recipe["steps"][0].update(heatSetting="Low heat", completionCue="Onions are translucent")
+        operation["payload"]["recipeSnapshotJson"] = json.dumps(recipe)
+        self.assertEqual(200, self.push(user, operation).status_code)
+
+        malformed = self.personal_op("Another soup", amount="1")
+        recipe["id"] = malformed["recordId"]
+        recipe["steps"][0]["heatSetting"] = 180
+        malformed["payload"]["recipeSnapshotJson"] = json.dumps(recipe)
+        self.assertEqual(422, self.push(user, malformed).status_code)
+
     def test_personal_conflict_rolls_back_batch_and_old_clients_skip_new_records(self):
         user = self.register()
         personal = self.personal_op()

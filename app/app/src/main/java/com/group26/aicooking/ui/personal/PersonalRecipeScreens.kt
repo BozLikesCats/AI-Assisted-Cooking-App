@@ -3,6 +3,7 @@ package com.group26.aicooking.ui.personal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.recipe.*
 import com.group26.aicooking.ui.review.*
 import com.group26.aicooking.ui.prototype.StepDraft
+import com.group26.aicooking.ui.prototype.moveStep
 import java.util.UUID
 
 fun personalErrorResource(error: String?) = when (error) {
@@ -93,6 +95,7 @@ fun PersonalRecipeDetail(value: PersonalRecipe, state: PersonalRecipesState, onE
 fun PersonalRecipeEditor(state: PersonalRecipesState, model: PersonalRecipesViewModel, leaveRequested: Boolean,
     onDismissLeave: () -> Unit, onBack: () -> Unit, onSaved: (String) -> Unit) {
     val editor = state.editor ?: return
+    val listState = rememberLazyListState()
     var askLeave by remember { mutableStateOf(false) }
     var expandedStep by rememberSaveable(editor.id) { mutableStateOf<String?>(null) }
     fun leave() { if (state.busy) return; if (editor.dirty) askLeave = true else { model.closeEditor(); onBack() } }
@@ -101,9 +104,11 @@ fun PersonalRecipeEditor(state: PersonalRecipesState, model: PersonalRecipesView
     fun step(id: String, transform: (StepDraft) -> StepDraft) = model.edit { draft ->
         draft.copy(steps = draft.steps.map { if (it.stepId == id) transform(it) else it })
     }
+    fun move(id: String, targetId: String) = model.edit { it.copy(steps = it.steps.moveStep(id, targetId)) }
+    val reorder = rememberStepReorder(listState, ::move)
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            ScreenList("personal-recipe-editor") {
+            ScreenList("personal-recipe-editor", listState) {
                 item {
                     Text(stringResource(R.string.personal_edit), style = MaterialTheme.typography.headlineMedium)
                     Text(stringResource(R.string.personal_source, editor.original.recipe.title))
@@ -131,22 +136,22 @@ fun PersonalRecipeEditor(state: PersonalRecipesState, model: PersonalRecipesView
                     model.edit { it.copy(ingredients = it.ingredients + Ingredient("", id = UUID.randomUUID().toString())) }
                 }, enabled = !state.busy) }
                 item { Text(stringResource(R.string.personal_steps), style = MaterialTheme.typography.titleLarge) }
-                editor.steps.forEachIndexed { index, draft -> item(key = "step:${draft.stepId}") {
+                editor.steps.forEachIndexed { index, draft -> item(key = stepListKey(draft.stepId)) {
                     ReviewStepCard(draft, index, StepErrors(), expandedStep == draft.stepId, false, 0, {},
                         { expandedStep = if (expandedStep == draft.stepId) null else draft.stepId },
-                        { value -> step(draft.stepId) { it.copy(instruction = value) } },
-                        { value -> step(draft.stepId) { it.copy(reminderInput = value) } },
-                        { value -> step(draft.stepId) { it.copy(condition = value) } },
-                        { model.edit { it.copy(steps = it.steps.filterNot { row -> row.stepId == draft.stepId }) } }, showOrigin = false)
-                    Row {
-                        fun move(delta: Int) = model.edit { it.copy(steps = it.steps.toMutableList().apply { add(index + delta, removeAt(index)) }) }
-                        TextButton({ move(-1) }, enabled = index > 0 && !state.busy) { Text(stringResource(R.string.personal_up)) }
-                        TextButton({ move(1) }, enabled = index < editor.steps.lastIndex && !state.busy) { Text(stringResource(R.string.personal_down)) }
-                    }
+                        onChange = { step(draft.stepId, it) },
+                        onRemove = { model.edit { it.copy(steps = it.steps.filterNot { row -> row.stepId == draft.stepId }) } },
+                        showOrigin = false, enabled = !state.busy,
+                        modifier = reorder.itemOffset(draft.stepId)
+                            .then(if (reorder.draggedId == draft.stepId) Modifier else Modifier.animateItem()),
+                        reorderHandle = {
+                            StepReorderHandle(draft.stepId, index + 1, editor.steps.getOrNull(index - 1)?.stepId,
+                                editor.steps.getOrNull(index + 1)?.stepId, !state.busy, reorder, ::move)
+                        })
                 } }
                 item { SecondaryAction(stringResource(R.string.personal_add_step), {
                     val id = "step-${UUID.randomUUID()}"
-                    model.edit { it.copy(steps = it.steps + StepDraft(id, null, "", "", "")) }; expandedStep = id
+                    model.edit { it.copy(steps = it.steps + StepDraft(id)) }; expandedStep = id
                 }, enabled = !state.busy) }
                 if (editor.base != null) item { SecondaryAction(stringResource(R.string.personal_copy), model::copyAsNew, enabled = !state.busy) }
                 else item { Text(stringResource(R.string.personal_copy_notice), style = MaterialTheme.typography.bodySmall) }

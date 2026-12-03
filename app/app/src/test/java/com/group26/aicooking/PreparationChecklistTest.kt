@@ -215,7 +215,7 @@ class PreparationChecklistTest {
         val source = RecipeSourceInput.fromRecipe(recipe.copy(rawInstructions = "Chop the onion.\n\nHeat the oil."))
         val review = RecipeReviewViewModel(FixedAiGatewayClient()).also { store.put("review", it); it.open(source.reviewSource()) }
         val first = review.state.value.steps.first().stepId
-        review.instruction(first, "Slice the onion with a knife.")
+        review.updateStep(first) { it.copy(instruction = "Slice the onion with a knife.") }
         review.remove(review.state.value.steps.last().stepId)
         val snapshot = checkNotNull(review.beginSubmission(source))
         assertSame(snapshot, review.beginSubmission(source))
@@ -223,7 +223,7 @@ class PreparationChecklistTest {
         assertEquals(source.metadata(), snapshot.originalSource)
         val input = preparationChecklistInput(snapshot.recipe).toString()
         assertTrue(input.contains("Slice the onion")); assertFalse(input.contains("Chop the onion")); assertFalse(input.contains("Heat the oil"))
-        review.instruction(first, "My later edit")
+        review.updateStep(first) { it.copy(instruction = "My later edit") }
         assertNull(review.state.value.pending); assertEquals("Slice the onion with a knife.", snapshot.recipe.steps.single().instruction)
     }
 
@@ -236,7 +236,7 @@ class PreparationChecklistTest {
         cooking.onEvent(CookingEvent.Next); cooking.onEvent(CookingEvent.Confirm)
         cooking.onEvent(CookingEvent.StartTimer); cooking.onEvent(CookingEvent.Confirm)
         val timer = checkNotNull(cooking.state.value.timer)
-        review.instruction(review.state.value.steps.first().stepId, "Chop the onion.")
+        review.updateStep(review.state.value.steps.first().stepId) { it.copy(instruction = "Chop the onion.") }
         val pending = checkNotNull(review.beginSubmission())
         val prep = model(client); prep.open(pending, "source", review.state.value.editRevision)
         prep.state.value.items.firstOrNull()?.let { prep.toggle(it.id) }

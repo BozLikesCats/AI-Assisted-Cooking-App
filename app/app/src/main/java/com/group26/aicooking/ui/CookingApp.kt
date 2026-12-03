@@ -1,5 +1,6 @@
 package com.group26.aicooking.ui
 
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
@@ -50,7 +51,9 @@ import com.group26.aicooking.voice.CookieGreetingSelector
 import com.group26.aicooking.voice.appVoiceLanguage
 import com.group26.aicooking.voice.rememberVoiceInput
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.*
+import androidx.navigation.navArgument
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.cooking.*
 import com.group26.aicooking.ui.preferences.*
@@ -354,7 +357,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     LaunchedEffect(reviewState.pending?.previewId) { preparation.clearIfDifferent(reviewState.pending?.previewId) }
     val ingredientAi by ingredients.aiState.collectAsStateWithLifecycle()
     val cookieGreetings = remember { CookieGreetingSelector() }
-    var requestedDraft by remember { mutableStateOf<PrototypeRecipe?>(null) }
+    var requestedDraft by remember { mutableStateOf<(() -> Unit)?>(null) }
     var requestedPersonal by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun navigate(destination: String) {
         nav.navigate(destination) {
@@ -384,8 +387,22 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         if (!open(false)) requestedPersonal = { open(true); Unit }
     }
     val stepsNeedChanges = stringResource(R.string.detail_steps_need_changes)
-    val createVersion = stringResource(R.string.personal_create)
+    val editSteps = stringResource(R.string.review_edit_steps)
     val recipeUnavailable = stringResource(R.string.detail_unavailable)
+    fun showPreparation(snapshot: ReviewedRecipePreview) {
+        val draft = review.state.value
+        val source = draft.source ?: return
+        preparation.open(snapshot, source.sourceKey, draft.editRevision)
+        navigate("preparation/${snapshot.previewId}")
+    }
+    fun openStepEditor(target: PrototypeRecipe, stepId: String? = null, discardConfirmed: Boolean = false) {
+        if (!review.open(target, discardConfirmed)) {
+            requestedDraft = { openStepEditor(target, stepId, discardConfirmed = true) }
+            return
+        }
+        val route = "review/${target.sourceKey}"
+        navigate(if (stepId == null) route else "$route?stepId=${Uri.encode(stepId)}")
+    }
     fun openPreparation(target: PrototypeRecipe, discardConfirmed: Boolean = false) {
         val input = reviewInput(target.sourceKey)
         if (input == null) {
@@ -393,7 +410,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
             return
         }
         if (!review.open(target, discardConfirmed)) {
-            requestedDraft = target
+            requestedDraft = { openPreparation(target, discardConfirmed = true) }
             return
         }
         review.state.value.acceptedId?.let { accepted ->
@@ -404,13 +421,12 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
         val snapshot = review.beginSubmission(input)
         if (snapshot == null) {
             messageScope.launch {
-                if (snackbar.showSnackbar(stepsNeedChanges, createVersion) == SnackbarResult.ActionPerformed)
-                    openPersonal(input)
+                if (snackbar.showSnackbar(stepsNeedChanges, editSteps) == SnackbarResult.ActionPerformed)
+                    openStepEditor(target)
             }
             return
         }
-        preparation.open(snapshot, target.sourceKey, review.state.value.editRevision)
-        navigate("preparation/${snapshot.previewId}")
+        showPreparation(snapshot)
     }
     LaunchedEffect(shoppingState.message?.id) {
         shoppingState.message?.let { message ->
@@ -479,7 +495,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                 }
                 val ingredientVoice = rememberVoiceInput(dependencies,
                     { "ingredients-${ingredients.state.value.inputRevision}-${ingredients.aiState.value.running}" },
-                    { text -> ingredients.onEvent(if (ingredients.state.value.discoveryEnabled) IngredientsEvent.VoiceTranscript(text)
+                    { text -> ingredients.onEvent(if (ingredients.state.value.discoveryEnabled) IngredientsEvent.VoiceDraft(text)
                         else IngredientsEvent.Description(text)) },
                     introduction = greeting.takeIf { introductionPending }, onIntroductionStarted = { introductionPending = false })
                 AppPage("whatcanicook", back, ::navigate) {
@@ -636,16 +652,38 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                         }
                     },
                      onOpenOrganization = eligibleSource?.let { { showOrganization = true } },
+                    onEditStep = input?.let { editInput -> { stepId: String? -> openStepEditor(editInput.reviewSource(), stepId) } },
                     preparationControls = {
                          if (input != null) TonalToolButton(stringResource(R.string.personal_create), { openPersonal(input) },
                              { Icon(Icons.Default.Edit, null, Modifier.size(20.dp)) }, Modifier.fillMaxWidth())
                     }) {
                     input?.let { openPreparation(it.reviewSource()) }
                 }
-                 if (showOrganization && eligibleSource != null) RecipeOrganizationSheet(eligibleSource, review, { showOrganization = false }) {
-                     showOrganization = false
-                     openPreparation(it)
+                if (showOrganization && eligibleSource != null) RecipeOrganizationSheet(eligibleSource, review,
+                    onDismiss = { showOrganization = false }, onEditStep = { target, stepId ->
+                        showOrganization = false
+                        openStepEditor(target, stepId)
+                    }) {
+                    showOrganization = false
+                    openPreparation(it)
                 }
+                }
+            }
+            composable("review/{sourceKey}?stepId={stepId}", arguments = listOf(navArgument("stepId") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            })) { entry ->
+                val source = reviewState.source?.takeIf { it.sourceKey == entry.arguments?.getString("sourceKey") }
+                val input = source?.sourceKey?.let(::reviewInput)
+                AppPage("review/check", back, ::navigate, actions = {
+                    if (source != null) RecipeSourceMenu(source, input?.rawTags, showOriginalText = true)
+                }) {
+                    if (source != null) ReviewFlow(review, cooking, onAccepted = { navigate("cooking/$it") },
+                        sourceInput = input, onPreparationRequested = ::showPreparation,
+                        onSavePersonal = input?.let { original -> { snapshot -> openPersonal(original, snapshot.recipe) } },
+                        initialStepId = entry.arguments?.getString("stepId"))
+                    else ExpiredPreviewScreen(::recoverToBrowse)
                 }
             }
             composable("preparation/{previewId}") { backStack ->
@@ -688,10 +726,10 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
             }
         }
     }
-    requestedDraft?.let { target -> ConfirmationDialog(stringResource(R.string.ui_discard_the_previous_recipe_draft),
+    requestedDraft?.let { open -> ConfirmationDialog(stringResource(R.string.ui_discard_the_previous_recipe_draft),
         stringResource(R.string.ui_opening_a_different_recipe_replaces_the_editable_dra), stringResource(R.string.ui_discard_open), {
             requestedDraft = null
-            openPreparation(target, discardConfirmed = true)
+            open()
         }, { requestedDraft = null }) }
     requestedPersonal?.let { open -> ConfirmationDialog(stringResource(R.string.personal_replace_draft),
         stringResource(R.string.personal_replace_text), stringResource(R.string.personal_discard),

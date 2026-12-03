@@ -302,7 +302,7 @@ private val statusResources = mapOf(
     "Unknown" to R.string.status_unknown,
     "Up to 200 characters" to R.string.preparation_task_max_length,
     "Use a whole number from 1 to 1440 minutes." to R.string.status_use_a_whole_number_from_1_to_1440_minutes,
-    "Use positive whole seconds (up to 2147483647)." to R.string.review_timer_invalid,
+    "Use a positive duration, with seconds from 0 to 59." to R.string.review_timer_invalid,
     "Use voice" to R.string.voice_use,
     "User cleared" to R.string.status_user_cleared,
     "User set" to R.string.status_user_set,

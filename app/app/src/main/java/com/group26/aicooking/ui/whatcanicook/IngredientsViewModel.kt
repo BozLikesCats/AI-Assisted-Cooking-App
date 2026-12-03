@@ -33,12 +33,15 @@ sealed interface IngredientMessage {
     data class CuisineConflict(val cuisine: String, val supportedByCatalogue: Boolean) : IngredientMessage
 }
 
+internal const val INGREDIENT_DESCRIPTION_LIMIT = 1000
+
 data class IngredientsUiState(
     val input: String = "",
     val ingredients: List<String> = emptyList(),
     val results: List<MissingIngredientMatch>? = null,
     val message: IngredientMessage? = null,
     val description: String = "",
+    val voiceDraftReady: Boolean = false,
     val voiceTurns: List<IngredientVoiceTurn> = emptyList(),
     val inputRevision: Long = 0,
     val candidates: IngredientCandidateDraft? = null,
@@ -149,6 +152,7 @@ data class IngredientCandidateDraft(val id: String, val revision: Long, val inpu
 
 sealed interface IngredientsEvent {
     data class VoiceTranscript(val text: String) : IngredientsEvent
+    data class VoiceDraft(val text: String) : IngredientsEvent
     data object ApproveVoiceIngredients : IngredientsEvent
     data class Input(val value: String) : IngredientsEvent
     data object Add : IngredientsEvent
@@ -401,7 +405,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         if (voiceLanguage == language) return
         voiceLanguage = language
         task.invalidate()
-        mutableState.update { it.copy(voiceTurns = emptyList(), description = "", candidates = null, message = null, inputRevision = it.inputRevision + 1) }
+        mutableState.update { it.copy(voiceTurns = emptyList(), description = "", voiceDraftReady = false,
+            candidates = null, message = null, inputRevision = it.inputRevision + 1) }
     }
     fun enterPage() = task.enterPage()
     val attempts = task.attempts
@@ -410,7 +415,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     fun startIngredientSession() {
         val before = searchKey()
         task.invalidate()
-        mutableState.update { it.copy(input = "", description = "", voiceTurns = emptyList(), candidates = null,
+        mutableState.update { it.copy(input = "", description = "", voiceDraftReady = false, voiceTurns = emptyList(), candidates = null,
             message = null, inputRevision = it.inputRevision + 1, searchConditions = IngredientSearchConditions(),
             cookieCriteria = CookieSearchCriteria(), cookieSearchRequested = false) }
         if (before != searchKey()) invalidateResults()
@@ -452,7 +457,19 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             is IngredientsEvent.VoiceTranscript, IngredientsEvent.ApproveVoiceIngredients, IngredientsEvent.SearchInCookie -> Unit
             is IngredientsEvent.Description -> {
                 task.invalidate()
-                mutableState.update { it.copy(description = event.value, inputRevision = it.inputRevision + 1, candidates = null, message = null) }
+                mutableState.update { it.copy(description = event.value,
+                    voiceDraftReady = it.voiceDraftReady && event.value.isNotBlank(),
+                    inputRevision = it.inputRevision + 1, candidates = null, message = null) }
+            }
+            is IngredientsEvent.VoiceDraft -> {
+                if (event.text.isBlank() || task.state.value.running) return
+                task.invalidate()
+                mutableState.update {
+                    val description = if (it.description.isBlank()) event.text.trim()
+                    else it.description.trimEnd() + "\n" + event.text.trim()
+                    it.copy(description = description, voiceDraftReady = true, inputRevision = it.inputRevision + 1,
+                        candidates = null, message = null)
+                }
             }
             IngredientsEvent.Extract -> extract()
             is IngredientsEvent.EditCandidate -> {
@@ -592,7 +609,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
             return
         }
         val snapshot = state.value
-        if (snapshot.description.isBlank() || snapshot.description.length > 1000) {
+        if (snapshot.description.isBlank() || snapshot.description.length > INGREDIENT_DESCRIPTION_LIMIT) {
             mutableState.update { it.copy(message = IngredientMessage.Resource(R.string.ingredients_description_length)) }
             return
         }
@@ -620,7 +637,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     }
 
     private fun interpretCookieSearch(text: String) {
-        if (text.isBlank() || text.length > 1000 || task.state.value.running) return
+        if (text.isBlank() || text.length > INGREDIENT_DESCRIPTION_LIMIT || task.state.value.running) return
         if (!matchesIngredientLanguage(text, voiceLanguage)) {
             mutableState.update { it.copy(inputRevision = it.inputRevision + 1, message = IngredientMessage.Resource(
                 if (voiceLanguage == "zh-CN") R.string.cookie_chinese_only else R.string.cookie_english_only)) }
@@ -640,7 +657,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
                 }
             })
         val turn = IngredientVoiceTurn(request.requestId, text, emptyList(), language, processing = !command)
-        mutableState.update { it.copy(description = "", inputRevision = revision, message = null,
+        mutableState.update { it.copy(description = "", voiceDraftReady = false, inputRevision = revision, message = null,
             cookieSearchRequested = it.cookieSearchRequested && command, voiceTurns = it.voiceTurns + turn) }
         if (command) {
             task.invalidate()
@@ -667,7 +684,7 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
     }
 
     private fun interpretVoice(text: String) {
-        if (text.isBlank() || text.length > 1000 || task.state.value.running) return
+        if (text.isBlank() || text.length > INGREDIENT_DESCRIPTION_LIMIT || task.state.value.running) return
         if (!matchesIngredientLanguage(text, voiceLanguage)) {
             mutableState.update { it.copy(inputRevision = it.inputRevision + 1, message = IngredientMessage.Resource(
                 if (voiceLanguage == "zh-CN") R.string.cookie_chinese_only else R.string.cookie_english_only)) }
@@ -676,7 +693,8 @@ class IngredientsViewModel(private val ai: AiGatewayClient, private val source: 
         val language = voiceLanguage
         val previous = state.value.voiceTurn?.displayNames.orEmpty()
         val revision = state.value.inputRevision + 1
-        mutableState.update { it.copy(description = "", inputRevision = revision, candidates = null, message = null) }
+        mutableState.update { it.copy(description = "", voiceDraftReady = false, inputRevision = revision,
+            candidates = null, message = null) }
         val request = AiRequest(operation = "interpretIngredients", promptVersion = INGREDIENT_VOICE_PROMPT_VERSION,
             context = AiContext(inputRevision = revision), input = buildJsonObject {
                 put("transcript", text)

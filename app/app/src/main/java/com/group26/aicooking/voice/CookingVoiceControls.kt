@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -328,16 +329,16 @@ fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullS
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (ui.state.listening) {
-                if (!ui.state.processing) CookingVoiceActionButton(stringResource(R.string.voice_finish_recording), ui.finishListening,
+                if (!ui.state.processing) VoiceActionButton(stringResource(R.string.voice_finish_recording), ui.finishListening,
                     Modifier.weight(1f).testTag("voice-finish"))
                 else Spacer(Modifier.weight(1f))
             } else {
-                CookingVoiceActionButton(stringResource(if (confirmation) R.string.voice_confirm else R.string.voice_use),
+                VoiceActionButton(stringResource(if (confirmation) R.string.voice_confirm else R.string.voice_use),
                     { focus.clearFocus(); if (confirmation) ui.confirm() else ui.listen() },
                     Modifier.weight(1f).testTag(if (confirmation) "voice-confirm-listen" else "voice-listen"),
                     enabled = if (confirmation) ui.canConfirm else ui.canListen)
             }
-            CookingVoiceActionButton(stringResource(R.string.voice_stop), ui.stop,
+            VoiceActionButton(stringResource(R.string.voice_stop), ui.stop,
                 Modifier.weight(1f).testTag("voice-stop"), enabled = ui.active, icon = R.drawable.ic_voice_muted)
         }
         CookingVoiceStatus(ui, statusTag)
@@ -345,13 +346,15 @@ fun CookingVoiceActions(ui: CookingVoiceUi, confirmation: Boolean = false, fullS
 }
 
 @Composable
-private fun CookingVoiceActionButton(label: String, onClick: () -> Unit, modifier: Modifier,
-    enabled: Boolean = true, icon: Int = R.drawable.ic_voice_mic) {
+internal fun VoiceActionButton(label: String, onClick: () -> Unit, modifier: Modifier,
+    enabled: Boolean = true, icon: Int = R.drawable.ic_voice_mic, highlighted: Boolean = false) {
     val colors = MaterialTheme.colorScheme
+    val buttonColor by animateColorAsState(
+        colors.primaryContainer.copy(alpha = if (highlighted) 1f else .55f), label = "voice action")
     FilledTonalButton(onClick, modifier.heightIn(min = 56.dp), enabled = enabled,
         shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
         colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = colors.primaryContainer.copy(alpha = .55f), contentColor = colors.primary,
+            containerColor = buttonColor, contentColor = colors.primary,
             disabledContainerColor = colors.primaryContainer.copy(alpha = .25f),
             disabledContentColor = colors.primary.copy(alpha = .38f))) {
         Icon(painterResource(icon), null, Modifier.size(20.dp))

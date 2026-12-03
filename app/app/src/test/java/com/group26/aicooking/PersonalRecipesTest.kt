@@ -5,6 +5,7 @@ import com.group26.aicooking.data.demo.InMemoryPersonalRecipeRepository
 import com.group26.aicooking.data.local.PersonalRecipeCodec
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.ui.personal.*
+import com.group26.aicooking.ui.prototype.StepTimerInput
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
 import com.group26.aicooking.ui.review.RecipeReviewViewModel
 import com.group26.aicooking.ai.FixedAiGatewayClient
@@ -43,26 +44,39 @@ class PersonalRecipesTest {
     }
 
     @Test fun codecAndReviewUseModifiedStepsWhileKeepingFavoriteOriginal() {
-        val changed = personal().copy(recipe = personal().recipe.copy(steps = listOf(Step("mine", "Dice two onions."))).asPersonalContent())
+        val edited = original.steps.single().copy(heatSetting = "Low heat", completionCue = "Onions are translucent")
+        val changed = personal().copy(recipe = original.copy(id = "personal-1", title = "My soup",
+            ingredients = listOf(Ingredient("Onion", "1", "row-1")), steps = listOf(edited)).asPersonalContent())
+        changed.validate()
         val restored = PersonalRecipeCodec.decode(PersonalRecipeCodec.encode(changed))
-        assertEquals("Dice two onions.", restored.recipe.steps.single().instruction)
+        assertEquals(edited, restored.recipe.steps.single())
+        assertEquals(edited, PersonalEditor(restored.id, restored, restored.original, restored.recipe).content().steps.single())
         val input = RecipeSourceInput.fromPersonal(restored)
-        assertEquals("Dice two onions.", input.rawText)
+        assertEquals("Cut the onion.", input.rawText)
         val store = ViewModelStore()
         val review = RecipeReviewViewModel(FixedAiGatewayClient()).also { store.put("review", it) }
         try {
             review.open(input.reviewSource())
             val snapshot = review.beginSubmission(input)!!
-            assertEquals("Dice two onions.", snapshot.recipe.steps.single().instruction)
+            assertEquals(edited, snapshot.recipe.steps.single())
             assertEquals(original, snapshot.originalRecipe)
             assertNull(snapshot.originalSource)
             assertEquals(restored.id, snapshot.personal!!.id)
             assertTrue(review.accepted(snapshot.previewId))
             val personalSnapshot = review.beginSubmission(input, forPersonal = true)!!
-            assertEquals("Dice two onions.", personalSnapshot.recipe.steps.single().instruction)
+            assertEquals(edited, personalSnapshot.recipe.steps.single())
             assertNull(review.state.value.pending)
             assertEquals(snapshot.previewId, review.state.value.acceptedId)
         } finally { store.clear() }
+    }
+
+    @Test fun timerPartsKeepExactDurationsAndRejectZeroOrOverflow() {
+        assertEquals(90, StepTimerInput("1", "30").duration)
+        assertEquals(Int.MAX_VALUE, StepTimerInput.from(Int.MAX_VALUE).duration)
+        assertNull(StepTimerInput("0", "0").duration)
+        assertNull(StepTimerInput("1", "60").duration)
+        assertNull(StepTimerInput(Int.MAX_VALUE.toString(), "1").duration)
+        assertFalse(StepTimerInput().configured)
     }
 
     @Test fun searchUsesPersonalAndOriginalNamesAndFailedSaveKeepsDraft() = runTest {

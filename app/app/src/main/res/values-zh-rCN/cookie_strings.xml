@@ -1,6 +1,6 @@
 <resources>
-    <string name="cookie_chat_input">告诉 Cookie，你有哪些食材…</string>
-    <string name="cookie_search_input">告诉 Cookie，你想做什么菜…</string>
+    <string name="cookie_chat_input">你有哪些食材？</string>
+    <string name="cookie_search_input">你想做什么菜？</string>
     <string name="cookie_search_intro">今天想做什么？告诉我你有什么食材，或者对菜品有什么要求。</string>
     <string name="cookie_search_understood">已记下：%1$s</string>
     <string name="cookie_search_followup">还想补充%1$s方面的要求吗？</string>
@@ -17,12 +17,10 @@
     <string name="cookie_add_more_ingredients">你可以请 Cookie 继续添加原料。</string>
     <string name="cookie_chinese_only">当前是中文应用，请使用中文输入。</string>
     <string name="cookie_english_only">当前是英文应用，请使用英文输入。</string>
-    <string name="cookie_speech_not_recognized">我没有听清这段语音，你可以在下方输入原料。</string>
     <string name="cookie_request_failed">暂时无法处理这些原料，你发送的文字已保留。</string>
-    <string name="cookie_hold_to_talk">按住说话</string>
-    <string name="cookie_tap_to_talk">点击开始说话</string>
-    <string name="cookie_finish_and_send">结束并发送</string>
-    <string name="cookie_release_to_send">松开发送</string>
+    <string name="cookie_voice_permission">请允许麦克风权限以录音。</string>
+    <string name="cookie_transcript_ready">转写已完成，可以修改或发送。</string>
+    <string name="cookie_input_length">请将消息缩短至 1,000 个字符以内。</string>
     <string name="cookie_ingredients_added">已添加 %1$s 原料。</string>
     <string name="cookie_ingredients_already_added">%1$s 已在原料清单中。</string>
     <string name="cookie_ingredients_proposal">建议原料为 %1$s。你可以直接同意，也可以发送新的修改。</string>

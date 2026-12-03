@@ -79,14 +79,14 @@ class RecipeStepsReviewTest {
             assertFalse(model.canPrepare(original.copy(kind = "Personal")))
             assertTrue(model.open(original.reviewSource()))
             val initial = model.state.value.steps.first()
-            model.instruction(initial.stepId, "Keep my draft.")
+            model.updateStep(initial.stepId) { it.copy(instruction = "Keep my draft.") }
             model.prepare(original)
             advanceUntilIdle()
             val candidate = checkNotNull(model.state.value.preparedCandidate)
             assertEquals("Keep my draft.", model.state.value.steps.first().instruction)
             assertFalse(model.open(candidate))
             assertTrue(model.open(candidate, discardConfirmed = true))
-            model.instruction(model.state.value.steps.first().stepId, "Wash the onion before slicing.")
+            model.updateStep(model.state.value.steps.first().stepId) { it.copy(instruction = "Wash the onion before slicing.") }
             val snapshot = checkNotNull(model.beginSubmission(original))
             assertEquals(original.rawText, snapshot.originalSource?.rawText)
             assertEquals("Wash the onion before slicing.", snapshot.recipe.steps.first().instruction)

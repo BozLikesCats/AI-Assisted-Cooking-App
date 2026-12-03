@@ -3,6 +3,7 @@ package com.group26.aicooking
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import androidx.compose.ui.test.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -123,6 +124,13 @@ class PrototypeUiTest {
         scrollTo("review-screen", hasTestTag("edit-$id"))
         val toggle = compose.onNodeWithTag("edit-$id")
         if (toggle.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription] == "Collapsed") toggle.performClick()
+    }
+
+    private fun openStepTimer(id: String) {
+        scrollTo("review-screen", hasTestTag("timer-module-$id"))
+        val toggle = compose.onNodeWithTag("timer-module-$id")
+        if (toggle.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription] == "Collapsed")
+            toggle.performClick()
     }
 
     @Test fun shoppingListEditsAndPurchasesKeepSourcesAndActionsReachable() {
@@ -308,16 +316,17 @@ class PrototypeUiTest {
         val instructionBounds = compose.onNodeWithTag("step-summary-soup-1").getUnclippedBoundsInRoot()
         val editBounds = compose.onNodeWithTag("edit-soup-1").getUnclippedBoundsInRoot()
         val cardBounds = compose.onNodeWithTag("review-step-soup-1").getUnclippedBoundsInRoot()
-        val timerBounds = compose.onNodeWithTag("review-step-timer-soup-1").getUnclippedBoundsInRoot()
         assertTrue("Edit belongs below the instruction", editBounds.top >= instructionBounds.bottom)
         assertTrue("Edit belongs on the right", editBounds.left > (cardBounds.left + cardBounds.right) / 2)
-        assertEquals("The timer and Edit share the bottom row", timerBounds.bottom.value, editBounds.bottom.value, .5f)
+        compose.onNodeWithTag("review-step-timer-soup-1").assertDoesNotExist()
         capture("review-compact-steps")
         editReviewStep("soup-1")
         scrollTo("review-screen", hasTestTag("instruction-soup-1"))
         compose.onNodeWithTag("instruction-soup-1").performTextReplacement("Stir slowly and check the onions.")
         compose.onNodeWithTag("confirm-review").assertIsDisplayed()
         compose.hideKeyboard()
+        compose.onNodeWithTag("reminder-soup-1").assertDoesNotExist()
+        openStepTimer("soup-1")
         scrollTo("review-screen", hasTestTag("reminder-soup-1"))
         compose.onNodeWithText("Optional · Leave blank for no timer.").assertExists()
         compose.onNodeWithText("Optional · 300 seconds = 5 min. Leave blank for no timer.").assertDoesNotExist()
@@ -426,7 +435,12 @@ class PrototypeUiTest {
         capture("organized-compact-steps")
         assertEquals(1, review.attempts.value.count { it.operation == "prepareRecipe" })
         capture("detail-organized-ready")
-        compose.onNodeWithTag("use-organized-recipe").performClick()
+        compose.onNodeWithTag("use-organized-recipe").assertIsEnabled()
+        val organizedStep = prepared.recipe.steps.first().id
+        scrollTo("organized-recipe-preview", hasTestTag("organized-edit-step-$organizedStep"))
+        compose.onNodeWithTag("organized-edit-step-$organizedStep").performClick()
+        compose.onNodeWithTag("instruction-$organizedStep").assertIsDisplayed()
+        compose.onNodeWithTag("confirm-review").performClick()
         compose.onNodeWithTag("review-screen").assertDoesNotExist()
         compose.onNodeWithTag("preparation-screen").assertExists()
         assertEquals(prepared.preparationId, review.state.value.source?.preparationId)
@@ -497,7 +511,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("preparation-screen").assertExists()
         compose.onNodeWithTag("review-screen").assertDoesNotExist()
         assertEquals(instructions, review.state.value.steps.map { it.instruction })
-        assertTrue(review.state.value.steps.all { it.reminderInput.isBlank() && it.condition.isBlank() })
+        assertTrue(review.state.value.steps.all { !it.timer.configured && it.condition.isBlank() })
         assertEquals(rawText, review.state.value.source?.rawText)
         assertTrue(review.attempts.value.isEmpty())
         confirmReview()
@@ -541,7 +555,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("review-screen").assertDoesNotExist()
         assertEquals(instructions, review.state.value.steps.map { it.instruction })
         assertEquals(rawText, review.state.value.source?.rawText)
-        assertTrue(review.state.value.steps.all { it.reminderInput.isBlank() && it.condition.isBlank() })
+        assertTrue(review.state.value.steps.all { !it.timer.configured && it.condition.isBlank() })
         assertTrue(review.attempts.value.isEmpty())
         confirmReview()
         scrollTo("cooking-screen", hasTestTag("step-counter"))
@@ -604,7 +618,7 @@ class PrototypeUiTest {
         assertEquals(instructions, review.state.value.steps.map { it.instruction })
         assertEquals(rawText, review.state.value.source?.rawText)
         assertEquals(instructions, review.state.value.steps.map { it.original?.originalQuote })
-        assertTrue(review.state.value.steps.all { it.reminderInput.isBlank() && it.condition.isBlank() })
+        assertTrue(review.state.value.steps.all { !it.timer.configured && it.condition.isBlank() })
         confirmReview()
         scrollTo("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of ${instructions.size}")
@@ -1218,6 +1232,19 @@ class PrototypeUiTest {
         val instructions = snapshot.recipe.steps.map { it.instruction }
         assertEquals(snapshot.originalRecipe?.steps?.map { it.instruction }, instructions)
         assertTrue(review.attempts.value.isEmpty())
+        val checklist = compose.onNodeWithTag("preparation-screen")
+        val scrollRange = checklist.fetchSemanticsNode().config
+            .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+        if ((scrollRange?.maxValue?.invoke() ?: 0f) > 0f) {
+            checklist.performScrollToIndex(5)
+            val lastIngredient = compose.onNodeWithTag("preparation-check-ingredient:3")
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val contentBottom = checklist.fetchSemanticsNode().boundsInRoot.bottom
+            val assistantStart = compose.onNodeWithTag("preparation-ai-open").fetchSemanticsNode().boundsInRoot.left
+            assertTrue(contentBottom - lastIngredient.bottom <= with(compose.density) { 12.dp.toPx() })
+            assertTrue(lastIngredient.right <= assistantStart)
+            capture("preparation-list-end")
+        }
         scrollTo("preparation-screen", hasTestTag("preparation-check-ingredient:0"))
         compose.onNodeWithTag("preparation-check-ingredient:0").assertIsOff().performClick()
         capture("direct-preparation")
@@ -1435,9 +1462,106 @@ class PrototypeUiTest {
         compose.onNodeWithTag("recipe-detail-screen").assertExists()
         compose.onNodeWithTag("preparation-screen").assertDoesNotExist()
         compose.onNodeWithText(compose.activity.getString(R.string.detail_steps_need_changes)).assertIsDisplayed()
-        compose.onNodeWithText(compose.activity.getString(R.string.personal_create)).assertIsDisplayed()
+        compose.onNode(hasText(compose.activity.getString(R.string.review_edit_steps)) and
+            !hasAnyAncestor(hasTestTag("recipe-detail-screen"))).assertIsDisplayed().performClick()
+        compose.onNodeWithTag("review-screen").assertIsDisplayed()
+        scrollTo("review-screen", hasTestTag("add-step"))
+        compose.onNodeWithTag("add-step").assertIsEnabled()
         val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]
         assertNull(review.state.value.pending)
+        assertTrue(review.attempts.value.isEmpty())
+    }
+
+    @Test fun recipeDetailOpensTheChosenStepAndCarriesEditsIntoCooking() {
+        waitForRecipes()
+        val original = "Chop the onion.\n\nFry the onion until soft.\n\nServe the onion warm."
+        val input = RecipeSourceInput.fromRecipe(Recipe("edit-catalog-steps", "Onion recipe for editing",
+            rawInstructions = original))
+        val recipes = ViewModelProvider(compose.activity)[RecipeViewModel::class.java]
+        val review = ViewModelProvider(compose.activity)[RecipeReviewViewModel::class.java]
+        compose.runOnIdle { recipes.registerSource(input) }
+        scrollTo("recipes-screen", hasTestTag("recipe-card-edit-catalog-steps"))
+        compose.openRecipeDetails("recipe-card-edit-catalog-steps")
+        scrollTo("recipe-detail-screen", hasTestTag("detail-edit-step-2"))
+        capture("catalog-step-edit-entry")
+        val stepId = input.recipe.steps[1].id
+        val instruction = "Fry the onion over low heat."
+        val condition = "When the pan is warm."
+        compose.onNodeWithTag("detail-edit-step-2").performClick()
+        compose.onNodeWithTag("instruction-$stepId").assertIsDisplayed().performTextReplacement(instruction)
+        compose.hideKeyboard()
+        openStepTimer(stepId)
+        scrollTo("review-screen", hasTestTag("timer-preset-$stepId-180"))
+        compose.onNodeWithTag("timer-preset-$stepId-180").performClick()
+        assertEquals(180, review.state.value.steps[1].timer.duration)
+        scrollTo("review-screen", hasTestTag("timer-minutes-$stepId"))
+        compose.onNodeWithTag("timer-minutes-$stepId").performTextReplacement("1")
+        compose.hideKeyboard()
+        scrollTo("review-screen", hasTestTag("reminder-$stepId"))
+        compose.onNodeWithTag("reminder-$stepId").performTextReplacement("30")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("confirm-review").performClick()
+        assertNotNull(review.state.value.errors[stepId]?.condition)
+        compose.onNodeWithTag("preparation-screen").assertDoesNotExist()
+        scrollTo("review-screen", hasTestTag("condition-$stepId"))
+        compose.onNodeWithTag("condition-$stepId").performClick().performTextReplacement(condition)
+        compose.hideKeyboard()
+        scrollTo("review-screen", hasTestTag("cues-module-$stepId"))
+        compose.onNodeWithTag("cues-module-$stepId").performClick()
+        scrollTo("review-screen", hasTestTag("heat-$stepId"))
+        compose.onNodeWithTag("heat-$stepId").performTextReplacement("Low heat")
+        scrollTo("review-screen", hasTestTag("completion-cue-$stepId"))
+        compose.onNodeWithTag("completion-cue-$stepId").performTextReplacement("Onions are translucent")
+        compose.hideKeyboard()
+        capture("catalog-step-editor")
+        scrollTo("review-screen", hasTestTag("source-module-$stepId"))
+        compose.onNodeWithTag("source-module-$stepId").performClick()
+        scrollTo("review-screen", hasTestTag("restore-step-$stepId"))
+        compose.onNodeWithTag("step-source-text-$stepId").assertTextEquals(input.recipe.steps[1].instruction)
+        compose.onNodeWithTag("restore-step-$stepId").performClick()
+        compose.onNode(hasText("Restore original instruction") and hasClickAction() and
+            hasAnyAncestor(isDialog())).performClick()
+        scrollTo("review-screen", hasTestTag("instruction-$stepId"))
+        val restoredField = compose.onNodeWithTag("instruction-$stepId")
+            .assertTextContains(input.recipe.steps[1].instruction).performClick()
+        restoredField.performTextReplacement(instruction)
+        restoredField.assertTextContains(instruction)
+        compose.hideKeyboard()
+        assertEquals(instruction, review.state.value.steps[1].instruction)
+        compose.onNodeWithContentDescription("Back").performClick()
+        scrollTo("recipe-detail-screen", hasTestTag("detail-edit-step-2"))
+        compose.onNodeWithTag("detail-edit-step-2").performClick()
+        compose.onNodeWithTag("instruction-$stepId").assertTextContains(instruction)
+        scrollTo("review-screen", hasTestTag("edit-$stepId"))
+        compose.onNodeWithTag("edit-$stepId").performClick()
+        scrollTo("review-screen", hasTestTag("reorder-$stepId"))
+        val from = compose.onNodeWithTag("reorder-$stepId")
+        val fromY = from.fetchSemanticsNode().boundsInRoot.center.y
+        val toY = compose.onNodeWithTag("reorder-${input.recipe.steps.last().id}").fetchSemanticsNode().boundsInRoot.center.y
+        from.performTouchInput { swipe(center, center + Offset(0f, toY - fromY + 18f), 500) }
+        compose.waitUntil(5_000) { review.state.value.steps.last().stepId == stepId }
+        val reorderedDraft = review.state.value.steps.last()
+        assertEquals(90, reorderedDraft.timer.duration)
+        assertEquals(condition, reorderedDraft.condition)
+        compose.onNodeWithTag("confirm-review").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue("Review errors: ${review.state.value.errors}", review.state.value.errors.isEmpty()) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("preparation-start").fetchSemanticsNodes().isNotEmpty() }
+        compose.startFromPreparationIfPresent()
+        compose.waitUntil(10_000) { compose.onNodeWithTag("cooking-screen").isDisplayed() }
+        val preview = checkNotNull(ViewModelProvider(compose.activity)[CookingViewModel::class.java].state.value.preview)
+        val savedStep = preview.recipe.steps.last()
+        assertEquals(instruction, savedStep.instruction)
+        assertEquals(90, savedStep.timerSeconds)
+        assertEquals(condition, savedStep.startCondition)
+        assertEquals("Low heat", savedStep.heatSetting)
+        assertEquals("Onions are translucent", savedStep.completionCue)
+        repeat(2) { compose.onNodeWithTag("complete-step").performClick() }
+        scrollTo("cooking-screen", hasText("Done when · Onions are translucent"))
+        compose.onNodeWithText("Done when · Onions are translucent").assertIsDisplayed()
+        scrollTo("cooking-screen", hasText("Heat · Low heat"))
+        compose.onNodeWithText("Heat · Low heat").assertIsDisplayed()
+        assertEquals(input.recipe.steps, preview.originalRecipe?.steps)
+        assertEquals(original, preview.rawText)
         assertTrue(review.attempts.value.isEmpty())
     }
 
@@ -1576,8 +1700,9 @@ class PrototypeUiTest {
     @Test fun editedTimerAndDeletedStepRemainEditable() {
         openScenario("review-estimated")
         editReviewStep("soup-2")
-        scrollTo("review-screen", hasTestTag("reminder-soup-2"))
-        compose.onNodeWithTag("reminder-soup-2").performTextReplacement("180")
+        openStepTimer("soup-2")
+        scrollTo("review-screen", hasTestTag("timer-preset-soup-2-180"))
+        compose.onNodeWithTag("timer-preset-soup-2-180").performClick()
         compose.hideKeyboard()
         scrollTo("review-screen", hasText("Your timer · 3 min 0 sec"))
         compose.onNodeWithText("Your timer · 3 min 0 sec").assertIsDisplayed()
@@ -1745,6 +1870,7 @@ class PrototypeUiTest {
     @Test fun rangeAndEmptyStepFixturesAreRecoverable() {
         openScenario("review-range")
         editReviewStep("soup-2")
+        openStepTimer("soup-2")
         scrollTo("review-screen", hasTestTag("reminder-soup-2"))
         compose.onNodeWithTag("reminder-soup-2").assert(SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
@@ -1769,6 +1895,7 @@ class PrototypeUiTest {
         scrollTo("review-screen", hasTestTag("instruction-soup-1"))
         compose.onNodeWithTag("instruction-soup-1").performTextClearance()
         editReviewStep("soup-1")
+        openStepTimer("soup-1")
         scrollTo("review-screen", hasTestTag("reminder-soup-1"))
         compose.onNodeWithTag("reminder-soup-1").performTextReplacement("-1")
         compose.hideKeyboard(); confirmReview()
@@ -1779,11 +1906,12 @@ class PrototypeUiTest {
         compose.onNodeWithTag("reminder-soup-1").assertIsFocused().assertIsDisplayed()
         compose.onNodeWithTag("reminder-soup-1").performClick()
         InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500, 5_000)
-        compose.onNodeWithText("Use positive whole seconds (up to 2147483647).").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Use a positive duration, with seconds from 0 to 59.").performScrollTo().assertIsDisplayed()
         capture("m3-reminder-error")
         editReviewStep("soup-1")
+        openStepTimer("soup-1")
         scrollTo("review-screen", hasTestTag("reminder-soup-1"))
-        compose.onNodeWithTag("reminder-soup-1").performTextReplacement("180")
+        compose.onNodeWithTag("reminder-soup-1").performTextReplacement("30")
         compose.hideKeyboard(); confirmReview()
         compose.onNodeWithTag("condition-soup-1").assertIsFocused().assertIsDisplayed()
         capture("m3-condition-error")
@@ -1801,16 +1929,20 @@ class PrototypeUiTest {
         compose.onNodeWithText("Cancel", useUnmergedTree = true).assertIsDisplayed()
         capture("m3-replacement-confirmation")
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("review-screen").assertIsDisplayed()
+        compose.onNodeWithText("Replace & start").assertDoesNotExist()
         editReviewStep("soup-1")
         scrollTo("review-screen", hasTestTag("instruction-soup-1"))
-        compose.onNodeWithTag("instruction-soup-1").performTextReplacement("New instruction after cancelling.")
+        val revised = compose.onNodeWithTag("instruction-soup-1").performClick()
+        revised.performTextReplacement("New instruction after cancelling.")
+        revised.assertTextContains("New instruction after cancelling.")
         compose.hideKeyboard(); confirmReview()
         compose.onNodeWithText("Replace & start").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("New instruction after cancelling.").fetchSemanticsNodes().isNotEmpty() }
         scrollTo("cooking-screen", hasTestTag("step-instruction"))
         compose.onNodeWithTag("step-instruction").assertTextEquals("New instruction after cancelling.")
-        repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
-        openScenario("visual-normal")
+        returnToGallery()
+        selectScenario("visual-normal")
         openAndCheckVisual()
         visualScroll(hasTestTag("visual-correct")); compose.onNodeWithTag("visual-correct").performClick()
         compose.onNodeWithTag("correction-note").performScrollTo().performTextInput("The food is still on the chopping board.")

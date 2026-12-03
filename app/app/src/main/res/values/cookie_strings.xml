@@ -1,7 +1,7 @@
 <resources>
     <string name="cookie_chat_name" translatable="false">Cookie</string>
-    <string name="cookie_chat_input">Tell Cookie what ingredients you have…</string>
-    <string name="cookie_search_input">Tell Cookie what you want to cook…</string>
+    <string name="cookie_chat_input">What ingredients do you have?</string>
+    <string name="cookie_search_input">What would you like to cook?</string>
     <string name="cookie_search_intro">What would you like to cook? Tell me your ingredients or what matters to you.</string>
     <string name="cookie_search_understood">So far: %1$s</string>
     <string name="cookie_search_followup">Want to add anything about %1$s?</string>
@@ -18,12 +18,10 @@
     <string name="cookie_add_more_ingredients">You can ask Cookie to add more ingredients.</string>
     <string name="cookie_chinese_only">Please use Chinese in the Chinese app.</string>
     <string name="cookie_english_only">Please use English in the English app.</string>
-    <string name="cookie_speech_not_recognized">I couldn\'t recognize that speech. You can type your ingredients below.</string>
     <string name="cookie_request_failed">I couldn\'t process those ingredients. Your message is kept below.</string>
-    <string name="cookie_hold_to_talk">Hold to talk</string>
-    <string name="cookie_tap_to_talk">Tap to speak</string>
-    <string name="cookie_finish_and_send">Finish and send</string>
-    <string name="cookie_release_to_send">Release to send</string>
+    <string name="cookie_voice_permission">Allow microphone access to record.</string>
+    <string name="cookie_transcript_ready">Transcript ready to edit or send.</string>
+    <string name="cookie_input_length">Shorten your message to 1,000 characters.</string>
     <string name="cookie_ingredients_added">Added %1$s to your ingredients.</string>
     <string name="cookie_ingredients_already_added">%1$s is already on your ingredient list.</string>
     <string name="cookie_ingredients_proposal">Suggested ingredients: %1$s. Accept them, or send a correction.</string>

@@ -5,6 +5,7 @@ import com.group26.aicooking.ai.*
 import com.group26.aicooking.domain.model.TimerStatus
 import com.group26.aicooking.ui.cooking.*
 import com.group26.aicooking.ui.prototype.PrototypeFixtures
+import com.group26.aicooking.ui.prototype.StepTimerInput
 import com.group26.aicooking.ui.review.RecipeReviewViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.resetMain
@@ -63,7 +64,7 @@ class DirectCookingIntegrationTest {
     private fun model(): CookingViewModel {
         val preview = RecipeReviewViewModel(FixedAiGatewayClient()).run {
             open(PrototypeFixtures.normal)
-            reminder("soup-1", "60"); condition("soup-1", "Synthetic test start condition")
+            updateStep("soup-1") { it.copy(timer = StepTimerInput.from(60), condition = "Synthetic test start condition") }
             checkNotNull(beginSubmission())
         }
         return CookingViewModel(client) { timerNow }.also { models += it; it.acceptPreview(preview) }

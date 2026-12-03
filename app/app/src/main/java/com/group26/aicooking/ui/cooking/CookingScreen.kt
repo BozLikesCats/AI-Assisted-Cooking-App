@@ -260,6 +260,8 @@ private fun LazyListScope.cookingContent(state: CookingUiState, onEvent: (Cookin
                 Notice(stringResource(R.string.language_recipe_translation_review))
             }
         }
+        if (!step.heatSetting.isNullOrBlank() || !step.completionCue.isNullOrBlank())
+            item(key = "cooking-step-cues") { StepCues(step.heatSetting, step.completionCue) }
         if (step.timerSeconds != null || state.timer != null) item {
             TimerStatusCard(state.timer?.remainingSeconds ?: step.timerSeconds!!, when (state.timer?.status) {
                 null -> stringResource(R.string.cooking_timer_waiting)

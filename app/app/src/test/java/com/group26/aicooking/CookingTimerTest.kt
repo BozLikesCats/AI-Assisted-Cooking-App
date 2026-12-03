@@ -5,6 +5,7 @@ import com.group26.aicooking.ai.*
 import com.group26.aicooking.domain.model.TimerStatus
 import com.group26.aicooking.ui.cooking.*
 import com.group26.aicooking.ui.prototype.PrototypeFixtures
+import com.group26.aicooking.ui.prototype.StepTimerInput
 import com.group26.aicooking.ui.review.RecipeReviewViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
@@ -23,8 +24,7 @@ class CookingTimerTest {
 
     private fun preview(seconds: Int = 3) = RecipeReviewViewModel(FixedAiGatewayClient()).run {
         open(PrototypeFixtures.normal)
-        reminder("soup-1", seconds.toString())
-        condition("soup-1", "User-defined test condition is met.")
+        updateStep("soup-1") { it.copy(timer = StepTimerInput.from(seconds), condition = "User-defined test condition is met.") }
         checkNotNull(beginSubmission())
     }
     private fun cooking(client: AiGatewayClient = FixedAiGatewayClient(), now: () -> Long = { dispatcher.scheduler.currentTime }) =

@@ -110,7 +110,7 @@ private fun PreparationChecklistScreen(state: PreparationChecklistState, model: 
     var showSuggestions by rememberSaveable(previewId) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            ScreenList("preparation-screen", bottomPadding = if (state.canChange) 88.dp else 20.dp) {
+            ScreenList("preparation-screen", bottomPadding = 8.dp) {
                 item {
                     PreparationOverview(state)
                 }
@@ -707,7 +707,7 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
     }
     val amount = item.amount?.let { catalogLabel(it).ifBlank { stringResource(R.string.shopping_amount_unspecified) } }
     val sourceRotation by animateFloatAsState(if (sourceExpanded) 180f else 0f, label = "Preparation source disclosure")
-    Surface(Modifier.fillMaxWidth().animateContentSize(),
+    Surface(Modifier.fillMaxWidth().padding(end = if (reserveFabSpace) 56.dp else 0.dp).animateContentSize(),
         shape = RoundedCornerShape(22.dp), color = background, contentColor = colors.onSurface,
         shadowElevation = 1.dp,
         border = BorderStroke(1.dp, if (item.checked) colors.outline else colors.outlineVariant)) {
@@ -715,8 +715,7 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
             val row = if (onToggle == null) Modifier else Modifier.testTag("preparation-check-${item.id}")
                 .toggleable(item.checked, enabled = state.canChange, role = Role.Checkbox, onValueChange = { onToggle() })
                 .semantics { stateDescription = readiness }
-            Box(row.fillMaxWidth().heightIn(min = 64.dp).padding(start = 12.dp,
-                end = if (reserveFabSpace) 68.dp else 12.dp, top = 12.dp, bottom = 12.dp)) {
+            Box(row.fillMaxWidth().heightIn(min = 64.dp).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (onToggle != null) ChecklistCheckbox(item.checked, enabled = state.canChange)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -729,7 +728,7 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
                 }
             }
             if (item.group != ChecklistGroup.INGREDIENTS) Column(Modifier.padding(start = 14.dp,
-                end = if (reserveFabSpace) 70.dp else 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(when { item.originalSuggestion == null -> R.string.preparation_added_by_you; item.edited -> R.string.preparation_ai_suggested_edited; else -> R.string.preparation_ai_suggested }),
                     Modifier.then(if (preview) Modifier.background(colors.primaryContainer.copy(alpha = .35f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp) else Modifier),

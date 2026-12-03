@@ -380,10 +380,12 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("ingredient-discovery-open").performClick()
         compose.onNodeWithTag("ingredient-discovery-sheet").assertIsDisplayed()
         val microphone = compose.onNodeWithTag("ingredient-voice").fetchSemanticsNode().boundsInRoot
+        val stop = compose.onNodeWithTag("ingredient-voice-stop").fetchSemanticsNode().boundsInRoot
         val textInput = compose.onNodeWithTag("ingredient-description").fetchSemanticsNode().boundsInRoot
         val send = compose.onNodeWithTag("extract-ingredients").fetchSemanticsNode().boundsInRoot
-        assertTrue(microphone.right <= textInput.left && textInput.right <= send.left)
-        assertEquals(textInput.center.y, microphone.center.y, 1f)
+        assertTrue(microphone.right <= stop.left && microphone.bottom <= textInput.top)
+        assertEquals(microphone.center.y, stop.center.y, 1f)
+        assertTrue(send.left >= textInput.left && send.right <= textInput.right)
         assertEquals(textInput.center.y, send.center.y, 1f)
         compose.onNodeWithText("Cookie").assertIsDisplayed()
         compose.onNodeWithText("Find recipes with AI").assertDoesNotExist()
@@ -439,12 +441,19 @@ class CookingVoiceUiTest {
 
     @Test fun ingredientVoiceUsesEnglishAndDoesNotReplayReadReplies() = ingredientVoiceInLanguage(Locale.US)
 
-    @Test fun chineseSpeechFailureStaysInChatDuringPlaybackAndLaterMessages() = ingredientSpeechFailure(Locale.SIMPLIFIED_CHINESE)
+    @Test fun chineseSpeechFailureStaysInlineAndKeepsDraft() = ingredientSpeechFailure(Locale.SIMPLIFIED_CHINESE)
 
-    @Test fun englishSpeechFailureStaysInChatDuringPlaybackAndLaterMessages() = ingredientSpeechFailure(Locale.US)
+    @Test fun englishSpeechFailureStaysInlineAndKeepsDraft() = ingredientSpeechFailure(Locale.US)
 
     private fun ingredientSpeechFailure(locale: Locale) {
         val chinese = locale.language == "zh"
+        // The full-screen dialog inherits its resource configuration from the Activity window.
+        originalResourceConfiguration = Configuration(compose.activity.resources.configuration)
+        compose.runOnUiThread {
+            val resources = compose.activity.resources
+            resources.updateConfiguration(Configuration(resources.configuration).apply { setLocale(locale) },
+                resources.displayMetrics)
+        }
         val client = object : AiGatewayClient by dependencies.ai {
             override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION
             override suspend fun interpretIngredients(request: AiRequest) = AiReply(
@@ -468,29 +477,34 @@ class CookingVoiceUiTest {
         compose.waitUntil(5_000) { spoken.size == 1 }
         compose.runOnIdle { voice.finish() }
         val context = compose.activity.createConfigurationContext(Configuration().apply { setLocale(locale) })
-        val failure = context.getString(R.string.cookie_speech_not_recognized)
-        repeat(2) { index ->
-            compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
-            compose.onNodeWithTag("ingredient-voice").performTouchInput { up() }
-            compose.runOnIdle { voice.state.value = VoiceState("No speech match. Try again or type.", error = true) }
-            compose.waitUntil(5_000) { spoken.count { it == failure } == index + 1 }
-            // Starting playback resets VoiceState.error; it must not remove the chat bubble.
-            compose.onAllNodesWithText(failure).assertCountEquals(index + 1)
-            compose.runOnIdle { voice.finish(SpeechOutcome.FAILED) }
-            compose.onAllNodesWithText(failure).assertCountEquals(index + 1)
-        }
+        val failure = context.getString(R.string.voice_no_match)
+        compose.onNodeWithTag("ingredient-voice").assertTextEquals(context.getString(R.string.voice_use))
         val text = if (chinese) "我想喝汤" else "I would like soup"
         compose.onNodeWithTag("ingredient-description").performTextInput(text)
+        repeat(2) { attempt ->
+            compose.onNodeWithTag("ingredient-voice").performClick()
+            compose.onNodeWithTag("ingredient-voice-finish").performClick().assertIsNotEnabled()
+            compose.runOnIdle { voice.state.value = VoiceState("No speech match. Try again or type.", error = true) }
+            val status = compose.onNodeWithTag("ingredient-voice-status").assertTextEquals(failure)
+            val voiceBounds = compose.onNodeWithTag("ingredient-voice").fetchSemanticsNode().boundsInRoot
+            val statusBounds = status.fetchSemanticsNode().boundsInRoot
+            val inputBounds = compose.onNodeWithTag("ingredient-description").fetchSemanticsNode().boundsInRoot
+            assertTrue(voiceBounds.bottom <= statusBounds.top && statusBounds.bottom <= inputBounds.top)
+            compose.onAllNodesWithText(failure).assertCountEquals(1)
+            compose.onNodeWithTag("ingredient-notice-message").assertDoesNotExist()
+            compose.onNodeWithTag("ingredient-description").assertTextContains(text)
+            assertEquals(1, spoken.size)
+            if (!chinese && attempt == 0 && InstrumentationRegistry.getArguments().containsKey("runId"))
+                capture("cookie-voice-retry")
+        }
         compose.onNodeWithTag("extract-ingredients").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("ingredient-ai-message-0").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("ingredient-discovery-list").performScrollToIndex(0)
-        compose.onAllNodesWithText(failure).assertCountEquals(2)
-        compose.waitUntil(5_000) { spoken.size == 4 }
+        compose.onNodeWithText(failure).assertDoesNotExist()
+        compose.waitUntil(5_000) { spoken.size == 2 }
         compose.runOnIdle { voice.finish() }
         val playbackCount = spoken.size
         restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithTag("ingredient-discovery-list").performScrollToIndex(0)
-        compose.onAllNodesWithText(failure).assertCountEquals(2)
+        compose.onNodeWithText(failure).assertDoesNotExist()
         compose.runOnIdle { assertEquals(playbackCount, spoken.size) }
     }
 
@@ -528,15 +542,17 @@ class CookingVoiceUiTest {
         compose.onNodeWithTag("nav-whatcanicook").performClick()
         compose.onNodeWithTag("ingredient-discovery-open").performClick()
         compose.waitUntil(5000) { spoken.size == 1 }
-        compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
+        compose.onNodeWithTag("ingredient-voice").performClick()
         assertEquals(0, interpretations.get())
         compose.onNodeWithTag("ingredient-voice-status").assertIsDisplayed()
+        compose.onNodeWithTag("ingredient-voice-finish").performClick().assertIsNotEnabled()
         compose.runOnIdle {
             voice.final(transcript, duplicate = true)
         }
         assertEquals(0, interpretations.get())
         compose.onNodeWithTag("ingredient-user-message-0").assertDoesNotExist()
-        compose.onNodeWithTag("ingredient-voice").performTouchInput { up() }
+        compose.onNodeWithTag("ingredient-description").assertTextContains(transcript)
+        compose.onNodeWithTag("extract-ingredients").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { interpretations.get() == 1 && compose.onAllNodesWithTag("ingredient-user-message-0").fetchSemanticsNodes().isNotEmpty() }
         // Native transcript appears while the AI request is still waiting.
         compose.onNodeWithTag("ingredient-user-message-0").assertTextEquals(transcript)
@@ -550,10 +566,11 @@ class CookingVoiceUiTest {
         assertEquals(languageTag, recognitionTags.last())
         compose.onNodeWithText("No speech match. Try again or type.").assertDoesNotExist()
         // The next recognized message must keep both sides of the first exchange.
-        compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
-        compose.onNodeWithTag("ingredient-voice").performTouchInput { up() }
-        compose.runOnIdle { assertEquals(1, voice.recognitionFinishes) }
+        compose.onNodeWithTag("ingredient-voice").performClick()
+        compose.onNodeWithTag("ingredient-voice-finish").performClick()
+        compose.runOnIdle { assertEquals(2, voice.recognitionFinishes) }
         compose.runOnIdle { voice.final(transcript, duplicate = true) }
+        compose.onNodeWithTag("extract-ingredients").performClick()
         compose.waitUntil(5_000) { spoken.size == 3 }
         assertEquals(2, interpretations.get())
         val duplicateReply = context.getString(R.string.cookie_ingredients_already_added, displayName)
@@ -570,15 +587,20 @@ class CookingVoiceUiTest {
         compose.onNodeWithText(reply).assertDoesNotExist()
         compose.onNodeWithTag("ingredient-description").assert(SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
-        // A new command receives a new reply, including when its text repeats.
-        // Cancelling a press must discard a result already received while holding.
-        compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
-        compose.runOnIdle { voice.final(transcript) }
-        compose.onNodeWithTag("ingredient-voice").performTouchInput { cancel() }
+        // Cancelling while processing preserves the draft and rejects late callbacks.
+        val draft = if (chinese) "我的草稿" else "My draft"
+        compose.onNodeWithTag("ingredient-description").performTextInput(draft)
+        compose.onNodeWithTag("ingredient-voice").performClick()
+        compose.onNodeWithTag("ingredient-voice-finish").performClick()
+        compose.onNodeWithTag("ingredient-voice-stop").performClick().assertIsNotEnabled()
+        compose.runOnIdle { voice.final(transcript, duplicate = true) }
+        compose.onNodeWithTag("ingredient-description").assertTextContains(draft)
         compose.runOnIdle { assertEquals(2, interpretations.get()) }
-        compose.onNodeWithTag("ingredient-voice").performTouchInput { down(center) }
+        compose.onNodeWithTag("ingredient-voice").performClick()
         compose.runOnIdle { voice.final(transcript) }
-        compose.onNodeWithTag("ingredient-voice").performTouchInput { up() }
+        compose.onNodeWithTag("ingredient-description").assertTextContains("$draft\n$transcript")
+            .performTextReplacement(transcript)
+        compose.onNodeWithTag("extract-ingredients").performClick()
         compose.waitUntil(5_000) { spoken.size == 4 }
         assertEquals(context.getString(R.string.cookie_ingredients_already_added, displayName), spoken.last())
         compose.onNodeWithTag("ingredient-discovery-close").performClick()

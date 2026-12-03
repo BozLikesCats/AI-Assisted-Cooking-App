@@ -22,6 +22,7 @@ import com.group26.aicooking.domain.repository.RecipeDataSource
 import com.group26.aicooking.ui.AppPage
 import com.group26.aicooking.ui.theme.CookingTheme
 import com.group26.aicooking.ui.whatcanicook.*
+import com.group26.aicooking.voice.rememberVoiceInput
 import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
@@ -60,11 +61,15 @@ class IngredientResultsUiTest {
             }
         }
         val vm = IngredientsViewModel(ai, source)
+        val dependencies = AppDependencies.fixed(recipes = source)
         compose.setContent {
             val state by vm.state.collectAsState()
             CookingTheme { AppPage("whatcanicook", {}, {}) {
+                val voice = rememberVoiceInput(dependencies,
+                    { "ingredients-${vm.state.value.inputRevision}-${vm.aiState.value.running}" },
+                    { vm.onEvent(IngredientsEvent.VoiceDraft(it)) })
                 WhatCanICookScreen(state, vm::onEvent, onOpenAssistant = vm::startIngredientSession,
-                    recipeDetail = { vm.assessedDetail(it)?.recipe }, onRecipe = {})
+                    voiceInput = voice, recipeDetail = { vm.assessedDetail(it)?.recipe }, onRecipe = {})
             } }
         }
         val chat = "ingredient-discovery-list"
@@ -75,7 +80,10 @@ class IngredientResultsUiTest {
         }
         try {
             compose.onNodeWithTag("ingredient-discovery-open").performClick()
-            send("I have tomato")
+            compose.onNodeWithTag("ingredient-voice").performClick()
+            compose.onNodeWithTag("ingredient-description").assertTextContains("tomato and garlic")
+            assertNull(vm.state.value.cookieCriteria.ingredients)
+            compose.onNodeWithTag("extract-ingredients").performClick()
             compose.waitUntil(10_000) { vm.state.value.cookieCriteria.ingredients?.size == 1 }
             compose.scrollToNode(chat, hasTestTag("cookie-search-now"))
             compose.onNodeWithTag("ingredient-ai-message-0").assertIsDisplayed()

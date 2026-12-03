@@ -139,6 +139,21 @@ fun StepCard(instruction: String, stepKey: String, compact: Boolean = false, max
     }
 }
 
+@Composable
+internal fun StepCues(heat: String?, completionCue: String?) {
+    if (heat.isNullOrBlank() && completionCue.isNullOrBlank()) return
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth().testTag("step-cues"), shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceContainerLow, contentColor = colors.onSurfaceVariant) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!heat.isNullOrBlank()) Text(stringResource(R.string.step_heat_summary, heat),
+                style = MaterialTheme.typography.bodyMedium)
+            if (!completionCue.isNullOrBlank()) Text(stringResource(R.string.step_completion_summary, completionCue),
+                style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 /** Presentation only: the caller supplies status and actions; this component never starts a clock. */
 @Composable
 fun TimerStatusCard(seconds: Int, status: String, finished: Boolean = false, actions: @Composable ColumnScope.() -> Unit) {

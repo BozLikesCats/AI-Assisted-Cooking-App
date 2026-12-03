@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.domain.repository.PersonalRecipeRepository
 import com.group26.aicooking.ui.prototype.StepDraft
+import com.group26.aicooking.ui.prototype.OriginalStep
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
 import com.group26.aicooking.ui.recipe.recipeInstructionParagraphs
 import com.group26.aicooking.ui.components.matchesRecipeSearch
@@ -12,26 +13,33 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
 
+private fun personalSteps(initial: Recipe, original: SavedRecipe): List<StepDraft> {
+    val sourceSteps = original.recipe.steps.associateBy { it.id }
+    return initial.steps.map { step ->
+        StepDraft.from(step, sourceSteps[step.id]?.let { OriginalStep(it, "", originalQuote = it.instruction) })
+    }
+}
+
 data class PersonalEditor(
     val id: String, val base: PersonalRecipe?, val original: SavedRecipe, val initial: Recipe,
     val title: String = initial.title, val ingredients: List<Ingredient> = initial.ingredients,
-    val steps: List<StepDraft> = initial.steps.map { StepDraft(it.id, null, it.instruction, it.timerSeconds?.toString().orEmpty(), it.startCondition.orEmpty()) },
+    val steps: List<StepDraft> = personalSteps(initial, original),
 ) {
     fun content(): Recipe {
         require(title.isNotBlank()) { "NAME_REQUIRED" }
         require(ingredients.all { it.name.isNotBlank() }) { "INGREDIENT_REQUIRED" }
         require(steps.isNotEmpty() && steps.all { it.instruction.isNotBlank() }) { "STEP_REQUIRED" }
         val converted = steps.map {
-            val seconds = it.reminderInput.trim().takeIf(String::isNotEmpty)?.let { value ->
-                requireNotNull(value.toIntOrNull()?.takeIf { n -> n > 0 }) { "TIMER_INVALID" }
-            }
+            val seconds = it.timer.duration
+            require(!it.timer.configured || seconds != null) { "TIMER_INVALID" }
             require(seconds == null || it.condition.isNotBlank()) { "TIMER_INVALID" }
-            Step(it.stepId, it.instruction, timerSeconds = seconds, startCondition = it.condition.takeIf { _ -> seconds != null })
+            Step(it.stepId, it.instruction, timerSeconds = seconds, startCondition = it.condition.takeIf { _ -> seconds != null },
+                heatSetting = it.heatSetting, completionCue = it.completionCue)
         }
         return initial.copy(id = id, title = title, ingredients = ingredients, steps = converted).asPersonalContent()
     }
     val dirty get() = title != initial.title || ingredients != initial.ingredients ||
-        steps != initial.steps.map { StepDraft(it.id, null, it.instruction, it.timerSeconds?.toString().orEmpty(), it.startCondition.orEmpty()) } ||
+        steps != personalSteps(initial, original) ||
         base == null && hasRecipeChanges(initial, original.recipe)
 }
 

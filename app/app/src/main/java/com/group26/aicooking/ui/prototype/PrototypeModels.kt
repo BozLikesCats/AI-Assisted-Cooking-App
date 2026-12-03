@@ -37,22 +37,56 @@ data class PrototypeRecipe(
     val preparationChecksZh: List<String>? = null,
 )
 
+data class StepTimerInput(val minutes: String = "", val seconds: String = "") {
+    val configured get() = minutes.isNotBlank() || seconds.isNotBlank()
+    val secondsValid get() = seconds.isBlank() || seconds.toIntOrNull()?.let { it in 0..59 } == true
+    val duration: Int?
+        get() {
+            if (!configured || !secondsValid) return null
+            val wholeMinutes = minutes.ifBlank { "0" }.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+            val total = wholeMinutes * 60L + seconds.ifBlank { "0" }.toInt()
+            return total.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
+        }
+
+    companion object {
+        fun from(seconds: Int?): StepTimerInput = if (seconds == null) StepTimerInput()
+        else StepTimerInput((seconds / 60).takeIf { it > 0 }?.toString().orEmpty(), (seconds % 60).toString())
+    }
+}
+
 data class StepDraft(
     val stepId: String,
-    val original: OriginalStep?,
-    val instruction: String,
-    val reminderInput: String,
-    val condition: String,
+    val original: OriginalStep? = null,
+    val instruction: String = "",
+    val timer: StepTimerInput = StepTimerInput(),
+    val condition: String = "",
+    val heatSetting: String = "",
+    val completionCue: String = "",
 ) {
     val instructionOrigin get() = origin(instruction.trim(), original?.step?.instruction)
-    val reminderOrigin get() = origin(reminderInput.trim(), original?.step?.timerSeconds?.toString())
+    val reminderOrigin get() = origin(timer.duration?.toString().orEmpty(), original?.step?.timerSeconds?.toString())
     val conditionOrigin get() = origin(condition.trim(), original?.step?.startCondition)
+    val sourceInstruction get() = original?.originalQuote?.takeIf(String::isNotBlank) ?: original?.step?.instruction
 
     private fun origin(current: String, original: String?): ValueOrigin = when {
         current == original.orEmpty() -> ValueOrigin.ORIGINAL
         current.isBlank() -> ValueOrigin.USER_CLEARED
         else -> ValueOrigin.USER_SET
     }
+
+    companion object {
+        fun from(step: Step, original: OriginalStep?) = StepDraft(step.id, original, step.instruction,
+            StepTimerInput.from(step.timerSeconds), step.startCondition.orEmpty(),
+            step.heatSetting.orEmpty(), step.completionCue.orEmpty())
+    }
+}
+
+internal fun List<StepDraft>.moveStep(stepId: String, targetId: String): List<StepDraft> {
+    if (stepId == targetId) return this
+    val from = indexOfFirst { it.stepId == stepId }
+    val to = indexOfFirst { it.stepId == targetId }
+    if (from < 0 || to < 0) return this
+    return toMutableList().apply { add(to, removeAt(from)) }
 }
 
 data class ReviewedStepSource(

@@ -89,24 +89,25 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
             it.sourceKey == source.sourceKey && it.version == source.version && it.preparationId != source.preparationId
         }
         mutableState.value = RecipeReviewState(source = source, editRevision = state.value.editRevision + 1, steps = source.recipe.steps.map { step ->
-            StepDraft(step.id, source.originals[step.id], step.instruction,
-                step.timerSeconds?.toString().orEmpty(), step.startCondition.orEmpty())
+            StepDraft.from(step, source.originals[step.id])
         }, preparedCandidate = candidate)
         return true
     }
 
     private fun edit(steps: List<StepDraft>) {
+        if (steps == state.value.steps) return
         task.invalidate()
         mutableState.value = state.value.copy(steps = steps, dirty = true, errors = emptyMap(), notice = null,
             pending = null, acceptedId = null, replacementForId = null, replacementOfId = null,
             editRevision = state.value.editRevision + 1, preparedCandidate = null)
     }
 
-    fun instruction(id: String, value: String) = edit(state.value.steps.map { if (it.stepId == id) it.copy(instruction = value) else it })
-    fun reminder(id: String, value: String) = edit(state.value.steps.map { if (it.stepId == id) it.copy(reminderInput = value) else it })
-    fun condition(id: String, value: String) = edit(state.value.steps.map { if (it.stepId == id) it.copy(condition = value) else it })
+    fun updateStep(id: String, transform: (StepDraft) -> StepDraft) =
+        edit(state.value.steps.map { if (it.stepId == id) transform(it) else it })
+
+    fun moveStep(id: String, targetId: String) = edit(state.value.steps.moveStep(id, targetId))
     fun remove(id: String) = edit(state.value.steps.filterNot { it.stepId == id })
-    fun add() = edit(state.value.steps + StepDraft("user-step-${UUID.randomUUID()}", null, "", "", ""))
+    fun add() = edit(state.value.steps + StepDraft("user-step-${UUID.randomUUID()}"))
 
     /** A second click or failed-handoff retry returns the same independent submission. */
     fun beginSubmission(sourceInput: RecipeSourceInput? = null, forPersonal: Boolean = false): ReviewedRecipePreview? {
@@ -117,11 +118,11 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
         }
         val source = current.source ?: return null
         val errors = current.steps.mapNotNull { draft ->
-            val hasReminder = draft.reminderInput.isNotBlank()
-            val seconds = draft.reminderInput.trim().toIntOrNull()
+            val hasReminder = draft.timer.configured
+            val seconds = draft.timer.duration
             val error = StepErrors(
                 instruction = if (draft.instruction.isBlank()) "Enter an instruction." else null,
-                reminder = if (hasReminder && (seconds == null || seconds <= 0)) "Use positive whole seconds (up to 2147483647)." else null,
+                reminder = if (hasReminder && seconds == null) "Use a positive duration, with seconds from 0 to 59." else null,
                 condition = if (hasReminder && draft.condition.isBlank()) "Describe the condition you will confirm before starting." else null,
             )
             if (error == StepErrors()) null else draft.stepId to error
@@ -132,13 +133,15 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
             return null
         }
         val steps = current.steps.map { draft ->
-            val seconds = draft.reminderInput.trim().toIntOrNull()
+            val seconds = draft.timer.duration
             Step(draft.stepId, draft.instruction.trim(),
                 if (draft.instructionOrigin == ValueOrigin.ORIGINAL) draft.original?.step?.explanation.orEmpty()
                 else "No preset explanation is available for this edited instruction. Repeat reads your current instruction.",
                 seconds, if (seconds == null) null else draft.condition.trim(),
                 instructionZh = draft.original?.step?.takeIf { it.instruction == draft.instruction.trim() }?.instructionZh,
-                startConditionZh = draft.original?.step?.takeIf { seconds != null && it.startCondition == draft.condition.trim() }?.startConditionZh)
+                startConditionZh = draft.original?.step?.takeIf { seconds != null && it.startCondition == draft.condition.trim() }?.startConditionZh,
+                heatSetting = draft.heatSetting.trim().takeIf(String::isNotEmpty),
+                completionCue = draft.completionCue.trim().takeIf(String::isNotEmpty))
         }
         val original = sourceInput?.takeIf { it.key == source.sourceKey }
         val pending = ReviewedRecipePreview(UUID.randomUUID().toString(),
