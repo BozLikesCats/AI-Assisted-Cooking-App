@@ -3,6 +3,10 @@ package com.group26.aicooking
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.*
 import com.group26.aicooking.domain.model.TimerStatus
+import com.group26.aicooking.domain.model.Timer
+import com.group26.aicooking.domain.usecase.TimerAlarmResult
+import com.group26.aicooking.domain.usecase.TimerAlarmScheduler
+import com.group26.aicooking.domain.usecase.NoOpTimerAlarmScheduler
 import com.group26.aicooking.ui.cooking.*
 import com.group26.aicooking.ui.prototype.PrototypeFixtures
 import com.group26.aicooking.ui.prototype.StepTimerInput
@@ -27,15 +31,17 @@ class CookingTimerTest {
         updateStep("soup-1") { it.copy(timer = StepTimerInput.from(seconds), condition = "User-defined test condition is met.") }
         checkNotNull(beginSubmission())
     }
-    private fun cooking(client: AiGatewayClient = FixedAiGatewayClient(), now: () -> Long = { dispatcher.scheduler.currentTime }) =
-        CookingViewModel(client, nowMillis = now).also { models += it; it.acceptPreview(preview()) }
+    private fun cooking(client: AiGatewayClient = FixedAiGatewayClient(), now: () -> Long = { dispatcher.scheduler.currentTime },
+        alarms: TimerAlarmScheduler = NoOpTimerAlarmScheduler) =
+        CookingViewModel(client, alarmScheduler = alarms, nowMillis = now).also { models += it; it.acceptPreview(preview()) }
     private fun start(vm: CookingViewModel) { vm.onEvent(CookingEvent.StartTimer); vm.onEvent(CookingEvent.Confirm) }
     private fun reminders(vm: CookingViewModel) = vm.state.value.messages.count { it.label == "TIMER" }
 
     @Test fun conditionAndDuplicateConfirmationProduceOneTimerAndOneReminder() = runTest(dispatcher) {
-        val vm = cooking()
-        val alerts = mutableListOf<String>()
-        backgroundScope.launch { vm.timerAlerts.collect { alerts += it } }
+        val alarms = RecordingAlarms()
+        val vm = cooking(alarms = alarms)
+        val played = mutableListOf<String>()
+        backgroundScope.launch { vm.foregroundAlerts.collect { played += it } }
         runCurrent()
         vm.onEvent(CookingEvent.StartTimer)
         assertNull(vm.state.value.timer)
@@ -50,10 +56,89 @@ class CookingTimerTest {
         assertEquals(0, vm.state.value.timer!!.remainingSeconds)
         assertEquals(0, vm.state.value.stepIndex)
         assertEquals(1, reminders(vm))
-        assertEquals(listOf(id), alerts)
+        assertTrue(alarms.scheduled.isEmpty())
+        assertEquals(listOf(id), played)
         vm.onCookingVisible(); runCurrent(); advanceTimeBy(5000); runCurrent()
         assertEquals(1, reminders(vm))
-        assertEquals(listOf(id), alerts)
+        assertEquals(listOf(id), played)
+    }
+
+    @Test fun systemAlarmFollowsPauseResumeAndCancel() = runTest(dispatcher) {
+        val alarms = RecordingAlarms()
+        val vm = cooking(alarms = alarms)
+        start(vm); runCurrent()
+        val id = vm.state.value.timer!!.timerId
+        assertTrue(alarms.scheduled.isEmpty())
+        vm.onAppForegroundChanged(false)
+        assertEquals(listOf(id), alarms.scheduled)
+        vm.onEvent(CookingEvent.PauseTimer)
+        assertEquals(1, alarms.cancellations)
+        vm.onEvent(CookingEvent.ResumeTimer)
+        assertEquals(listOf(id, id), alarms.scheduled)
+        vm.onEvent(CookingEvent.CancelTimer); vm.onEvent(CookingEvent.Confirm)
+        assertEquals(2, alarms.cancellations)
+    }
+
+    @Test fun returningToForegroundCancelsBackgroundAlarmAndPlaysOnce() = runTest(dispatcher) {
+        val alarms = RecordingAlarms()
+        val vm = cooking(alarms = alarms)
+        val played = mutableListOf<String>()
+        backgroundScope.launch { vm.foregroundAlerts.collect { played += it } }
+        runCurrent()
+        start(vm); runCurrent()
+        val id = vm.state.value.timer!!.timerId
+        vm.onAppForegroundChanged(false)
+        vm.onAppForegroundChanged(true)
+        assertEquals(1, alarms.cancellations)
+        advanceTimeBy(3000); runCurrent()
+        assertEquals(listOf(id), played)
+        vm.onAppForegroundChanged(false)
+        vm.onAppForegroundChanged(true)
+        assertEquals(listOf(id), played)
+    }
+
+    @Test fun backgroundExpiryUsesSystemAlarmWithoutDirectPlayback() = runTest(dispatcher) {
+        val alarms = RecordingAlarms()
+        val vm = cooking(alarms = alarms)
+        val played = mutableListOf<String>()
+        backgroundScope.launch { vm.foregroundAlerts.collect { played += it } }
+        runCurrent()
+        start(vm); runCurrent()
+        val id = vm.state.value.timer!!.timerId
+        vm.onAppForegroundChanged(false)
+        advanceTimeBy(3000); runCurrent()
+        assertEquals(listOf(id), alarms.scheduled)
+        assertTrue(played.isEmpty())
+        alarms.delivered = id
+        vm.onAppForegroundChanged(true)
+        assertTrue(played.isEmpty())
+    }
+
+    @Test fun returningBeforeBackgroundAlarmDeliversPlaysDirectlyOnce() = runTest(dispatcher) {
+        val alarms = RecordingAlarms()
+        val vm = cooking(alarms = alarms)
+        val played = mutableListOf<String>()
+        backgroundScope.launch { vm.foregroundAlerts.collect { played += it } }
+        runCurrent()
+        start(vm); runCurrent()
+        val id = vm.state.value.timer!!.timerId
+        vm.onAppForegroundChanged(false)
+        advanceTimeBy(3000); runCurrent()
+        assertTrue(played.isEmpty())
+        vm.onAppForegroundChanged(true)
+        runCurrent()
+        assertEquals(listOf(id), played)
+        vm.onAppForegroundChanged(false)
+        vm.onAppForegroundChanged(true)
+        assertEquals(listOf(id), played)
+    }
+
+    @Test fun timerDoesNotStartWithoutAlarmPermission() = runTest(dispatcher) {
+        val alarms = RecordingAlarms(TimerAlarmResult.ALARM_PERMISSION_REQUIRED)
+        val vm = cooking(alarms = alarms)
+        start(vm); runCurrent()
+        assertNull(vm.state.value.timer)
+        assertTrue(vm.state.value.notice.orEmpty().contains("alarms and reminders"))
     }
 
     @Test fun cancelAndRestartUseTheFullDurationAndRejectTheOldTimer() = runTest(dispatcher) {
@@ -173,6 +258,18 @@ class CookingTimerTest {
         override suspend fun askCooking(request: AiRequest) = action(request)
         override suspend fun prepareRecipe(request: AiRequest) = error("Not used")
         override suspend fun extractIngredients(request: AiRequest) = error("Not used")
+    }
+    private class RecordingAlarms(var result: TimerAlarmResult = TimerAlarmResult.SCHEDULED) : TimerAlarmScheduler {
+        val scheduled = mutableListOf<String>()
+        var cancellations = 0
+        var delivered: String? = null
+        override fun readiness() = result
+        override fun schedule(timer: Timer): TimerAlarmResult {
+            if (result == TimerAlarmResult.SCHEDULED) scheduled += timer.timerId
+            return result
+        }
+        override fun cancel() { cancellations++ }
+        override fun wasDelivered(timerId: String) = delivered == timerId
     }
     private fun reply(request: AiRequest) = AiReply(1, request.requestId, request.operation, request.promptVersion,
         request.context, "timer-test-double", "stop", buildJsonObject { put("message", "Answer for the captured step.") })

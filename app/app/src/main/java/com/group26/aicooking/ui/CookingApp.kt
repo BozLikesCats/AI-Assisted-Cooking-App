@@ -38,10 +38,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.group26.aicooking.AppDependencies
+import com.group26.aicooking.data.local.timer.AndroidTimerAlarmScheduler
+import com.group26.aicooking.data.local.timer.TimerAlertPlayer
+import com.group26.aicooking.domain.usecase.NoOpTimerAlarmScheduler
 import com.group26.aicooking.R
 import com.group26.aicooking.account.AccountAiStatus
 import com.group26.aicooking.domain.model.Recipe
@@ -71,6 +77,7 @@ import com.group26.aicooking.ui.planner.*
 import com.group26.aicooking.domain.model.shoppingEntries
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 private data class AppDestination(val route: String, val label: Int, val icon: ImageVector, val shortLabel: Int = label)
 
@@ -258,8 +265,30 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     })
     LaunchedEffect(personalizationState.signals) { ingredients.onRecommendationSignals(personalizationState.signals) }
     val cooking: CookingViewModel = viewModel(factory = viewModelFactory {
-        initializer { CookingViewModel(dependencies.ai, onHistory = personalization::recordCooking) }
+        initializer { CookingViewModel(dependencies.ai, onHistory = personalization::recordCooking,
+            alarmScheduler = if (dependencies.realDevices) AndroidTimerAlarmScheduler(context)
+                else NoOpTimerAlarmScheduler) }
     })
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(cooking, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> cooking.onAppForegroundChanged(true)
+                Lifecycle.Event.ON_STOP -> cooking.onAppForegroundChanged(false)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        cooking.onAppForegroundChanged(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        onDispose { lifecycle.removeObserver(observer); cooking.onAppForegroundChanged(false) }
+    }
+    val timerAlert = remember(dependencies) {
+        if (dependencies.realDevices) TimerAlertPlayer(context.applicationContext) else null
+    }
+    DisposableEffect(timerAlert) { onDispose { timerAlert?.close() } }
+    LaunchedEffect(cooking, timerAlert) {
+        cooking.foregroundAlerts.collect { timerAlert?.play() }
+    }
     val review: RecipeReviewViewModel = viewModel(factory = viewModelFactory { initializer { RecipeReviewViewModel(dependencies.ai) } })
     val preparation: PreparationChecklistViewModel = viewModel(factory = viewModelFactory {
         initializer { PreparationChecklistViewModel(dependencies.ai, dependencies.modelSettings.state.value.revision) }

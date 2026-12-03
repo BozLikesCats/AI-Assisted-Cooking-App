@@ -776,4 +776,7 @@
     <string name="recommendation_priority_ingredients">Uses %1$s</string>
     <string name="recommendation_feedback_applied">Shown lower based on your feedback</string>
     <string name="ingredients_exclusion_unverified">Could not check for %1$s</string>
+    <string name="timer_notification_channel">Cooking timers</string>
+    <string name="timer_notification_title">Cooking timer finished</string>
+    <string name="timer_notification_text">Check your food.</string>
 </resources>

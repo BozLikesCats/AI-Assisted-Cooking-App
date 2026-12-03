@@ -15,6 +15,9 @@ import com.group26.aicooking.domain.model.CookingSessionMemory
 import com.group26.aicooking.domain.model.RecipeHistoryStage
 import com.group26.aicooking.domain.usecase.TimerManager
 import com.group26.aicooking.domain.usecase.TimerStartResult
+import com.group26.aicooking.domain.usecase.TimerAlarmScheduler
+import com.group26.aicooking.domain.usecase.TimerAlarmResult
+import com.group26.aicooking.domain.usecase.NoOpTimerAlarmScheduler
 import com.group26.aicooking.domain.usecase.CookingControlCommand
 import com.group26.aicooking.domain.usecase.parseCookingControlCommand
 import java.util.UUID
@@ -116,6 +119,7 @@ sealed interface CookingEvent {
 class CookingViewModel(
     private val ai: AiGatewayClient,
     private val onHistory: (recipeId: String, sessionId: String, stage: RecipeHistoryStage) -> Unit = { _, _, _ -> },
+    private val alarmScheduler: TimerAlarmScheduler = NoOpTimerAlarmScheduler,
     nowMillis: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(CookingUiState())
@@ -123,8 +127,12 @@ class CookingViewModel(
     private val consumedIds = mutableSetOf<String>()
     private val task = AiTask(viewModelScope, ai)
     private val timers = TimerManager(viewModelScope, nowMillis)
-    private val mutableTimerAlerts = MutableSharedFlow<String>(extraBufferCapacity = 1)
-    val timerAlerts = mutableTimerAlerts.asSharedFlow()
+    private val mutableAlarmPermissionRequests = MutableSharedFlow<TimerAlarmResult>(extraBufferCapacity = 1)
+    val alarmPermissionRequests = mutableAlarmPermissionRequests.asSharedFlow()
+    private val mutableForegroundAlerts = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val foregroundAlerts = mutableForegroundAlerts.asSharedFlow()
+    private var appForeground = true
+    private var lastDirectAlertId: String? = null
     private var memory: CookingSessionMemory? = null
     private val mutableVoice = MutableStateFlow(CookingVoiceState())
     val voiceState = mutableVoice.asStateFlow()
@@ -157,6 +165,19 @@ class CookingViewModel(
     fun retryAi() { if (aiState.value.canRetry) { stopVoice(); task.retry() } }
     fun onAiConfigurationChanged() { stopVoice(); task.invalidate() }
     fun onCookingVisible() = timers.refresh()
+
+    fun onAppForegroundChanged(foreground: Boolean) {
+        if (appForeground == foreground) return
+        appForeground = foreground
+        val timer = state.value.timer ?: return
+        if (foreground) {
+            if (timer.status == TimerStatus.RUNNING || timer.status == TimerStatus.FINISHED) {
+                alarmScheduler.cancel()
+                if (timer.status == TimerStatus.FINISHED) alertInForeground(timer)
+                else timers.refresh()
+            }
+        } else if (timer.status == TimerStatus.RUNNING) scheduleAlarm(timer)
+    }
 
     private fun changeContext(next: CookingUiState) {
         val changedStep = next.sessionId != state.value.sessionId || next.step?.id != state.value.step?.id
@@ -336,7 +357,30 @@ class CookingViewModel(
     private fun cancelCurrentTimer() { state.value.timer?.let {
         if (it.status == TimerStatus.RUNNING || it.status == TimerStatus.PAUSED) memory?.action("TIMER_CANCELLED", it.stepId)
         timers.cancel(it.timerId)
+        alarmScheduler.cancel()
     } }
+
+    private fun alarmReady() = handleAlarmResult(alarmScheduler.readiness())
+
+    private fun scheduleAlarm(timer: Timer) = handleAlarmResult(alarmScheduler.schedule(timer))
+
+    private fun handleAlarmResult(result: TimerAlarmResult): Boolean {
+        if (result == TimerAlarmResult.SCHEDULED) return true
+        val notice = when (result) {
+            TimerAlarmResult.ALARM_PERMISSION_REQUIRED -> "Allow alarms and reminders, then start the timer again."
+            TimerAlarmResult.NOTIFICATION_PERMISSION_REQUIRED -> "Allow cooking timer notifications, then start the timer again."
+            TimerAlarmResult.SCHEDULED -> error("Already handled")
+        }
+        mutableState.update { it.copy(notice = notice) }
+        mutableAlarmPermissionRequests.tryEmit(result)
+        return false
+    }
+
+    private fun alertInForeground(timer: Timer) {
+        if (lastDirectAlertId == timer.timerId || alarmScheduler.wasDelivered(timer.timerId)) return
+        lastDirectAlertId = timer.timerId
+        mutableForegroundAlerts.tryEmit(timer.timerId)
+    }
 
     private fun publishTimer(timer: Timer) {
         val current = state.value
@@ -350,7 +394,10 @@ class CookingViewModel(
             (current.messages + ChatMessage("The reminder has ended. Check the food and confirm when ready; the current step is unchanged.", label = "TIMER")).takeLast(20)
             else current.messages)
         if (statusChanged) changeContext(next) else mutableState.value = next
-        if (statusChanged && timer.status == TimerStatus.FINISHED) mutableTimerAlerts.tryEmit(timer.timerId)
+        if (statusChanged && timer.status == TimerStatus.FINISHED && appForeground) {
+            alarmScheduler.cancel()
+            alertInForeground(timer)
+        }
     }
 
     private fun ask(question: String, clearEditor: Boolean, spokenQuestion: Boolean = false) {
@@ -446,11 +493,13 @@ class CookingViewModel(
             "CANCEL_TIMER" -> requestAction(current, PendingCookingAction.CANCEL_TIMER)
             "PAUSE_TIMER" -> current.timer?.takeIf { it.status == TimerStatus.RUNNING }?.let {
                 val paused = timers.pause(it.timerId)
-                if (paused) { memory?.action("TIMER_PAUSED", it.stepId); timers.state.value?.let(::publishTimer) }
+                if (paused) { alarmScheduler.cancel(); memory?.action("TIMER_PAUSED", it.stepId); timers.state.value?.let(::publishTimer) }
                 paused
             } ?: false
             "RESUME_TIMER" -> current.timer?.takeIf { it.status == TimerStatus.PAUSED }?.let {
+                if (!alarmReady() || (!appForeground && !scheduleAlarm(it))) return@let false
                 val resumed = timers.resume(it.timerId, ::publishTimer)
+                if (!resumed && !appForeground) alarmScheduler.cancel()
                 if (resumed) { memory?.action("TIMER_RESUMED", it.stepId); timers.state.value?.let(::publishTimer) }
                 resumed
             } ?: false
@@ -508,10 +557,14 @@ class CookingViewModel(
             CookingEvent.Previous -> requestAction(current, PendingCookingAction.PREVIOUS)
             CookingEvent.StartTimer -> requestAction(current, PendingCookingAction.START_TIMER, confirmStart = true)
             CookingEvent.PauseTimer -> current.timer?.takeIf { it.status == TimerStatus.RUNNING }?.let {
-                if (timers.pause(it.timerId)) { memory?.action("TIMER_PAUSED", it.stepId); timers.state.value?.let(::publishTimer) }
+                if (timers.pause(it.timerId)) { alarmScheduler.cancel(); memory?.action("TIMER_PAUSED", it.stepId); timers.state.value?.let(::publishTimer) }
             }
             CookingEvent.ResumeTimer -> current.timer?.takeIf { it.status == TimerStatus.PAUSED }?.let {
-                if (timers.resume(it.timerId, ::publishTimer)) { memory?.action("TIMER_RESUMED", it.stepId); timers.state.value?.let(::publishTimer) }
+                if (alarmReady() && (appForeground || scheduleAlarm(it))) {
+                    if (timers.resume(it.timerId, ::publishTimer)) {
+                        memory?.action("TIMER_RESUMED", it.stepId); timers.state.value?.let(::publishTimer)
+                    } else if (!appForeground) alarmScheduler.cancel()
+                }
             }
             CookingEvent.CancelTimer -> requestAction(current, PendingCookingAction.CANCEL_TIMER)
             CookingEvent.Confirm -> current.pending?.let { executeAction(current, it, target = current.pendingStepIndex) }
@@ -563,9 +616,12 @@ class CookingViewModel(
         when (action) {
             PendingCookingAction.START_TIMER -> {
                 val step = current.step!!
+                mutableState.value = ready
+                if (!alarmReady()) return false
                 when (val result = timers.start(current.sessionId!!, current.recipe!!.id, step.id,
                     durationSeconds ?: step.timerSeconds ?: current.timer!!.durationSeconds, ::publishTimer)) {
                     is TimerStartResult.Started -> {
+                        if (!appForeground && !scheduleAlarm(result.timer)) { timers.cancel(result.timer.timerId); return false }
                         memory?.action("TIMER_STARTED", step.id)
                         changeContext(ready.copy(timer = result.timer))
                         return true

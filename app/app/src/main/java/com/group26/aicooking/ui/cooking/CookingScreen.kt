@@ -1,5 +1,13 @@
 package com.group26.aicooking.ui.cooking
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.res.stringResource
 import com.group26.aicooking.R
@@ -30,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -57,6 +66,7 @@ import com.group26.aicooking.voice.appVoiceLanguage
 import com.group26.aicooking.voice.rememberCookingVoice
 import com.group26.aicooking.voice.utterance
 import com.group26.aicooking.domain.model.TimerStatus
+import com.group26.aicooking.domain.usecase.TimerAlarmResult
 import com.group26.aicooking.ui.recipe.RecipePrimaryAction
 
 // Test-only semantics record actual route-root constraints, before page padding/max-width.
@@ -97,6 +107,26 @@ fun CookingRoute(cooking: CookingViewModel, visual: VisualPreviewViewModel) {
 
 @Composable
 fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, favoriteControls: (@Composable () -> Unit)? = null) {
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(cooking) {
+        cooking.alarmPermissionRequests.collect { requirement ->
+            if (!dependencies.realDevices) return@collect
+            when (requirement) {
+                TimerAlarmResult.ALARM_PERMISSION_REQUIRED -> context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:${context.packageName}")))
+                TimerAlarmResult.NOTIFICATION_PERMISSION_REQUIRED -> {
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }
+                TimerAlarmResult.SCHEDULED -> Unit
+            }
+        }
+    }
     val state by cooking.state.collectAsStateWithLifecycle()
     val ai by cooking.aiState.collectAsStateWithLifecycle()
     var showChat by rememberSaveable(state.sessionId, state.step?.id) { mutableStateOf(false) }
