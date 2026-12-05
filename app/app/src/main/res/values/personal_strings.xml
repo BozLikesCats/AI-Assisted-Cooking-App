@@ -19,7 +19,11 @@
     <string name="personal_browse">Browse recipes</string>
     <string name="personal_retry">Retry</string>
     <string name="personal_delete">Delete personal recipe</string>
-    <string name="personal_delete_message">Delete this personal recipe? Its original, favorites, shopping items and active cooking session are kept.</string>
+    <string name="personal_delete_named">Delete %1$s</string>
+    <string name="personal_delete_question">Delete this recipe?</string>
+    <string name="personal_delete_description">This removes your saved version from My recipes.</string>
+    <string name="personal_delete_confirm">Delete</string>
+    <string name="personal_delete_error">Could not delete this personal recipe. Try again.</string>
     <string name="personal_cancel">Cancel</string>
     <string name="personal_missing">This personal recipe is no longer available. Return to My recipes.</string>
     <string name="personal_original">View original recipe</string>

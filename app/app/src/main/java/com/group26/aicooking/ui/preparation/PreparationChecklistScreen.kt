@@ -60,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.ui.components.*
+import com.group26.aicooking.ui.cooking.CookingSessionReplacementDialog
 import com.group26.aicooking.ui.cooking.CookingViewModel
 import com.group26.aicooking.ui.review.*
 import com.group26.aicooking.domain.model.shoppingItemFor
@@ -95,10 +96,12 @@ fun PreparationChecklistRoute(model: PreparationChecklistViewModel, review: Reci
     if (reviewState.replacementForId == state.previewId && reviewState.replacementOfId != null && state.starting) {
         val id = checkNotNull(state.previewId)
         val activeId = checkNotNull(reviewState.replacementOfId)
-        ConfirmationDialog(stringResource(R.string.review_replace_session_title),
-            stringResource(R.string.preparation_replace_session_message), stringResource(R.string.review_replace_start), {
-                if (review.state.value.pending?.previewId == id && review.state.value.replacementOfId == activeId) handoff(activeId)
-            }, { review.cancelReplacement(keepPending = true); model.handoffCancelled() })
+        CookingSessionReplacementDialog(cooking, activeId, stringResource(R.string.preparation_replace_cancel_hint), onReplace = {
+            if (review.state.value.pending?.previewId == id && review.state.value.replacementOfId == activeId) handoff(activeId)
+        }, onCancel = {
+            review.cancelReplacement(keepPending = true)
+            model.handoffCancelled()
+        })
     }
 }
 

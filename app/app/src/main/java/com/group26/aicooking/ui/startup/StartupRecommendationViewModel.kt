@@ -6,6 +6,8 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.domain.model.RecommendationSignals
 import com.group26.aicooking.domain.model.UserPreferences
 import com.group26.aicooking.domain.repository.RecipeDataSource
+import com.group26.aicooking.domain.usecase.RecipeDetailStatus
+import com.group26.aicooking.domain.usecase.SpecialRequirementEvaluator
 import com.group26.aicooking.domain.usecase.recipesMatchingPreferences
 import java.time.LocalTime
 import kotlin.random.Random
@@ -43,18 +45,17 @@ internal fun Recipe.matchesStartupTime(time: LocalTime) = when (startupRecommend
     else -> !isBreakfast()
 }
 
-/** Time is a preference within an already filtered pool, never a reason to bypass account preferences. */
-internal fun selectStartupRecipe(recipes: List<Recipe>, time: LocalTime, random: Random = Random.Default,
-    signals: RecommendationSignals = RecommendationSignals()): Recipe? =
-    startupRecommendationCandidates(recipes, time, signals).randomOrNull(random)
+private fun RecommendationSignals.excludedRecipeIds(): Set<String> = favoriteIds + lessRecommendedIds
 
-private fun startupRecommendationCandidates(recipes: List<Recipe>, time: LocalTime,
-    signals: RecommendationSignals): List<Recipe> {
+internal fun selectStartupRecipe(recipes: List<Recipe>, time: LocalTime, random: Random = Random.Default,
+    signals: RecommendationSignals = RecommendationSignals()): Recipe? {
+    val excluded = signals.excludedRecipeIds()
+    return startupRecommendationCandidates(recipes.filterNot { it.id in excluded }, time).randomOrNull(random)
+}
+
+private fun startupRecommendationCandidates(recipes: List<Recipe>, time: LocalTime): List<Recipe> {
     val distinct = recipes.distinctBy { it.id }
-    val pool = distinct.filter { it.matchesStartupTime(time) }.ifEmpty { distinct }
-    val order = compareBy<Recipe, String>(signals.feedbackOrder.then(signals.order)) { it.id }
-    val best = pool.minWithOrNull(order) ?: return emptyList()
-    return pool.filter { order.compare(it, best) == 0 }
+    return distinct.filter { it.matchesStartupTime(time) }.ifEmpty { distinct }
 }
 
 enum class StartupRecommendationStatus { IDLE, LOADING, READY, NO_MATCH, NO_ALTERNATIVE, FAILED, FINISHED }
@@ -63,7 +64,6 @@ data class StartupRecommendationState(
     val status: StartupRecommendationStatus,
     val kind: StartupRecommendationKind,
     val recipe: Recipe? = null,
-    val signals: RecommendationSignals = RecommendationSignals(),
     val matchedFlavors: Set<String> = emptySet(),
     val equivalentCount: Int = 0,
 )
@@ -75,63 +75,86 @@ class StartupRecommendationViewModel(
     private val now: () -> LocalTime = { LocalTime.now() },
     private val random: Random = Random.Default,
 ) : ViewModel() {
-    private val launchTime = now()
     private val mutableState = MutableStateFlow(StartupRecommendationState(
         if (enabled) StartupRecommendationStatus.IDLE else StartupRecommendationStatus.FINISHED,
-        startupRecommendationKind(launchTime),
+        startupRecommendationKind(now()),
     ))
     val state = mutableState.asStateFlow()
     private var loadJob: Job? = null
     private var loadedPreferences: UserPreferences? = null
-    private var loadedSignals = RecommendationSignals()
+    private var excludedRecipeIds = emptySet<String>()
+    private var pickingAnother = false
+    private val shownRecipeIds = mutableSetOf<String>()
 
-    /** Repeated resumes reuse the result; saved preference changes refresh an unconsumed suggestion. */
+    /** Refresh an unconsumed suggestion when the inputs to selection change. */
     fun load(preferences: UserPreferences, signals: RecommendationSignals = RecommendationSignals()) {
+        val excluded = signals.excludedRecipeIds()
         if (state.value.status == StartupRecommendationStatus.FINISHED ||
-            loadedPreferences == preferences && loadedSignals == signals && state.value.status != StartupRecommendationStatus.IDLE) return
-        request(preferences, launchTime, signals = signals)
+            loadedPreferences == preferences && excludedRecipeIds == excluded && state.value.status != StartupRecommendationStatus.IDLE) return
+        request(preferences, excluded = excluded)
     }
 
-    fun recommendAnother(preferences: UserPreferences, signals: RecommendationSignals = loadedSignals) {
+    fun recommendAnother(preferences: UserPreferences, signals: RecommendationSignals? = null) {
         if (state.value.status == StartupRecommendationStatus.LOADING) return
-        request(preferences, now(), manual = true, signals = signals)
+        request(preferences, manual = true, excluded = signals?.excludedRecipeIds() ?: excludedRecipeIds)
     }
 
-    private fun request(preferences: UserPreferences, time: LocalTime, manual: Boolean = false,
-        signals: RecommendationSignals = RecommendationSignals()) {
-        val previous = state.value.recipe.takeIf { manual && loadedPreferences == preferences }
+    private fun request(preferences: UserPreferences, manual: Boolean = false, excluded: Set<String>) {
+        val samePreferences = loadedPreferences == preferences
+        val previous = state.value
+        val current = previous.recipe?.takeIf { samePreferences && it.id !in excluded }
+        val pickAnother = manual || (samePreferences && pickingAnother)
+        val time = now()
         loadJob?.cancel()
+        if (!samePreferences) shownRecipeIds.clear()
+        val shown = shownRecipeIds.toSet()
+        pickingAnother = pickAnother
         loadedPreferences = preferences
-        loadedSignals = signals
-        mutableState.value = state.value.copy(status = StartupRecommendationStatus.LOADING, recipe = previous)
+        excludedRecipeIds = excluded
+        mutableState.value = previous.copy(status = StartupRecommendationStatus.LOADING, recipe = current)
         loadJob = viewModelScope.launch {
             val result = try {
                 val recipes = source.getRecipes()
                 withContext(Dispatchers.Default) {
-                    val eligible = recipesMatchingPreferences(recipes, preferences)
-                    val candidates = startupRecommendationCandidates(eligible.filterNot { it.id == previous?.id }, time, signals)
-                    val next = candidates.randomOrNull(random)
-                    val recipe = next ?: eligible.firstOrNull { it.id == previous?.id }
+                    val eligible = recipesMatchingPreferences(recipes.filterNot { it.id in excluded }, preferences).filter {
+                        SpecialRequirementEvaluator.evaluate(it, preferences.specialRequirements) == RecipeDetailStatus.MATCH
+                    }
+                    val validCurrent = eligible.firstOrNull { it.id == current?.id }
+                    val candidates = startupRecommendationCandidates(eligible.filterNot { it.id in shown }, time)
+                    val retained = validCurrent.takeUnless { pickAnother }
+                    val recipe = retained ?: candidates.randomOrNull(random) ?: validCurrent
                     val status = when {
-                        next != null -> StartupRecommendationStatus.READY
-                        recipe != null -> StartupRecommendationStatus.NO_ALTERNATIVE
+                        retained != null && previous.status == StartupRecommendationStatus.NO_ALTERNATIVE && candidates.isEmpty() ->
+                            StartupRecommendationStatus.NO_ALTERNATIVE
+                        retained != null || candidates.isNotEmpty() -> StartupRecommendationStatus.READY
+                        validCurrent != null || eligible.any { it.id in shown } -> StartupRecommendationStatus.NO_ALTERNATIVE
                         else -> StartupRecommendationStatus.NO_MATCH
                     }
+                    val kind = when {
+                        recipe == null -> startupRecommendationKind(time)
+                        recipe.id == current?.id -> previous.kind
+                        !recipe.matchesStartupTime(time) -> StartupRecommendationKind.PREFERENCES
+                        else -> startupRecommendationKind(time)
+                    }
                     StartupRecommendationState(status,
-                        if (recipe != null && !recipe.matchesStartupTime(time)) StartupRecommendationKind.PREFERENCES
-                        else startupRecommendationKind(time), recipe, signals,
-                        recipe?.support?.matchedFlavors(preferences.flavors).orEmpty(), candidates.size)
+                        kind, recipe, recipe?.support?.matchedFlavors(preferences.flavors).orEmpty(),
+                        if (retained == null) candidates.size else previous.equivalentCount)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { state.value.copy(status = if (manual) StartupRecommendationStatus.FAILED else StartupRecommendationStatus.FINISHED) }
+            catch (_: Exception) { state.value.copy(status = if (pickAnother) StartupRecommendationStatus.FAILED else StartupRecommendationStatus.FINISHED) }
             currentCoroutineContext().ensureActive()
-            if (state.value.status == StartupRecommendationStatus.LOADING) mutableState.value = result
+            if (state.value.status == StartupRecommendationStatus.LOADING) {
+                pickingAnother = false
+                if (result.status == StartupRecommendationStatus.READY) result.recipe?.let { shownRecipeIds.add(it.id) }
+                mutableState.value = result
+            }
         }
     }
 
     /** Consume before navigation so duplicate taps cannot reopen the recipe. */
     fun dismiss(): Recipe? {
         loadJob?.cancel()
+        pickingAnother = false
         val recipe = state.value.recipe
         mutableState.value = state.value.copy(status = StartupRecommendationStatus.FINISHED, recipe = null)
         return recipe

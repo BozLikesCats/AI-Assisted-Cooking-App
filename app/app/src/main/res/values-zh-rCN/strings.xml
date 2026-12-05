@@ -224,7 +224,10 @@
     <string name="review_confirm_start">确认并开始</string>
     <string name="review_continue_preparation">继续备料</string>
     <string name="review_replace_session_title">替换当前烹饪会话？</string>
-    <string name="review_replace_session_message">开始烹饪这份已编辑的食谱会重置当前进度，并取消正在运行或暂停的计时器。取消后草稿和当前烹饪进度都会保留。</string>
+    <string name="review_replace_session_intro">开始烹饪这道菜将：</string>
+    <string name="review_replace_progress">重置当前烹饪进度</string>
+    <string name="review_replace_timer">取消当前计时</string>
+    <string name="review_replace_cancel_hint">点按取消可返回当前草稿。</string>
     <string name="review_replace_start">替换并开始</string>
     <string name="review_user_added_step">你添加的步骤 · 无原始文字</string>
     <string name="review_instruction_label">步骤内容</string>
@@ -328,7 +331,7 @@
     <string name="preparation_view_source">查看来源</string>
     <string name="preparation_original_suggestion">原始建议：%1$s</string>
     <string name="preparation_source_quote">第 %1$d 步：%2$s</string>
-    <string name="preparation_replace_session_message">开始烹饪这道菜会重置当前进度并取消其计时器。取消后这份备料清单和当前进度都会保留。</string>
+    <string name="preparation_replace_cancel_hint">点按取消可返回当前备料清单。</string>
     <string name="preparation_ai_usage_notice">如果请求已发送到服务，可能已经产生用量；不会自动重试。</string>
     <string name="preparation_settings_changed">AI 设置已变化，建议生成已停止。%1$s</string>
     <string name="preparation_suggestions_stopped">开始烹饪前已停止生成建议。%1$s</string>
@@ -715,7 +718,6 @@
     <string name="startup_close_suggestion">关闭食谱推荐</string>
     <string name="startup_category">分类：%1$s</string>
     <string name="startup_cuisine">地区菜系：%1$s</string>
-    <string name="recommendation_saved">已收藏</string>
     <string name="recommendation_random_equal">从推荐条件相同的菜谱中随机选出</string>
     <string name="recommendation_eligible">符合当前偏好的可用菜谱</string>
     <string name="recommendation_viewed">最近浏览过</string>

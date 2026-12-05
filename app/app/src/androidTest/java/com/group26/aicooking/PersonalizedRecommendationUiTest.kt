@@ -132,7 +132,7 @@ class PersonalizedRecommendationUiTest {
         assertEquals(listOf("garlic"), vm.state.value.ingredients)
     }
 
-    @Test fun startupUsesSavedReasonAndNavigationRecordsHistoryMilestones() {
+    @Test fun startupExcludesFavoritesAndNavigationStillRecordsHistoryMilestones() {
         val source = DemoRecipeDataSource()
         val favorites = InMemoryFavoriteRepository()
         val memory = InMemoryBrowseHistoryRepository()
@@ -143,8 +143,9 @@ class PersonalizedRecommendationUiTest {
                 visits += visitId
             }
         }
-        val target = runBlocking { source.getRecipes().first { it.id == "demo-tomato-soup" } }
-        runBlocking { favorites.save(target) }
+        val recipes = runBlocking { source.getRecipes() }
+        val target = recipes.first { it.id == "demo-tomato-soup" }
+        runBlocking { recipes.filterNot { it == target }.forEach { favorites.save(it) } }
         val dependencies = AppDependencies.fixed(recipes = source, favorites = favorites,
             startupRecommendationEnabled = true, localTimeProvider = { LocalTime.NOON }, browseHistory = history)
         val revision = mutableIntStateOf(0)
@@ -152,10 +153,11 @@ class PersonalizedRecommendationUiTest {
             revision.intValue
             CookingTheme { CookingApp(dependencies, launching = true) }
         }
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("recommendation-reasons-${target.id}").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("recommendation-reasons-${target.id}").assertTextContains("Saved recipe")
+        val home = hasAnyAncestor(hasTestTag("startup-recommendation"))
+        val favorite = home and hasTestTag("favorite-${target.id}") and isOff()
+        val reasons = home and hasTestTag("recommendation-reasons-${target.id}")
+        compose.waitUntil(10_000) { compose.onAllNodes(favorite).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(reasons).assertTextEquals("Available under your current preferences")
         compose.onNodeWithTag("startup-recommendation-open").performClick()
         compose.onNodeWithTag("recipe-detail-screen").assertExists()
         compose.waitUntil(10_000) { visits.size == 1 }
@@ -163,6 +165,7 @@ class PersonalizedRecommendationUiTest {
         compose.waitForIdle()
         assertEquals(1, visits.size)
         compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNode(reasons).assertTextEquals("Available under your current preferences")
         compose.onNodeWithTag("startup-recommendation-open").performClick()
         compose.waitUntil(10_000) { visits.size == 2 }
         assertEquals(2, visits.distinct().size)

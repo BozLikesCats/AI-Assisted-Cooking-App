@@ -113,34 +113,14 @@ internal fun RecordRecipeBrowse(model: PersonalizationViewModel, visitId: String
 }
 
 @Composable
-internal fun RecommendationReasons(recipeId: String, signals: RecommendationSignals,
-    flavors: Set<String> = emptySet(), ingredients: List<String> = emptyList(), modifier: Modifier = Modifier,
-    fallback: String? = null, temporaryFlavors: Boolean = false, priorityIngredients: List<String> = emptyList()) {
-    val historyStage = signals.historyStage(recipeId)
-    val reasons = buildList {
-        if (priorityIngredients.isNotEmpty()) add(stringResource(R.string.recommendation_priority_ingredients,
-            priorityIngredients.map { catalogLabel(it) }.joinToString()))
-        if (ingredients.isNotEmpty()) add(stringResource(R.string.recommendation_ingredients,
-            ingredients.map { catalogLabel(it) }.joinToString()))
-        if (flavors.isNotEmpty()) add(stringResource(if (temporaryFlavors) R.string.recommendation_temporary_flavors else R.string.recommendation_flavors,
-            flavors.sorted().map { appLabel(it) }.joinToString()))
-        if (recipeId in signals.favoriteIds) add(stringResource(R.string.recommendation_saved))
-        when (historyStage) {
-            RecipeHistoryStage.STARTED -> add(stringResource(R.string.recommendation_cooking_started))
-            RecipeHistoryStage.VIEWED -> add(stringResource(R.string.recommendation_viewed))
-            RecipeHistoryStage.COMPLETED, null -> Unit
-        }
-        if (recipeId in signals.lessRecommendedIds) add(stringResource(R.string.recommendation_feedback_applied))
-    }
-    val text = reasons.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-        ?: fallback.takeUnless { historyStage == RecipeHistoryStage.COMPLETED }
-    if (text != null) Text(text, modifier.testTag("recommendation-reasons-$recipeId"),
-        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
 internal fun StartupRecommendationReasons(state: StartupRecommendationState) {
     val recipe = state.recipe ?: return
-    RecommendationReasons(recipe.id, state.signals, state.matchedFlavors,
-        fallback = if (state.equivalentCount > 1) null else stringResource(R.string.recommendation_eligible))
+    val reason = when {
+        state.matchedFlavors.isNotEmpty() -> stringResource(R.string.recommendation_flavors,
+            state.matchedFlavors.sorted().map { appLabel(it) }.joinToString())
+        state.equivalentCount <= 1 -> stringResource(R.string.recommendation_eligible)
+        else -> return
+    }
+    Text(reason, Modifier.testTag("recommendation-reasons-${recipe.id}"),
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 }

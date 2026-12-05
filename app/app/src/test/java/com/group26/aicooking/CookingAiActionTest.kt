@@ -2,6 +2,7 @@ package com.group26.aicooking
 
 import androidx.lifecycle.viewModelScope
 import com.group26.aicooking.ai.*
+import com.group26.aicooking.domain.model.RecipeHistoryStage
 import com.group26.aicooking.domain.model.TimerStatus
 import com.group26.aicooking.ui.cooking.*
 import com.group26.aicooking.ui.prototype.PrototypeFixtures
@@ -65,7 +66,8 @@ class CookingAiActionTest {
         override suspend fun extractIngredients(request: AiRequest): AiReply = error("Not used")
     }
 
-    private fun cooking(client: AiGatewayClient = ActionClient()) = CookingViewModel(client) {
+    private fun cooking(client: AiGatewayClient = ActionClient(),
+        onHistory: (String, String, RecipeHistoryStage) -> Unit = { _, _, _ -> }) = CookingViewModel(client, onHistory) {
         dispatcher.scheduler.currentTime
     }.also { vm ->
         models += vm
@@ -82,7 +84,11 @@ class CookingAiActionTest {
     }
 
     @Test fun ordinaryAiStepChangesAreDirectButFinishingRequiresConfirmation() = runTest(dispatcher) {
-        val vm = cooking()
+        val history = mutableListOf<Triple<String, String, RecipeHistoryStage>>()
+        val vm = cooking(onHistory = { recipe, session, stage -> history += Triple(recipe, session, stage) })
+        val recipeId = vm.state.value.recipe!!.id
+        val sessionId = vm.state.value.sessionId!!
+        assertEquals(listOf(Triple(recipeId, sessionId, RecipeHistoryStage.STARTED)), history)
         ask(vm, "next step"); runCurrent()
         assertEquals(1, vm.state.value.stepIndex)
         assertNull(vm.state.value.pending)
@@ -91,6 +97,7 @@ class CookingAiActionTest {
         assertNull(vm.state.value.pending)
         ask(vm, "finish cooking"); runCurrent()
         assertFalse(vm.state.value.completed)
+        assertEquals(1, history.size)
         repeat(2) { vm.onEvent(CookingEvent.Next) }
         ask(vm, "finish cooking"); runCurrent()
         assertEquals(PendingCookingAction.FINISH, vm.state.value.pending)
@@ -98,6 +105,9 @@ class CookingAiActionTest {
         vm.onEvent(CookingEvent.Confirm)
         assertTrue(vm.state.value.completed)
         assertNull(vm.state.value.pending)
+        ask(vm, "finish cooking"); runCurrent()
+        assertEquals(listOf(Triple(recipeId, sessionId, RecipeHistoryStage.STARTED),
+            Triple(recipeId, sessionId, RecipeHistoryStage.COMPLETED)), history)
     }
 
     @Test fun explicitCustomTimerStartsAndCancelsOnAnUntimedStep() = runTest(dispatcher) {
@@ -154,7 +164,8 @@ class CookingAiActionTest {
     }
 
     @Test fun goToStepRestartAndEndChangeTheActiveSession() = runTest(dispatcher) {
-        val vm = cooking()
+        val history = mutableListOf<Pair<String, RecipeHistoryStage>>()
+        val vm = cooking(onHistory = { _, session, stage -> history += session to stage })
         val firstSession = vm.state.value.sessionId
         ask(vm, "go to step two"); runCurrent()
         assertEquals(1, vm.state.value.stepIndex)
@@ -178,6 +189,8 @@ class CookingAiActionTest {
         vm.onEvent(CookingEvent.Confirm)
         assertTrue(vm.state.value.completed)
         assertNull(vm.state.value.timer)
+        assertEquals(listOf(firstSession to RecipeHistoryStage.STARTED,
+            vm.state.value.sessionId to RecipeHistoryStage.STARTED), history)
     }
 
     @Test fun lateAiInstructionCannotChangeANewerStep() = runTest(dispatcher) {

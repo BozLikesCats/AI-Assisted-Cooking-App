@@ -311,8 +311,8 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
     })
     val personalState by personal.state.collectAsStateWithLifecycle()
     val savedDetail by favorites.detail.collectAsStateWithLifecycle()
-    val favoriteControls: @Composable (Recipe) -> Unit = { recipe ->
-        FavoriteButton(recipe.id, recipeTitle(recipe), favoriteState) {
+    val favoriteControls: @Composable (Recipe, Boolean) -> Unit = { recipe, animateSelection ->
+        FavoriteButton(recipe.id, recipeTitle(recipe), favoriteState, animateSelection) {
             favorites.toggle(recipe.id) { recipes.favoriteSource(recipe) }
         }
     }

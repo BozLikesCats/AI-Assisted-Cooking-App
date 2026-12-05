@@ -117,6 +117,24 @@ class ModelApiTest(unittest.TestCase):
             discovery_content({"ingredients": [], "timeLimit": None, "cuisine": None, "unapplied": [],
                 "flavors": [{"name": "Spicy", "quote": "I do not want spicy food"}]}, negative)
 
+    def test_discovery_v3_extracts_explicit_conditions_and_rejects_inventory_absence(self):
+        description = "我有番茄和鸡蛋，优先用番茄，不放香菜。没有洋葱。"
+        result = {"ingredients": [{"name": "番茄", "quote": "我有番茄和鸡蛋"}],
+                  "timeLimit": None, "cuisine": None, "unapplied": [], "flavors": [],
+                  "priorityIngredients": [{"name": "番茄", "quote": "优先用番茄"}],
+                  "excludedIngredients": [{"name": "香菜", "quote": "不放香菜"}]}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(result))
+        payload = discovery(promptVersion="recipe-discovery-v3-bilingual", input={"description": description})
+        response = self.discover(self.a, payload)
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertEqual(result, response.json()["content"])
+        self.assertIn("exactly seven keys", json.loads(self.requests[0].content)["messages"][0]["content"])
+        request = DiscoveryRequest.model_validate(payload)
+        for bad in ({k: v for k, v in result.items() if k != "excludedIngredients"},
+                    result | {"excludedIngredients": [{"name": "洋葱", "quote": "没有洋葱"}]}):
+            with self.assertRaises(ValueError):
+                discovery_content(bad, request)
+
     def test_bilingual_discovery_extracts_temporary_flavors_through_the_endpoint(self):
         description = "我有番茄，想吃辣一点，30分钟内。"
         result = {"ingredients": [{"name": "番茄", "quote": "我有番茄"}],

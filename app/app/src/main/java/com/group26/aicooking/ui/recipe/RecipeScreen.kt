@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -81,7 +83,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
     onRecommend: (() -> Unit)? = null,
     cookingRecipe: Recipe? = null, onResume: (() -> Unit)? = null, onIngredients: () -> Unit,
     onPreferences: () -> Unit = {},
-    favoriteControls: @Composable (Recipe) -> Unit = {},
+    favoriteControls: @Composable (recipe: Recipe, animateSelection: Boolean) -> Unit = { _, _ -> },
     allowStartupRecommendationSheet: Boolean = false,
     launching: Boolean = false,
     onRecipe: (Recipe) -> Unit) {
@@ -126,7 +128,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         recipe = suggestedRecipe, action = stringResource(R.string.action_view_recipe),
                         onOpen = { onRecipe(suggestedRecipe) }, onDismiss = onDismissRecommendation,
                         modifier = Modifier.testTag("startup-recommendation"), actionTag = "startup-recommendation-open",
-                        favorite = { favoriteControls(suggestedRecipe) },
+                        favorite = { favoriteControls(suggestedRecipe, true) },
                         onRecommend = requestRecommendation, canRecommend = canRecommend,
                         reasons = { com.group26.aicooking.ui.components.StartupRecommendationReasons(recommendation) },
                     )
@@ -213,7 +215,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         item { Notice(stringResource(R.string.ui_showing_60_of_cuisine_candidates_selected_by_title_n, state.totalCandidateCount)) }
                     items(state.visibleRecipes, key = { it.id }) { recipe ->
                         CollectionRecipeCard(recipe, selectedFlavors = state.savedPreferences.flavors,
-                            trailingAction = { favoriteControls(recipe) }) { onRecipe(recipe) }
+                            trailingAction = { favoriteControls(recipe, false) }) { onRecipe(recipe) }
                     }
                     if (state.evaluationActive && !(state.hasCuisineSelection && state.appliedCuisines.isEmpty() && state.unsupportedCuisines.isNotEmpty())) {
                         if (state.unverified.isNotEmpty()) item {
@@ -221,7 +223,7 @@ fun RecipeScreen(state: RecipeUiState, onEvent: (RecipeEvent) -> Unit,
                         }
                         items(state.unverified, key = { it.id }) { recipe ->
                             CollectionRecipeCard(recipe, state.unverifiedReasons[recipe.id].orEmpty(), state.savedPreferences.flavors,
-                                trailingAction = { favoriteControls(recipe) }) { onRecipe(recipe) }
+                                trailingAction = { favoriteControls(recipe, false) }) { onRecipe(recipe) }
                         }
                         if (state.batchLoading) item { LoadingState(stringResource(R.string.browse_checking_next_batch)) }
                         else if (state.batchError != null) item {
@@ -448,18 +450,33 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String,
         shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
         color = colors.surface, shadowElevation = 1.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
                 StepNumber(number, Modifier.testTag("detail-step-number-$number"))
-                Text(instruction, Modifier.weight(1f).testTag("detail-step-$number"),
-                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
-                    maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
-                if (onEdit != null) EditRecipeStepButton(number, onEdit, Modifier.testTag("detail-edit-step-$number"))
+                if (onEdit != null) {
+                    val editDescription = stringResource(R.string.review_edit_step, number)
+                    TextButton(onEdit, Modifier.heightIn(min = 48.dp).testTag("detail-edit-step-$number")
+                        .semantics { contentDescription = editDescription },
+                        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
+                        Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_edit))
+                    }
+                }
             }
+            Text(instruction, Modifier.fillMaxWidth().testTag("detail-step-$number"),
+                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
+                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
             if (step != null) StepCues(step.heatSetting, step.completionCue)
             if (!showOriginal && chineseUi() &&
                 com.group26.aicooking.data.remote.themealdb.CatalogTranslations.needsQuantityReview(recipeId, source)) {
                 Notice(stringResource(R.string.language_recipe_translation_review))
+            }
+            if (chineseUi() && recipeId.startsWith("themealdb-")) {
+                TextButton({ showOriginal = !showOriginal }, Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
+                    Text(stringResource(if (showOriginal) R.string.language_show_translation else R.string.language_view_original))
+                }
             }
             if (expanded || canExpand) {
                 val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
@@ -470,11 +487,6 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String,
                     Text(stringResource(if (expanded) R.string.detail_show_less else R.string.detail_read_full_step))
                     Spacer(Modifier.width(6.dp))
                     Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp).graphicsLayer { rotationZ = rotation })
-                }
-            }
-            if (chineseUi() && recipeId.startsWith("themealdb-")) {
-                TextButton({ showOriginal = !showOriginal }, Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
-                    Text(stringResource(if (showOriginal) R.string.language_show_translation else R.string.language_view_original))
                 }
             }
         }

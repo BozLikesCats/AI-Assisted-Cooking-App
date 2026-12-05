@@ -6,13 +6,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.group26.aicooking.R
 import com.group26.aicooking.domain.model.*
 import com.group26.aicooking.ui.components.*
@@ -30,6 +34,7 @@ fun personalErrorResource(error: String?) = when (error) {
     "STEP_REQUIRED" -> R.string.personal_step_required
     "TIMER_INVALID" -> R.string.personal_timer_invalid
     "PERSONAL_RECIPE_DELETED" -> R.string.personal_deleted_conflict
+    PERSONAL_RECIPE_DELETE_FAILED -> R.string.personal_delete_error
     "PERSONAL_RECIPE_SOURCE_CHANGED" -> R.string.personal_source_conflict
     "RECIPE_TOO_LARGE" -> R.string.personal_too_large
     else -> R.string.personal_storage_error
@@ -37,27 +42,46 @@ fun personalErrorResource(error: String?) = when (error) {
 
 @Composable
 fun PersonalRecipesScreen(state: PersonalRecipesState, model: PersonalRecipesViewModel, onBrowse: () -> Unit, onOpen: (String) -> Unit) {
+    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val deleteFailed = state.error == PERSONAL_RECIPE_DELETE_FAILED
+    val loadError = state.error.takeUnless { deleteFailed }
     CollectionScreen("personal-recipes-screen", stringResource(R.string.personal_title),
-        isEmpty = !state.loading && state.error == null && state.recipes.isEmpty(),
+        isEmpty = !state.loading && loadError == null && state.recipes.isEmpty(),
         emptyIcon = Icons.Default.Edit, emptyTitle = stringResource(R.string.personal_empty),
         emptyMessage = stringResource(R.string.personal_empty_help), footer = {
-            if (!state.loading && state.error == null) {
+            if (!state.loading && loadError == null) {
                 RecipeCollectionAddFooter(stringResource(R.string.personal_add_recipe), onBrowse, "personal-add-recipe")
             }
         }) {
         if (state.recipes.isNotEmpty()) item { RecipeSearchField(state.query, model::search) }
+        if (deleteFailed) item {
+            Text(stringResource(R.string.personal_delete_error), color = MaterialTheme.colorScheme.error)
+        }
         when {
             state.loading -> item { LoadingState(stringResource(R.string.personal_loading)) }
-            state.error != null -> item { ErrorState(stringResource(personalErrorResource(state.error)), onRetry = model::load) }
+            loadError != null -> item { ErrorState(stringResource(personalErrorResource(loadError)), onRetry = model::load) }
             state.visible.isEmpty() -> item { Text(stringResource(R.string.personal_no_results)) }
         }
         items(state.visible, key = { it.id }) { value ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                CollectionRecipeCard(value.recipe) { onOpen(value.id) }
+            Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CollectionRecipeCard(value.recipe, trailingAction = {
+                    IconButton({ pendingDeleteId = value.id },
+                        Modifier.size(48.dp).testTag("personal-delete-${value.id}"), enabled = !state.busy,
+                        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                        Icon(Icons.Outlined.Delete, stringResource(R.string.personal_delete_named, recipeTitle(value.recipe)),
+                            Modifier.size(20.dp))
+                    }
+                }) { onOpen(value.id) }
                 Text(stringResource(R.string.personal_source, value.original.recipe.title), style = MaterialTheme.typography.bodySmall)
                 value.syncError?.let { Text(stringResource(personalErrorResource(it)), color = MaterialTheme.colorScheme.error) }
             }
         }
+    }
+    state.recipes.find { it.id == pendingDeleteId }?.let { recipe ->
+        PersonalRecipeDeleteDialog(recipe.recipe, onDelete = {
+            pendingDeleteId = null
+            model.remove(recipe.id)
+        }, onDismiss = { pendingDeleteId = null })
     }
 }
 
@@ -87,8 +111,23 @@ fun PersonalRecipeDetail(value: PersonalRecipe, state: PersonalRecipesState, onE
             TextButton({ deleting = true }, enabled = !state.busy) { Text(stringResource(R.string.personal_delete)) }
             Text(stringResource(R.string.personal_saved_local), style = MaterialTheme.typography.bodySmall)
         }, onStart = { onReview() })
-    if (deleting) ConfirmationDialog(stringResource(R.string.personal_delete), stringResource(R.string.personal_delete_message),
-        stringResource(R.string.personal_delete), { deleting = false; onDelete() }, { deleting = false })
+    if (deleting) PersonalRecipeDeleteDialog(value.recipe, onDelete = {
+        deleting = false
+        onDelete()
+    }, onDismiss = { deleting = false })
+}
+
+@Composable
+private fun PersonalRecipeDeleteDialog(recipe: Recipe, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    val typography = MaterialTheme.typography
+    RecipeConfirmationDialog(stringResource(R.string.personal_delete_question), rememberVectorPainter(Icons.Outlined.Delete),
+        stringResource(R.string.personal_delete_confirm), accent = Color(0xFF98503B), tag = "personal-delete",
+        onConfirm = onDelete, onDismiss = onDismiss) {
+        Text(recipeTitle(recipe), Modifier.testTag("personal-delete-name"), style = typography.titleMedium.copy(fontSize = 18.sp))
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.personal_delete_description), style = typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

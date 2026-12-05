@@ -224,8 +224,11 @@
     <string name="review_session_notice">Session only · Timers start separately.</string>
     <string name="review_confirm_start">Confirm &amp; start</string>
     <string name="review_continue_preparation">Continue to preparation</string>
-    <string name="review_replace_session_title">Replace the current cooking session?</string>
-    <string name="review_replace_session_message">Starting this edited recipe resets your current progress and cancels any active timer. Cancel keeps your draft and cooking session.</string>
+    <string name="review_replace_session_title">Replace cooking session?</string>
+    <string name="review_replace_session_intro">Starting this recipe will:</string>
+    <string name="review_replace_progress">Reset current cooking progress</string>
+    <string name="review_replace_timer">Cancel the current timer</string>
+    <string name="review_replace_cancel_hint">Cancel returns you to this draft.</string>
     <string name="review_replace_start">Replace &amp; start</string>
     <string name="review_user_added_step">User added · no original sentence</string>
     <string name="review_instruction_label">Instruction</string>
@@ -331,7 +334,7 @@
     <string name="preparation_view_source">View source</string>
     <string name="preparation_original_suggestion">Original suggestion: %1$s</string>
     <string name="preparation_source_quote">Step %1$d: %2$s</string>
-    <string name="preparation_replace_session_message">Starting this recipe resets your current cooking progress and cancels its timer. Cancel keeps this checklist and your current cooking progress.</string>
+    <string name="preparation_replace_cancel_hint">Cancel returns you to this checklist.</string>
     <string name="preparation_ai_usage_notice">If the request reached the service, usage may have occurred; no automatic retry.</string>
     <string name="preparation_settings_changed">AI settings changed. Suggestions stopped. %1$s</string>
     <string name="preparation_suggestions_stopped">Suggestions stopped before starting. %1$s</string>
@@ -720,7 +723,6 @@
     <string name="startup_close_suggestion">Close recipe suggestion</string>
     <string name="startup_category">Category: %1$s</string>
     <string name="startup_cuisine">Cuisine: %1$s</string>
-    <string name="recommendation_saved">Saved recipe</string>
     <string name="recommendation_random_equal">Chosen at random from equally ranked recipes</string>
     <string name="recommendation_eligible">Available under your current preferences</string>
     <string name="recommendation_viewed">Recently viewed</string>

@@ -102,6 +102,33 @@ class AccountServiceTest(unittest.TestCase):
         invalid = self.push(first, operation(template_kind, "weekday", template | {"priorityIngredients": ["番茄"]}))
         self.assertEqual(422, invalid.status_code)
 
+    def test_cooking_history_merges_milestones_and_keeps_v4_browse_compatible(self):
+        user = self.register()
+        device_b = self.client.post("/v1/auth/login",
+                                    json={"email": "cook@example.com", "password": PASSWORD}).json()
+        def history(started, completed):
+            return {"operationId": str(uuid.uuid4()), "kind": "recipe_cooking_history", "recordId": "recipe-1",
+                    "payload": {"lastStartedAt": started, "lastCompletedAt": completed}}
+        def changes(client, version):
+            response = self.client.get("/v1/sync/pull", headers=self.auth(client), params={"syncVersion": version})
+            self.assertEqual(200, response.status_code, response.text)
+            return response.json()["changes"]
+        browse = {"operationId": str(uuid.uuid4()), "kind": "recipe_browse_history", "recordId": "recipe-1",
+                  "payload": {"lastViewedAtEpochMillis": 800}}
+        completion = history(0, 300)
+        self.assertEqual(200, self.push(user, browse, completion).status_code)
+        retry = self.push(device_b, history(500, 0))
+        expected = retry.json()["acknowledged"][0]["record"]
+        self.assertEqual({"lastStartedAt": 500, "lastCompletedAt": 300}, expected["payload"])
+        retry = self.push(user, history(200, 250), completion)
+        self.assertEqual([expected, expected], [ack["record"] for ack in retry.json()["acknowledged"]])
+        self.assertEqual(["recipe_browse_history"], [row["kind"] for row in changes(device_b, 4)])
+        self.assertEqual(expected, changes(device_b, 5)[-1])
+        other = self.register("other@example.com")
+        self.assertEqual([], changes(other, 5))
+        for invalid in (history(0, 0), history(True, 200), history(100, -1)):
+            self.assertEqual(422, self.push(user, invalid).status_code)
+
     def test_registration_login_normalization_and_secret_storage(self):
         user = self.register("Cook@Example.com")
         self.assertEqual("cook@example.com", user["email"])

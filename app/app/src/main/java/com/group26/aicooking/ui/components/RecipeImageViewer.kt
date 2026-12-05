@@ -34,13 +34,15 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
-fun ExpandableRecipeImage(recipe: Recipe, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(20.dp)) {
+fun ExpandableRecipeImage(recipe: Recipe, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(20.dp),
+    overlay: @Composable BoxScope.() -> Unit = {}) {
     var open by remember(recipe.id) { mutableStateOf(false) }
     val openLabel = stringResource(R.string.detail_view_image, recipeTitle(recipe))
     Box(modifier.clip(shape)
         .clickable(role = Role.Button, onClickLabel = openLabel) { open = true }
         .testTag("recipe-image-button-${recipe.id}")) {
         RecipeImage(recipe, Modifier.matchParentSize())
+        overlay()
     }
     if (open) RecipeImageViewer(recipe) { open = false }
 }

@@ -25,16 +25,22 @@ class RecommendationSignalsTest {
         assertEquals(0, ingredientMatchPriority(emptySet(), signals).compare(match("one"), match("two")))
     }
 
-    @Test fun startupPersonalizationAppliesWithinTheTimePool() {
+    @Test fun startupTimeSelectionExcludesFavoritesAndDownrankedRecipesAndIgnoresHistory() {
         fun recipe(id: String, category: String = "Vegetarian") = Recipe(id, id, category = category)
-        val recipes = listOf(recipe("none"), recipe("viewed"), recipe("saved"))
-        assertEquals("saved", selectStartupRecipe(recipes, LocalTime.NOON, Random(1), signals)?.id)
-        assertEquals("viewed", selectStartupRecipe(recipes.take(2), LocalTime.NOON, Random(1), signals)?.id)
-        assertEquals("breakfast", selectStartupRecipe(recipes + recipe("breakfast", "Breakfast"), LocalTime.of(8, 0), Random(1), signals)?.id)
-        val feedback = signals.copy(lessRecommendedIds = setOf("saved", "breakfast"))
-        assertEquals("viewed", selectStartupRecipe(recipes, LocalTime.NOON, Random(1), feedback)?.id)
-        assertEquals("breakfast", selectStartupRecipe(recipes + recipe("breakfast", "Breakfast"),
-            LocalTime.of(8, 0), Random(1), feedback)?.id)
+        val breakfast = recipe("breakfast", "Breakfast")
+        val saved = recipe("saved", "Breakfast")
+        val downranked = recipe("downranked", "Breakfast")
+        val exclusions = RecommendationSignals(favoriteIds = setOf(saved.id), lessRecommendedIds = setOf(downranked.id))
+        val withHistory = exclusions.copy(lastViewed = mapOf("viewed" to 200L),
+            cookingHistory = mapOf("viewed" to CookingHistory(lastCompletedAt = 300L)))
+        val time = LocalTime.of(8, 0)
+        val recipes = listOf(saved, downranked, recipe("viewed"), recipe("none"))
+        assertEquals(breakfast, selectStartupRecipe(recipes + breakfast, time, Random(1), withHistory))
+        val picksWithHistory = (0..19).map { selectStartupRecipe(recipes, time, Random(it), withHistory) }
+        val picksWithoutHistory = (0..19).map { selectStartupRecipe(recipes, time, Random(it), exclusions) }
+        assertEquals(picksWithoutHistory, picksWithHistory)
+        assertEquals(setOf("viewed", "none"), picksWithHistory.map { it?.id }.toSet())
+        assertNull(selectStartupRecipe(listOf(saved, downranked), time, Random(1), withHistory))
     }
 
     @Test fun historyRanksHighestStageBeforeRecencyWithinEachStage() {

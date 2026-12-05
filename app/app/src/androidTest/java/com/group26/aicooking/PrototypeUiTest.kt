@@ -475,8 +475,8 @@ class PrototypeUiTest {
         compose.onNodeWithText("Step 1").assertDoesNotExist()
         val numberBounds = compose.onNodeWithTag("detail-step-number-1").getUnclippedBoundsInRoot()
         val instructionBounds = compose.onNodeWithTag("detail-step-1").getUnclippedBoundsInRoot()
-        assertEquals("The number shares the instruction row", numberBounds.top.value, instructionBounds.top.value, .5f)
-        assertTrue("The instruction follows the number", instructionBounds.left >= numberBounds.right)
+        assertTrue("The instruction starts below the step header", instructionBounds.top >= numberBounds.bottom)
+        assertEquals("The instruction uses the full card width", numberBounds.left.value, instructionBounds.left.value, .5f)
         val collapsedLayout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         compose.onNodeWithTag("detail-step-1").performSemanticsAction(
             androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(collapsedLayout) }
@@ -1483,11 +1483,18 @@ class PrototypeUiTest {
         scrollTo("recipes-screen", hasTestTag("recipe-card-edit-catalog-steps"))
         compose.openRecipeDetails("recipe-card-edit-catalog-steps")
         scrollTo("recipe-detail-screen", hasTestTag("detail-edit-step-2"))
+        val editButton = compose.onNodeWithTag("detail-edit-step-2").assertTextEquals("Edit")
+            .assertContentDescriptionEquals("Edit step 2")
+        val editBounds = editButton.getUnclippedBoundsInRoot()
+        val numberBounds = compose.onNodeWithTag("detail-step-number-2").getUnclippedBoundsInRoot()
+        val instructionBounds = compose.onNodeWithTag("detail-step-2").getUnclippedBoundsInRoot()
+        assertTrue("Edit is on the right of the number and above the instruction",
+            editBounds.left >= numberBounds.right && editBounds.bottom <= instructionBounds.top)
         capture("catalog-step-edit-entry")
         val stepId = input.recipe.steps[1].id
         val instruction = "Fry the onion over low heat."
         val condition = "When the pan is warm."
-        compose.onNodeWithTag("detail-edit-step-2").performClick()
+        editButton.performClick()
         compose.onNodeWithTag("instruction-$stepId").assertIsDisplayed().performTextReplacement(instruction)
         compose.hideKeyboard()
         openStepTimer(stepId)
@@ -1889,6 +1896,51 @@ class PrototypeUiTest {
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 1 of 1")
     }
 
+    @Test fun preparationReplacementWarnsAboutAPausedTimerAndCancelsItOnConfirmation() {
+        openSoupPreparation()
+        confirmReview()
+        val cooking = ViewModelProvider(compose.activity)[CookingViewModel::class.java]
+        compose.onNodeWithTag("complete-step").performClick()
+        compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
+        scrollTo("cooking-screen", hasText("Confirm timer condition"))
+        compose.onNodeWithText("Confirm timer condition").performClick()
+        compose.onNodeWithText("Start timer").performClick()
+        scrollTo("cooking-screen", hasText("Pause timer"))
+        compose.onNodeWithText("Pause timer").performClick()
+        val active = cooking.state.value
+        assertEquals(com.group26.aicooking.domain.model.TimerStatus.PAUSED, active.timer?.status)
+
+        repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
+        scrollTo("recipes-screen", hasTestTag("recipe-card-demo-mushroom-pasta"))
+        compose.openRecipeDetails("recipe-card-demo-mushroom-pasta")
+        compose.onNodeWithTag("start-cooking").performClick()
+        confirmReview()
+        compose.onNodeWithTag("cooking-replacement-dialog").assertIsDisplayed()
+        compose.onNodeWithText("Reset current cooking progress").assertIsDisplayed()
+        compose.onNodeWithTag("cooking-replacement-timer").assertIsDisplayed()
+        compose.onNodeWithText("Cancel returns you to this checklist.").assertIsDisplayed()
+        val cancel = compose.onNodeWithTag("cooking-replacement-cancel").assertTextEquals("Cancel")
+        val replace = compose.onNodeWithTag("cooking-replacement-confirm").assertTextEquals("Replace & start")
+        val cancelBounds = cancel.getUnclippedBoundsInRoot()
+        val replaceBounds = replace.getUnclippedBoundsInRoot()
+        assertTrue(cancelBounds.right <= replaceBounds.left)
+        assertEquals((cancelBounds.right - cancelBounds.left).value, (replaceBounds.right - replaceBounds.left).value, .5f)
+        capture("preparation-session-replacement")
+        cancel.performClick()
+        compose.onNodeWithTag("preparation-screen").assertIsDisplayed()
+        compose.onNodeWithTag("cooking-replacement-dialog").assertDoesNotExist()
+        assertEquals(active.previewId, cooking.state.value.previewId)
+        assertEquals(active.stepIndex, cooking.state.value.stepIndex)
+        assertEquals(active.timer, cooking.state.value.timer)
+
+        confirmReview()
+        replace.performClick()
+        compose.onNodeWithTag("cooking-screen").assertIsDisplayed()
+        assertEquals("demo-mushroom-pasta", cooking.state.value.recipe?.id)
+        assertEquals(0, cooking.state.value.stepIndex)
+        assertNull(cooking.state.value.timer)
+    }
+
     @Test fun reviewErrorsReplacementAndCorrectionRemainReachable() {
         openScenario("review-normal")
         editReviewStep("soup-1")
@@ -1927,6 +1979,8 @@ class PrototypeUiTest {
         compose.hideKeyboard(); confirmReview()
         compose.onNodeWithText("Replace & start", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Cancel", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("cooking-replacement-timer").assertDoesNotExist()
+        compose.onNodeWithText("Cancel returns you to this draft.").assertIsDisplayed()
         capture("m3-replacement-confirmation")
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithTag("review-screen").assertIsDisplayed()

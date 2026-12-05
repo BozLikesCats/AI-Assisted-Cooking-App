@@ -44,8 +44,12 @@ class StartupRecommendationTest {
 
     @Test fun firstRecommendationCapturesTheEqualCandidatePoolForItsReason() = runBlocking {
         val store = ViewModelStore()
+        var reads = 0
         val source = object : RecipeDataSource {
-            override suspend fun getRecipes(query: String, category: String) = listOf(dinner, dinner.copy(id = "other"))
+            override suspend fun getRecipes(query: String, category: String): List<Recipe> {
+                reads++
+                return listOf(dinner, dinner.copy(id = "other"))
+            }
         }
         val vm = StartupRecommendationViewModel(source, now = { LocalTime.NOON })
         store.put("startup", vm)
@@ -53,7 +57,10 @@ class StartupRecommendationTest {
             vm.load(UserPreferences())
             val result = withTimeout(5_000) { vm.state.first { it.status == StartupRecommendationStatus.READY } }
             assertEquals(2, result.equivalentCount)
-            assertEquals(RecommendationSignals(), result.signals)
+            vm.load(UserPreferences(), RecommendationSignals(lastViewed = mapOf(dinner.id to 10L),
+                cookingHistory = mapOf(dinner.id to CookingHistory(lastCompletedAt = 20L))))
+            assertEquals(1, reads)
+            assertEquals(result, vm.state.value)
         } finally { store.clear() }
     }
 
@@ -135,6 +142,76 @@ class StartupRecommendationTest {
             vm.recommendAnother(preferences)
             val only = withTimeout(5_000) { vm.state.first { it.status == StartupRecommendationStatus.NO_ALTERNATIVE } }
             assertEquals(dinner, only.recipe)
+        } finally { store.clear() }
+    }
+
+    @Test fun anotherPickIsTimeFirstAndNeverRepeatsOrRelaxesSavedRestrictions() = runBlocking {
+        val saved = breakfast.copy(id = "saved")
+        val viewed = dinner.copy(id = "viewed")
+        val anotherBreakfast = breakfast.copy(id = "second-breakfast")
+        val downranked = breakfast.copy(id = "downranked")
+        val meat = breakfast.copy(id = "meat", ingredients = listOf(Ingredient("Chicken", "1")))
+        val noIngredientDetails = breakfast.copy(id = "unknown", ingredients = emptyList())
+        val recipes = listOf(saved, viewed, breakfast, anotherBreakfast, dinner, downranked, meat, noIngredientDetails)
+        val signals = RecommendationSignals(favoriteIds = setOf(saved.id), lastViewed = mapOf(viewed.id to 10L),
+            cookingHistory = mapOf(meat.id to CookingHistory(lastCompletedAt = 20L)), lessRecommendedIds = setOf(downranked.id))
+        val source = object : RecipeDataSource {
+            override suspend fun getRecipes(query: String, category: String) = recipes
+        }
+        val store = ViewModelStore()
+        val vm = StartupRecommendationViewModel(source, now = { LocalTime.of(8, 0) }, random = Random(10))
+            .also { store.put("startup", it) }
+        val preferences = UserPreferences(specialRequirements = setOf(SpecialRequirement.VEGETARIAN))
+        suspend fun ready() = withTimeout(5_000) { vm.state.first { it.status == StartupRecommendationStatus.READY } }
+        suspend fun another(): StartupRecommendationState {
+            vm.recommendAnother(preferences, signals)
+            return ready()
+        }
+        try {
+            vm.load(preferences, signals)
+            val morning = listOf(ready(), another())
+            assertEquals(setOf(breakfast, anotherBreakfast), morning.map { it.recipe }.toSet())
+            assertTrue(morning.all { it.kind == StartupRecommendationKind.BREAKFAST })
+            val other = listOf(another(), another())
+            assertEquals(setOf(viewed, dinner), other.map { it.recipe }.toSet())
+            assertTrue(other.all { it.kind == StartupRecommendationKind.PREFERENCES })
+            repeat(2) {
+                vm.recommendAnother(preferences, signals)
+                val finished = withTimeout(5_000) { vm.state.first { it.status != StartupRecommendationStatus.LOADING } }
+                assertEquals(StartupRecommendationStatus.NO_ALTERNATIVE, finished.status)
+                assertEquals(other.last().recipe, finished.recipe)
+            }
+            vm.load(preferences.copy(time = "10–30 min"), signals)
+            assertTrue(ready().recipe in setOf(breakfast, anotherBreakfast))
+        } finally { store.clear() }
+    }
+
+    @Test fun favoriteUpdateDuringAnotherPickKeepsTheRequestAndDoesNotResetShownRecipes() = runBlocking {
+        val inFlight = CompletableDeferred<Unit>()
+        val newlySaved = dinner.copy(id = "saved")
+        var reads = 0
+        val source = object : RecipeDataSource {
+            override suspend fun getRecipes(query: String, category: String): List<Recipe> {
+                if (++reads == 2) inFlight.await()
+                return listOf(breakfast, newlySaved, dinner)
+            }
+        }
+        val initialSignals = RecommendationSignals()
+        val updatedSignals = initialSignals.copy(favoriteIds = setOf(newlySaved.id))
+        val preferences = UserPreferences()
+        val store = ViewModelStore()
+        val vm = StartupRecommendationViewModel(source, now = { LocalTime.of(8, 0) }).also { store.put("startup", it) }
+        suspend fun ready() = withTimeout(5_000) { vm.state.first { it.status == StartupRecommendationStatus.READY } }
+        try {
+            vm.load(preferences, initialSignals)
+            assertEquals(breakfast, ready().recipe)
+            vm.recommendAnother(preferences, initialSignals)
+            vm.load(preferences, updatedSignals)
+            assertEquals(dinner, ready().recipe)
+            vm.recommendAnother(preferences, updatedSignals)
+            val finished = withTimeout(5_000) { vm.state.first { it.status != StartupRecommendationStatus.LOADING } }
+            assertEquals(StartupRecommendationStatus.NO_ALTERNATIVE, finished.status)
+            assertEquals(dinner, finished.recipe)
         } finally { store.clear() }
     }
 

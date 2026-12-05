@@ -19,7 +19,11 @@
     <string name="personal_browse">浏览菜谱</string>
     <string name="personal_retry">重试</string>
     <string name="personal_delete">删除个人菜谱</string>
-    <string name="personal_delete_message">删除这份个人菜谱？原菜谱、原始收藏、购物条目和正在进行的烹饪会话将保留。</string>
+    <string name="personal_delete_named">删除%1$s</string>
+    <string name="personal_delete_question">删除这份菜谱？</string>
+    <string name="personal_delete_description">这会从“我的菜谱”中移除你保存的版本。</string>
+    <string name="personal_delete_confirm">删除</string>
+    <string name="personal_delete_error">无法删除这份个人菜谱，请重试。</string>
     <string name="personal_cancel">取消</string>
     <string name="personal_missing">这份个人菜谱已不存在，请返回“我的菜谱”。</string>
     <string name="personal_original">查看原菜谱</string>

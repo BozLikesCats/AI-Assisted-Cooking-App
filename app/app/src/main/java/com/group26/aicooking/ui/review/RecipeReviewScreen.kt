@@ -55,8 +55,6 @@ fun RecipeReviewScreen(
     onRemove: (String) -> Unit,
     onAdd: () -> Unit,
     onStart: () -> Unit,
-    onConfirmReplacement: (String, String) -> Unit,
-    onCancelReplacement: () -> Unit,
     onOpenOrganization: (() -> Unit)? = null,
     startLabel: String = stringResource(R.string.review_confirm_start),
     savePersonal: (() -> Unit)? = null,
@@ -162,11 +160,6 @@ fun RecipeReviewScreen(
             }
         }
     }
-    val pendingId = state.replacementForId
-    val activeId = state.replacementOfId
-    if (pendingId != null && activeId != null) ConfirmationDialog(
-        stringResource(R.string.review_replace_session_title), stringResource(R.string.review_replace_session_message),
-        stringResource(R.string.review_replace_start), { onConfirmReplacement(pendingId, activeId) }, onCancelReplacement)
 }
 
 @Composable
@@ -457,14 +450,20 @@ fun ReviewFlow(review: RecipeReviewViewModel, cooking: CookingViewModel, onAccep
         } else review.beginSubmission(sourceInput)?.let { pending ->
             if (onPreparationRequested != null) onPreparationRequested(pending) else submit(pending.previewId)
         }
-    }, { id, activeId ->
-        if (review.state.value.replacementForId == id && review.state.value.replacementOfId == activeId) submit(id, activeId)
-    }, { review.cancelReplacement() },
+    },
         onOpenOrganization = eligibleSource?.let { { showOrganization = true } },
         startLabel = stringResource(if (onPreparationRequested == null) R.string.review_confirm_start
             else R.string.review_continue_preparation),
         savePersonal = onSavePersonal?.let { save -> { review.beginSubmission(sourceInput, forPersonal = true)?.let(save); Unit } },
         initialStepId = initialStepId)
+    val pendingId = state.replacementForId
+    val activeId = state.replacementOfId
+    if (pendingId != null && activeId != null) {
+        CookingSessionReplacementDialog(cooking, activeId, stringResource(R.string.review_replace_cancel_hint), onReplace = {
+            if (review.state.value.replacementForId == pendingId && review.state.value.replacementOfId == activeId)
+                submit(pendingId, activeId)
+        }, onCancel = { review.cancelReplacement() })
+    }
     if (showOrganization && eligibleSource != null) RecipeOrganizationSheet(eligibleSource, review, { showOrganization = false }) {
         showOrganization = false
         if (!review.open(it)) requestedDraft = it

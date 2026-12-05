@@ -13,6 +13,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
 
+internal const val PERSONAL_RECIPE_DELETE_FAILED = "PERSONAL_RECIPE_DELETE_FAILED"
+
 private fun personalSteps(initial: Recipe, original: SavedRecipe): List<StepDraft> {
     val sourceSteps = original.recipe.steps.associateBy { it.id }
     return initial.steps.map { step ->
@@ -106,7 +108,7 @@ class PersonalRecipesViewModel(private val repository: PersonalRecipeRepository)
             finally { mutable.update { it.copy(busy = false) } }
         }
     }
-    fun remove(id: String, onRemoved: () -> Unit) {
+    fun remove(id: String, onRemoved: () -> Unit = {}) {
         if (state.value.busy) return
         mutable.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
@@ -115,7 +117,7 @@ class PersonalRecipesViewModel(private val repository: PersonalRecipeRepository)
                 mutable.update { it.copy(recipes = it.recipes.filterNot { row -> row.id == id }) }
                 onRemoved()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { mutable.update { it.copy(error = "LOCAL_STORAGE") } }
+            catch (_: Exception) { mutable.update { it.copy(error = PERSONAL_RECIPE_DELETE_FAILED) } }
             finally { mutable.update { it.copy(busy = false) } }
         }
     }

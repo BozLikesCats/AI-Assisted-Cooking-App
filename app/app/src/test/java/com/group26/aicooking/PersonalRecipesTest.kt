@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import com.group26.aicooking.data.demo.InMemoryPersonalRecipeRepository
 import com.group26.aicooking.data.local.PersonalRecipeCodec
 import com.group26.aicooking.domain.model.*
+import com.group26.aicooking.domain.repository.PersonalRecipeRepository
 import com.group26.aicooking.ui.personal.*
 import com.group26.aicooking.ui.prototype.StepTimerInput
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
@@ -109,6 +110,36 @@ class PersonalRecipesTest {
         val after = changeShoppingList(before, ShoppingChange.ReplaceRecipeEntries(renamed.id, next, true), 2)
         assertEquals(2, after.single().entries.size)
         assertEquals(setOf("1", "3"), after.single().entries.map { it.amount }.toSet())
+    }
+
+    @Test fun failedDeleteKeepsTheRecipeAndCanBeRetried() = runTest {
+        val saved = InMemoryPersonalRecipeRepository()
+        val recipe = personal()
+        saved.save(recipe, true)
+        var failDelete = true
+        val repository = object : PersonalRecipeRepository by saved {
+            override suspend fun remove(id: String) {
+                if (failDelete) error("Storage unavailable")
+                saved.remove(id)
+            }
+        }
+        val store = ViewModelStore()
+        val model = PersonalRecipesViewModel(repository).also { store.put("personal", it) }
+        try {
+            advanceUntilIdle()
+            model.remove(recipe.id) { fail("Deletion did not succeed") }
+            advanceUntilIdle()
+            assertEquals(listOf(recipe), model.state.value.recipes)
+            assertEquals(PERSONAL_RECIPE_DELETE_FAILED, model.state.value.error)
+            assertFalse(model.state.value.busy)
+
+            failDelete = false
+            model.remove(recipe.id)
+            advanceUntilIdle()
+            assertTrue(model.state.value.recipes.isEmpty())
+            assertNull(model.state.value.error)
+            assertNull(saved.get(recipe.id))
+        } finally { store.clear() }
     }
 
     @Test fun importedSourceWithoutStepsGetsCompleteEditableOriginalAndRequiresAChange() = runTest {

@@ -206,10 +206,57 @@ class PersonalRecipesUiTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Discard changes").performClick()
         clickDetail("Delete personal recipe")
-        compose.onNode(hasText("Delete personal recipe") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithTag("personal-delete-name").assertTextEquals("My soup A")
+        compose.onNodeWithTag("personal-delete-confirm").assertTextEquals("Delete").performClick()
         compose.waitUntil(5_000) { rows().size == 1 }
         assertEquals(second.id, rows().single().id)
         assertTrue(runBlocking { dependencies.createFavoriteRepository(compose.activity).observeAll().first().isEmpty() })
+    }
+
+    @Test fun myRecipesCanCancelOrDeleteASpecificRecipeFromTheList() {
+        val original = Recipe("delete-list-original", "Chicken casserole", ingredients = listOf(Ingredient("Tortilla", "1")),
+            steps = listOf(Step("layer", "Arrange the tortillas.")), rawInstructions = "Arrange the tortillas.")
+        fun personalVersion(id: String, title: String, amount: String) = PersonalRecipe(
+            original.copy(id = id, title = title, ingredients = listOf(Ingredient("Tortilla", amount, "tortilla"))).asPersonalContent(),
+            SavedRecipe(original, 0))
+        val target = personalVersion("personal-delete-target", "Chicken Enchilada Casserole", "2")
+        val other = personalVersion("personal-delete-other", "Weekend casserole", "3")
+        val personal = dependencies.createPersonalRepository(compose.activity)
+        val favorites = dependencies.createFavoriteRepository(compose.activity)
+        runBlocking {
+            personal.save(target, true)
+            personal.save(other, true)
+            favorites.save(original, null)
+        }
+
+        openMyRecipes()
+        compose.onNodeWithTag("recipe-search").performTextReplacement(original.title)
+        compose.hideKeyboard()
+        val deleteTag = "personal-delete-${target.id}"
+        compose.scrollToNode("personal-recipes-screen", hasTestTag(deleteTag))
+        val delete = compose.onNodeWithTag(deleteTag).assertContentDescriptionEquals("Delete ${target.recipe.title}")
+        delete.performTouchInput { click(center) }
+        compose.onNodeWithTag("personal-delete-dialog").assertIsDisplayed()
+        compose.onNodeWithText("Delete this recipe?").assertIsDisplayed()
+        compose.onNodeWithTag("personal-delete-name").assertTextEquals(target.recipe.title)
+        val cancel = compose.onNodeWithTag("personal-delete-cancel").assertTextEquals("Cancel")
+        val confirm = compose.onNodeWithTag("personal-delete-confirm").assertTextEquals("Delete")
+        val cancelBounds = cancel.getUnclippedBoundsInRoot()
+        val confirmBounds = confirm.getUnclippedBoundsInRoot()
+        assertTrue(cancelBounds.right <= confirmBounds.left)
+        assertEquals((cancelBounds.right - cancelBounds.left).value, (confirmBounds.right - confirmBounds.left).value, .5f)
+        capture("personal-delete-dialog")
+        cancel.performClick()
+        assertEquals(setOf(target.id, other.id), rows().map { it.id }.toSet())
+
+        delete.performClick()
+        confirm.performClick()
+        compose.waitUntil(5_000) { rows().map { it.id } == listOf(other.id) }
+        compose.onNodeWithTag("recipe-card-${target.id}").assertDoesNotExist()
+        compose.scrollToNode("personal-recipes-screen", hasTestTag("recipe-card-${other.id}"))
+        compose.onNodeWithTag("recipe-card-${other.id}").assertIsDisplayed()
+        compose.onNodeWithTag("recipe-search").assertTextContains(original.title)
+        assertEquals(original, runBlocking { favorites.getById(original.id)?.recipe })
     }
 
     @Test fun personalRecipeFeedsPreparationShoppingAndIndependentCookingSnapshot() {
