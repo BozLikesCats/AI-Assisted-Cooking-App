@@ -318,6 +318,10 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                                 }
                             }
                             if (aiState.running || aiState.error != null) OrganizationRequestPanel(aiState, review::cancelAi, review::retryAi)
+                            if (!aiState.running) state.preparationRecovery?.let { recovery ->
+                                Notice(stringResource(if (recovery == PreparationRecovery.ORIGINAL)
+                                    R.string.review_ai_fallback_original else R.string.review_ai_kept_previous))
+                            }
                             if (!aiState.running && !aiState.canRetry) TonalToolButton(
                                 stringResource(if (candidate == null) R.string.detail_organize_steps else R.string.review_organize_again),
                                 { review.prepare(input) },
@@ -327,7 +331,8 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                     }
                     if (candidate != null) {
                         item(key = "organization-result-title") {
-                            Text(stringResource(if (aiState.running || aiState.error != null) R.string.ui_previous_organized_draft else R.string.ui_organized_draft),
+                            Text(stringResource(if (state.preparationRecovery == PreparationRecovery.ORIGINAL) R.string.detail_original_recipe_text
+                                else if (aiState.running || aiState.error != null) R.string.ui_previous_organized_draft else R.string.ui_organized_draft),
                                 Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                         }
                         itemsIndexed(candidate.recipe.steps, key = { _, step -> step.id }) { index, step ->
@@ -378,7 +383,8 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
                                 Icon(Icons.Default.Check, null, Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.review_use_organized_draft))
+                                Text(stringResource(if (state.preparationRecovery == PreparationRecovery.ORIGINAL)
+                                    R.string.review_use_original_steps else R.string.review_use_organized_draft))
                             }
                         }
                     }

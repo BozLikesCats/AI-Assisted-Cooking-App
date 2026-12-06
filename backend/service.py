@@ -499,7 +499,7 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
             if reason is not None:
                 if request is not None:
                     request.state.ai_invalid_response_reason = reason
-                if body.operation == "prepareChecklist":
+                if body.operation in {"prepareChecklist", "prepareRecipe"}:
                     details = f" stage={error.format_stage.value}" if error.format_stage is not None else ""
                     if error.format_field is not None:
                         details += f" field={error.format_field}"

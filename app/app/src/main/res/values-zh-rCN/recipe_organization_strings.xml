@@ -1,0 +1,5 @@
+<resources>
+    <string name="review_ai_fallback_original">AI 本次未能生成通过校验的草稿，已在下方保留原文步骤。你可以编辑并使用，也可以再次整理。</string>
+    <string name="review_ai_kept_previous">AI 本次未能生成通过校验的草稿，已保留下方的上一份草稿，可以继续编辑或使用。</string>
+    <string name="review_use_original_steps">使用原文步骤</string>
+</resources>

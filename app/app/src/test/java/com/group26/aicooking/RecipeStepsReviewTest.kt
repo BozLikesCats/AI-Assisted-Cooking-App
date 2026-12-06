@@ -5,6 +5,7 @@ import com.group26.aicooking.domain.model.Recipe
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
 import com.group26.aicooking.ui.review.RecipeReviewViewModel
 import com.group26.aicooking.ui.review.preparedRecipeForReview
+import com.group26.aicooking.ui.review.PreparationRecovery
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.encodeToJsonElement
@@ -122,6 +123,85 @@ class RecipeStepsReviewTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    @Test fun invalidModelRepliesProduceAnEditableOriginalDraftWithoutAnotherCall() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val original = source("Whisk for 3 minutes, then add the juice and whisk for 3 minutes.\nDo not overmix.")
+            for (code in listOf("AI_INVALID_RESPONSE", "INVALID_RESPONSE", "INVALID_JSON", "INVALID_CONTENT", "INVALID_QUOTE", "RESPONSE_TOO_LARGE")) {
+                var calls = 0
+                val model = RecipeReviewViewModel(client { calls++; throw AiFailure(code, "Invalid model reply") })
+                model.open(original.reviewSource())
+                val editedId = model.state.value.steps.first().stepId
+                model.updateStep(editedId) { it.copy(instruction = "Keep my edited draft.") }
+                model.prepare(original)
+                advanceUntilIdle()
+                val fallback = checkNotNull(model.state.value.preparedCandidate)
+                assertNull(model.aiState.value.error)
+                assertFalse(model.aiState.value.running)
+                assertFalse(model.aiState.value.canRetry)
+                assertEquals(PreparationRecovery.ORIGINAL, model.state.value.preparationRecovery)
+                assertEquals("Original recipe text", fallback.preparationLabel)
+                assertEquals(original.rawText, fallback.rawText)
+                assertEquals(original.recipe.steps.map { it.instruction }, fallback.recipe.steps.map { it.instruction })
+                assertTrue(fallback.recipe.steps.all { it.timerSeconds == null && it.startCondition == null })
+                assertEquals("Keep my edited draft.", model.state.value.steps.first().instruction)
+                assertEquals(code, model.attempts.value.single().outcome)
+                model.retryAi()
+                advanceUntilIdle()
+                assertEquals(1, calls)
+                assertTrue(model.open(fallback, discardConfirmed = true))
+                assertEquals(original.rawText, model.beginSubmission(original)!!.originalSource!!.rawText)
+            }
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun invalidContentIsDiscardedAndAValidPreviousDraftSurvivesFailedRegeneration() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val original = source()
+            var invalid = true
+            val model = RecipeReviewViewModel(client {
+                PreparedRecipeDraft(listOf(quoted("Wash the onion.", "p0001", if (invalid) "Made-up quote" else "Wash the onion.")), emptyList())
+            })
+            model.prepare(original)
+            advanceUntilIdle()
+            assertEquals(PreparationRecovery.ORIGINAL, model.state.value.preparationRecovery)
+            invalid = false
+            model.prepare(original)
+            advanceUntilIdle()
+            val verified = checkNotNull(model.state.value.preparedCandidate)
+            assertNull(model.state.value.preparationRecovery)
+            invalid = true
+            model.prepare(original)
+            advanceUntilIdle()
+            assertSame(verified, model.state.value.preparedCandidate)
+            assertEquals(PreparationRecovery.PREVIOUS, model.state.value.preparationRecovery)
+            assertNull(model.aiState.value.error)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun lateInvalidRepliesCannotInstallAFallbackAfterChangingSourceOrClosingTheSheet() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val original = source()
+            val model = RecipeReviewViewModel(client {
+                withContext(NonCancellable) { delay(500) }
+                throw AiFailure("AI_INVALID_RESPONSE", "Invalid model reply")
+            })
+            model.prepare(original)
+            runCurrent()
+            model.activatePreparationSource(original.copy(version = "new-version"))
+            advanceUntilIdle()
+            assertNull(model.state.value.preparedCandidate)
+            assertNull(model.state.value.preparationRecovery)
+            model.prepare(original)
+            runCurrent()
+            model.dismissPreparation(original.key)
+            advanceUntilIdle()
+            assertNull(model.state.value.preparedCandidate)
+        } finally { Dispatchers.resetMain() }
     }
 
     @Test fun dismissingTheOrganizerKeepsTheCompletedDraftAndRejectsLateRegeneration() = runTest {

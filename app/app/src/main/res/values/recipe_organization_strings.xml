@@ -1,0 +1,5 @@
+<resources>
+    <string name="review_ai_fallback_original">AI could not produce a verified draft this time. The original steps are ready below. You can edit and use them, or try organizing again.</string>
+    <string name="review_ai_kept_previous">AI could not produce a verified draft this time. Your previous draft is kept below and is ready to edit or use.</string>
+    <string name="review_use_original_steps">Use original steps</string>
+</resources>

@@ -4,7 +4,20 @@ import com.group26.aicooking.ai.*
 import com.group26.aicooking.domain.model.Step
 import com.group26.aicooking.ui.prototype.*
 import com.group26.aicooking.ui.recipe.RecipeSourceInput
+import com.group26.aicooking.ui.recipe.recipeInstructionParagraphs
 import java.util.UUID
+
+/** Invalid model output is discarded; this draft contains only the captured original wording. */
+fun originalRecipeForReview(source: RecipeSourceInput): PrototypeRecipe {
+    val preparationId = UUID.randomUUID().toString()
+    val steps = recipeInstructionParagraphs(source.rawText).mapIndexed { index, paragraph ->
+        Step("$preparationId-original-${index + 1}", paragraph.text)
+    }
+    return source.copy(recipe = source.recipe.copy(steps = steps), sample = null).reviewSource().copy(
+        preparationId = preparationId,
+        preparationNotice = "AI could not produce a verified draft. These steps use the original recipe wording. Review them before cooking; no timer has started.",
+        preparationChecksZh = listOf("AI 未能生成通过校验的草稿，当前步骤保留菜谱原文。请在烹饪前核对；尚未启动任何计时器。"))
+}
 
 fun preparedRecipeForReview(source: RecipeSourceInput, draft: PreparedRecipeDraft, aiLabel: String,
     verifyTiming: Boolean = false): PrototypeRecipe {

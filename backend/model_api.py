@@ -139,6 +139,9 @@ Each step has "instruction", "quote" ({"paragraphId": string, "text": string}), 
 "minSeconds", "maxSeconds", "durationEvidence", "startCondition", and "conditionEvidence".
 Quote exact wording from one supplied line. Prefer a short quote that occurs uniquely in that line
 and directly supports the operation. Keep quotes in source order, including split steps.
+Use a complete source clause when a duration or other short phrase occurs more than once; never
+use a repeated duration alone as a quote. Include all required fields, with null for unknown times
+and start conditions, and UNKNOWN for their evidence. Do not wrap the JSON in markdown.
 Evidence values are EXPLICIT, ESTIMATED, UNKNOWN. For seconds, use positive integers for a stated
 duration or range, otherwise use null for both and UNKNOWN. Flag approximations as ESTIMATED.
 Copy explicit start conditions verbatim, including the trigger word. The condition must state when
@@ -979,7 +982,7 @@ def recipe_steps_content(content, request: RecipeStepsRequest):
     if request.bilingual:
         if (draft.checksZh is None or len(draft.checksZh) != len(draft.checks)
                 or any(not translated_text(note, 4000) for note in draft.checksZh)):
-            raise ValueError("Incomplete bilingual recipe checks")
+            raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION)
     elif "checksZh" in draft.model_fields_set:
         raise ValueError("Unexpected bilingual recipe checks")
     lines = {line.id: (index, line.text) for index, line in enumerate(request.input.paragraphs)}
@@ -990,13 +993,20 @@ def recipe_steps_content(content, request: RecipeStepsRequest):
             if (not translated_text(step.instructionZh, 4000) or "startConditionZh" not in step.model_fields_set
                     or ((step.startCondition is None) != (step.startConditionZh is None))
                     or (step.startConditionZh is not None and not translated_text(step.startConditionZh, 4000))):
-                raise ValueError("Incomplete bilingual recipe step")
+                raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION)
         elif {"instructionZh", "startConditionZh"} & step.model_fields_set:
             raise ValueError("Unexpected bilingual recipe step")
         instruction = step.instruction.strip()
         quote = step.quote.text
         index, line = lines.get(step.quote.paragraphId, (-1, ""))
         offset = line.find(quote)
+        # A verbatim instruction can disambiguate a repeated fragment without guessing its source.
+        if quote.strip() and offset >= 0 and line.find(quote, offset + 1) >= 0:
+            instruction_offset = line.find(instruction)
+            if (instruction and instruction_offset >= 0 and quote in instruction
+                    and line.find(instruction, instruction_offset + 1) < 0):
+                step.quote.text = quote = instruction
+                offset = instruction_offset
         position = (index, offset)
         if not instruction or len(instruction.encode("utf-16-le")) > 8000 or instruction in instructions:
             raise ValueError("Invalid recipe step instruction")
@@ -1004,6 +1014,7 @@ def recipe_steps_content(content, request: RecipeStepsRequest):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_SOURCE)
         previous = position
         instructions.add(instruction)
+    return draft.model_dump(exclude_unset=True)
 
 
 def model_reply(data: bytes, request: AiRequest, validate_content):
@@ -1023,7 +1034,12 @@ def model_reply(data: bytes, request: AiRequest, validate_content):
             raise ValueError("Unexpected completion")
         model.encode("utf-8")
         format_stage = ResponseFormatStage.CONTENT_JSON
-        content = json.loads(message["content"])
+        content_text = message["content"]
+        if request.operation == "prepareRecipe" and isinstance(content_text, str):
+            fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n```", content_text.strip(), re.DOTALL | re.IGNORECASE)
+            if fenced:
+                content_text = fenced[1]
+        content = json.loads(content_text)
         format_stage = ResponseFormatStage.CONTENT_SCHEMA
         validated_content = validate_content(content, request)
         if validated_content is not None:

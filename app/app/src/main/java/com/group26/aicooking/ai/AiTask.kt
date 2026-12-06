@@ -55,7 +55,8 @@ class AiTask(private val scope: CoroutineScope, private val client: AiGatewayCli
 
     fun retry() { retry?.invoke() }
 
-    fun start(request: AiRequest, current: () -> Boolean, retryValid: () -> Boolean = current, accept: (AiReply) -> Unit) {
+    fun start(request: AiRequest, current: () -> Boolean, retryValid: () -> Boolean = current,
+        recover: ((AiFailure) -> Boolean)? = null, accept: (AiReply) -> Unit) {
         if (mutable.value.running) return
         invalidate()
         val identity = generation
@@ -89,6 +90,10 @@ class AiTask(private val scope: CoroutineScope, private val client: AiGatewayCli
                     record((e as? AiFailure)?.code ?: "FAILED")
                     if (identity != generation || !current()) return@launch
                     val failure = e as? AiFailure ?: AiFailure("NETWORK", "The request failed. Your input is kept.", true)
+                    if (recover?.invoke(failure) == true) {
+                        mutable.value = mutable.value.copy(running = false, error = null, canRetry = false)
+                        return@launch
+                    }
                     val mayRetry = !second && failure.retryable && retryValid()
                     mutable.value = mutable.value.copy(running = false, error = failure.message,
                         failedInput = attempt.input["question"]?.jsonPrimitive?.content, canRetry = mayRetry)

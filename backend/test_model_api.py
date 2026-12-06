@@ -453,6 +453,56 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual("AI_PROJECT_LIMIT", self.organize(self.b).json()["detail"])
         self.assertEqual(3, len(self.requests))
 
+    def test_recipe_steps_repairs_only_verbatim_unambiguous_instructions_without_retry(self):
+        self.client = self.start_client(replace(self.settings, model=replace(
+            self.settings.model, user_limit=8, project_limit=8)))
+        first = "Add the condensed milk and whisk for 3 minutes"
+        second = "add the zest and juice and whisk again for 3 minutes."
+        raw = f"{first} then {second}"
+        payload = recipe_steps(input={"title": "Key Lime Pie", "rawText": raw,
+            "paragraphs": [{"id": "p0001", "text": raw}], "ingredients": []})
+        steps = [organized_step(text, "p0001", "3 minutes") for text in (first, second)]
+        for fenced in (False, True):
+            completion = provider_completion({"steps": steps, "checks": []})
+            if fenced:
+                completion["choices"][0]["message"]["content"] = "```json\n" + json.dumps({"steps": steps, "checks": []}) + "\n```"
+            self.provider = lambda _, body=completion: httpx.Response(200, json=body)
+            result = self.organize(self.a, payload | {"requestId": str(uuid.uuid4())})
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual([first, second], [step["quote"]["text"] for step in result.json()["content"]["steps"]])
+        self.assertEqual(2, len(self.requests))
+
+        # Paraphrases, missing quotations and out-of-order steps still cannot be repaired safely.
+        for invalid in ([organized_step("Whisk the mixture.", "p0001", "3 minutes")],
+                        [organized_step(first, "p0001", "invented")], list(reversed(steps))):
+            self.provider = lambda _, invalid=invalid: httpx.Response(200, json=provider_completion({"steps": invalid, "checks": []}))
+            result = self.organize(self.a, payload | {"requestId": str(uuid.uuid4())})
+            self.assertEqual(502, result.status_code)
+        self.assertEqual(5, len(self.requests))
+
+    def test_recipe_steps_logs_validation_reason_without_recipe_or_provider_content(self):
+        self.client = self.start_client(replace(self.settings, model=replace(
+            self.settings.model, user_limit=8, project_limit=8)))
+        truncated = provider_completion(RECIPE_DRAFT)
+        truncated["choices"][0]["finish_reason"] = "length"
+        untranslated = {"steps": [RECIPE_DRAFT["steps"][0]], "checks": [], "checksZh": []}
+        invalid_quote = organized_step("Private provider instruction", "p0001", "Private missing quote")
+        cases = [
+            ("output_truncated", truncated, recipe_steps()),
+            ("invalid_format stage=content_schema", provider_completion({"steps": [], "checks": []}), recipe_steps()),
+            ("invalid_translation", provider_completion(untranslated), recipe_steps(promptVersion="recipe-steps-v1-bilingual")),
+            ("invalid_source", provider_completion({"steps": [invalid_quote], "checks": []}), recipe_steps()),
+        ]
+        for reason, completion, payload in cases:
+            with self.subTest(reason=reason), self.assertLogs(AI_LOG, level="INFO") as captured:
+                self.provider = lambda _, body=completion: httpx.Response(200, json=body)
+                result = self.organize(self.a, payload)
+            self.assertEqual((502, {"detail": "AI_INVALID_RESPONSE"}), (result.status_code, result.json()))
+            self.assertEqual(f"ai validation request_id={payload['requestId']} operation=prepareRecipe reason={reason}",
+                             captured.records[0].getMessage())
+            self.assertNotIn("Private", "\n".join(captured.output))
+        self.assertEqual(len(cases), len(self.requests))
+
     def test_recipe_steps_reject_bad_evidence_partial_responses_and_timeouts(self):
         self.client = self.start_client(replace(self.settings, model=replace(
             self.settings.model, user_limit=16, project_limit=16)))

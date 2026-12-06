@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class StepErrors(val instruction: String? = null, val reminder: String? = null, val condition: String? = null)
+enum class PreparationRecovery { ORIGINAL, PREVIOUS }
 data class RecipeReviewState(
     val source: PrototypeRecipe? = null,
     val steps: List<StepDraft> = emptyList(),
@@ -25,6 +26,7 @@ data class RecipeReviewState(
     val validationAttempt: Int = 0,
     val editRevision: Long = 0,
     val preparedCandidate: PrototypeRecipe? = null,
+    val preparationRecovery: PreparationRecovery? = null,
 )
 
 /** Activity-owned editable draft. Accepted snapshots belong only to CookingViewModel. */
@@ -52,7 +54,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
         preparationSourceKey = input?.key
         task.invalidate()
         if (state.value.preparedCandidate?.sourceKey != input?.key)
-            mutableState.value = state.value.copy(preparedCandidate = null)
+            mutableState.value = state.value.copy(preparedCandidate = null, preparationRecovery = null)
     }
 
     fun prepare(input: RecipeSourceInput) {
@@ -70,10 +72,19 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
             putJsonArray("paragraphs") { sourceParagraphs(input.rawText).forEach { paragraph -> add(buildJsonObject { put("id", paragraph.id); put("text", paragraph.text) }) } }
             putJsonArray("ingredients") { input.recipe.ingredients.forEach { ingredient -> add(buildJsonObject { put("name", ingredient.name); put("amount", ingredient.amount) }) } }
         })
-        task.start(request, { state.value.editRevision == revision && preparationSourceKey == input.key }) { reply ->
+        task.start(request, { state.value.editRevision == revision && preparationSourceKey == input.key }, recover = { failure ->
+            if (failure.code in setOf("AI_INVALID_RESPONSE", "INVALID_RESPONSE", "INVALID_JSON", "INVALID_CONTENT", "INVALID_QUOTE", "RESPONSE_TOO_LARGE")) {
+                val previous = state.value.preparedCandidate?.takeIf { it.sourceKey == input.key && it.version == input.version }
+                mutableState.value = state.value.copy(
+                    preparedCandidate = previous ?: originalRecipeForReview(input),
+                    preparationRecovery = if (previous == null || previous.preparationLabel == "Original recipe text")
+                        PreparationRecovery.ORIGINAL else PreparationRecovery.PREVIOUS)
+                true
+            } else false
+        }) { reply ->
             val draft = AiResponseParser.prepared(reply, input.rawText, ordered = accountRecipeSteps)
             val prepared = preparedRecipeForReview(input, draft, ai.label, verifyTiming = accountRecipeSteps)
-            mutableState.value = state.value.copy(preparedCandidate = prepared)
+            mutableState.value = state.value.copy(preparedCandidate = prepared, preparationRecovery = null)
         }
     }
 
@@ -90,7 +101,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
         }
         mutableState.value = RecipeReviewState(source = source, editRevision = state.value.editRevision + 1, steps = source.recipe.steps.map { step ->
             StepDraft.from(step, source.originals[step.id])
-        }, preparedCandidate = candidate)
+        }, preparedCandidate = candidate, preparationRecovery = state.value.preparationRecovery.takeIf { candidate != null })
         return true
     }
 
@@ -99,7 +110,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
         task.invalidate()
         mutableState.value = state.value.copy(steps = steps, dirty = true, errors = emptyMap(), notice = null,
             pending = null, acceptedId = null, replacementForId = null, replacementOfId = null,
-            editRevision = state.value.editRevision + 1, preparedCandidate = null)
+            editRevision = state.value.editRevision + 1, preparedCandidate = null, preparationRecovery = null)
     }
 
     fun updateStep(id: String, transform: (StepDraft) -> StepDraft) =
