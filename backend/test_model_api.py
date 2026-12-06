@@ -784,7 +784,8 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual(2, len(self.requests))
 
     def test_preparation_keeps_useful_advance_work_in_order_and_drops_ingredient_restatements(self):
-        instruction = "Line a 20 cm tin before mixing. Separate the eggs. Reserve half the flour for dusting. Add 1 cup of milk."
+        instruction = ("Line a 20 cm tin before mixing. Separate the eggs. Reserve half the flour for dusting. "
+                       "Add 1 cup of milk. Trim the edges of the sponge.")
         payload = preparation(promptVersion="prep-checklist-v2", input={
             "title": "Cake", "ingredients": [{"id": key, "name": key, "amount": amount}
                                               for key, amount in (("flour", "1 cup"), ("eggs", "2"), ("milk", "1 cup"))],
@@ -802,8 +803,9 @@ class ModelApiTest(unittest.TestCase):
         repeat_milk = task("PREPARE_INGREDIENT", "Weigh out 1 cup of milk.", "Add 1 cup of milk.", "milk")
         invented_portion = task("PORTION", "Set aside half the milk.", "Add 1 cup of milk.", "milk")
         vague_portion = flour | {"text": "Measure 1 cup of flour."}
+        late_trim = task("CUT", "Trim the edges after the sponge has cooled.", "Trim the edges of the sponge.", "flour")
         self.provider = lambda _: httpx.Response(200, json=provider_completion({
-            "tasks": [repeat_flour, tin, repeat_milk, eggs, invented_portion, flour, vague_portion]}))
+            "tasks": [repeat_flour, tin, repeat_milk, eggs, invented_portion, flour, vague_portion, late_trim]}))
         result = self.prepare(self.a, payload)
         self.assertEqual(200, result.status_code, result.text)
         self.assertEqual({"tasks": [tin, eggs, flour]}, result.json()["content"])
