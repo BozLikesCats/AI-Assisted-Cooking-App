@@ -80,7 +80,8 @@
     <string name="ui_organize_recipe_steps">Organize recipe steps</string>
     <string name="ui_close_recipe_organization">Close recipe organization</string>
     <string name="ui_create_a_step_by_step_draft_from_the_original_recipe">Create a step-by-step draft from the original recipe.</string>
-    <string name="ui_from_the_original">From the original: “%1$s”</string>
+    <string name="ui_ai_step_tip">AI tip</string>
+    <string name="ui_hide_step_source">Hide original</string>
     <string name="ui_ai_preparation_settings">AI preparation settings</string>
     <string name="ui_temporary_settings_for_isolated_ai_testing">Temporary settings for isolated AI testing.</string>
     <string name="ui_visual_observation">Visual observation</string>

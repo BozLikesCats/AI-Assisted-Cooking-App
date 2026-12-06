@@ -83,7 +83,7 @@ private data class AppDestination(val route: String, val label: Int, val icon: I
 
 private val appDestinations = listOf(
     AppDestination("recipes", R.string.nav_browse, Icons.Default.Search),
-    AppDestination("whatcanicook", R.string.nav_ingredients, Icons.AutoMirrored.Filled.List, R.string.nav_ingredients_short),
+    AppDestination("whatcanicook", R.string.nav_ingredients_short, Icons.AutoMirrored.Filled.List),
     AppDestination("saved", R.string.nav_saved, Icons.Default.FavoriteBorder),
     AppDestination("personal", R.string.personal_title, Icons.Default.Person),
     AppDestination("shopping", R.string.nav_shopping, Icons.Default.ShoppingCart, R.string.nav_shopping_short),

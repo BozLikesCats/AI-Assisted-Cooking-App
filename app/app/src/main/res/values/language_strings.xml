@@ -5,7 +5,7 @@
     <string name="language_view_original">View original</string>
     <string name="browse_time_unknown">Total time unknown</string>
     <string name="chat_you">YOU</string>
-    <string name="language_step_timing">%1$d seconds · %2$s</string>
+    <string name="language_step_timing">Timer %1$d:%2$02d · %3$s</string>
     <string name="language_review_organized">Check all steps against the full source before starting.</string>
     <string name="preparation_checklist_title">Preparation checklist</string>
     <string name="language_recipe_translation_review">Check the quantities and temperatures against the original.</string>

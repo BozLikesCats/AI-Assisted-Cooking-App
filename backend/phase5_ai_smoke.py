@@ -26,7 +26,7 @@ from model_api import (AI_PATH, DISCOVERY_PATH, MODEL, PREPARATION_PATH, RECIPE_
                        InvalidResponseReason, ModelSettings)
 from offline_ai_smoke import discovery_fixture_schema, organized_fixture
 from service import AI_STATUS_PATH, Settings, create_app
-from test_model_api import provider_completion
+from test_model_api import organized_step, provider_completion
 
 ROUTES = (AI_PATH, PREPARATION_PATH, DISCOVERY_PATH, RECIPE_STEPS_PATH)
 RECIPE_ONLY_ROUTES = (RECIPE_STEPS_PATH,)
@@ -160,6 +160,31 @@ async def preflight_provider(request, *, recipe_delay=0, bilingual=False):
         }
         return httpx.Response(200, json=provider_completion(
             discovery_fixture_schema(draft, body["messages"][0]["content"])))
+    if payload.get("title") == "Key Lime Pie" and "paragraphs" in payload:
+        if recipe_delay:
+            await asyncio.sleep(recipe_delay)
+        samples = (
+            ("Mix with the melted butter and press", "Mix 300 g of biscuit crumbs and 150 g of melted butter. Press into the tin.",
+             "混合 300 克饼干碎和 150 克融化黄油，再压入挞模。"),
+            ("Add the condensed milk and whisk for 3 minutes", "Add the condensed milk and whisk for 3 minutes.",
+             "加入炼乳，搅打 3 分钟。"),
+            ("add the zest and juice and whisk again for 3 minutes", "Add the lime zest and juice and whisk for 3 more minutes.",
+             "加入青柠皮屑和汁，再搅打 3 分钟。"),
+            ("chill for at least 3 hours", "Chill for at least 3 hours.", "冷藏至少 3 小时。"),
+        )
+        steps = []
+        for quote, instruction, instruction_zh in samples:
+            line = next((line for line in payload["paragraphs"] if quote in line["text"]), None)
+            if line is None:
+                return httpx.Response(400)
+            step = organized_step(instruction, line["id"], quote)
+            if bilingual:
+                step.update(instructionZh=instruction_zh, startConditionZh=None)
+            steps.append(step)
+        steps[0]["aiTip"] = "Use the flat base of a cup to press the crumbs evenly."
+        if bilingual:
+            steps[0]["aiTipZh"] = "用平底杯把饼干碎均匀压实。"
+        return httpx.Response(200, json=provider_completion({"steps": steps, "checks": [], **({"checksZh": []} if bilingual else {})}))
     if payload.get("title") == "Rigatoni with fennel sausage sauce" and "paragraphs" in payload:
         if recipe_delay:
             await asyncio.sleep(recipe_delay)

@@ -437,8 +437,19 @@ class PrototypeUiTest {
         capture("detail-organized-ready")
         compose.onNodeWithTag("use-organized-recipe").assertIsEnabled()
         val organizedStep = prepared.recipe.steps.first().id
+        val sourceToggle = "organized-source-$organizedStep"
+        val quote = "organized-quote-$organizedStep"
+        scrollTo("organized-recipe-preview", hasTestTag(sourceToggle))
+        compose.onNodeWithTag(quote).assertDoesNotExist()
+        compose.onNodeWithTag(sourceToggle).performClick()
+        scrollTo("organized-recipe-preview", hasTestTag(quote))
+        compose.onNodeWithTag(quote).assertTextEquals(checkNotNull(prepared.originals.getValue(organizedStep).originalQuote))
+        scrollTo("organized-recipe-preview", hasTestTag(sourceToggle))
+        compose.onNodeWithTag(sourceToggle).performClick()
+        compose.onNodeWithTag(quote).assertDoesNotExist()
         scrollTo("organized-recipe-preview", hasTestTag("organized-edit-step-$organizedStep"))
-        compose.onNodeWithTag("organized-edit-step-$organizedStep").performClick()
+        compose.onNodeWithTag("organized-edit-step-$organizedStep")
+            .assertTextContains(compose.activity.getString(R.string.action_edit)).performClick()
         compose.onNodeWithTag("instruction-$organizedStep").assertIsDisplayed()
         compose.onNodeWithTag("confirm-review").performClick()
         compose.onNodeWithTag("review-screen").assertDoesNotExist()
@@ -633,7 +644,7 @@ class PrototypeUiTest {
     @Test fun homeMenuFiltersSearchAndRecipeNavigation() {
         waitForRecipes()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("nav-recipes").fetchSemanticsNodes().isNotEmpty() }
-        listOf("nav-recipes" to R.string.nav_browse, "nav-whatcanicook" to R.string.nav_ingredients,
+        listOf("nav-recipes" to R.string.nav_browse, "nav-whatcanicook" to R.string.nav_ingredients_short,
             "nav-saved" to R.string.nav_saved, "nav-personal" to R.string.personal_title,
             "nav-shopping" to R.string.nav_shopping, "nav-preferences" to R.string.nav_preferences,
             "nav-settings" to R.string.nav_settings).forEach { (tag, label) ->

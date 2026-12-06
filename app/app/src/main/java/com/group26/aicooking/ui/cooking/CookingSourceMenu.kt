@@ -47,8 +47,7 @@ fun CookingSourceMenu(state: CookingUiState) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(appLabel(preview.source), style = MaterialTheme.typography.labelMedium, color = colors.primary)
                 source.original?.originalQuote?.let {
-                    Text(stringResource(R.string.ui_from_the_original, it),
-                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp))
+                    Text(it, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp))
                 }
                 val location = source.original?.let { localSourceLocation(it.sourceLocation) }
                     ?: stringResource(R.string.review_user_added_step)

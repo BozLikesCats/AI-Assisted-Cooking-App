@@ -13,7 +13,7 @@ const val RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION = "recipe-discovery-v2"
 const val RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION = "recipe-discovery-v3"
 const val INGREDIENT_VOICE_PROMPT_VERSION = "ingredient-voice-v2"
 const val COOKIE_SEARCH_PROMPT_VERSION = "ingredient-voice-v3"
-const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v1"
+const val RECIPE_STEPS_PROMPT_VERSION = "recipe-steps-v2"
 internal const val RECIPE_STEPS_TIMEOUT_MS = 60_000L
 internal const val BILINGUAL_PROMPT_SUFFIX = "-bilingual"
 const val AI_RESPONSE_LIMIT = 262_144L
@@ -97,6 +97,8 @@ data class AiReply(
     val conditionEvidence: ContentEvidence = ContentEvidence.UNKNOWN,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val instructionZh: String? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val startConditionZh: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val aiTip: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val aiTipZh: String? = null,
 )
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable data class PreparedRecipeDraft(val steps: List<PreparedStepDraft>, val checks: List<String>,

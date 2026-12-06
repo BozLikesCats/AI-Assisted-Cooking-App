@@ -192,20 +192,29 @@ class Phase5AiSmokeTest {
     }
 
     @Test fun prepareRecipe() = withAccount {
-        openCatalogueRecipe("Rigatoni with fennel sausage sauce", "52783")
+        openCatalogueRecipe("Key Lime Pie", "52859")
         compose.onNodeWithTag("detail-organize-ai-open").performClick()
         compose.onNodeWithTag("use-organized-recipe").assertDoesNotExist()
         compose.onNodeWithTag("organize-recipe-steps").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("use-organized-recipe"), RECIPE_STEPS_TIMEOUT_MS + 5_000)
-        val range = hasText("720–840 seconds", substring = true)
-        compose.onNodeWithTag("organized-recipe-preview").performScrollToNode(range)
-        compose.onNode(range).assertIsDisplayed()
-        compose.onAllNodesWithText("From the original", substring = true).onFirst().assertExists()
+        val draft = "organized-recipe-preview"
+        awaitNode(draft, hasText("300", substring = true), first = true)
+        awaitNode(draft, hasText("150", substring = true), first = true)
+        awaitNode(draft, hasTestTag("ai-step-tip"), first = true)
+        awaitNode(draft, hasText("Timer 3:00", substring = true), first = true)
+        awaitNode(draft, hasText("Timer 180:00", substring = true), first = true)
+        awaitNode(draft, tagWithPrefix("organized-edit-step-") and hasText("Edit"), first = true)
+        val source = tagWithPrefix("organized-source-") and hasText("View original")
+        awaitNode(draft, source, first = true)
+        compose.onAllNodes(source).onFirst().performClick()
+        awaitNode(draft, tagWithPrefix("organized-quote-"), first = true)
         compose.onNodeWithTag("use-organized-recipe").performClick()
         compose.onNodeWithTag("recipe-organize-sheet").assertDoesNotExist()
         compose.onNodeWithTag("review-screen").assertDoesNotExist()
         compose.onNodeWithTag("preparation-screen").assertExists()
         compose.onNodeWithTag("timer-remaining").assertDoesNotExist()
+        compose.startFromPreparationIfPresent()
+        compose.waitUntilAtLeastOneExists(hasTestTag("step-instruction"), 10_000)
     }
 
     private fun withAccount(test: () -> Unit) {

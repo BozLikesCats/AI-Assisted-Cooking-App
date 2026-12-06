@@ -79,7 +79,8 @@
     <string name="ui_organize_recipe_steps">整理菜谱步骤</string>
     <string name="ui_close_recipe_organization">关闭步骤整理</string>
     <string name="ui_create_a_step_by_step_draft_from_the_original_recipe">根据菜谱原文生成分步草稿。</string>
-    <string name="ui_from_the_original">原文：“%1$s”</string>
+    <string name="ui_ai_step_tip">AI 小贴士</string>
+    <string name="ui_hide_step_source">收起原文</string>
     <string name="ui_ai_preparation_settings">AI 备料设置</string>
     <string name="ui_temporary_settings_for_isolated_ai_testing">用于隔离测试 AI 的临时设置。</string>
     <string name="ui_visual_observation">视觉观察</string>

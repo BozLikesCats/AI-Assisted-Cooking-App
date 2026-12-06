@@ -145,14 +145,17 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
         }
         val steps = current.steps.map { draft ->
             val seconds = draft.timer.duration
-            Step(draft.stepId, draft.instruction.trim(),
+            val instruction = draft.instruction.trim()
+            val unchanged = draft.original?.step?.takeIf { it.instruction == instruction }
+            Step(draft.stepId, instruction,
                 if (draft.instructionOrigin == ValueOrigin.ORIGINAL) draft.original?.step?.explanation.orEmpty()
                 else "No preset explanation is available for this edited instruction. Repeat reads your current instruction.",
                 seconds, if (seconds == null) null else draft.condition.trim(),
-                instructionZh = draft.original?.step?.takeIf { it.instruction == draft.instruction.trim() }?.instructionZh,
+                instructionZh = unchanged?.instructionZh,
                 startConditionZh = draft.original?.step?.takeIf { seconds != null && it.startCondition == draft.condition.trim() }?.startConditionZh,
                 heatSetting = draft.heatSetting.trim().takeIf(String::isNotEmpty),
-                completionCue = draft.completionCue.trim().takeIf(String::isNotEmpty))
+                completionCue = draft.completionCue.trim().takeIf(String::isNotEmpty),
+                aiTip = unchanged?.aiTip, aiTipZh = unchanged?.aiTipZh)
         }
         val original = sourceInput?.takeIf { it.key == source.sourceKey }
         val pending = ReviewedRecipePreview(UUID.randomUUID().toString(),

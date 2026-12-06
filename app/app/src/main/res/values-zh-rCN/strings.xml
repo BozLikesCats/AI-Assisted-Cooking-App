@@ -4,7 +4,7 @@
     <string name="nav_app_title">@string/app_name</string>
     <string name="nav_browse">浏览</string>
     <string name="nav_ingredients">食材</string>
-    <string name="nav_ingredients_short">@string/nav_ingredients</string>
+    <string name="nav_ingredients_short">筛选</string>
     <string name="nav_saved">收藏</string>
     <string name="nav_shopping">购物清单</string>
     <string name="nav_shopping_short">购物</string>

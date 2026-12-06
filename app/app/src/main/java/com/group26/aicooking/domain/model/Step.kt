@@ -10,6 +10,8 @@ data class Step(
     val startConditionZh: String? = null,
     val heatSetting: String? = null,
     val completionCue: String? = null,
+    val aiTip: String? = null,
+    val aiTipZh: String? = null,
 ) {
     // Existing snapshots fingerprint the source fields through Recipe.toString().
     // Display translations are outside that identity.

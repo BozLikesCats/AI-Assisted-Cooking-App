@@ -213,6 +213,7 @@ internal fun ReviewStepCard(draft: StepDraft, index: Int, errors: StepErrors, ex
                     onChange, enabled)
             } else {
                 StepCues(draft.heatSetting, draft.completionCue)
+                draft.original?.step?.takeIf { it.instruction == draft.instruction.trim() }?.let { AiStepTip(it) }
             }
             val timerLabel = when {
                 seconds != null -> {
@@ -341,10 +342,9 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                                 shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
                                 color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween) {
                                         StepNumber(index + 1, Modifier.testTag("organized-step-number-${step.id}"))
-                                        Text(stepInstruction(step, candidate.recipe.id), Modifier.weight(1f),
-                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
                                         if (onEditStep != null) {
                                             EditRecipeStepButton(index + 1, {
                                                 if (!review.aiState.value.running && review.state.value.preparedCandidate === candidate)
@@ -352,19 +352,26 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                                             }, Modifier.testTag("organized-edit-step-${step.id}"), enabled = !aiState.running)
                                         }
                                     }
-                                    original.originalQuote?.let {
-                                        Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerLow) {
-                                            Text(stringResource(R.string.ui_from_the_original, it), Modifier.fillMaxWidth().padding(12.dp),
-                                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                        }
+                                    Text(stepInstruction(step, candidate.recipe.id),
+                                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
+                                    AiStepTip(step)
+                                    val timing = step.timerSeconds?.let {
+                                        stringResource(R.string.language_step_timing, it / 60, it % 60, stepCondition(step).orEmpty())
                                     }
-                                    val timing = step.timerSeconds?.let { stringResource(R.string.language_step_timing, it, stepCondition(step).orEmpty()) }
                                         ?: (if (chineseUi()) original.durationHintZh ?: original.durationHint else original.durationHint)
                                     timing?.let {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                                             Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.padding(top = 2.dp).size(18.dp), tint = colors.primary)
                                             Text(it, style = MaterialTheme.typography.bodySmall, color = colors.primary)
                                         }
+                                    }
+                                    original.originalQuote?.takeUnless { candidate.preparationLabel == "Original recipe text" }?.let { quote ->
+                                        var sourceOpen by rememberSaveable { mutableStateOf(false) }
+                                        TextButton({ sourceOpen = !sourceOpen }, Modifier.testTag("organized-source-${step.id}")) {
+                                            Text(stringResource(if (sourceOpen) R.string.ui_hide_step_source else R.string.language_view_original))
+                                        }
+                                        if (sourceOpen) Text(quote, Modifier.fillMaxWidth().testTag("organized-quote-${step.id}"),
+                                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                                     }
                                 }
                             }

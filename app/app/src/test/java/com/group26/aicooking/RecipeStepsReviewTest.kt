@@ -29,7 +29,7 @@ class RecipeStepsReviewTest {
         }
     }
 
-    @Test fun onlySourceVerifiedFixedTimeWithAStartTriggerBecomesAReminder() {
+    @Test fun prefilledTimersUseQuotedDurationsAndKeepVerifiableStartConditions() {
         val timed = "Once the pan is hot, cook for 2 minutes."
         val exact = quoted("Cook for two minutes.", "p0001", timed).copy(
             minSeconds = 120, maxSeconds = 120, durationEvidence = ContentEvidence.EXPLICIT,
@@ -40,27 +40,27 @@ class RecipeStepsReviewTest {
         assertEquals("Once the pan is hot", step.startCondition)
         assertNull(verified.originals.getValue(step.id).durationHint)
 
-        val uncertain = listOf(
-            exact.copy(maxSeconds = 180),
-            exact.copy(durationEvidence = ContentEvidence.ESTIMATED),
-            exact.copy(minSeconds = 60, maxSeconds = 60),
-            exact.copy(startCondition = "Once the oven is hot"),
-            exact.copy(startCondition = null, conditionEvidence = ContentEvidence.UNKNOWN),
-            exact.copy(quote = SourceQuote("p0001", "Once the pan is hot, cook for about 2 minutes.")),
-            exact.copy(quote = SourceQuote("p0001", "Once the pan is hot, cook for no more than 2 minutes.")),
-            exact.copy(quote = SourceQuote("p0001", "Once the pan is hot, cook for -2 minutes.")),
-            exact.copy(quote = SourceQuote("p0001", "Once the pan is hot, cook for 1–2 minutes.")),
-            exact.copy(quote = SourceQuote("p0001", "After 2 minutes, remove the pan."), startCondition = "After 2 minutes"),
-            exact.copy(quote = SourceQuote("p0001", "Cook for 2 minutes until golden."), startCondition = "until golden"),
-            exact.copy(quote = SourceQuote("p0001", "Cook for 2 minutes. Once the pan is hot, remove it.")),
+        val timings = mapOf(
+            "Bake for 10 minutes." to 600,
+            "Whisk for a minute." to 60,
+            "Cook for about 2 minutes." to 120,
+            "Cook for 1–2 minutes until golden." to 60,
+            "Rest for twenty-five minutes." to 1500,
+            "Chill for at least 3 hours or overnight." to 10800,
+            "Chill for 1 hour and 30 minutes." to 5400,
+            "Once the pan is hot, cook for -2 minutes." to null,
+            "After 2 minutes, remove the pan." to null,
+            "Cook for 2 minutes, then cool for 3 minutes." to null,
+            "Chill overnight." to null,
         )
-        uncertain.forEach { proposed ->
-            val preview = preparedRecipeForReview(source(proposed.quote.text),
+        timings.forEach { (text, expected) ->
+            val proposed = exact.copy(quote = SourceQuote("p0001", text), minSeconds = 999, maxSeconds = 999,
+                startCondition = "Once the oven is hot")
+            val preview = preparedRecipeForReview(source(text),
                 PreparedRecipeDraft(listOf(proposed), emptyList()), "Account AI", true)
             val candidate = preview.recipe.steps.single()
-            assertNull(proposed.toString(), candidate.timerSeconds)
-            assertNull(candidate.startCondition)
-            assertNotNull(preview.originals.getValue(candidate.id).durationHint)
+            assertEquals(text, expected, candidate.timerSeconds)
+            assertEquals(text, expected?.let { "When you begin this step" }, candidate.startCondition)
         }
     }
 
@@ -68,6 +68,7 @@ class RecipeStepsReviewTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val original = source()
+            val tip = "Cut across the root end to make even slices."
             val model = RecipeReviewViewModel(client { request ->
                 assertEquals(RECIPE_STEPS_PROMPT_VERSION, request.promptVersion)
                 assertEquals(60_000L, request.timeoutMs)
@@ -75,7 +76,7 @@ class RecipeStepsReviewTest {
                 assertEquals(original.version, request.context.sourceVersion)
                 assertNull(request.context.previewId)
                 PreparedRecipeDraft(listOf(quoted("Wash the onion thoroughly.", "p0001", "Wash the onion."),
-                    quoted("Slice the onion.", "p0002", "Slice the onion.")), emptyList())
+                    quoted("Slice the onion.", "p0002", "Slice the onion.").copy(aiTip = tip)), emptyList())
             })
             assertFalse(model.canPrepare(original.copy(kind = "Personal")))
             assertTrue(model.open(original.reviewSource()))
@@ -91,6 +92,7 @@ class RecipeStepsReviewTest {
             val snapshot = checkNotNull(model.beginSubmission(original))
             assertEquals(original.rawText, snapshot.originalSource?.rawText)
             assertEquals("Wash the onion before slicing.", snapshot.recipe.steps.first().instruction)
+            assertEquals(tip, snapshot.recipe.steps.last().aiTip)
         } finally {
             Dispatchers.resetMain()
         }

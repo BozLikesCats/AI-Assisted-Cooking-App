@@ -454,21 +454,17 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String,
                 verticalAlignment = Alignment.CenterVertically) {
                 StepNumber(number, Modifier.testTag("detail-step-number-$number"))
                 if (onEdit != null) {
-                    val editDescription = stringResource(R.string.review_edit_step, number)
-                    TextButton(onEdit, Modifier.heightIn(min = 48.dp).testTag("detail-edit-step-$number")
-                        .semantics { contentDescription = editDescription },
-                        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_edit))
-                    }
+                    EditRecipeStepButton(number, onEdit, Modifier.testTag("detail-edit-step-$number"))
                 }
             }
             Text(instruction, Modifier.fillMaxWidth().testTag("detail-step-$number"),
                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
                 maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
                 onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow })
-            if (step != null) StepCues(step.heatSetting, step.completionCue)
+            if (step != null) {
+                StepCues(step.heatSetting, step.completionCue)
+                AiStepTip(step)
+            }
             if (!showOriginal && chineseUi() &&
                 com.group26.aicooking.data.remote.themealdb.CatalogTranslations.needsQuantityReview(recipeId, source)) {
                 Notice(stringResource(R.string.language_recipe_translation_review))
@@ -495,11 +491,12 @@ private fun RecipeInstructionCard(number: Int, recipeId: String, source: String,
 
 @Composable
 internal fun EditRecipeStepButton(number: Int, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val colors = MaterialTheme.colorScheme
-    FilledTonalIconButton(onClick, modifier.size(48.dp), enabled = enabled,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = colors.primaryContainer.copy(alpha = .5f), contentColor = colors.primary)) {
-        Icon(Icons.Default.Edit, stringResource(R.string.review_edit_step, number), Modifier.size(18.dp))
+    val editDescription = stringResource(R.string.review_edit_step, number)
+    TextButton(onClick, modifier.heightIn(min = 48.dp).semantics { contentDescription = editDescription },
+        enabled = enabled, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
+        Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.action_edit))
     }
 }
 

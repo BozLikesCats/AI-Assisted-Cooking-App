@@ -1,5 +1,6 @@
 package com.group26.aicooking.ui.components
 
+import com.group26.aicooking.domain.model.Step
 import androidx.compose.ui.res.stringResource
 import com.group26.aicooking.R
 import androidx.compose.foundation.Canvas
@@ -150,6 +151,20 @@ internal fun StepCues(heat: String?, completionCue: String?) {
                 style = MaterialTheme.typography.bodyMedium)
             if (!completionCue.isNullOrBlank()) Text(stringResource(R.string.step_completion_summary, completionCue),
                 style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+internal fun AiStepTip(step: Step) {
+    val tip = if (chineseUi()) step.aiTipZh ?: step.aiTip else step.aiTip
+    if (tip.isNullOrBlank()) return
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth().testTag("ai-step-tip"), shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.ui_ai_step_tip), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            Text(tip, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
 }

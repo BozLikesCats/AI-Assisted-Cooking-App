@@ -130,10 +130,13 @@ object AiResponseParser {
             var previousQuote = -1
             draft.steps.forEach { step ->
                 require(step.instruction.isNotBlank() && step.instruction.length <= 4000)
+                require(step.aiTip?.let { it.isNotBlank() && it.length <= 400 } != false)
                 if (bilingual) {
                     require(step.instructionZh.completeTranslation(4000))
                     require((step.startCondition == null) == (step.startConditionZh == null))
                     require(step.startConditionZh == null || step.startConditionZh.completeTranslation(4000))
+                    require((step.aiTip == null) == (step.aiTipZh == null))
+                    require(step.aiTipZh == null || step.aiTipZh.completeTranslation(400))
                 }
                 val quoteStart = locateQuote(raw, step.quote).first
                 require(!ordered || quoteStart >= previousQuote)

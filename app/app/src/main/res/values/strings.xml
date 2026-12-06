@@ -4,7 +4,7 @@
     <string name="nav_app_title">@string/app_name</string>
     <string name="nav_browse">Browse</string>
     <string name="nav_ingredients">Ingredients</string>
-    <string name="nav_ingredients_short">Pantry</string>
+    <string name="nav_ingredients_short">Filter</string>
     <string name="nav_saved">Saved</string>
     <string name="nav_shopping">Shopping</string>
     <string name="nav_shopping_short">To buy</string>

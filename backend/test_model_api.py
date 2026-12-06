@@ -453,6 +453,26 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual("AI_PROJECT_LIMIT", self.organize(self.b).json()["detail"])
         self.assertEqual(3, len(self.requests))
 
+    def test_recipe_steps_v2_delivers_bilingual_optional_guidance(self):
+        draft = {"steps": [
+            RECIPE_DRAFT["steps"][0] | {"instructionZh": "将洋葱切片。", "startConditionZh": None,
+                "aiTip": "Aim for even slices so they cook at the same rate.", "aiTipZh": "尽量切得一样厚，这样受热更均匀。"},
+            RECIPE_DRAFT["steps"][1] | {"instructionZh": "锅热后烹煮洋葱两分钟。", "startConditionZh": "锅热后",
+                "aiTip": None, "aiTipZh": None},
+        ], "checks": [], "checksZh": []}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion(draft))
+        reply = self.organize(self.a, recipe_steps(promptVersion="recipe-steps-v2-bilingual"))
+        self.assertEqual(200, reply.status_code, reply.text)
+        self.assertEqual(draft, reply.json()["content"])
+        sent = json.loads(self.requests[-1].content)
+        prompt = sent["messages"][0]["content"]
+        self.assertIn("Preserve divided amounts", prompt)
+        self.assertIn("its duration together in the exact quote", prompt)
+        step_schema = sent["response_format"]["json_schema"]["schema"]["$defs"]["OrganizedRecipeStep"]
+        self.assertTrue({"aiTip", "aiTipZh"}.issubset(step_schema["required"]))
+        draft["steps"][0]["aiTipZh"] = None
+        self.assertEqual(502, self.organize(self.b, recipe_steps(promptVersion="recipe-steps-v2-bilingual")).status_code)
+
     def test_recipe_steps_repairs_only_verbatim_unambiguous_instructions_without_retry(self):
         self.client = self.start_client(replace(self.settings, model=replace(
             self.settings.model, user_limit=8, project_limit=8)))

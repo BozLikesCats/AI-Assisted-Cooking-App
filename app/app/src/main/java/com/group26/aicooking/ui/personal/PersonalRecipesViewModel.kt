@@ -31,12 +31,14 @@ data class PersonalEditor(
         require(title.isNotBlank()) { "NAME_REQUIRED" }
         require(ingredients.all { it.name.isNotBlank() }) { "INGREDIENT_REQUIRED" }
         require(steps.isNotEmpty() && steps.all { it.instruction.isNotBlank() }) { "STEP_REQUIRED" }
+        val existing = initial.steps.associateBy(Step::id)
         val converted = steps.map {
             val seconds = it.timer.duration
             require(!it.timer.configured || seconds != null) { "TIMER_INVALID" }
             require(seconds == null || it.condition.isNotBlank()) { "TIMER_INVALID" }
+            val unchanged = existing[it.stepId]?.takeIf { step -> step.instruction.trim() == it.instruction.trim() }
             Step(it.stepId, it.instruction, timerSeconds = seconds, startCondition = it.condition.takeIf { _ -> seconds != null },
-                heatSetting = it.heatSetting, completionCue = it.completionCue)
+                heatSetting = it.heatSetting, completionCue = it.completionCue, aiTip = unchanged?.aiTip, aiTipZh = unchanged?.aiTipZh)
         }
         return initial.copy(id = id, title = title, ingredients = ingredients, steps = converted).asPersonalContent()
     }

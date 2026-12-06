@@ -148,6 +148,16 @@ Copy explicit start conditions verbatim, including the trigger word. The conditi
 the duration starts, not when cooking ends. Use null and UNKNOWN when no start condition is stated.
 Place any gaps in "checks" for user review. The app controls timing and the user must confirm it."""
 
+RECIPE_STEP_GUIDANCE = """Make each instruction independently usable at the counter. Use direct action verbs and resolve
+references such as 'it' when the source makes them clear. Put the listed ingredient amount next to the action that uses it
+only when the full amount is clearly used in that step. Preserve divided amounts and do not assign a total to a partial use.
+For an operation with a stated duration, put the operation and its duration together in the exact quote. Split separate
+timed operations into separate steps, with one self-contained quote for each. Keep verbs, quantities and time qualifiers intact.
+Use "aiTip" for one short, practical technique or observable completion cue for a step where a beginner could be unsure.
+When both help, include both briefly. Add information the instruction does not already give, such as how to press crumbs
+evenly into a pan or what a smooth mixture looks like. The tip is optional advice: do not change the method, ingredients,
+quantities, temperatures or durations, or give a safety or doneness guarantee. Use null for routine steps or uncertain advice."""
+
 
 @dataclass(frozen=True)
 class ModelSettings:
@@ -645,7 +655,7 @@ class RecipeStepsContext(AiContext):
 
 class RecipeStepsRequest(AiRequest):
     operation: Literal["prepareRecipe"]
-    promptVersion: Literal["recipe-steps-v1", "recipe-steps-v1-bilingual"]
+    promptVersion: Literal["recipe-steps-v1", "recipe-steps-v1-bilingual", "recipe-steps-v2", "recipe-steps-v2-bilingual"]
     timeoutMs: int = Field(default=30_000, gt=0, le=60_000)
     context: RecipeStepsContext
     input: RecipeStepsInput
@@ -656,6 +666,10 @@ class RecipeStepsRequest(AiRequest):
             raise ValueError("Missing recipe source identity")
         return self
 
+    @property
+    def with_guidance(self):
+        return self.promptVersion.startswith("recipe-steps-v2")
+
     def provider_body(self):
         # The numbered lines already contain the entire original text.
         prompt = RECIPE_STEPS_PROMPT
@@ -665,7 +679,12 @@ class RecipeStepsRequest(AiRequest):
             prompt += ("\nUse English for instruction and checks. Include the same checks and instructions in Simplified Chinese "
                        "in checksZh and instructionZh. Translate startCondition into startConditionZh when present, "
                        "otherwise return null. Preserve all quantities, durations and temperatures in the translations.")
-        return provider_body(self.input.model_dump(exclude={"rawText"}), prompt, 8192 if self.bilingual else 4096,
+        if self.with_guidance:
+            prompt += "\n" + RECIPE_STEP_GUIDANCE
+            if self.bilingual:
+                prompt += " Include the same tip in Simplified Chinese in aiTipZh, or null when aiTip is null."
+        token_limit = (12288 if self.bilingual else 6144) if self.with_guidance else (8192 if self.bilingual else 4096)
+        return provider_body(self.input.model_dump(exclude={"rawText"}), prompt, token_limit,
                              response_format={"type": "json_schema", "json_schema": {
                                  "name": "organized_recipe", "strict": True, "schema": recipe_steps_schema(self)}})
 
@@ -689,6 +708,8 @@ class OrganizedRecipeStep(Wire):
     conditionEvidence: Evidence = "UNKNOWN"
     instructionZh: str | None = None
     startConditionZh: str | None = None
+    aiTip: str | None = Field(default=None, min_length=1, max_length=400)
+    aiTipZh: str | None = Field(default=None, min_length=1, max_length=400)
 
     @model_validator(mode="after")
     def verify_time_fields(self):
@@ -720,6 +741,10 @@ def recipe_steps_schema(request: RecipeStepsRequest):
         schema["properties"].pop("checksZh")
         for name in ("instructionZh", "startConditionZh"):
             step["properties"].pop(name)
+    if not request.with_guidance:
+        step["properties"].pop("aiTip")
+    if not request.with_guidance or not request.bilingual:
+        step["properties"].pop("aiTipZh")
     for item in (schema, step, quote):
         item["required"] = list(item["properties"])
     step["allOf"] = [{
@@ -1062,6 +1087,15 @@ def recipe_steps_content(content, request: RecipeStepsRequest):
                 raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION)
         elif {"instructionZh", "startConditionZh"} & step.model_fields_set:
             raise ValueError("Unexpected bilingual recipe step")
+        guidance_fields = {name for name in ("aiTip", "aiTipZh") if name in step.model_fields_set}
+        if ((not request.with_guidance and guidance_fields)
+                or (not request.bilingual and "aiTipZh" in guidance_fields)):
+            raise ValueError("Unexpected recipe step guidance")
+        if step.aiTip is not None and (not step.aiTip.strip() or len(step.aiTip.encode("utf-16-le")) > 800):
+            raise ValueError("Invalid recipe step guidance")
+        if request.bilingual and ((step.aiTip is None) != (step.aiTipZh is None)
+                                  or step.aiTipZh is not None and not translated_text(step.aiTipZh, 400)):
+            raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION)
         instruction = step.instruction.strip()
         quote = step.quote.text
         index, line = lines.get(step.quote.paragraphId, (-1, ""))

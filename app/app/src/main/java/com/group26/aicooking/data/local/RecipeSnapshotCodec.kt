@@ -123,12 +123,15 @@ private data class StepSnapshot(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val startConditionZh: String? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val heatSetting: String? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val completionCue: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val aiTip: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val aiTipZh: String? = null,
 ) {
     fun toStep() = Step(id, instruction, explanation, timerSeconds, startCondition, instructionZh, startConditionZh,
-        heatSetting, completionCue)
+        heatSetting, completionCue, aiTip, aiTipZh)
 
     companion object {
         fun from(step: Step) = StepSnapshot(step.id, step.instruction, step.explanation,
-            step.timerSeconds, step.startCondition, step.instructionZh, step.startConditionZh, step.heatSetting, step.completionCue)
+            step.timerSeconds, step.startCondition, step.instructionZh, step.startConditionZh, step.heatSetting, step.completionCue,
+            step.aiTip, step.aiTipZh)
     }
 }
