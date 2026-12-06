@@ -489,9 +489,13 @@ class ModelApiTest(unittest.TestCase):
         invalid_quote = organized_step("Private provider instruction", "p0001", "Private missing quote")
         cases = [
             ("output_truncated", truncated, recipe_steps()),
-            ("invalid_format stage=content_schema", provider_completion({"steps": [], "checks": []}), recipe_steps()),
+            ("invalid_format stage=content_schema field=steps", provider_completion({"steps": [], "checks": []}), recipe_steps()),
             ("invalid_translation", provider_completion(untranslated), recipe_steps(promptVersion="recipe-steps-v1-bilingual")),
             ("invalid_source", provider_completion({"steps": [invalid_quote], "checks": []}), recipe_steps()),
+            ("invalid_format stage=content_schema field=steps[0].quote.text", provider_completion({
+                "steps": [RECIPE_DRAFT["steps"][0] | {"quote": {"paragraphId": "p0001", "text": 123}}], "checks": []}), recipe_steps()),
+            ("invalid_format stage=content_schema field=steps[0]", provider_completion({
+                "steps": [RECIPE_DRAFT["steps"][0] | {"private_provider_supplied_field": "Private content"}], "checks": []}), recipe_steps()),
         ]
         for reason, completion, payload in cases:
             with self.subTest(reason=reason), self.assertLogs(AI_LOG, level="INFO") as captured:
@@ -502,6 +506,30 @@ class ModelApiTest(unittest.TestCase):
                              captured.records[0].getMessage())
             self.assertNotIn("Private", "\n".join(captured.output))
         self.assertEqual(len(cases), len(self.requests))
+
+    def test_recipe_steps_constrains_provider_schema_for_both_languages(self):
+        from model_api import RecipeStepsRequest
+        for bilingual in (False, True):
+            payload = recipe_steps(promptVersion="recipe-steps-v1" + ("-bilingual" if bilingual else ""))
+            body = json.loads(RecipeStepsRequest.model_validate(payload).provider_body())
+            self.assertEqual("qwen3.8-flash", body["model"])
+            self.assertEqual("json_schema", body["response_format"]["type"])
+            contract = body["response_format"]["json_schema"]
+            self.assertTrue(contract["strict"])
+            schema = contract["schema"]
+            step = schema["$defs"]["OrganizedRecipeStep"]
+            quote = schema["$defs"]["RecipeStepQuote"]
+            for item in (schema, step, quote):
+                self.assertFalse(item["additionalProperties"])
+                self.assertEqual(set(item["properties"]), set(item["required"]))
+            self.assertEqual([line["id"] for line in payload["input"]["paragraphs"] if line["text"].strip()],
+                             quote["properties"]["paragraphId"]["enum"])
+            self.assertEqual(bilingual, "instructionZh" in step["required"])
+            self.assertEqual(bilingual, "checksZh" in schema["required"])
+            self.assertEqual(bilingual, "startConditionZh" in step["required"])
+        # Other operations keep their established provider contract.
+        from model_api import CookingRequest
+        self.assertEqual({"type": "json_object"}, json.loads(CookingRequest.model_validate(question()).provider_body())["response_format"])
 
     def test_recipe_steps_reject_bad_evidence_partial_responses_and_timeouts(self):
         self.client = self.start_client(replace(self.settings, model=replace(

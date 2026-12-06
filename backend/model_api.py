@@ -665,7 +665,9 @@ class RecipeStepsRequest(AiRequest):
             prompt += ("\nUse English for instruction and checks. Include the same checks and instructions in Simplified Chinese "
                        "in checksZh and instructionZh. Translate startCondition into startConditionZh when present, "
                        "otherwise return null. Preserve all quantities, durations and temperatures in the translations.")
-        return provider_body(self.input.model_dump(exclude={"rawText"}), prompt, 8192 if self.bilingual else 4096)
+        return provider_body(self.input.model_dump(exclude={"rawText"}), prompt, 8192 if self.bilingual else 4096,
+                             response_format={"type": "json_schema", "json_schema": {
+                                 "name": "organized_recipe", "strict": True, "schema": recipe_steps_schema(self)}})
 
 
 Evidence = Literal["EXPLICIT", "ESTIMATED", "UNKNOWN"]
@@ -705,10 +707,40 @@ class OrganizedRecipeDraft(Wire):
     checksZh: list[str] | None = None
 
 
-def provider_body(payload, prompt, max_tokens):
+def recipe_steps_schema(request: RecipeStepsRequest):
+    # Generate the provider contract from the same models used to validate its reply.
+    schema = OrganizedRecipeDraft.model_json_schema()
+    step = schema["$defs"]["OrganizedRecipeStep"]
+    quote = schema["$defs"]["RecipeStepQuote"]
+    quote["properties"]["paragraphId"]["enum"] = [line.id for line in request.input.paragraphs if line.text.strip()]
+    if request.bilingual:
+        schema["properties"]["checksZh"] = {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 4000}, "maxItems": 30}
+        step["properties"]["instructionZh"] = {"type": "string", "minLength": 1, "maxLength": 4000}
+    else:
+        schema["properties"].pop("checksZh")
+        for name in ("instructionZh", "startConditionZh"):
+            step["properties"].pop(name)
+    for item in (schema, step, quote):
+        item["required"] = list(item["properties"])
+    step["allOf"] = [{
+        "if": {"properties": {"minSeconds": {"type": "null"}}},
+        "then": {"properties": {"maxSeconds": {"type": "null"}, "durationEvidence": {"const": "UNKNOWN"}}},
+        "else": {"properties": {"maxSeconds": {"type": "integer"}, "durationEvidence": {"enum": ["EXPLICIT", "ESTIMATED"]}}},
+    }, {
+        "if": {"properties": {"startCondition": {"type": "null"}}},
+        "then": {"properties": {"conditionEvidence": {"const": "UNKNOWN"}}},
+        "else": {"properties": {"conditionEvidence": {"enum": ["EXPLICIT", "ESTIMATED"]}}},
+    }]
+    if request.bilingual:
+        step["allOf"][1]["then"]["properties"]["startConditionZh"] = {"type": "null"}
+        step["allOf"][1]["else"]["properties"]["startConditionZh"] = {"type": "string", "minLength": 1, "maxLength": 4000}
+    return schema
+
+
+def provider_body(payload, prompt, max_tokens, *, response_format=None):
     body = {
         "model": MODEL, "enable_thinking": False, "preserve_thinking": False, "stream": False,
-        "max_tokens": max_tokens, "response_format": {"type": "json_object"},
+        "max_tokens": max_tokens, "response_format": response_format or {"type": "json_object"},
         "messages": [
             {"role": "system", "content": prompt},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))},
@@ -893,7 +925,7 @@ def preparation_format_field(location: tuple[str | int, ...]) -> str | None:
     return path
 
 
-def preparation_format_failure(field_name: str | None) -> ModelFailure:
+def content_format_failure(field_name: str | None) -> ModelFailure:
     return ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_FORMAT,
                         format_stage=ResponseFormatStage.CONTENT_SCHEMA, format_field=field_name)
 
@@ -906,7 +938,7 @@ def preparation_content(content, request: PreparationRequest):
         fields = [preparation_format_field(issue["loc"]) for issue in issues]
         if fields and all(path and path.endswith(".textZh") for path in fields):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION) from None
-        raise preparation_format_failure(fields[0] if fields else None) from None
+        raise content_format_failure(fields[0] if fields else None) from None
     ingredients = {row.id for row in request.input.ingredients}
     steps = {row.id: row.instruction for row in request.input.steps}
     kept = []
@@ -916,13 +948,13 @@ def preparation_content(content, request: PreparationRequest):
                 or (not request.bilingual and "textZh" in task.model_fields_set)):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_TRANSLATION)
         if not task.text.strip() or len(task.text.encode("utf-16-le")) > 400:
-            raise preparation_format_failure(f"{path}.text")
+            raise content_format_failure(f"{path}.text")
         if (task.group == "EQUIPMENT") != (task.action == "READY_TOOL"):
-            raise preparation_format_failure(f"{path}.action")
+            raise content_format_failure(f"{path}.action")
         ids = set(task.ingredientIds)
         if (len(ids) != len(task.ingredientIds) or not ids <= ingredients
                 or (task.group == "PREPARATION" and not ids)):
-            raise preparation_format_failure(f"{path}.ingredientIds")
+            raise content_format_failure(f"{path}.ingredientIds")
         if any(not source.quote.strip() or source.quote not in steps.get(source.stepId, "")
                for source in task.sources):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_SOURCE)
@@ -978,7 +1010,18 @@ def discovery_content(content, request: DiscoveryRequest):
 
 
 def recipe_steps_content(content, request: RecipeStepsRequest):
-    draft = OrganizedRecipeDraft.model_validate(content)
+    try:
+        draft = OrganizedRecipeDraft.model_validate(content)
+    except ValidationError as error:
+        location = error.errors(include_input=False, include_context=False, include_url=False)[0]["loc"]
+        path = location[0] if location and location[0] in OrganizedRecipeDraft.model_fields else None
+        if path == "steps" and len(location) > 1 and isinstance(location[1], int):
+            path += f"[{location[1]}]"
+            if len(location) > 2 and location[2] in OrganizedRecipeStep.model_fields:
+                path += f".{location[2]}"
+                if location[2] == "quote" and len(location) > 3 and location[3] in RecipeStepQuote.model_fields:
+                    path += f".{location[3]}"
+        raise content_format_failure(path) from None
     if request.bilingual:
         if (draft.checksZh is None or len(draft.checksZh) != len(draft.checks)
                 or any(not translated_text(note, 4000) for note in draft.checksZh)):
