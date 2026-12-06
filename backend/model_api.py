@@ -1013,15 +1013,38 @@ def recipe_steps_content(content, request: RecipeStepsRequest):
     try:
         draft = OrganizedRecipeDraft.model_validate(content)
     except ValidationError as error:
-        location = error.errors(include_input=False, include_context=False, include_url=False)[0]["loc"]
-        path = location[0] if location and location[0] in OrganizedRecipeDraft.model_fields else None
-        if path == "steps" and len(location) > 1 and isinstance(location[1], int):
-            path += f"[{location[1]}]"
-            if len(location) > 2 and location[2] in OrganizedRecipeStep.model_fields:
-                path += f".{location[2]}"
-                if location[2] == "quote" and len(location) > 3 and location[3] in RecipeStepQuote.model_fields:
-                    path += f".{location[3]}"
-        raise content_format_failure(path) from None
+        issues = error.errors(include_input=False, include_url=False)
+        if all(issue["type"] == "value_error" and len(issue["loc"]) == 2 and issue["loc"][0] == "steps"
+               and isinstance(issue["loc"][1], int)
+               and str(issue.get("ctx", {}).get("error")) == "Invalid duration or start condition" for issue in issues):
+            # Timers are optional annotations. Discard contradictory metadata, never recipe wording.
+            invalid_steps = {issue["loc"][1] for issue in issues}
+            content = content | {"steps": [step | {
+                "minSeconds": None, "maxSeconds": None, "durationEvidence": "UNKNOWN",
+                "startCondition": None, "conditionEvidence": "UNKNOWN",
+                **({"startConditionZh": None} if request.bilingual else {}),
+            } if index in invalid_steps else step for index, step in enumerate(content["steps"])]}
+            notes = {"checks": "Conflicting timer details were removed. Check durations and starting conditions in the original recipe before setting a timer."}
+            if request.bilingual and isinstance(content.get("checksZh"), list):
+                notes["checksZh"] = "部分计时信息互相矛盾，已移除计时设置。请在设置计时前核对原文中的时长与起始条件。"
+            for field, note in notes.items():
+                checks = list(content[field])
+                if len(checks) < 30:
+                    checks.append(note)
+                else:
+                    checks[-1] += "\n" + note
+                content[field] = checks
+            draft = OrganizedRecipeDraft.model_validate(content)
+        else:
+            location = issues[0]["loc"]
+            path = location[0] if location and location[0] in OrganizedRecipeDraft.model_fields else None
+            if path == "steps" and len(location) > 1 and isinstance(location[1], int):
+                path += f"[{location[1]}]"
+                if len(location) > 2 and location[2] in OrganizedRecipeStep.model_fields:
+                    path += f".{location[2]}"
+                    if location[2] == "quote" and len(location) > 3 and location[3] in RecipeStepQuote.model_fields:
+                        path += f".{location[3]}"
+            raise content_format_failure(path) from None
     if request.bilingual:
         if (draft.checksZh is None or len(draft.checksZh) != len(draft.checks)
                 or any(not translated_text(note, 4000) for note in draft.checksZh)):

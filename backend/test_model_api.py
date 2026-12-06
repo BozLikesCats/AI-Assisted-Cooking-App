@@ -537,8 +537,7 @@ class ModelApiTest(unittest.TestCase):
         first, second = RECIPE_DRAFT["steps"]
         for steps in ([], [second, first], [first, first],
                       [organized_step("Slice.", "p0001", "invented")],
-                      [organized_step("Cook.", "p0003", "the", instructionEvidence="GUESSED")],
-                      [second | {"maxSeconds": 30}]):
+                      [organized_step("Cook.", "p0003", "the", instructionEvidence="GUESSED")]):
             self.provider = lambda _, steps=steps: httpx.Response(200, json=provider_completion({"steps": steps, "checks": []}))
             self.assertEqual(502, self.organize(self.a).status_code)
 
@@ -559,7 +558,34 @@ class ModelApiTest(unittest.TestCase):
 
         self.provider = timeout
         self.assertEqual(504, self.organize(self.a).status_code)
-        self.assertEqual(10, len(self.requests))
+        self.assertEqual(9, len(self.requests))
+
+    def test_recipe_steps_discards_conflicting_timers_but_still_requires_source_evidence(self):
+        original = RECIPE_DRAFT["steps"][1]
+        for bilingual in (False, True):
+            invalid = original | {"maxSeconds": 30}
+            draft = {"steps": [invalid], "checks": []}
+            if bilingual:
+                invalid.update(instructionZh="锅热后烹煮洋葱两分钟。", startConditionZh="锅热后")
+                draft["checksZh"] = []
+            self.provider = lambda _, body=draft: httpx.Response(200, json=provider_completion(body))
+            response = self.organize(self.a, recipe_steps(promptVersion="recipe-steps-v1" + ("-bilingual" if bilingual else "")))
+            self.assertEqual(200, response.status_code, response.text)
+            content = response.json()["content"]
+            step, = content["steps"]
+            self.assertEqual(original["instruction"], step["instruction"])
+            self.assertEqual(original["quote"], step["quote"])
+            self.assertEqual((None, None, "UNKNOWN", None, "UNKNOWN"),
+                             tuple(step[key] for key in ("minSeconds", "maxSeconds", "durationEvidence", "startCondition", "conditionEvidence")))
+            self.assertIn("timer", content["checks"][-1])
+            if bilingual:
+                self.assertEqual(len(content["checks"]), len(content["checksZh"]))
+                self.assertIsNone(step["startConditionZh"])
+            self.assertEqual(30, invalid["maxSeconds"])  # Do not mutate the provider fixture.
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({
+            "steps": [original | {"maxSeconds": 30, "quote": {"paragraphId": "p0003", "text": "invented"}}], "checks": []}))
+        self.assertEqual(502, self.organize(self.b).status_code)
+        self.assertEqual(3, len(self.requests))
 
     def test_recipe_deadlines_keep_legacy_clients_and_accept_slower_replies(self):
         self.client = self.start_client(replace(self.settings, model=replace(self.settings.model, user_limit=3)))
