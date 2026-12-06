@@ -211,6 +211,28 @@ class PreparationChecklistTest {
         }
     }
 
+    @Test fun parserDropsRoutineMeasuringButKeepsSourceBackedPortioningAndSetupInOrder() {
+        val reserve = "Reserve half the flour for dusting."
+        val tin = "Line a 20 cm tin before mixing."
+        val eggs = "Separate the eggs."
+        val input = preparationChecklistInput(recipe.copy(
+            ingredients = listOf(Ingredient("Flour", "1 cup"), Ingredient("Eggs", "2"), Ingredient("Milk", "1 cup")),
+            steps = listOf(Step("setup", "$tin $reserve $eggs Add 1 cup of milk."))))
+        fun task(action: PreparationAction, text: String, quote: String, vararg ingredientIds: String) = PreparationSuggestion(
+            if (action == PreparationAction.READY_TOOL) PreparationTaskGroup.EQUIPMENT else PreparationTaskGroup.PREPARATION,
+            action, text, ingredientIds.toList(), listOf(PreparationSourceReference("setup", quote)))
+        val tool = task(PreparationAction.READY_TOOL, tin, tin)
+        val split = task(PreparationAction.PORTION, "Set aside half the flour for dusting.", reserve, "ingredient:0")
+        val separate = task(PreparationAction.PREPARE_INGREDIENT, eggs, eggs, "ingredient:1")
+        val routine = task(PreparationAction.MEASURE, "Measure 1 cup of flour.", reserve, "ingredient:0")
+        val relabeled = task(PreparationAction.PREPARE_INGREDIENT, "Weigh out 1 cup of milk.", "Add 1 cup of milk.", "ingredient:2")
+        val unsupportedSplit = task(PreparationAction.PORTION, "Set aside half the milk.", "Add 1 cup of milk.", "ingredient:2")
+        val request = AiRequest(operation = "prepareChecklist", context = AiContext(), input = input)
+        val result = AiResponseParser.checklist(reply(request, PreparationChecklistDraft(
+            listOf(routine, tool, relabeled, split, unsupportedSplit, separate))), input)
+        assertEquals(listOf(tool, split, separate), result.tasks)
+    }
+
     @Test fun reviewedSnapshotFreezesCurrentInstructionsAndOriginalSavedContent() {
         val source = RecipeSourceInput.fromRecipe(recipe.copy(rawInstructions = "Chop the onion.\n\nHeat the oil."))
         val review = RecipeReviewViewModel(FixedAiGatewayClient()).also { store.put("review", it); it.open(source.reviewSource()) }

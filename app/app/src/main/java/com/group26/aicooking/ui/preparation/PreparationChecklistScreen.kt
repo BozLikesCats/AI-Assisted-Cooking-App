@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -659,20 +660,8 @@ private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model:
                                     color = colors.onSurfaceVariant)
                         }
                     }
-                    listOf(ChecklistGroup.PREPARATION, ChecklistGroup.EQUIPMENT).forEach { group ->
-                        val items = suggestions.filter { it.group == group }
-                        if (items.isNotEmpty()) {
-                            item(key = group.name) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(if (group == ChecklistGroup.PREPARATION) Icons.AutoMirrored.Filled.List else Icons.Default.Settings,
-                                        null, Modifier.size(20.dp), tint = colors.primary)
-                                    Text(appLabel(group.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                                }
-                            }
-                            items.forEach { item -> item(key = item.id) {
-                                PreparationItem(item, state, { model.openEditor(item.id) }, { model.delete(item.id) })
-                            } }
-                        }
+                    items(suggestions, key = { it.id }) { suggestion ->
+                        PreparationItem(suggestion, state, { model.openEditor(suggestion.id) }, { model.delete(suggestion.id) })
                     }
                 }
                 if (suggestions.isNotEmpty()) Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
@@ -732,7 +721,12 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
             }
             if (item.group != ChecklistGroup.INGREDIENTS) Column(Modifier.padding(start = 14.dp,
                 end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(when { item.originalSuggestion == null -> R.string.preparation_added_by_you; item.edited -> R.string.preparation_ai_suggested_edited; else -> R.string.preparation_ai_suggested }),
+                val origin = stringResource(when {
+                    item.originalSuggestion == null -> R.string.preparation_added_by_you
+                    item.edited -> R.string.preparation_ai_suggested_edited
+                    else -> R.string.preparation_ai_suggested
+                })
+                Text(if (preview) "${appLabel(item.group.label)} · $origin" else origin,
                     Modifier.then(if (preview) Modifier.background(colors.primaryContainer.copy(alpha = .35f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp) else Modifier),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

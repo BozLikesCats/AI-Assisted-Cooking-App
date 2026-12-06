@@ -48,11 +48,13 @@ class PersonalRecipesUiTest {
                 if (checklistCalls.incrementAndGet() == 1) awaitCancellation()
                 val source = listOf(PreparationSourceReference("cut", "Dice three onions."))
                 PreparationChecklistDraft(listOf(
+                    PreparationSuggestion(PreparationTaskGroup.PREPARATION, PreparationAction.MEASURE,
+                        "Measure three onions.", listOf("ingredient:0"), source, textZh = "量出三个洋葱。"),
+                    PreparationSuggestion(PreparationTaskGroup.EQUIPMENT, PreparationAction.READY_TOOL,
+                        "Set out a cutting board.", emptyList(), source, textZh = "准备一块砧板。"),
                     PreparationSuggestion(PreparationTaskGroup.PREPARATION, PreparationAction.CUT,
                         "Dice the onions carefully before cooking.", listOf("ingredient:0"), source,
-                        textZh = "烹饪前把洋葱仔细切丁。"),
-                    PreparationSuggestion(PreparationTaskGroup.EQUIPMENT, PreparationAction.READY_TOOL,
-                        "Set out a cutting board.", emptyList(), source, textZh = "准备一块砧板。")))
+                        textZh = "烹饪前把洋葱仔细切丁。")))
             })
             AppDependencyProvider.installForTests(dependencies)
         }
@@ -259,6 +261,39 @@ class PersonalRecipesUiTest {
         assertEquals(original, runBlocking { favorites.getById(original.id)?.recipe })
     }
 
+    @Test fun preparationSuggestionsFilterRoutineMeasuringAndKeepPriority() {
+        val original = Recipe("soup", "Original soup", ingredients = listOf(Ingredient("Onion", "1")),
+            steps = listOf(Step("cut", "Cut one onion.")), rawInstructions = "Cut one onion.")
+        val saved = PersonalRecipe(original.copy(id = "personal-suggestions", title = "My prep soup",
+            ingredients = listOf(Ingredient("Onion", "3", "onion")),
+            steps = listOf(Step("cut", "Dice three onions."))).asPersonalContent(), SavedRecipe(original, 0))
+        runBlocking { dependencies.createPersonalRepository(compose.activity).save(saved, true) }
+        openMyRecipes()
+        compose.scrollToNode("personal-recipes-screen", hasTestTag("recipe-card-${saved.id}"))
+        compose.openRecipeDetails("recipe-card-${saved.id}")
+        compose.onNodeWithTag("start-cooking").performClick()
+        val preparation = ViewModelProvider(compose.activity)[PreparationChecklistViewModel::class.java]
+
+        fun generate() {
+            compose.onNodeWithTag("preparation-ai-open").performClick()
+            compose.scrollToNode("preparation-suggestions-list", hasTestTag("preparation-generate"))
+            compose.onNodeWithTag("preparation-generate").performClick()
+        }
+        generate()
+        compose.waitUntil(5_000) { preparation.state.value.generation == ChecklistGeneration.GENERATING }
+        compose.onNodeWithTag("preparation-ai-close").performClick()
+        generate()
+        compose.waitUntil(5_000) { preparation.state.value.pendingSuggestions?.size == 2 }
+        val suggestions = checkNotNull(preparation.state.value.pendingSuggestions)
+        assertEquals(listOf(ChecklistGroup.EQUIPMENT, ChecklistGroup.PREPARATION), suggestions.map { it.group })
+        compose.onNodeWithText("Measure three onions.").assertDoesNotExist()
+        compose.scrollToNode("preparation-suggestions-list", hasText("Set out a cutting board."))
+        compose.onNodeWithText("Set out a cutting board.").assertIsDisplayed()
+        compose.onNodeWithTag("preparation-apply-suggestions").assertIsEnabled().performClick()
+        compose.onNodeWithTag("preparation-ai-sheet").assertDoesNotExist()
+        assertEquals(suggestions, preparation.state.value.items.filter { it.originalSuggestion != null })
+    }
+
     @Test fun personalRecipeFeedsPreparationShoppingAndIndependentCookingSnapshot() {
         InstrumentationRegistry.getArguments().getString("preparationUiLanguage")?.let { language ->
             originalAppLocales = AppCompatDelegate.getApplicationLocales()
@@ -297,6 +332,8 @@ class PersonalRecipesUiTest {
         val suggestions = checkNotNull(preparation.state.value.pendingSuggestions)
         val taskId = suggestions.single { it.group == ChecklistGroup.PREPARATION }.id
         val equipmentId = suggestions.single { it.group == ChecklistGroup.EQUIPMENT }.id
+        assertEquals(equipmentId, suggestions.first().id)
+        compose.onNodeWithText("Measure three onions.").assertDoesNotExist()
         capture("ai-ready")
         compose.scrollToNode("preparation-suggestions-list", hasTestTag("preparation-source-$taskId"))
         compose.onNodeWithTag("preparation-source-$taskId").performClick()
@@ -307,7 +344,7 @@ class PersonalRecipesUiTest {
         compose.onNodeWithTag("preparation-task-text").performTextReplacement("Dice the onions carefully.")
         compose.hideKeyboard()
         compose.onNodeWithTag("preparation-save").performClick()
-        assertEquals("Dice the onions carefully.", preparation.state.value.pendingSuggestions?.first()?.text)
+        assertEquals("Dice the onions carefully.", preparation.state.value.pendingSuggestions?.single { it.id == taskId }?.text)
         compose.scrollToNode("preparation-suggestions-list", hasTestTag("preparation-delete-$equipmentId"))
         compose.onNodeWithTag("preparation-delete-$equipmentId").performClick()
         compose.onNodeWithTag("preparation-apply-suggestions").assertIsEnabled().performClick()

@@ -775,13 +775,45 @@ class ModelApiTest(unittest.TestCase):
                  "textZh": "备好两把叉子。", "ingredientIds": [], "sources": post_cooking["sources"]}
         slice_after = post_cooking | {"text": "Slice the chicken.", "textZh": "将鸡肉切片。",
                                      "sources": [{"stepId": "slice-step", "quote": "slice the chicken."}]}
-        for supplied, expected in [([measure, post_cooking, measure_portion, forks], [measure, measure_portion, forks]),
+        for supplied, expected in [([measure, post_cooking, measure_portion, forks], [forks]),
                                    ([post_cooking, slice_after], [])]:
             self.provider = lambda _, tasks=supplied: httpx.Response(200, json=provider_completion({"tasks": tasks}))
             result = self.prepare(self.a, payload | {"requestId": str(uuid.uuid4())})
             self.assertEqual(200, result.status_code, result.text)
             self.assertEqual({"tasks": expected}, result.json()["content"])
         self.assertEqual(2, len(self.requests))
+
+    def test_preparation_keeps_useful_advance_work_in_order_and_drops_ingredient_restatements(self):
+        instruction = "Line a 20 cm tin before mixing. Separate the eggs. Reserve half the flour for dusting. Add 1 cup of milk."
+        payload = preparation(promptVersion="prep-checklist-v2", input={
+            "title": "Cake", "ingredients": [{"id": key, "name": key, "amount": amount}
+                                              for key, amount in (("flour", "1 cup"), ("eggs", "2"), ("milk", "1 cup"))],
+            "steps": [{"id": "setup", "instruction": instruction}],
+        })
+
+        def task(action, text, quote, *ingredients):
+            return {"group": "EQUIPMENT" if action == "READY_TOOL" else "PREPARATION", "action": action, "text": text,
+                    "ingredientIds": list(ingredients), "sources": [{"stepId": "setup", "quote": quote}]}
+
+        tin = task("READY_TOOL", "Line a 20 cm tin before mixing.", "Line a 20 cm tin before mixing.")
+        eggs = task("PREPARE_INGREDIENT", "Separate the eggs.", "Separate the eggs.", "eggs")
+        flour = task("PORTION", "Set aside half the flour for dusting.", "Reserve half the flour for dusting.", "flour")
+        repeat_flour = task("MEASURE", "Measure 1 cup of flour.", "Reserve half the flour for dusting.", "flour")
+        repeat_milk = task("PREPARE_INGREDIENT", "Weigh out 1 cup of milk.", "Add 1 cup of milk.", "milk")
+        invented_portion = task("PORTION", "Set aside half the milk.", "Add 1 cup of milk.", "milk")
+        vague_portion = flour | {"text": "Measure 1 cup of flour."}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({
+            "tasks": [repeat_flour, tin, repeat_milk, eggs, invented_portion, flour, vague_portion]}))
+        result = self.prepare(self.a, payload)
+        self.assertEqual(200, result.status_code, result.text)
+        self.assertEqual({"tasks": [tin, eggs, flour]}, result.json()["content"])
+        prompt = json.loads(self.requests[-1].content)["messages"][0]["content"]
+        self.assertIn("most useful first", prompt)
+        self.assertIn("Use PORTION", prompt)
+
+        legacy = self.prepare(self.a, payload | {"promptVersion": "prep-checklist-v1", "requestId": str(uuid.uuid4())})
+        self.assertEqual(200, legacy.status_code, legacy.text)
+        self.assertEqual({"tasks": [tin]}, legacy.json()["content"])
 
     def test_preparation_logs_invalid_reply_reason_without_provider_content(self):
         task = {"group": "PREPARATION", "action": "CUT", "text": "Dice three onions",
