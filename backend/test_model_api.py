@@ -809,9 +809,14 @@ class ModelApiTest(unittest.TestCase):
         result = self.prepare(self.a, payload)
         self.assertEqual(200, result.status_code, result.text)
         self.assertEqual({"tasks": [tin, eggs, flour]}, result.json()["content"])
-        prompt = json.loads(self.requests[-1].content)["messages"][0]["content"]
+        sent = json.loads(self.requests[-1].content)
+        prompt = sent["messages"][0]["content"]
         self.assertIn("most useful first", prompt)
         self.assertIn("Use PORTION", prompt)
+        schema = sent["response_format"]["json_schema"]["schema"]
+        self.assertEqual(6, schema["properties"]["tasks"]["maxItems"])
+        self.assertNotIn("MEASURE", schema["$defs"]["PreparationTask"]["properties"]["action"]["enum"])
+        self.assertEqual(["setup"], schema["$defs"]["PreparationSource"]["properties"]["stepId"]["enum"])
 
         legacy = self.prepare(self.a, payload | {"promptVersion": "prep-checklist-v1", "requestId": str(uuid.uuid4())})
         self.assertEqual(200, legacy.status_code, legacy.text)

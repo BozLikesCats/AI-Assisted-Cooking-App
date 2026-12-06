@@ -438,7 +438,10 @@ class PreparationRequest(AiRequest):
             prompt += "\n" + PREPARATION_ACTIONS
         if self.bilingual:
             prompt = prompt.replace('"ingredientIds" (an array', '"textZh" (the same task in Simplified Chinese, 1-200 characters),\n"ingredientIds" (an array')
-        return provider_body(payload, prompt, 8192 if self.bilingual else 4096)
+        response_format = {"type": "json_schema", "json_schema": {
+            "name": "advance_preparation", "strict": True, "schema": preparation_schema(self),
+        }} if self.with_advance_actions else None
+        return provider_body(payload, prompt, 8192 if self.bilingual else 4096, response_format=response_format)
 
 
 class DiscoveryInput(Wire):
@@ -935,6 +938,22 @@ class PreparationTask(Wire):
 
 class PreparationDraft(Wire):
     tasks: list[PreparationTask] = Field(max_length=30)
+
+
+def preparation_schema(request: PreparationRequest):
+    schema = PreparationDraft.model_json_schema()
+    schema["properties"]["tasks"]["maxItems"] = 6
+    task = schema["$defs"]["PreparationTask"]
+    properties = task["properties"]
+    properties["action"]["enum"].remove("MEASURE")
+    if request.bilingual:
+        properties["textZh"] = {"type": "string", "minLength": 1, "maxLength": 200}
+    else:
+        properties.pop("textZh")
+    task["required"] = list(properties)
+    source = schema["$defs"]["PreparationSource"]["properties"]
+    source["stepId"]["enum"] = [step.id for step in request.input.steps]
+    return schema
 
 
 ROUTINE_INGREDIENT_TASK = re.compile(
