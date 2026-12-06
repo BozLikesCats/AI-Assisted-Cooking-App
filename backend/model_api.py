@@ -149,14 +149,20 @@ the duration starts, not when cooking ends. Use null and UNKNOWN when no start c
 Place any gaps in "checks" for user review. The app controls timing and the user must confirm it."""
 
 RECIPE_STEP_GUIDANCE = """Make each instruction independently usable at the counter. Use direct action verbs and resolve
-references such as 'it' when the source makes them clear. Put the listed ingredient amount next to the action that uses it
-only when the full amount is clearly used in that step. Preserve divided amounts and do not assign a total to a partial use.
+references such as 'it' when the source makes them clear. The supplied ingredients list is part of the recipe source.
+For each step that introduces an ingredient, look up its name and amount in that list. Put its supplied amount in the
+instruction itself, even when the quoted recipe line names the ingredient without an amount. A single matching ingredient
+with a stated amount should use that amount at its first use unless the directions divide it. For example, if the ingredients
+list has 120 g rolled oats and a line says 'pulse the oats', write 'Pulse 120 g of rolled oats.' Match short names such as
+'the oats' and preparations such as 'melted butter' to their unambiguous listed ingredients. Preserve divided amounts and
+do not assign a total to a partial use or choose between multiple plausible amounts.
 For an operation with a stated duration, put the operation and its duration together in the exact quote. Split separate
 timed operations into separate steps, with one self-contained quote for each. Keep verbs, quantities and time qualifiers intact.
 Use "aiTip" for one short, practical technique or observable completion cue for a step where a beginner could be unsure.
 When both help, include both briefly. Add information the instruction does not already give, such as how to press crumbs
 evenly into a pan or what a smooth mixture looks like. The tip is optional advice: do not change the method, ingredients,
-quantities, temperatures or durations, or give a safety or doneness guarantee. Use null for routine steps or uncertain advice."""
+quantities, temperatures or durations, or give a safety or doneness guarantee. Use null for routine steps or uncertain advice.
+Before returning the draft, check that each clearly used ingredient's listed amount is present where the cook adds it."""
 
 
 @dataclass(frozen=True)
