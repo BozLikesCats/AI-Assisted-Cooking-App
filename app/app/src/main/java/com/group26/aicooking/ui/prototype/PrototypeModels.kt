@@ -35,6 +35,7 @@ data class PrototypeRecipe(
     val preparationId: String = version,
     val preparationLabel: String = "Local original / fixed sample",
     val preparationChecksZh: List<String>? = null,
+    val preparationChecks: List<String>? = null,
 )
 
 data class StepTimerInput(val minutes: String = "", val seconds: String = "") {

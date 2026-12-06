@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -156,14 +157,19 @@ internal fun StepCues(heat: String?, completionCue: String?) {
 }
 
 @Composable
-internal fun AiStepTip(step: Step) {
+internal fun AiStepTip(step: Step, organizedPreview: Boolean = false) {
     val tip = if (chineseUi()) step.aiTipZh ?: step.aiTip else step.aiTip
     if (tip.isNullOrBlank()) return
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().testTag("ai-step-tip"), shape = RoundedCornerShape(14.dp),
-        color = colors.surfaceContainerLow) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.ui_ai_step_tip), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+    val background = if (organizedPreview) lerp(colors.surface, colors.secondaryContainer, .35f) else colors.surfaceContainerLow
+    Surface(Modifier.fillMaxWidth().testTag("ai-step-tip"), shape = RoundedCornerShape(if (organizedPreview) 12.dp else 14.dp),
+        color = background) {
+        Column(Modifier.padding(horizontal = if (organizedPreview) 12.dp else 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (organizedPreview) Text("✦", Modifier.clearAndSetSemantics {}, fontSize = 11.sp, color = colors.tertiary)
+                Text(stringResource(R.string.ui_ai_step_tip), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            }
             Text(tip, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }

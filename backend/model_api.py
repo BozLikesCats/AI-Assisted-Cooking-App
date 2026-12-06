@@ -948,6 +948,11 @@ def preparation_schema(request: PreparationRequest):
     task = schema["$defs"]["PreparationTask"]
     properties = task["properties"]
     properties["action"]["enum"].remove("MEASURE")
+    ingredient_ids = [ingredient.id for ingredient in request.input.ingredients]
+    if ingredient_ids:
+        properties["ingredientIds"]["items"]["enum"] = ingredient_ids
+    else:
+        properties["ingredientIds"]["maxItems"] = 0
     if request.bilingual:
         properties["textZh"] = {"type": "string", "minLength": 1, "maxLength": 200}
     else:
@@ -1011,21 +1016,25 @@ def content_format_failure(field_name: str | None) -> ModelFailure:
 
 
 def preparation_content(content, request: PreparationRequest):
+    invalid_ingredient_field = None
     try:
         draft = PreparationDraft.model_validate(content)
     except ValidationError as error:
         issues = error.errors(include_input=False, include_context=False, include_url=False)
-        unsupported = set()
+        discarded_rows = set()
         if request.with_advance_actions:
             for issue in issues:
                 location = issue["loc"]
-                if (issue["type"] == "literal_error" and len(location) == 3 and location[0] == "tasks"
-                        and isinstance(location[1], int) and location[2] == "action"):
-                    unsupported.add(location[:2])
-        remaining = [issue for issue in issues if issue["loc"][:2] not in unsupported]
-        if unsupported and not remaining:
-            # Discard rows with unknown actions, even when the provider used the constrained schema.
-            kept_tasks = [task for index, task in enumerate(content["tasks"]) if ("tasks", index) not in unsupported]
+                if len(location) < 3 or location[0] != "tasks" or not isinstance(location[1], int):
+                    continue
+                if location[2] == "ingredientIds":
+                    invalid_ingredient_field = invalid_ingredient_field or preparation_format_field(location)
+                    discarded_rows.add(location[:2])
+                elif location[2] == "action" and issue["type"] == "literal_error":
+                    discarded_rows.add(location[:2])
+        remaining = [issue for issue in issues if issue["loc"][:2] not in discarded_rows]
+        if discarded_rows and not remaining:
+            kept_tasks = [task for index, task in enumerate(content["tasks"]) if ("tasks", index) not in discarded_rows]
             draft = PreparationDraft.model_validate(content | {"tasks": kept_tasks})
         else:
             fields = [preparation_format_field(issue["loc"]) for issue in remaining]
@@ -1047,7 +1056,11 @@ def preparation_content(content, request: PreparationRequest):
         ids = set(task.ingredientIds)
         if (len(ids) != len(task.ingredientIds) or not ids <= ingredients
                 or (task.group == "PREPARATION" and not ids)):
-            raise content_format_failure(f"{path}.ingredientIds")
+            field = f"{path}.ingredientIds"
+            if not request.with_advance_actions:
+                raise content_format_failure(field)
+            invalid_ingredient_field = invalid_ingredient_field or field
+            continue
         if any(not source.quote.strip() or source.quote not in steps.get(source.stepId, "")
                for source in task.sources):
             raise ModelFailure(502, "AI_INVALID_RESPONSE", InvalidResponseReason.INVALID_SOURCE)
@@ -1063,6 +1076,8 @@ def preparation_content(content, request: PreparationRequest):
         )):
             continue
         kept.append(task.model_dump(exclude_unset=True))
+    if invalid_ingredient_field is not None and not kept:
+        raise content_format_failure(invalid_ingredient_field)
     return {"tasks": kept[:6]}
 
 

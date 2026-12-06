@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="preparation_suggestions_intro">看看哪些事适合先做，以及要备好哪些厨具。</string>
+    <string name="preparation_suggestions_review_hint">添加前可查看来源、编辑或移除建议。</string>
+    <string name="preparation_suggestion_recipe_source">菜谱原文</string>
     <string name="preparation_shopping_close">关闭食材选择</string>
     <string name="preparation_already_in_shopping">已在购物清单</string>
     <string name="preparation_shopping_empty">没有需要添加的食材。</string>

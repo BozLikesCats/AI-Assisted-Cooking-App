@@ -844,6 +844,33 @@ class ModelApiTest(unittest.TestCase):
         result = self.prepare(self.b, payload | {"requestId": str(uuid.uuid4())})
         self.assertEqual((502, {"detail": "AI_INVALID_RESPONSE"}), (result.status_code, result.json()))
 
+    def test_preparation_v2_keeps_valid_mandazi_tasks_when_other_ingredient_references_are_invalid(self):
+        mixing = "Mix the flour,cinnamon and sugar in a suitable bowl."
+        cutting = "Using a sharp small knife, cut the dough into the desired size setting aside ready for deep frying."
+        payload = preparation(promptVersion="prep-checklist-v2", input={
+            "title": "Home-made Mandazi",
+            "ingredients": [{"id": "ingredient:0", "name": "Self-raising Flour", "amount": "750g"}],
+            "steps": [{"id": "mix", "instruction": mixing}, {"id": "cut", "instruction": cutting}],
+        })
+        bowl = {"group": "EQUIPMENT", "action": "READY_TOOL", "text": "Set out a mixing bowl.",
+                "ingredientIds": [], "sources": [{"stepId": "mix", "quote": mixing}]}
+        knife = bowl | {"text": "Set out a small sharp knife.", "sources": [{"stepId": "cut", "quote": cutting}]}
+        invalid = {"group": "PREPARATION", "action": "CUT", "text": "Cut the dough into pieces.",
+                   "ingredientIds": ["dough"], "sources": knife["sources"]}
+        tasks = [bowl, knife, invalid, invalid | {"ingredientIds": "ingredient:0"},
+                 invalid | {"ingredientIds": ["ingredient:0", "ingredient:0"]}, invalid | {"ingredientIds": []}]
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({"tasks": tasks}))
+        result = self.prepare(self.a, payload)
+        self.assertEqual(200, result.status_code, result.text)
+        self.assertEqual({"tasks": [bowl, knife]}, result.json()["content"])
+        schema = json.loads(self.requests[0].content)["response_format"]["json_schema"]["schema"]
+        self.assertEqual(["ingredient:0"], schema["$defs"]["PreparationTask"]["properties"]["ingredientIds"]["items"]["enum"])
+
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({"tasks": [invalid]}))
+        result = self.prepare(self.a, payload | {"requestId": str(uuid.uuid4())})
+        self.assertEqual((502, {"detail": "AI_INVALID_RESPONSE"}), (result.status_code, result.json()))
+        self.assertEqual(2, len(self.requests))
+
     def test_preparation_logs_invalid_reply_reason_without_provider_content(self):
         task = {"group": "PREPARATION", "action": "CUT", "text": "Dice three onions",
                 "ingredientIds": ["ingredient:0"], "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}

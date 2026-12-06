@@ -3,7 +3,9 @@ package com.group26.aicooking.ui.review
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import com.group26.aicooking.R
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,12 +31,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -283,6 +289,7 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
     val state by review.state.collectAsStateWithLifecycle()
     val aiState by review.aiState.collectAsStateWithLifecycle()
     val candidate = state.preparedCandidate?.takeIf { it.sourceKey == input.key && it.version == input.version }
+    val editedSteps = state.steps.takeIf { state.dirty && candidate != null && review.isSameSource(candidate) }
     val dismiss = {
         review.dismissPreparation(input.key)
         onDismiss()
@@ -297,8 +304,19 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.ic_cooking), null, Modifier.size(40.dp).clip(CircleShape))
-                    Text(stringResource(R.string.ui_organize_recipe_steps), Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.ui_organize_recipe_steps), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge)
+                        if (candidate != null) {
+                            val draftLabel = when {
+                                state.preparationRecovery == PreparationRecovery.ORIGINAL -> R.string.detail_original_recipe_text
+                                aiState.running || aiState.error != null -> R.string.ui_previous_organized_draft
+                                else -> R.string.ui_organized_draft
+                            }
+                            Text(stringResource(draftLabel), style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant)
+                        }
+                    }
                     FilledTonalIconButton(dismiss, Modifier.size(48.dp).testTag("recipe-organize-close"),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = colors.primaryContainer.copy(alpha = .55f), contentColor = colors.primary)) {
@@ -306,7 +324,8 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                     }
                 }
                 LazyColumn(Modifier.weight(1f, fill = candidate != null).fillMaxWidth().testTag("organized-recipe-preview"),
-                    contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item(key = "organization-controls") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = colors.surface,
@@ -331,17 +350,16 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                         }
                     }
                     if (candidate != null) {
-                        item(key = "organization-result-title") {
-                            Text(stringResource(if (state.preparationRecovery == PreparationRecovery.ORIGINAL) R.string.detail_original_recipe_text
-                                else if (aiState.running || aiState.error != null) R.string.ui_previous_organized_draft else R.string.ui_organized_draft),
-                                Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                        }
-                        itemsIndexed(candidate.recipe.steps, key = { _, step -> step.id }) { index, step ->
-                            val original = candidate.originals.getValue(step.id)
+                        val steps = editedSteps?.map(StepDraft::toReviewStep) ?: candidate.recipe.steps
+                        itemsIndexed(steps, key = { _, step -> step.id }) { index, step ->
+                            val original = candidate.originals[step.id]
+                            val quote = original?.originalQuote?.takeUnless { candidate.preparationLabel == "Original recipe text" }
                             Surface(Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
-                                color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
-                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                color = colors.surface, shadowElevation = 1.dp,
+                                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .75f))) {
+                                Column(Modifier.padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = if (quote == null) 16.dp else 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween) {
                                         StepNumber(index + 1, Modifier.testTag("organized-step-number-${step.id}"))
@@ -352,31 +370,26 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                                             }, Modifier.testTag("organized-edit-step-${step.id}"), enabled = !aiState.running)
                                         }
                                     }
-                                    Text(stepInstruction(step, candidate.recipe.id),
-                                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
-                                    AiStepTip(step)
+                                    val instruction = stepInstruction(step, candidate.recipe.id)
+                                    Text(remember(instruction) { organizedStepInstruction(instruction) },
+                                        style = MaterialTheme.typography.bodyLarge)
+                                    StepCues(step.heatSetting, step.completionCue)
+                                    AiStepTip(step, organizedPreview = true)
                                     val timing = step.timerSeconds?.let {
                                         stringResource(R.string.language_step_timing, it / 60, it % 60, stepCondition(step).orEmpty())
                                     }
-                                        ?: (if (chineseUi()) original.durationHintZh ?: original.durationHint else original.durationHint)
+                                        ?: original?.let { if (chineseUi()) it.durationHintZh ?: it.durationHint else it.durationHint }
                                     timing?.let {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                                             Icon(painterResource(R.drawable.ic_cover_time), null, Modifier.padding(top = 2.dp).size(18.dp), tint = colors.primary)
                                             Text(it, style = MaterialTheme.typography.bodySmall, color = colors.primary)
                                         }
                                     }
-                                    original.originalQuote?.takeUnless { candidate.preparationLabel == "Original recipe text" }?.let { quote ->
-                                        var sourceOpen by rememberSaveable { mutableStateOf(false) }
-                                        TextButton({ sourceOpen = !sourceOpen }, Modifier.testTag("organized-source-${step.id}")) {
-                                            Text(stringResource(if (sourceOpen) R.string.ui_hide_step_source else R.string.language_view_original))
-                                        }
-                                        if (sourceOpen) Text(quote, Modifier.fillMaxWidth().testTag("organized-quote-${step.id}"),
-                                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                    }
+                                    if (quote != null) OrganizedStepSource(step.id, quote)
                                 }
                             }
                         }
-                        item(key = "organization-review-note") { ReviewPreparationNotice(candidate) }
+                        item(key = "organization-review-note-${candidate.preparationId}") { DraftReviewCard(candidate) }
                     }
                 }
                 if (candidate != null) {
@@ -396,6 +409,44 @@ internal fun RecipeOrganizationSheet(input: RecipeSourceInput, review: RecipeRev
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private val organizedStepMeasure = Regex(
+    """(?<![\d./⁄])(?:\d+(?:[.,/⁄]\d+)?(?:[ \t]+\d+[/⁄]\d+)?[¼½¾⅓⅔⅛⅜⅝⅞]?|[¼½¾⅓⅔⅛⅜⅝⅞])[ \t\u00a0]*""" +
+        """(?:°[ \t]*[CF]\b|[℃℉]|degrees?(?:[ \t]+(?:Celsius|Fahrenheit))?\b|摄氏度|华氏度|度|""" +
+        """(?:cups?|tablespoons?|teaspoons?|tbsp|tsp|ml|lit(?:er|re)s?|kg|grams?|g|lbs?|oz|eggs?)\b|""" +
+        """千克|公斤|毫升|汤匙|茶匙|克|升|杯|勺)""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun organizedStepInstruction(instruction: String) = buildAnnotatedString {
+    append(instruction)
+    val emphasis = SpanStyle(fontWeight = FontWeight.SemiBold)
+    organizedStepMeasure.findAll(instruction).forEach { measure ->
+        addStyle(emphasis, measure.range.first, measure.range.last + 1)
+    }
+}
+
+@Composable
+private fun OrganizedStepSource(stepId: String, quote: String) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "Original step chevron")
+    val expansion = stringResource(if (expanded) R.string.detail_expanded else R.string.detail_collapsed)
+    Column(Modifier.fillMaxWidth()) {
+        TextButton({ expanded = !expanded }, Modifier.testTag("organized-source-$stepId")
+            .semantics { stateDescription = expansion }, contentPadding = PaddingValues(end = 12.dp)) {
+            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp).rotate(rotation))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(if (expanded) R.string.ui_hide_step_source else R.string.language_view_original))
+        }
+        AnimatedVisibility(expanded) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f))
+                Text(quote, Modifier.fillMaxWidth().testTag("organized-quote-$stepId"),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

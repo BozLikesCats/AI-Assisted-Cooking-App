@@ -645,9 +645,11 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                         if (fromIngredients) ingredients.assessedDetail(recipeId) ?: AssessedRecipeDetail(null, emptyList()) else null,
                         visitId = backStack.id)
                 }
-                LaunchedEffect(backStack.id, recipeId, fromIngredients, fromSaved) { loadDetail() }
-                AiPageOperations(review::enterPage)
                 val detail = (if (fromSaved) savedDetail else recipeDetail).takeIf { it.recipeId == recipeId }
+                LaunchedEffect(backStack.id, recipeId, fromIngredients, fromSaved) {
+                    if (detail?.visitId != backStack.id || detail.status != ContentStatus.READY) loadDetail()
+                }
+                AiPageOperations(review::enterPage)
                 val input = detail?.source
                 val eligibleSource = detail?.takeIf { it.status == ContentStatus.READY }?.source?.takeIf(review::canPrepare)
                 LaunchedEffect(input?.key) { review.activatePreparationSource(input) }
@@ -657,7 +659,7 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                         RecipeSourceMenu(input.reviewSource(), input.rawTags)
                     }
                 }) {
-                 var showOrganization by rememberSaveable(eligibleSource?.key) { mutableStateOf(false) }
+                var showOrganization by rememberSaveable { mutableStateOf(false) }
                 RecordRecipeBrowse(personalization, backStack.id,
                     input?.recipe?.id?.takeIf { detail.status == ContentStatus.READY && detail.visitId == backStack.id },
                     destination == backStack)
@@ -688,11 +690,8 @@ fun CookingApp(dependencies: AppDependencies, loadAiStatus: (suspend () -> Accou
                     }) {
                     input?.let { openPreparation(it.reviewSource()) }
                 }
-                if (showOrganization && eligibleSource != null) RecipeOrganizationSheet(eligibleSource, review,
-                    onDismiss = { showOrganization = false }, onEditStep = { target, stepId ->
-                        showOrganization = false
-                        openStepEditor(target, stepId)
-                    }) {
+                if (showOrganization && destination == backStack && eligibleSource != null) RecipeOrganizationSheet(eligibleSource, review,
+                    onDismiss = { showOrganization = false }, onEditStep = { target, stepId -> openStepEditor(target, stepId) }) {
                     showOrganization = false
                     openPreparation(it)
                 }

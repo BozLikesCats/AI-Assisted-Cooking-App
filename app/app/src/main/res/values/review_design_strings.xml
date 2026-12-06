@@ -1,5 +1,22 @@
 <resources>
     <string name="review_design_timing">Timer settings</string>
+    <string name="draft_review_title">Draft review</string>
+    <string name="draft_review_ingredients">Ingredient checks</string>
+    <string name="draft_review_timing">Timing checks</string>
+    <string name="draft_review_other">Other checks</string>
+    <string name="draft_review_timer_inactive">No timer has started</string>
+    <plurals name="draft_review_ingredient_count">
+        <item quantity="one">%d ingredient check</item>
+        <item quantity="other">%d ingredient checks</item>
+    </plurals>
+    <plurals name="draft_review_timing_count">
+        <item quantity="one">%d timing check</item>
+        <item quantity="other">%d timing checks</item>
+    </plurals>
+    <plurals name="draft_review_other_count">
+        <item quantity="one">%d other check</item>
+        <item quantity="other">%d other checks</item>
+    </plurals>
     <plurals name="review_design_steps">
         <item quantity="one">%d step</item>
         <item quantity="other">%d steps</item>

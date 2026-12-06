@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.AppDependencyProvider
 import com.group26.aicooking.MainActivity
+import com.group26.aicooking.R
 import com.group26.aicooking.closeCookingChat
 import com.group26.aicooking.openCookingChat
 import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
@@ -131,7 +132,7 @@ class Phase5AiSmokeTest {
                 compose.onNodeWithTag("preparation-generate").performClick()
                 val generation = hasTestTag("preparation-generation")
                 val empty = hasText("No additional preparation tasks found")
-                val ready = hasText("Review AI suggestions and their sources. You can edit or remove them.")
+                val ready = hasText(compose.activity.getString(R.string.preparation_suggestions_review_hint))
                 val failed = hasText("Try once more") or hasText("You can finish this checklist manually.")
                 awaitNode(sheet, generation and hasAnyDescendant(empty or ready or failed))
                 if (compose.onAllNodes(generation and hasAnyDescendant(empty)).fetchSemanticsNodes().isNotEmpty()) {

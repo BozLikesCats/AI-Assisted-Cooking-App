@@ -21,7 +21,7 @@
     <string name="ui_open_ai_preparation_suggestions">Open AI preparation suggestions</string>
     <string name="ui_add_selected">Add selected (%1$s)</string>
     <string name="ui_checklist_items_are_not_marked_ready">%1$s checklist items are not marked ready.</string>
-    <string name="ui_ai_preparation_suggestions">AI preparation suggestions</string>
+    <string name="ui_ai_preparation_suggestions">AI prep suggestions</string>
     <string name="ui_close_preparation_suggestions">Close preparation suggestions</string>
     <string name="ui_generate_preparation_tasks_and_equipment_suggestions">Generate preparation tasks and equipment suggestions from this reviewed recipe.</string>
     <string name="ui_step">Step %1$s: %2$s</string>

@@ -1,11 +1,8 @@
 package com.group26.aicooking.ui.preparation
 
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.painterResource
 import com.group26.aicooking.R
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -37,13 +34,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.StrokeCap
@@ -63,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.ui.components.*
 import com.group26.aicooking.ui.cooking.CookingSessionReplacementDialog
 import com.group26.aicooking.ui.cooking.CookingViewModel
+import com.group26.aicooking.ui.prototype.ReviewedRecipePreview
 import com.group26.aicooking.ui.review.*
 import com.group26.aicooking.domain.model.shoppingItemFor
 import com.group26.aicooking.ui.recipe.ContentStatus
@@ -593,110 +589,16 @@ private fun PreparationShoppingSheet(state: PreparationChecklistState, model: Pr
 }
 
 @Composable
-private fun PreparationGenerationStatus(state: PreparationChecklistState, suggestions: Int) {
-    val colors = MaterialTheme.colorScheme
-    val label = when (state.generation) {
-        ChecklistGeneration.NOT_STARTED -> null
-        ChecklistGeneration.GENERATING -> stringResource(R.string.preparation_generating)
-        ChecklistGeneration.READY -> stringResource(when {
-            state.suggestedCount == 0 -> R.string.preparation_no_extra_tasks
-            state.pendingSuggestions == null -> R.string.language_preparation_added
-            suggestions == 0 -> R.string.language_preparation_removed
-            else -> R.string.preparation_review_suggestions
-        })
-        else -> state.message?.let { appLabel(it) }
-    } ?: return
-    val error = state.generation in setOf(ChecklistGeneration.FAILED, ChecklistGeneration.UNAVAILABLE)
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        color = if (error) colors.errorContainer else colors.primaryContainer.copy(alpha = .35f),
-        contentColor = if (error) colors.onErrorContainer else colors.primary) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            if (state.generation == ChecklistGeneration.GENERATING)
-                CircularProgressIndicator(Modifier.padding(top = 2.dp).size(20.dp), strokeWidth = 2.dp)
-            else Icon(if (state.generation == ChecklistGeneration.READY) Icons.Default.Check else Icons.Default.Info,
-                null, Modifier.size(20.dp))
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PreparationSuggestionsSheet(state: PreparationChecklistState, model: PreparationChecklistViewModel,
-    onDismiss: () -> Unit, onSettings: (() -> Unit)?, onAdd: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val suggestions = state.pendingSuggestions.orEmpty()
-    ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = Modifier.testTag("preparation-ai-sheet"), containerColor = colors.background) {
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            val contentHeight = maxHeight * .92f
-            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().heightIn(max = contentHeight)) {
-                PreparationSheetHeader(stringResource(R.string.ui_ai_preparation_suggestions),
-                    stringResource(R.string.ui_close_preparation_suggestions), "preparation-ai-close", onDismiss) {
-                    Image(painterResource(R.drawable.ic_cooking), null, Modifier.size(40.dp).clip(CircleShape))
-                }
-                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().testTag("preparation-suggestions-list"),
-                    contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    item(key = "suggestions-recipe") {
-                        PreparationSheetRecipe(state, if (state.generation == ChecklistGeneration.NOT_STARTED)
-                            stringResource(R.string.preparation_suggestions_intro) else null)
-                    }
-                    item(key = "suggestions-generation") {
-                        Column(Modifier.testTag("preparation-generation").semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PreparationGenerationStatus(state, suggestions.size)
-                            if (state.canGenerate) TonalToolButton(
-                                stringResource(if (state.attempts == 0) R.string.preparation_generate_suggestions else R.string.preparation_try_once_more),
-                                model::generate,
-                                { Icon(if (state.attempts == 0) Icons.AutoMirrored.Filled.List else Icons.Default.Refresh, null, Modifier.size(20.dp)) },
-                                Modifier.fillMaxWidth().testTag("preparation-generate"))
-                            if (state.generation == ChecklistGeneration.UNAVAILABLE && onSettings != null)
-                                TonalToolButton(stringResource(R.string.preparation_open_settings), { onDismiss(); onSettings() },
-                                    { Icon(Icons.Default.Settings, null, Modifier.size(20.dp)) },
-                                    Modifier.fillMaxWidth().testTag("preparation-settings"))
-                            if (state.generation in setOf(ChecklistGeneration.FAILED, ChecklistGeneration.CANCELLED) && !state.canGenerate)
-                                Text(stringResource(R.string.preparation_manual_fallback), style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant)
-                        }
-                    }
-                    items(suggestions, key = { it.id }) { suggestion ->
-                        PreparationItem(suggestion, state, { model.openEditor(suggestion.id) }, { model.delete(suggestion.id) })
-                    }
-                }
-                if (suggestions.isNotEmpty()) Surface(Modifier.fillMaxWidth(), shadowElevation = 6.dp) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        PreparationSheetAction(pluralStringResource(R.plurals.preparation_add_suggestions, suggestions.size, suggestions.size),
-                            onAdd, Icons.Default.Add, Modifier.fillMaxWidth().testTag("preparation-apply-suggestions"), enabled = state.canChange)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PreparationItem(item: PreparationChecklistItem, state: PreparationChecklistState,
-    onEdit: () -> Unit, onDelete: () -> Unit, onToggle: (() -> Unit)? = null,
+    onEdit: () -> Unit, onDelete: () -> Unit, onToggle: () -> Unit,
     reserveFabSpace: Boolean = false) {
     var sourceExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val preview = onToggle == null
-    val previewButtonColors = ButtonDefaults.textButtonColors(
-        containerColor = colors.primaryContainer.copy(alpha = .55f), contentColor = colors.primary,
-        disabledContainerColor = colors.primaryContainer.copy(alpha = .25f),
-        disabledContentColor = colors.primary.copy(alpha = .38f))
-    val actionShape = if (preview) RoundedCornerShape(16.dp) else RoundedCornerShape(50)
-    val actionSize = if (preview) 20.dp else 16.dp
-    val actionHeight = if (preview) Modifier.heightIn(min = 56.dp) else Modifier
+    val actionShape = RoundedCornerShape(50)
     val background by animateColorAsState(if (item.checked) colors.primaryContainer else colors.surface,
         label = "Preparation item background")
     val readiness = stringResource(if (item.checked) R.string.checklist_ready else R.string.checklist_not_ready)
-    val text = when {
-        item.group == ChecklistGroup.INGREDIENTS -> catalogLabel(item.text)
-        chineseUi() && !item.edited -> item.textZh ?: item.text
-        else -> item.text
-    }
+    val text = preparationItemText(item)
     val amount = item.amount?.let { catalogLabel(it).ifBlank { stringResource(R.string.shopping_amount_unspecified) } }
     val sourceRotation by animateFloatAsState(if (sourceExpanded) 180f else 0f, label = "Preparation source disclosure")
     Surface(Modifier.fillMaxWidth().padding(end = if (reserveFabSpace) 56.dp else 0.dp).animateContentSize(),
@@ -704,12 +606,12 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
         shadowElevation = 1.dp,
         border = BorderStroke(1.dp, if (item.checked) colors.outline else colors.outlineVariant)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val row = if (onToggle == null) Modifier else Modifier.testTag("preparation-check-${item.id}")
+            val row = Modifier.testTag("preparation-check-${item.id}")
                 .toggleable(item.checked, enabled = state.canChange, role = Role.Checkbox, onValueChange = { onToggle() })
                 .semantics { stateDescription = readiness }
             Box(row.fillMaxWidth().heightIn(min = 64.dp).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (onToggle != null) ChecklistCheckbox(item.checked, enabled = state.canChange)
+                    ChecklistCheckbox(item.checked, enabled = state.canChange)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp), fontWeight = FontWeight.Medium)
                         if (amount != null) Text(amount,
@@ -726,45 +628,57 @@ private fun PreparationItem(item: PreparationChecklistItem, state: PreparationCh
                     item.edited -> R.string.preparation_ai_suggested_edited
                     else -> R.string.preparation_ai_suggested
                 })
-                Text(if (preview) "${appLabel(item.group.label)} · $origin" else origin,
-                    Modifier.then(if (preview) Modifier.background(colors.primaryContainer.copy(alpha = .35f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp) else Modifier),
+                Text(origin,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (preview) 8.dp else 0.dp)) {
-                    TextButton(onEdit, Modifier.then(actionHeight).testTag("preparation-edit-${item.id}"), enabled = state.canChange,
-                        shape = actionShape, colors = if (preview) previewButtonColors else ButtonDefaults.textButtonColors()) {
-                        Icon(Icons.Default.Edit, null, Modifier.size(actionSize)); Spacer(Modifier.width(if (preview) 8.dp else 5.dp)); Text(stringResource(R.string.action_edit))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onEdit, Modifier.testTag("preparation-edit-${item.id}"), enabled = state.canChange,
+                        shape = actionShape) {
+                        Icon(Icons.Default.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.action_edit))
                     }
-                    TextButton(onDelete, Modifier.then(actionHeight).testTag("preparation-delete-${item.id}"), enabled = state.canChange,
-                        shape = actionShape, colors = if (preview) previewButtonColors else ButtonDefaults.textButtonColors(contentColor = colors.error)) {
-                        Icon(Icons.Default.Delete, null, Modifier.size(actionSize)); Spacer(Modifier.width(if (preview) 8.dp else 5.dp)); Text(stringResource(R.string.personal_remove))
+                    TextButton(onDelete, Modifier.testTag("preparation-delete-${item.id}"), enabled = state.canChange,
+                        shape = actionShape, colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
+                        Icon(Icons.Default.Delete, null, Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text(stringResource(R.string.personal_remove))
                     }
                     if (item.sources.isNotEmpty()) {
                         val expansion = stringResource(if (sourceExpanded) R.string.detail_expanded else R.string.detail_collapsed)
                         TextButton({ sourceExpanded = !sourceExpanded },
-                            Modifier.then(actionHeight).testTag("preparation-source-${item.id}").semantics { stateDescription = expansion },
-                            shape = actionShape, colors = if (preview) previewButtonColors else ButtonDefaults.textButtonColors()) {
+                            Modifier.testTag("preparation-source-${item.id}").semantics { stateDescription = expansion },
+                            shape = actionShape) {
                             Text(stringResource(if (sourceExpanded) R.string.preparation_hide_source else R.string.preparation_view_source))
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(if (preview) 20.dp else 17.dp).graphicsLayer { rotationZ = sourceRotation })
+                            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(17.dp).graphicsLayer { rotationZ = sourceRotation })
                         }
                     }
                 }
-                if (sourceExpanded) Column(Modifier.then(if (preview) Modifier.background(colors.surfaceContainerLow, RoundedCornerShape(12.dp))
-                    .padding(12.dp) else Modifier), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (item.edited) {
-                        val original = if (chineseUi()) item.textZh ?: item.originalSuggestion else item.originalSuggestion
-                        Text(stringResource(R.string.preparation_original_suggestion, original.orEmpty()), style = MaterialTheme.typography.bodySmall)
-                    }
-                    item.sources.forEach { source ->
-                        val index = state.snapshot?.recipe?.steps?.indexOfFirst { it.id == source.stepId } ?: -1
-                        Text(stringResource(R.string.ui_step, index + 1, source.quote), style = MaterialTheme.typography.bodyMedium)
-                        state.snapshot?.let { snapshot -> snapshot.recipe.steps.getOrNull(index)?.let {
-                            Text(stepInstruction(it, snapshot.originalRecipe?.id ?: snapshot.recipe.id), style = MaterialTheme.typography.bodySmall)
-                        } }
-                    }
+                if (sourceExpanded) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PreparationItemSources(item, state.snapshot)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun preparationItemText(item: PreparationChecklistItem): String = when {
+    item.group == ChecklistGroup.INGREDIENTS -> catalogLabel(item.text)
+    chineseUi() && !item.edited -> item.textZh ?: item.text
+    else -> item.text
+}
+
+@Composable
+internal fun PreparationItemSources(item: PreparationChecklistItem, snapshot: ReviewedRecipePreview?,
+    showRepeatedInstruction: Boolean = true) {
+    if (item.edited) {
+        val original = if (chineseUi()) item.textZh ?: item.originalSuggestion else item.originalSuggestion
+        Text(stringResource(R.string.preparation_original_suggestion, original.orEmpty()), style = MaterialTheme.typography.bodySmall)
+    }
+    item.sources.forEach { source ->
+        val index = snapshot?.recipe?.steps?.indexOfFirst { it.id == source.stepId } ?: -1
+        Text(stringResource(R.string.ui_step, index + 1, source.quote), style = MaterialTheme.typography.bodyMedium)
+        snapshot?.recipe?.steps?.getOrNull(index)?.let { step ->
+            val instruction = stepInstruction(step, snapshot.originalRecipe?.id ?: snapshot.recipe.id)
+            if (showRepeatedInstruction || instruction.trim() != source.quote.trim()) {
+                Text(instruction, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

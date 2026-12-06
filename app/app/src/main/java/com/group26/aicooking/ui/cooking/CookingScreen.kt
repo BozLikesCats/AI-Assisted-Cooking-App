@@ -392,10 +392,11 @@ private fun CookingChatSheet(state: CookingUiState, aiState: AiTaskState, onEven
                     if (state.messages.isEmpty()) item(key = "chat-empty") {
                         Surface(Modifier.fillMaxWidth().testTag("cooking-chat-empty"), shape = RoundedCornerShape(20.dp),
                             color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .7f))) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Image(painterResource(R.drawable.ic_cooking), null, Modifier.size(48.dp).clip(CircleShape))
-                                Text(stringResource(R.string.cooking_chat_empty), style = MaterialTheme.typography.bodyLarge,
-                                    color = colors.onSurfaceVariant)
+                                Text(stringResource(R.string.cooking_chat_empty), Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                             }
                         }
                     }

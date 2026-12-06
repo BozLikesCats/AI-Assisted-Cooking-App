@@ -53,7 +53,7 @@ fun preparedRecipeForReview(source: RecipeSourceInput, draft: PreparedRecipeDraf
     return PrototypeRecipe(source.recipe.copy(steps = originals.values.map { it.step }), source.version,
         "${source.label}\n$aiLabel\n${source.sourceUrl.orEmpty()}", source.rawText, originals,
         (listOf("$aiLabel · review all steps against the full source. No timer has started.") + draft.checks).joinToString("\n"),
-        source.key, preparationId, aiLabel, preparationChecksZh = draft.checksZh)
+        source.key, preparationId, aiLabel, preparationChecksZh = draft.checksZh, preparationChecks = draft.checks)
 }
 
 private val numberWords = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",

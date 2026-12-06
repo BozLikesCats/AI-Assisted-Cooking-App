@@ -97,7 +97,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
         if (state.value.dirty && !discardConfirmed) return false
         task.invalidate()
         val candidate = state.value.preparedCandidate?.takeIf {
-            it.sourceKey == source.sourceKey && it.version == source.version && it.preparationId != source.preparationId
+            it.sourceKey == source.sourceKey && it.version == source.version
         }
         mutableState.value = RecipeReviewState(source = source, editRevision = state.value.editRevision + 1, steps = source.recipe.steps.map { step ->
             StepDraft.from(step, source.originals[step.id])
@@ -106,11 +106,14 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     }
 
     private fun edit(steps: List<StepDraft>) {
-        if (steps == state.value.steps) return
+        val current = state.value
+        if (steps == current.steps) return
         task.invalidate()
-        mutableState.value = state.value.copy(steps = steps, dirty = true, errors = emptyMap(), notice = null,
+        val candidate = current.preparedCandidate?.takeIf(::isSameSource)
+        mutableState.value = current.copy(steps = steps, dirty = true, errors = emptyMap(), notice = null,
             pending = null, acceptedId = null, replacementForId = null, replacementOfId = null,
-            editRevision = state.value.editRevision + 1, preparedCandidate = null, preparationRecovery = null)
+            editRevision = current.editRevision + 1, preparedCandidate = candidate,
+            preparationRecovery = current.preparationRecovery.takeIf { candidate != null })
     }
 
     fun updateStep(id: String, transform: (StepDraft) -> StepDraft) =
@@ -143,20 +146,7 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
                 if (current.steps.isEmpty()) "Add at least one valid step before starting." else "Check the highlighted fields. Your draft is kept.")
             return null
         }
-        val steps = current.steps.map { draft ->
-            val seconds = draft.timer.duration
-            val instruction = draft.instruction.trim()
-            val unchanged = draft.original?.step?.takeIf { it.instruction == instruction }
-            Step(draft.stepId, instruction,
-                if (draft.instructionOrigin == ValueOrigin.ORIGINAL) draft.original?.step?.explanation.orEmpty()
-                else "No preset explanation is available for this edited instruction. Repeat reads your current instruction.",
-                seconds, if (seconds == null) null else draft.condition.trim(),
-                instructionZh = unchanged?.instructionZh,
-                startConditionZh = draft.original?.step?.takeIf { seconds != null && it.startCondition == draft.condition.trim() }?.startConditionZh,
-                heatSetting = draft.heatSetting.trim().takeIf(String::isNotEmpty),
-                completionCue = draft.completionCue.trim().takeIf(String::isNotEmpty),
-                aiTip = unchanged?.aiTip, aiTipZh = unchanged?.aiTipZh)
-        }
+        val steps = current.steps.map(StepDraft::toReviewStep)
         val original = sourceInput?.takeIf { it.key == source.sourceKey }
         val pending = ReviewedRecipePreview(UUID.randomUUID().toString(),
             source.recipe.copy(ingredients = source.recipe.ingredients.map { it.copy() }, steps = steps),
@@ -191,4 +181,21 @@ class RecipeReviewViewModel(private val ai: AiGatewayClient) : ViewModel() {
     }
 
     fun showNotice(message: String) { mutableState.value = state.value.copy(notice = message) }
+}
+
+internal fun StepDraft.toReviewStep(): Step {
+    val seconds = timer.duration
+    val instructionText = instruction.trim()
+    val startCondition = condition.trim().takeIf { seconds != null }
+    val originalStep = original?.step
+    val unchanged = originalStep?.takeIf { it.instruction == instructionText }
+    return Step(stepId, instructionText,
+        if (instructionOrigin == ValueOrigin.ORIGINAL) originalStep?.explanation.orEmpty()
+        else "No preset explanation is available for this edited instruction. Repeat reads your current instruction.",
+        seconds, startCondition,
+        instructionZh = unchanged?.instructionZh,
+        startConditionZh = originalStep?.takeIf { seconds != null && it.startCondition == startCondition }?.startConditionZh,
+        heatSetting = heatSetting.trim().takeIf(String::isNotEmpty),
+        completionCue = completionCue.trim().takeIf(String::isNotEmpty),
+        aiTip = unchanged?.aiTip, aiTipZh = unchanged?.aiTipZh)
 }

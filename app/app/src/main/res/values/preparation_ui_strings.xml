@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="preparation_suggestions_intro">See what to prepare first and which tools to set out.</string>
+    <string name="preparation_suggestions_review_hint">Review sources, edit or remove suggestions before adding.</string>
+    <string name="preparation_suggestion_recipe_source">Recipe source</string>
     <string name="preparation_shopping_close">Close ingredient selection</string>
     <string name="preparation_already_in_shopping">Already in Shopping</string>
     <string name="preparation_shopping_empty">No ingredients to add.</string>

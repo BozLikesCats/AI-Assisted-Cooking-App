@@ -1,5 +1,19 @@
 <resources>
     <string name="review_design_timing">计时设置</string>
+    <string name="draft_review_title">草稿核对</string>
+    <string name="draft_review_ingredients">食材核对</string>
+    <string name="draft_review_timing">计时核对</string>
+    <string name="draft_review_other">其他核对</string>
+    <string name="draft_review_timer_inactive">尚未启动计时</string>
+    <plurals name="draft_review_ingredient_count">
+        <item quantity="other">%d 项食材</item>
+    </plurals>
+    <plurals name="draft_review_timing_count">
+        <item quantity="other">%d 项计时</item>
+    </plurals>
+    <plurals name="draft_review_other_count">
+        <item quantity="other">%d 项其他核对</item>
+    </plurals>
     <plurals name="review_design_steps">
         <item quantity="other">%d 步</item>
     </plurals>
