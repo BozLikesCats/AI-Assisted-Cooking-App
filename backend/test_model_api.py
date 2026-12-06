@@ -822,6 +822,28 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual(200, legacy.status_code, legacy.text)
         self.assertEqual({"tasks": [tin]}, legacy.json()["content"])
 
+    def test_preparation_v2_skips_unknown_cheesecake_action_but_validates_remaining_sources(self):
+        crumb = "Crush the biscuits for the cheesecake base."
+        tin = "Line a 20 cm springform tin with baking parchment."
+        payload = preparation(promptVersion="prep-checklist-v2-bilingual", input={
+            "title": "Salted Caramel Cheesecake",
+            "ingredients": [{"id": "biscuits", "name": "Digestive biscuits", "amount": "200 g"}],
+            "steps": [{"id": "base", "instruction": crumb}, {"id": "tin", "instruction": tin}],
+        })
+        unrecognized = {"group": "PREPARATION", "action": "CRUSH", "text": crumb, "textZh": "把饼干压碎做蛋糕底。",
+                        "ingredientIds": ["biscuits"], "sources": [{"stepId": "base", "quote": crumb}]}
+        valid = {"group": "EQUIPMENT", "action": "READY_TOOL", "text": tin, "textZh": "给二十厘米活底模铺上烘焙纸。",
+                 "ingredientIds": [], "sources": [{"stepId": "tin", "quote": tin}]}
+        for suggested, expected in (([unrecognized, valid], [valid]), ([unrecognized | {"textZh": 0}], [])):
+            self.provider = lambda _, tasks=suggested: httpx.Response(200, json=provider_completion({"tasks": tasks}))
+            result = self.prepare(self.a, payload | {"requestId": str(uuid.uuid4())})
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual({"tasks": expected}, result.json()["content"])
+        invalid = valid | {"sources": [{"stepId": "tin", "quote": "Invented quote"}]}
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({"tasks": [invalid, unrecognized]}))
+        result = self.prepare(self.b, payload | {"requestId": str(uuid.uuid4())})
+        self.assertEqual((502, {"detail": "AI_INVALID_RESPONSE"}), (result.status_code, result.json()))
+
     def test_preparation_logs_invalid_reply_reason_without_provider_content(self):
         task = {"group": "PREPARATION", "action": "CUT", "text": "Dice three onions",
                 "ingredientIds": ["ingredient:0"], "sources": [{"stepId": "cut", "quote": "Dice three onions."}]}
