@@ -837,7 +837,7 @@ class PrototypeUiTest {
         compose.onNodeWithTag("complete-step").assertIsDisplayed()
         compose.onNodeWithTag("complete-step").performClick()
         compose.onNodeWithTag("step-confirmation-footer").assertDoesNotExist()
-        compose.onNodeWithTag("previous-step").assertTextEquals("Previous step").assertIsDisplayed()
+        compose.onNodeWithTag("previous-step").assertContentDescriptionEquals("Previous step").assertIsDisplayed()
         scrollTo("cooking-screen", hasTestTag("timer-status"))
         compose.onNodeWithTag("timer-status").assertTextEquals("Waiting for your confirmation")
         scrollTo("cooking-screen", hasText("Confirm timer condition"))
@@ -861,7 +861,9 @@ class PrototypeUiTest {
         scrollTo("cooking-screen", hasTestTag("step-counter"))
         compose.onNodeWithTag("step-counter").assertTextEquals("Step 2 of 3")
 
-        repeat(3) { compose.onNodeWithContentDescription("Back").performClick() }
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithTag("recipe-detail-screen").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
         scrollTo("recipes-screen", hasTestTag("recipe-search"))
         compose.onNodeWithContentDescription("Clear search").performClick()
         scrollTo("recipes-screen", hasTestTag("browse-resume-open"))
