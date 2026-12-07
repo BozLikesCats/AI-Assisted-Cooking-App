@@ -217,6 +217,7 @@ class CookingVoiceUiTest {
 
     @Test fun cookieWakeWordStartsVoiceInputAndRearmsAfterCancellation() {
         show()
+        compose.openCookingChat()
         compose.onNodeWithTag("voice-stop").assertIsDisplayed().assertIsEnabled()
         val startBounds = compose.onNodeWithTag("voice-listen").getUnclippedBoundsInRoot()
         val stopBounds = compose.onNodeWithTag("voice-stop").getUnclippedBoundsInRoot()

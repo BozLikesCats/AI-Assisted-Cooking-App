@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.*
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -61,6 +62,13 @@ internal fun recognitionIntent(language: VoiceLanguage) = Intent(RecognizerInten
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.tag)
     if (Build.VERSION.SDK_INT >= 34) putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, false)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+    // Short pauses between ingredients/sentences must not end the cooking question.
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000L)
+    if (Build.VERSION.SDK_INT >= 33) {
+        putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION,
+            RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+    }
 }
 
 interface VoiceController {
@@ -72,7 +80,9 @@ interface VoiceController {
     fun close()
 }
 
-class AndroidVoiceController(context: Context) : VoiceController {
+class AndroidVoiceController internal constructor(context: Context,
+    private val createRecognizer: (Context) -> SpeechRecognizer) : VoiceController {
+    constructor(context: Context) : this(context, { SpeechRecognizer.createSpeechRecognizer(it) })
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     override val state = MutableStateFlow(VoiceState())
@@ -97,12 +107,16 @@ class AndroidVoiceController(context: Context) : VoiceController {
             state.value = VoiceState("No speech recognition service. Use text input.", error = true); return
         }
         val token = generation
+        val listeningDeadline = SystemClock.uptimeMillis() + MAX_LISTENING_MS
         try {
-            val speech = SpeechRecognizer.createSpeechRecognizer(context)
+            val speech = createRecognizer(context)
             recognizer = speech
             recognizerReady = false
             finishRequested = false
             speech.setRecognitionListener(object : RecognitionListener {
+                private val segments = mutableListOf<String>()
+                private var segmented = Build.VERSION.SDK_INT >= 33
+                private var wrongLanguage = false
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (valid(token) && !state.value.processing) {
                         recognizerReady = true
@@ -113,8 +127,28 @@ class AndroidVoiceController(context: Context) : VoiceController {
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() = awaitRecognitionResult(token)
+                override fun onEndOfSpeech() {
+                    // A segment boundary is not the end of a segmented recording session.
+                    if (!segmented || finishRequested) awaitRecognitionResult(token)
+                }
                 override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onSegmentResults(segmentResults: Bundle) {
+                    if (!valid(token)) return
+                    segmented = true
+                    val alternatives = segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val text = language.recognitionText(alternatives)
+                    if (text != null) segments += text
+                    else wrongLanguage = wrongLanguage || alternatives.orEmpty().any { it.any(Char::isLetter) }
+                    if (!finishRequested) {
+                        // Some engines send onEndOfSpeech before their first finalized segment.
+                        state.value = VoiceState(language.listeningStatus, listening = true)
+                        scheduleRecognitionTimeout(token,
+                            (listeningDeadline - SystemClock.uptimeMillis()).coerceAtLeast(0), ::finishListening)
+                    }
+                }
+                override fun onEndOfSegmentedSession() {
+                    if (valid(token)) finishResults(null)
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onError(error: Int) {
                     if (!valid(token)) return
@@ -128,11 +162,15 @@ class AndroidVoiceController(context: Context) : VoiceController {
                 }
                 override fun onResults(results: Bundle?) {
                     if (!valid(token)) return
-                    val alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val text = language.recognitionText(alternatives)
+                    // Engines that ignore segmented-session extras still return the normal final result.
+                    finishResults(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
+                }
+                private fun finishResults(alternatives: List<String>?) {
+                    val text = language.recognitionText(alternatives) ?: segments.takeIf { it.isNotEmpty() }
+                        ?.joinToString(if (language == VoiceLanguage.MANDARIN) "" else " ")
                     completeRecognition(when {
                         text != null -> "Speech recognized"
-                        alternatives.orEmpty().any { it.any(Char::isLetter) } -> language.requiredLanguageStatus
+                        wrongLanguage || alternatives.orEmpty().any { it.any(Char::isLetter) } -> language.requiredLanguageStatus
                         else -> "No speech match. Try again or type."
                     })
                     if (text != null) onText(text)
@@ -150,8 +188,8 @@ class AndroidVoiceController(context: Context) : VoiceController {
         check(Looper.myLooper() == Looper.getMainLooper())
         val speech = recognizer ?: return
         if (state.value.processing) return
+        finishRequested = true
         if (!recognizerReady) {
-            finishRequested = true
             scheduleRecognitionTimeout(generation, SPEECH_RESULT_TIMEOUT_MS) { completeRecognition(SPEECH_RESULT_TIMEOUT, cancel = true) }
             return
         }
