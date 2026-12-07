@@ -2,9 +2,6 @@ package com.group26.aicooking.voice
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
-import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
@@ -31,7 +28,6 @@ internal const val SPEECH_LANGUAGE_UNAVAILABLE = "Speech data for this language 
 internal const val SPEECH_RESULT_TIMEOUT = "No speech result. Check microphone input or type instead."
 private const val MAX_LISTENING_MS = 45_000L
 private const val SPEECH_RESULT_TIMEOUT_MS = 10_000L
-private const val SPEECH_GAIN_MILLIBELS = 1_602
 
 enum class VoiceLanguage(val tag: String, internal val listeningStatus: String, internal val unavailableStatus: String) {
     ENGLISH("en-US", "Listening in en-US…", "English recognition is unavailable. Check language data."),
@@ -91,8 +87,6 @@ class AndroidVoiceController internal constructor(context: Context,
     private var finishRequested = false
     private var recognitionTimeout: Runnable? = null
     private var tts: TextToSpeech? = null
-    private var speechEnhancer: LoudnessEnhancer? = null
-    private var speechOutputParams: Bundle? = null
     private var ready = false
     private var generation = 0L
     private var closed = false
@@ -292,25 +286,9 @@ class AndroidVoiceController internal constructor(context: Context,
             finishSpeech(token, SpeechOutcome.FAILED, SPEECH_LANGUAGE_UNAVAILABLE)
             return
         }
-        val outputParams = speechOutputParams ?: createSpeechOutputParams()?.also { speechOutputParams = it }
-        if (runCatching { tts?.speak(utterance.text, TextToSpeech.QUEUE_FLUSH, outputParams, token.toString()) }.getOrNull() != TextToSpeech.SUCCESS)
+        // Preserve the engine's speech dynamics; adjust loudness with the media volume keys.
+        if (runCatching { tts?.speak(utterance.text, TextToSpeech.QUEUE_FLUSH, null, token.toString()) }.getOrNull() != TextToSpeech.SUCCESS)
             finishSpeech(token, SpeechOutcome.FAILED, SPEECH_PLAYBACK_FAILED)
-    }
-
-    private fun createSpeechOutputParams(): Bundle? {
-        val sessionId = runCatching { context.getSystemService(AudioManager::class.java)?.generateAudioSessionId() }
-            .getOrNull()?.takeIf { it > 0 } ?: return null
-        val enhancer = runCatching { LoudnessEnhancer(sessionId) }.getOrNull() ?: return null
-        val enabled = runCatching {
-            enhancer.setTargetGain(SPEECH_GAIN_MILLIBELS)
-            enhancer.setEnabled(true) == AudioEffect.SUCCESS
-        }.getOrDefault(false)
-        if (!enabled) {
-            enhancer.release()
-            return null
-        }
-        speechEnhancer = enhancer
-        return Bundle().apply { putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, sessionId) }
     }
     // 先消费回调再通知调用者；同步停止和迟到的系统回调不能重复完成同一次播报。
     private fun finishSpeech(token: Long, outcome: SpeechOutcome, status: String) {
@@ -336,9 +314,6 @@ class AndroidVoiceController internal constructor(context: Context,
         tts?.shutdown()
         tts = null
         ready = false
-        speechEnhancer?.release()
-        speechEnhancer = null
-        speechOutputParams = null
     }
 }
 

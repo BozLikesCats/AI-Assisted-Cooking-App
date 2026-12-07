@@ -35,6 +35,7 @@ class SherpaWakeWordDetector(context: Context) : WakeWordDetector {
     @Volatile private var generation = 0L
 
     override fun start(onDetected: () -> Unit, onError: () -> Unit) {
+        check(Looper.myLooper() == Looper.getMainLooper())
         if (closed || listening) return
         listening = true
         val token = ++generation
@@ -48,28 +49,28 @@ class SherpaWakeWordDetector(context: Context) : WakeWordDetector {
                 if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
                     error("Microphone permission is unavailable")
                 val detector = spotter ?: createHeyCookieSpotter(appContext).also { spotter = it }
-                check(listening && token == generation && !closed)
+                if (!listening || token != generation || closed) return@execute
                 stream = detector.createStream()
                 check(stream.ptr != 0L) { "Could not load Hey Cookie keyword" }
-                check(listening && token == generation && !closed)
+                if (!listening || token != generation || closed) return@execute
                 val minimum = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT)
                 check(minimum > 0) { "Microphone does not support 16 kHz recording" }
                 recorder = AudioRecord(MediaRecorder.AudioSource.MIC, 16000, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, 3200))
+                    // Buffer half a second against decoder/GC stalls; reads remain non-blocking.
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, 16000))
                 check(recorder.state == AudioRecord.STATE_INITIALIZED) { "Microphone could not start" }
                 recorder.startRecording()
                 if (diagnostics) Log.i(TAG, "Wake recording started")
                 val buffer = ShortArray(1600)
-                while (listening && token == generation && !closed) {
+                while (listening && token == generation && !closed && !detected) {
                     val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
                     if (count < 0) error("Microphone read failed: $count")
                     if (count == 0) { Thread.sleep(20); continue }
                     stream.acceptWaveform(FloatArray(count) { buffer[it] / 32768f }, 16000)
-                    while (detector.isReady(stream)) {
+                    while (listening && token == generation && !closed && detector.isReady(stream)) {
                         detector.decode(stream)
                         if (detector.getResult(stream).keyword.isNotBlank()) {
-                            listening = false
                             detected = true
                             if (diagnostics) Log.i(TAG, "Hey Cookie detected")
                             break
@@ -79,11 +80,9 @@ class SherpaWakeWordDetector(context: Context) : WakeWordDetector {
             } catch (error: Exception) {
                 Log.e(TAG, "Wake recording failed", error)
                 failed = true
-                listening = false
             } catch (error: LinkageError) {
                 Log.e(TAG, "Wake library failed", error)
                 failed = true
-                listening = false
             } finally {
                 runCatching { recorder?.stop() }
                 recorder?.release()
@@ -91,6 +90,8 @@ class SherpaWakeWordDetector(context: Context) : WakeWordDetector {
             }
             main.post {
                 if (!closed && token == generation) {
+                    // A cancelled worker must never switch off a newer listening round.
+                    listening = false
                     if (detected) onDetected()
                     else if (failed) onError()
                 }
@@ -99,6 +100,7 @@ class SherpaWakeWordDetector(context: Context) : WakeWordDetector {
     }
 
     override fun stop(onStopped: () -> Unit) {
+        check(Looper.myLooper() == Looper.getMainLooper())
         listening = false
         generation++
         if (closed) { main.post(onStopped); return }
@@ -106,6 +108,7 @@ class SherpaWakeWordDetector(context: Context) : WakeWordDetector {
     }
 
     override fun close() {
+        check(Looper.myLooper() == Looper.getMainLooper())
         if (closed) return
         closed = true
         listening = false
@@ -131,6 +134,10 @@ internal fun createHeyCookieSpotter(context: Context): KeywordSpotter {
         featConfig = getFeatureConfig(16000, 80),
         modelConfig = model,
         keywordsFile = "kws/hey_cookie.txt",
+        // Keep softer/quickly spoken paths alive without lowering acoustic confidence.
+        maxActivePaths = 8,
+        keywordsScore = 3f,
+        keywordsThreshold = .35f,
     ))
 }
 
