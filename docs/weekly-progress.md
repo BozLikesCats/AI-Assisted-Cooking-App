@@ -258,12 +258,37 @@ The three items below record the plan at the Week 10 reporting point.
 
 # 🔵 Week 14–15 Progress
 
-## Beta Checkpoint
+## Overall Progress
 
-- **7 December source checkpoint.** Hu Zhuoxu added segmented recording for supporting speech engines and improved wake-word handling and speech clarity. Audio fixtures at different speeds and similar phrases supplement the model tests. [Segmented recording](https://github.com/COMP3011J-Android-2026/Group_26/commit/e71bf27), [Wake reliability and test fixtures](https://github.com/COMP3011J-Android-2026/Group_26/commit/09bd6d4).
+**Tasks Completed:**
+- **7 December source checkpoint.** Audio fixtures at different speeds and similar phrases supplement the model tests.
 - **Delivery.** The team submitted the Beta MP4 and the combined six-page individual contribution report together in one ZIP through CS Moodle. The project outline, technical decisions and this progress record cover the Beta source through [09bd6d4](https://github.com/COMP3011J-Android-2026/Group_26/commit/09bd6d4). The group APK and individual GitHub contribution update are separate submission items.
-- **Verification scope.** Source and checked-in tests cover paths for session memory, account data isolation, timer alerts and the speech lifecycle. Earlier mock-provider and fixed-data runs are described above and in the [backend guide](../backend/README.md). The 7 December source still needs a fresh full-suite result. Target-phone wake-word accuracy, permission-dependent timer delivery, live authentication and live two-device sync each have separate acceptance checks.
+- **Verification scope.** Source and checked-in tests cover paths for session memory, account data isolation, timer alerts and the speech lifecycle. Earlier mock-provider and fixed-data runs are described above and in the [backend guide](../backend/README.md).
 
-## Remaining Work After Beta
+## Individual Contributions
 
-Verify a fresh APK, document target-phone audio and timer behaviour, and complete live account and sync acceptance. See [Future Improvements](technical-decisions.md#9-future-improvements) for the remaining feature scope.
+### Student 1
+- **Name:** Zhang Bo
+- **GitHub Username:** BozLikesCats
+- **Work Completed:**
+- **Related Commits / Pull Requests:**
+
+### Student 2
+- **Name:** Cao Xiang
+- **GitHub Username:** xc927-code
+- **Work Completed:**
+- **Related Commits / Pull Requests:**
+
+### Student 3
+- **Name:** Hu Zhuoxu
+- **GitHub Username:** 24372224
+- **Work Completed:** Hu Zhuoxu added segmented recording for supporting speech engines and improved wake-word handling and speech clarity.
+- **Related Commits / Pull Requests:** [Segmented recording](https://github.com/COMP3011J-Android-2026/Group_26/commit/e71bf27), [Wake reliability and test fixtures](https://github.com/COMP3011J-Android-2026/Group_26/commit/09bd6d4).
+
+## Challenges
+
+- The 7 December source still needs a fresh full-suite result. Target-phone wake-word accuracy, permission-dependent timer delivery, live authentication and live two-device sync each have separate acceptance checks.
+
+## Final Project Status
+
+- Verify a fresh APK, document target-phone audio and timer behaviour, and complete live account and sync acceptance. See [Future Improvements](technical-decisions.md#9-future-improvements) for the remaining feature scope.
