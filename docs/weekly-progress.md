@@ -270,8 +270,8 @@ The three items below record the plan at the Week 10 reporting point.
 ### Student 1
 - **Name:** Zhang Bo
 - **GitHub Username:** BozLikesCats
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+- **Work Completed:** Restored the required format of the contribution and weekly progress documents. Updated the contribution record to reflect the individual Beta report and linked major contributions to their GitHub commits.
+- **Related Commits / Pull Requests:** [Documentation format and contribution update](https://github.com/COMP3011J-Android-2026/Group_26/commit/0eaabe4).
 
 ### Student 2
 - **Name:** Cao Xiang
@@ -287,7 +287,7 @@ The three items below record the plan at the Week 10 reporting point.
 
 ## Challenges
 
-- The 7 December source still needs a fresh full-suite result. Target-phone wake-word accuracy, permission-dependent timer delivery, live authentication and live two-device sync each have separate acceptance checks.
+- Brief pauses could end voice input before a user finished speaking, and Hey Cookie detection needed better reliability. Supporting speech engines now combine finalized segments within one recording session; wake-word handling was refined and audio fixtures were added for checks.
 
 ## Final Project Status
 
