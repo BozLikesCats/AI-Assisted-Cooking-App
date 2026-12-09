@@ -5,6 +5,8 @@
 - **Group Number:** 26
 - **Project Name:** AI-Assisted Cooking
 
+This log records the original Alpha work and the subsequent Beta implementation. The [Beta checkpoint](#beta-checkpoint) identifies the source revision and the scope of the recorded checks.
+
 ------------------------------------
 
 # 🔵 Week 6–7 Progress
@@ -113,7 +115,7 @@
 
 # 🔵 Week 10–11 Progress
 
-**Current reporting point:** Week 10, updated on 2026-11-13. This entry records repository/Alpha-material improvement and preparation for Week 11. The feedback meeting has not yet taken place, and no additional application feature is claimed for this period.
+**Week 10 snapshot, 13 November 2026.** The following entries record the Alpha documentation review and preparations for the Week 11 meeting. Implementation through the end of Week 11 is summarised below.
 
 ## Overall Progress
 
@@ -186,11 +188,17 @@
 - Owner-requested form update, 2026-11-18: removed the introductory sign-in/offline paragraph and code-sent explanatory notice, and changed registration/reset passwords to 8–20 characters in Android and the live backend. Existing credentials remain valid for login. All 14 backend cases passed locally and on the server; 119 JVM cases, eight targeted UI/runtime device cases, debug builds and Lint passed. Device runs exposed test-fixture timing/cleanup races; those fixtures were corrected before the final successful run. The server update backed up the database and verified the existing account/password records unchanged. The updated app was installed on the user's selected emulator; real two-device acceptance is still pending.
 - Learning: local persistence alone does not establish ownership. Binding repository instances and queued operations to a stable user ID prevents account-switch leakage; applying ACKs/cursors atomically prevents replay from losing pending edits. Simulated transport failures and real-device storage checks cover different boundaries from live infrastructure acceptance.
 
-The earlier plan below remains historical context; this account work was selected by the project owner after that reporting point.
+The three items below record the plan at the Week 10 reporting point.
 
 1. Record the Week 11 feedback and confirm the next implementation sequence. The Alpha report identifies cooking-session conversation memory as the first feature priority, including cross-step follow-ups and separate recipe sessions.
 2. Investigate the navigation regression, model configuration/error feedback and real-device voice/model behaviour; improve preparation readiness and its Shopping connection, then record the actual checks and learning.
 3. Review the remaining Alpha plans with the team: serving-size conversion, personal recipe variants, weekly meals, substitutions, bilingual interaction, timer recovery/reminders and later visual/wake-word features. These remain planned work, with scope and sequencing to be agreed after feedback.
+
+### Week 11 implementation summary
+
+- **Hu Zhuoxu** implemented email accounts, offline sync and My Recipes, and made startup recommendations respect saved preferences. The account service recorded receipt of one real registration-code email. [Accounts and sync](https://github.com/COMP3011J-Android-2026/Group_26/commit/aec4dc4), [My Recipes](https://github.com/COMP3011J-Android-2026/Group_26/commit/9ff24bc), [Saved preference filtering](https://github.com/COMP3011J-Android-2026/Group_26/commit/b0b3186).
+- **Cao Xiang** moved signed-in AI calls to the account service and added discovery, preparation and recipe organisation paths. He wired Simplified Chinese catalogue, AI and voice support and added service-status feedback. [Account AI](https://github.com/COMP3011J-Android-2026/Group_26/commit/5c8595e), [Recipe organisation](https://github.com/COMP3011J-Android-2026/Group_26/commit/62406f6), [Bilingual support](https://github.com/COMP3011J-Android-2026/Group_26/commit/5257967).
+- **Zhang Bo** implemented cooking-session memory across steps, structured app-validated cooking actions and explicit local timer commands. [Session memory](https://github.com/COMP3011J-Android-2026/Group_26/commit/c560c5a), [Structured actions](https://github.com/COMP3011J-Android-2026/Group_26/commit/b136ec4), [Local command handling](https://github.com/COMP3011J-Android-2026/Group_26/commit/40e0740).
 
 ------------------------------------
 
@@ -198,74 +206,64 @@ The earlier plan below remains historical context; this account work was selecte
 
 ## Overall Progress
 
-**Tasks Completed:**
--
--
+- Added weekly meal planning with recipe snapshots, a weekly grocery view and account synchronization.
+- Added the foreground Hey Cookie wake word and permission-dependent background timer alerts. The app owns the countdown and step transitions.
+- Added local recommendations based on account preferences and recipe history, multi-turn Cookie search conditions, temporary flavours, saved searches and recommendation feedback.
+- Refined the detail, preparation and cooking flows. Users can check AI-organised steps against the original, edit them and adopt the draft. The app retains verified steps when conflicting timer metadata is removed and filters preparation suggestions that require cooked results.
+
+## Learning Outcomes
+
+- Network-constrained WorkManager jobs and exact timer deadlines serve different purposes. The account outbox can wait for a connection, while background timer expiry uses an Android alarm receiver and notification channel.
+- Local search and ranking need to distinguish required conditions from preference signals. Temporary search input stays separate from saved preferences.
+- App state can change while a model generates a draft. Context checks, source validation, editable drafts and explicit adoption protect the active workflow from delayed responses and conflicting suggestions.
 
 ## Individual Contributions
 
 ### Student 1
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+- **Name:** Zhang Bo
+- **Git author:** `BozLikeCats`
+- **Work completed:** Integrated the local wake-word detector and added timer sounds and AlarmManager notification delivery, with lifecycle and permission handling.
+- **Related commits:** [Hey Cookie](https://github.com/COMP3011J-Android-2026/Group_26/commit/1ba5f4a), [Timer sound](https://github.com/COMP3011J-Android-2026/Group_26/commit/fdd5df9), [Background reminders](https://github.com/COMP3011J-Android-2026/Group_26/commit/34f282b).
 
 ### Student 2
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+- **Name:** Cao Xiang
+- **GitHub username:** `xc927-code`
+- **Work completed:** Implemented personalised ranking, temporary search conditions and multi-turn Cookie search. Refined recipe-step editing, draft review and advance-preparation validation.
+- **Related commits:** [Personalisation](https://github.com/COMP3011J-Android-2026/Group_26/commit/4b00d7a), [Cookie conditions](https://github.com/COMP3011J-Android-2026/Group_26/commit/ed06700), [Step editor](https://github.com/COMP3011J-Android-2026/Group_26/commit/14cc4f4), [Timer validation](https://github.com/COMP3011J-Android-2026/Group_26/commit/1179371), [Preparation validation](https://github.com/COMP3011J-Android-2026/Group_26/commit/1beb639), [Review and preparation UI](https://github.com/COMP3011J-Android-2026/Group_26/commit/612cf33).
 
 ### Student 3
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
+- **Name:** Hu Zhuoxu
+- **GitHub username:** `24372224`
+- **Work completed:** Added weekly meal planning and grocery aggregation, refined cooking confirmations and preparation navigation, and connected Cookie dialogue and ingredient voice input to the UI.
+- **Related commits:** [Weekly plan](https://github.com/COMP3011J-Android-2026/Group_26/commit/0df94a6), [Cooking controls](https://github.com/COMP3011J-Android-2026/Group_26/commit/268d619), [Cookie input](https://github.com/COMP3011J-Android-2026/Group_26/commit/41dab89), [Beta flow and UI](https://github.com/COMP3011J-Android-2026/Group_26/commit/7612d53).
 
 ## Challenges
 
--
+- Move between detail, preparation and cooking without replacing an active session by accident. The app confirms when replacing a session will affect progress or an active timer.
+- Preserve original recipe amounts and instructions while checking model-generated steps. Invalid timing can be removed while verified steps remain available for review.
+- Separate timer expiry delivery from the in-memory cooking session. Background delivery depends on exact-alarm and notification settings. Wake-word accuracy still needs checks on the target phone.
+
+## Verification
+
+- The [26 November recommendation checks](personalized-recommendations-verification-2026-11-26.md) record 35 targeted JVM cases, 58 backend cases and 30 representative API 36 emulator cases at that checkpoint, with six affected UI cases rerun after wording changes.
+- The [temporary-flavour follow-up](temporary-flavors-verification-2026-11-26.md) records 42 targeted JVM cases, 60 backend cases with a mock model transport and eight Android UI cases. The checkpoints each have their own build and test environment.
 
 ## Plan for Weeks 14–15
 
-1.
-2.
-3.
+1. Improve voice handoff, recording across pauses and wake-word detection, and record the validation scope.
+2. Prepare the Beta video, combined individual reports and repository materials against the teacher's instructions.
+3. Check the current build and continue target-device audio, notification and account-service acceptance.
 
 ------------------------------------
 
 # 🔵 Week 14–15 Progress
 
-## Overall Progress
+## Beta Checkpoint
 
-**Tasks Completed:**
--
--
+- **7 December source checkpoint.** Hu Zhuoxu added segmented recording for supporting speech engines and improved wake-word handling and speech clarity. Audio fixtures at different speeds and similar phrases supplement the model tests. [Segmented recording](https://github.com/COMP3011J-Android-2026/Group_26/commit/e71bf27), [Wake reliability and test fixtures](https://github.com/COMP3011J-Android-2026/Group_26/commit/09bd6d4).
+- **Delivery.** The team submitted the Beta MP4 and the combined six-page individual contribution report together in one ZIP through CS Moodle. The project outline, technical decisions and this progress record cover the Beta source through [09bd6d4](https://github.com/COMP3011J-Android-2026/Group_26/commit/09bd6d4). The group APK and individual GitHub contribution update are separate submission items.
+- **Verification scope.** Source and checked-in tests cover paths for session memory, account data isolation, timer alerts and the speech lifecycle. Earlier mock-provider and fixed-data runs are described above and in the [backend guide](../backend/README.md). The 7 December source still needs a fresh full-suite result. Target-phone wake-word accuracy, permission-dependent timer delivery, live authentication and live two-device sync each have separate acceptance checks.
 
-## Individual Contributions
+## Remaining Work After Beta
 
-### Student 1
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-### Student 2
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-### Student 3
-- **Name:**
-- **GitHub Username:**
-- **Work Completed:**
-- **Related Commits / Pull Requests:**
-
-## Challenges
-
--
-
-## Final Project Status
-
--
+Verify a fresh APK, document target-phone audio and timer behaviour, and complete live account and sync acceptance. See [Future Improvements](technical-decisions.md#9-future-improvements) for the remaining feature scope.
