@@ -4,11 +4,11 @@
 
 - **Group:** 26
 - **Application:** AI-Assisted Cooking
-- **Updated:** 2026-11-08
+- **Alpha record:** 2026-11-08
 - **Repository:** [Group_26](https://github.com/COMP3011J-Android-2026/Group_26)
-- **Evidence:** Published `main` commits, current application code, the final Alpha progress report and the updated Alpha presentation reviewed on 8 November.
+- **Evidence:** Published `main` commits and the reports for each milestone.
 
-Each member has four selected contributions, four learning points and four review areas. This gives the summary a balanced level of detail; it does not assert equal hours, equal percentages or exclusive ownership. Additional work can be found in Git history and [Weekly Progress](docs/weekly-progress.md). Learning points are linked to the member's implementation areas and the Alpha materials. The members must confirm their own learning and completed reviews; the review scope below is a code-based checklist, not a signed record that all checks have already been performed.
+Member sections identify their reporting milestone. The original Alpha review scopes record the checks planned at that milestone. [Weekly Progress](docs/weekly-progress.md) records the team's work through Beta.
 
 ## Zhang Bo
 
@@ -47,35 +47,41 @@ The following four areas define Zhang Bo's review checklist; completion is to be
 ## Cao Xiang
 
 - **Student ID:** 24107712
-- **Recorded GitHub account / Git author:** xc927-code
-- **Primary responsibility:** AI connection, request handling, speech and preparation assistance.
+- **GitHub account:** `xc927-code`
+- **Reporting milestone:** Beta, 2026-12-09
 
-### Selected Contributions
+### Implemented Features
 
-| Area | Contribution supported by the commits | Representative commits |
+| Area | My contribution | GitHub commit evidence |
 | --- | --- | --- |
-| Direct AI connection | Connected the direct model client, temporary configuration and structured cooking answers, with response validation and connection/error handling. | [94ce617](https://github.com/COMP3011J-Android-2026/Group_26/commit/94ce617), [8b45ffe](https://github.com/COMP3011J-Android-2026/Group_26/commit/8b45ffe) |
-| Asynchronous cooking requests | Integrated recipe/step/timer context, cancellation, bounded retry and stale-result rejection so a late answer cannot update the wrong cooking context. | [5fc6481](https://github.com/COMP3011J-Android-2026/Group_26/commit/5fc6481), [94ce617](https://github.com/COMP3011J-Android-2026/Group_26/commit/94ce617), [8b45ffe](https://github.com/COMP3011J-Android-2026/Group_26/commit/8b45ffe) |
-| Voice interaction | Connected native speech recognition and TTS to cooking questions, local step commands, confirmation and text/button alternatives. | [e855dcb](https://github.com/COMP3011J-Android-2026/Group_26/commit/e855dcb) |
-| AI preparation suggestions | Added optional preparation/equipment task generation from reviewed recipe input, response checks and editable checklist integration. | [f5c0e95](https://github.com/COMP3011J-Android-2026/Group_26/commit/f5c0e95) |
+| AI connectivity and asynchronous requests | I built the early AI gateway and direct model client, including prompts and structured response parsing. I tied requests to recipe, step and input versions and added timeouts, cancellation, bounded manual retry and stale-result checks. | [Early gateway](https://github.com/COMP3011J-Android-2026/Group_26/commit/b501d56), [Request handling](https://github.com/COMP3011J-Android-2026/Group_26/commit/5fc6481), [Direct client](https://github.com/COMP3011J-Android-2026/Group_26/commit/94ce617) |
+| Account-based AI service | I added model endpoints to the existing account backend. The service authenticates requests, holds model credentials, enforces quotas, detects repeated request IDs and handles timeouts. I added a configurable AI cutoff and service-status feedback. | [Account AI](https://github.com/COMP3011J-Android-2026/Group_26/commit/5c8595e), [Cutoff](https://github.com/COMP3011J-Android-2026/Group_26/commit/76fe8a0), [Service status](https://github.com/COMP3011J-Android-2026/Group_26/commit/c8716b6) |
+| Native speech input and playback | I connected Android speech recognition, text-to-speech and microphone permission handling to cooking questions and step interactions. I coordinated callbacks, the page lifecycle and confirmation, with text and button controls available when speech is unavailable. | [Native voice integration](https://github.com/COMP3011J-Android-2026/Group_26/commit/e855dcb), [Voice interaction and callbacks](https://github.com/COMP3011J-Android-2026/Group_26/commit/05586c5) |
+| Natural-language recipe discovery | I extracted ingredients and search conditions from user descriptions for local catalogue matching. I extended Cookie to collect ingredients, cuisine, time, difficulty, flavour and diet across turns. Fields the user leaves unmentioned retain their values, and the user can explicitly remove a restriction. | [Condition extraction](https://github.com/COMP3011J-Android-2026/Group_26/commit/4dc8b21), [Multi-turn Cookie search](https://github.com/COMP3011J-Android-2026/Group_26/commit/ed06700) |
+| AI preparation and Shopping integration | I generated editable preparation and equipment suggestions from reviewed recipes, checked their content and source references, and handled late replies and existing edits. I connected selected missing ingredients to Shopping and added a dedicated preparation suggestions panel. | [Preparation checklist](https://github.com/COMP3011J-Android-2026/Group_26/commit/f5c0e95), [Shopping handoff](https://github.com/COMP3011J-Android-2026/Group_26/commit/1c8edfe), [Suggestions panel](https://github.com/COMP3011J-Android-2026/Group_26/commit/612cf33) |
+| AI step organisation and editing | I implemented the step-organisation endpoint, draft mapping and review against source instructions, including timing and starting conditions. I added drag reordering, minute and second timer fields, heat settings and completion cues, with corresponding model, snapshot and validation changes. | [Step organisation](https://github.com/COMP3011J-Android-2026/Group_26/commit/62406f6), [Step editor](https://github.com/COMP3011J-Android-2026/Group_26/commit/14cc4f4), [Timer validation](https://github.com/COMP3011J-Android-2026/Group_26/commit/1179371) |
+| Persistent Shopping list | I added the Shopping screen, state management, Room storage and manual entries. The list supports edits, purchased status, deletion, grouping and duplicate handling. Refreshing recipe amounts preserves manual edits and entries from unrelated sources. | [Shopping storage and screen](https://github.com/COMP3011J-Android-2026/Group_26/commit/cec6012), [List editing](https://github.com/COMP3011J-Android-2026/Group_26/commit/191d17c), [Preserve manual edits](https://github.com/COMP3011J-Android-2026/Group_26/commit/75d06aa) |
+| Bilingual application support | I built on the existing string resources to add language switching, a Chinese offline catalogue, bilingual AI replies and localised screens. I adapted search, recognition and cooking interactions for Chinese and corrected catalogue translations. | [Bilingual app and catalogue](https://github.com/COMP3011J-Android-2026/Group_26/commit/5257967), [Localised search and speech](https://github.com/COMP3011J-Android-2026/Group_26/commit/572b8d0), [Translation corrections](https://github.com/COMP3011J-Android-2026/Group_26/commit/c44068a) |
+| Preferences and personalised recommendations | I fixed preference loading, saving and draft restoration, introduced time-based startup suggestions, and added favourites and browsing/cooking history signals and explanations to local recommendations. I extended temporary flavours, priority ingredients, exclusions, saved search conditions and less-recommended feedback. | [Preference state](https://github.com/COMP3011J-Android-2026/Group_26/commit/58460a3), [Startup suggestions](https://github.com/COMP3011J-Android-2026/Group_26/commit/5205324), [Personalised ranking](https://github.com/COMP3011J-Android-2026/Group_26/commit/4b00d7a), [Search conditions and feedback](https://github.com/COMP3011J-Android-2026/Group_26/commit/24f36cf) |
+| Verification tools and documentation | I added staged AI smoke checks and model client and endpoint tests. I also maintained contribution evidence, the technical decisions and progress records, distinguishing fixed-data checks from live model and device acceptance. | [Client tests](https://github.com/COMP3011J-Android-2026/Group_26/commit/94ce617), [Endpoint tests](https://github.com/COMP3011J-Android-2026/Group_26/commit/5c8595e), [Staged checks](https://github.com/COMP3011J-Android-2026/Group_26/commit/8667eae), [Project records](https://github.com/COMP3011J-Android-2026/Group_26/commit/a8edd79) |
+| Local camera preview | I integrated CameraX preview and manual single-frame capture into the cooking screen. I handled permissions and tied capture and resource cleanup to the cooking page lifecycle. This work is described in the camera learning outcome in my report. | [CameraX implementation](https://github.com/COMP3011J-Android-2026/Group_26/commit/5fc6481) |
 
-### Learning Outcomes Linked to This Work
+### Technical Challenges
 
-1. Treat model output as external data: validate its structure and keep step/timer actions under application control rather than executing generated instructions.
-2. Apply ViewModel, coroutine cancellation and lifecycle concepts from Lecture 03 to delayed requests, step changes and bounded retries.
-3. Apply runtime microphone permissions from Lecture 13 and lifecycle cleanup to speech recognition/TTS, retaining manual input when device services fail.
-4. Build preparation prompts from a reviewed snapshot and validate task references. A plausible AI suggestion does not establish physical ingredient availability or correctness.
+1. **Unreliable model output and weak source evidence.** I defined task-specific contracts and checked fields, bounds and source evidence on the client and server. The review screen helps users compare drafts with the original and see estimates. If timer annotations conflict, the service can remove those annotations and keep the verified steps.
+2. **Races between requests and user actions.** I used coroutine cancellation and context checks to discard replies that arrived after the user changed steps or left the page. Eligible failures could be retried once through an explicit user action.
+3. **Speech, language and lifecycle interactions.** I checked the current language and recognition round before accepting callbacks, stopped invalid resources, handled denied permissions and kept manual controls available. I tied recognition and playback cleanup to the relevant lifecycle.
+4. **Temporary criteria and saved preferences.** I separated drafts, current search criteria, saved preferences and recommendation signals. Lasting changes require a separate save action. I maintained compatibility across earlier and newer AI and sync contracts.
+5. **Protecting edits and controlling AI calls.** I used source identities, deduplication and confirmation rules to protect manual Shopping edits when ingredients were added again or quantities refreshed. Account AI centralises credentials, quotas, repeated request checks and timeouts. The manual preparation and cooking flows remain available when AI is unavailable.
 
-### Review Scope
+### Learning Outcomes
 
-The following four areas define Cao Xiang's review checklist; completion is to be confirmed by the member.
-
-| Area | Checks to perform and explain | Current code entry point |
-| --- | --- | --- |
-| Model connection | Check temporary-key configuration/expiry, request bounds and strict answer parsing; executable model actions must remain rejected. | [DirectModelAiClient](app/app/src/main/java/com/group26/aicooking/ai/DirectModelAiClient.kt), [ModelApiSettings](app/app/src/main/java/com/group26/aicooking/ai/ModelApiSettings.kt) |
-| Request context | Check cancellation, retry eligibility and rejection of results after recipe/step changes; identify the current cross-step memory gap. | [AiTask](app/app/src/main/java/com/group26/aicooking/ai/AiTask.kt), [CookingViewModel](app/app/src/main/java/com/group26/aicooking/ui/cooking/CookingViewModel.kt) |
-| Speech controls | Check permission denial, duplicate/late callbacks, TTS cleanup and step-change confirmation, keeping text/buttons available. | [VoiceController](app/app/src/main/java/com/group26/aicooking/voice/VoiceController.kt), [CookingVoiceControls](app/app/src/main/java/com/group26/aicooking/voice/CookingVoiceControls.kt) |
-| Preparation suggestions | Check task structure/source references, late-response handling and preservation of user edits; unfinished checks require confirmation. | [PreparationChecklistContract](app/app/src/main/java/com/group26/aicooking/ai/PreparationChecklistContract.kt), [PreparationChecklistViewModel](app/app/src/main/java/com/group26/aicooking/ui/preparation/PreparationChecklistViewModel.kt) |
+- **AI engineering and contracts.** I learned to design prompts, structured output and client/server validation. The app checks model outputs before using them and keeps suggestions separate from actual operations.
+- **Asynchronous Kotlin.** I learned to pair coroutine cancellation with context checks so that a delayed model reply could not update a cooking step the user had already left.
+- **Android speech and localisation.** I practised recognition, TTS, permissions and lifecycle cleanup, and learned to coordinate UI resources, catalogue translations and recognition languages for English and Chinese. Course PDFs 03 Activities-Fragments-layout, 08 Resources and Qualifiers, 13 Android Security.
+- **Data and personalisation.** I learned to preserve Shopping edits with Room and source identities, distinguish required filters from ranking signals, and manage temporary criteria, long-term preferences and their synchronisation. Course PDF 09 Data Storage.
+- **Verification boundaries.** I learned to diagnose issues with fixed replies, mock transport, unit tests and smoke checks. Live model, microphone and two-device acceptance need their own checks. Course PDF 14 Debugging.
+- **Camera and lifecycle.** I applied the Android Activity lifecycle to the CameraX preview by pausing capture when the cooking page became inactive and releasing camera resources when the screen was disposed. Course PDF 03 Activities-Fragments-layout.
 
 ## Hu Zhuoxu
 
@@ -126,9 +132,9 @@ These four items describe maintenance assistance. The broader project-level AI-a
 | Member | Selected contribution areas | Learning focus | Review scope status |
 | --- | --- | --- | --- |
 | Zhang Bo | Recipe API/mapping; advanced search; Room storage; timer foundations | Data modelling, uncertain search attributes, persistence and timer state | Four code-based review areas prepared; member confirmation outstanding |
-| Cao Xiang | Direct AI; asynchronous context; native voice; AI preparation tasks | Structured output, request lifecycle, permissions/audio and reviewed AI input | Four code-based review areas prepared; member confirmation outstanding |
+| Cao Xiang | Account AI, speech, recipe discovery and editing, Shopping, localisation, recommendations and camera | AI validation, Kotlin request lifecycle, Android resources and persistence, and verification | [Beta report and commit evidence](#cao-xiang) |
 | Hu Zhuoxu | Compose/navigation; recipe/cooking presentation; preference interactions; favorites/images | UI state, source/draft separation, persistence feedback and debugging | Four code-based review areas prepared; member confirmation outstanding |
 
 The shared 8 November result of 116 passing JVM tests, successful APK builds and Lint with no errors belongs to the repository as a whole. It is not credited as a personal test run without supporting evidence. Instrumented/real-device/model validation and the recorded navigation failure remain bounded as described in [Weekly Progress](docs/weekly-progress.md).
 
-Session-long conversation memory, wake-word interaction, background timer delivery, visual AI and other items in the [agreed plan](docs/technical-decisions.md#9-future-improvements) remain future work and are excluded from completed contributions. Member confirmation should check factual contribution statements, individual learning and actual review completion; it need not force equal hours or contribution percentages.
+The original Alpha sections reflect their milestone scope. [Beta technical decisions](docs/technical-decisions.md) record the shipped source features and remaining verification work.
