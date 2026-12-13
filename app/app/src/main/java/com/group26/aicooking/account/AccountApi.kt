@@ -4,6 +4,8 @@ import com.group26.aicooking.ai.AI_RESPONSE_LIMIT
 import com.group26.aicooking.ai.RECIPE_STEPS_TIMEOUT_MS
 import com.group26.aicooking.ai.BILINGUAL_PROMPT_SUFFIX
 import com.group26.aicooking.ai.COOKING_SESSION_PROMPT_VERSION
+import com.group26.aicooking.ai.COOKING_VISION_PROMPT_VERSION
+import com.group26.aicooking.ai.COOKING_VISION_REQUEST_LIMIT
 import com.group26.aicooking.ai.LEGACY_COOKING_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_DISCOVERY_PROMPT_VERSION
 import com.group26.aicooking.ai.RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION
@@ -131,6 +133,8 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
     }
 
     internal suspend fun completeAi(token: String, request: AiRequest): AiReply {
+        val vision = request.operation == "askCooking" &&
+            request.promptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) == COOKING_VISION_PROMPT_VERSION
         if (request.operation == "extractIngredients" &&
             request.promptVersion.removeSuffix(BILINGUAL_PROMPT_SUFFIX) == RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION) {
             val health = decode(wire.get("health", "Bearer $token"))
@@ -151,11 +155,12 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
         if (legacyDiscoveryOnly && request.operation == "extractIngredients" &&
             request.promptVersion.startsWith(RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION))
             return completeLegacyDiscovery(token, request)
-        if (legacyCookingOnly && request.operation == "askCooking" &&
+        if (!vision && legacyCookingOnly && request.operation == "askCooking" &&
             request.promptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION))
             return completeLegacyCooking(token, request)
         val bytes = AiResponseParser.json.encodeToString(AiRequest.serializer(), request).toByteArray()
-        if (bytes.size > AI_RESPONSE_LIMIT) throw AiFailure("REQUEST_TOO_LARGE", "The AI request exceeds 256 KiB.")
+        val requestLimit = if (vision) COOKING_VISION_REQUEST_LIMIT else AI_RESPONSE_LIMIT
+        if (bytes.size > requestLimit) throw AiFailure("REQUEST_TOO_LARGE", "The AI request is too large. Your input is kept.")
         val body = object : RequestBody() {
             override fun contentType() = "application/json".toMediaType()
             override fun contentLength() = bytes.size.toLong()
@@ -171,6 +176,10 @@ class AccountApi(baseUrl: String = ACCOUNT_BASE_URL, client: OkHttpClient = OkHt
             else -> throw AiFailure("OPERATION_NOT_AVAILABLE", "This AI feature is unavailable.")
         }
         if (!response.isSuccessful) {
+            if (vision && response.code() == 422) {
+                response.errorBody()?.close()
+                throw AiFailure("VISION_NOT_SUPPORTED", "Photo analysis is unavailable on this server. Your photo and question are kept.")
+            }
             if (response.code() == 422 && request.operation == "extractIngredients" &&
                 request.promptVersion.startsWith(RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION)) {
                 response.errorBody()?.close()

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -133,15 +135,19 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, f
     val voice = rememberCookingVoice(cooking, dependencies, onQuestionSubmitted = { showChat = true })
     val audio by cooking.voiceState.collectAsStateWithLifecycle()
     val language = appVoiceLanguage()
-    val identity = "${state.previewId}|${state.contextGeneration}"
+    val identity = "${state.sessionId}|${state.step?.id}"
     CookingScreen(state, VisualPreviewState(), cooking::onEvent, {}, showChat, { showChat = it },
         cooking::dismissChat, aiState = ai,
         favoriteControls = favoriteControls,
         onCancelAi = cooking::cancelAi, onRetryAi = cooking::retryAi,
+        onRemovePhoto = cooking::removePhoto,
         onStopVoice = voice.stop.takeIf { voice.active },
         voiceActions = { confirmation -> CookingVoiceActions(voice, confirmation) },
         chatVoiceActions = { CookingVoiceActions(voice, fullStatus = true) },
-        devicePanel = { CameraPreviewPanel(dependencies, identity) },
+        devicePanel = { CameraPreviewPanel(dependencies, identity,
+            onCaptured = if (cooking.cookingVisionEnabled) { bytes, time ->
+                cooking.attachPhoto(bytes, time); showChat = true
+            } else null, captureEnabled = !ai.running) },
         pageVoiceControls = {
             val instruction = state.step?.let { step ->
                 val recipeId = state.preview?.originalRecipe?.id ?: state.recipe?.id.orEmpty()
@@ -162,6 +168,7 @@ fun LiveCookingRoute(cooking: CookingViewModel, dependencies: AppDependencies, f
 private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onEvent: (CookingEvent) -> Unit, onVisual: (VisualEvent) -> Unit,
     showChat: Boolean, onChatVisible: (Boolean) -> Unit, onDismissChat: () -> Unit,
     aiState: AiTaskState = AiTaskState(), onCancelAi: () -> Unit = {}, onRetryAi: () -> Unit = {},
+    onRemovePhoto: () -> Unit = {},
     devicePanel: (@Composable () -> Unit)? = null, pageVoiceControls: (@Composable () -> Unit)? = null,
     chatVoiceControls: (@Composable () -> Unit)? = null, chatVoiceActions: (@Composable () -> Unit)? = null,
     onStopVoice: (() -> Unit)? = null, voiceActions: (@Composable (Boolean) -> Unit)? = null,
@@ -232,7 +239,7 @@ private fun CookingScreen(state: CookingUiState, visual: VisualPreviewState, onE
                 Modifier.fillMaxWidth().testTag("voice-stop"))
         }
     }
-    if (chatVisible) CookingChatSheet(state, aiState, onEvent, onCancelAi, onRetryAi, chatVoiceActions, chatVoiceControls) {
+    if (chatVisible) CookingChatSheet(state, aiState, onEvent, onCancelAi, onRetryAi, onRemovePhoto, chatVoiceActions, chatVoiceControls) {
         onChatVisible(false)
         onDismissChat()
     }
@@ -338,7 +345,7 @@ private fun CookingToolsCard(content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CookingChatSheet(state: CookingUiState, aiState: AiTaskState, onEvent: (CookingEvent) -> Unit,
-    onCancelAi: () -> Unit, onRetryAi: () -> Unit, voiceActions: (@Composable () -> Unit)?,
+    onCancelAi: () -> Unit, onRetryAi: () -> Unit, onRemovePhoto: () -> Unit, voiceActions: (@Composable () -> Unit)?,
     voiceControls: (@Composable () -> Unit)?, dismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -379,6 +386,9 @@ private fun CookingChatSheet(state: CookingUiState, aiState: AiTaskState, onEven
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("cooking-chat-list"), state = listState,
                     reverseLayout = true, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (state.pendingPhoto != null) item(key = "chat-photos") {
+                        CookingPhotoAttachments(state, onRemovePhoto, !aiState.running)
+                    }
                     if (aiState.running || aiState.error != null || state.notice != null) item(key = "chat-status") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (aiState.running || aiState.error != null) CookingChatRequestPanel(aiState, onCancelAi, onRetryAi)
@@ -387,7 +397,9 @@ private fun CookingChatSheet(state: CookingUiState, aiState: AiTaskState, onEven
                     }
                     items(state.messages.asReversed(), key = ChatMessage::id) { message ->
                         val content = if (chineseUi()) message.textZh ?: message.text else message.text
-                        ChatBubble(if (message.fromUser) content else appLabel(content), message.fromUser, message.label)
+                        val shown = if (message.photoCount > 0) content + "\n" +
+                            stringResource(R.string.cooking_photo_sent_count, message.photoCount) else content
+                        ChatBubble(if (message.fromUser) shown else appLabel(shown), message.fromUser, message.label)
                     }
                     if (state.messages.isEmpty()) item(key = "chat-empty") {
                         Surface(Modifier.fillMaxWidth().testTag("cooking-chat-empty"), shape = RoundedCornerShape(20.dp),
@@ -442,6 +454,31 @@ private fun CookingChatSheet(state: CookingUiState, aiState: AiTaskState, onEven
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CookingPhotoAttachments(state: CookingUiState, onRemove: () -> Unit, enabled: Boolean) {
+    val current = state.pendingPhoto ?: return
+    val photos = state.historyPhotos.filter { it.imageId != current.imageId }.takeLast(2) + current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.cooking_photo_send_hint), style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            photos.forEach { photo ->
+                val bitmap = remember(photo.imageId) {
+                    BitmapFactory.decodeByteArray(photo.jpeg, 0, photo.jpeg.size,
+                        BitmapFactory.Options().apply { inSampleSize = 4 })
+                }
+                val label = stringResource(if (photo.imageId == current.imageId) R.string.cooking_photo_current else R.string.cooking_photo_history)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    bitmap?.let { Image(it.asImageBitmap(), label, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))) }
+                    Text(label, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            IconButton(onRemove, enabled = enabled, modifier = Modifier.testTag("cooking-photo-remove")) {
+                Icon(Icons.Default.Close, stringResource(R.string.cooking_photo_remove))
             }
         }
     }

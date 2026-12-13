@@ -30,9 +30,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.*
 
 data class ChatMessage(val text: String, val fromUser: Boolean = false, val label: String = "LOCAL",
-    val id: String = UUID.randomUUID().toString(), val textZh: String? = null)
+    val id: String = UUID.randomUUID().toString(), val textZh: String? = null, val photoCount: Int = 0)
 enum class PendingCookingAction { NEXT, PREVIOUS, GO_TO_STEP, START_TIMER, CANCEL_TIMER, FINISH, END, RESTART }
 enum class PreviewAcceptance { ACCEPTED, ALREADY_ACCEPTED, REPLACE_REQUIRED, EXPIRED, INVALID }
 enum class CookingVoicePurpose { INPUT, CONFIRMATION }
@@ -62,6 +63,8 @@ data class CookingUiState(
     val notice: String? = null,
     val inputRevision: Long = 0,
     val contextGeneration: Long = 0,
+    val pendingPhoto: CookingPhoto? = null,
+    val historyPhotos: List<CookingPhoto> = emptyList(),
 ) {
     val recipe get() = preview?.recipe
     val previewId get() = preview?.previewId
@@ -134,6 +137,7 @@ class CookingViewModel(
     private var appForeground = true
     private var lastDirectAlertId: String? = null
     private var memory: CookingSessionMemory? = null
+    private val photoHistory = mutableMapOf<String, List<CookingPhoto>>()
     private val mutableVoice = MutableStateFlow(CookingVoiceState())
     val voiceState = mutableVoice.asStateFlow()
     private var page = 0L
@@ -147,6 +151,28 @@ class CookingViewModel(
     init { viewModelScope.launch { timers.state.collect { it?.let(::publishTimer) } } }
     val aiState = task.state
     val aiLabel get() = ai.label
+    val cookingVisionEnabled get() = ai.cookingVisionEnabled
+
+    fun attachPhoto(bytes: ByteArray, capturedAt: Long) {
+        val current = state.value
+        if (!ai.cookingVisionEnabled || current.completed || aiState.value.running || current.pending != null) return
+        val session = current.sessionId ?: return
+        val preview = current.previewId ?: return
+        val step = current.step ?: return
+        if (bytes.isEmpty() || bytes.size > COOKING_IMAGE_LIMIT || capturedAt <= 0) {
+            mutableState.update { it.copy(notice = "No image was captured. Please take another photo.") }; return
+        }
+        stopVoice(); task.invalidateRetry()
+        val photo = CookingPhoto(UUID.randomUUID().toString(), session, preview, step.id, capturedAt, bytes)
+        mutableState.update { it.copy(pendingPhoto = photo, historyPhotos = photoHistory[step.id].orEmpty(),
+            inputRevision = it.inputRevision + 1, notice = null) }
+    }
+
+    fun removePhoto() {
+        if (aiState.value.running) return
+        stopVoice(); task.invalidateRetry()
+        mutableState.update { it.copy(pendingPhoto = null, inputRevision = it.inputRevision + 1) }
+    }
     fun enterPage(): () -> Unit {
         val owner = ++page
         val release = task.enterPage()
@@ -181,8 +207,11 @@ class CookingViewModel(
 
     private fun changeContext(next: CookingUiState) {
         val changedStep = next.sessionId != state.value.sessionId || next.step?.id != state.value.step?.id
+        if (next.sessionId != state.value.sessionId || next.completed) photoHistory.clear()
         stopVoice()
-        mutableState.value = next.copy(contextGeneration = state.value.contextGeneration + 1)
+        mutableState.value = next.copy(contextGeneration = state.value.contextGeneration + 1,
+            pendingPhoto = next.pendingPhoto.takeUnless { changedStep || next.completed },
+            historyPhotos = photoHistory[next.step?.id].orEmpty())
         task.invalidate()
         if (changedStep) { stepVisit++; offerStepSpeech() }
     }
@@ -265,6 +294,10 @@ class CookingViewModel(
                 offerCurrentStepSpeech(UUID.randomUUID().toString())
             }
             else -> {
+                if (state.value.pendingPhoto != null && parseCookingControlCommand(question) == null) {
+                    onEvent(CookingEvent.Question(question))
+                    return VoiceSubmission.QUESTION
+                }
                 ask(question, clearEditor = false, spokenQuestion = true)
                 return VoiceSubmission.QUESTION
             }
@@ -446,23 +479,50 @@ class CookingViewModel(
             if (spokenQuestion) offerSpeech(UUID.randomUUID().toString(), message)
             return
         }
-        val withMemory = ai.cookingPromptVersion.startsWith(COOKING_SESSION_PROMPT_VERSION)
-        val withActions = withMemory || ai.cookingPromptVersion == DIRECT_COOKING_PROMPT_VERSION
-        val request = AiRequest(operation = "askCooking", promptVersion = ai.cookingPromptVersion, context = AiContext(sourceVersion = preview.sourceVersion,
+        val photo = snapshot.pendingPhoto?.takeIf { it.sessionId == snapshot.sessionId &&
+            it.stepId == step.id && it.previewId == preview.previewId }
+        val vision = photo != null
+        if (vision && !ai.cookingVisionEnabled) {
+            mutableState.update { it.copy(notice = "Photo analysis is unavailable. Your input is kept.") }; return
+        }
+        val images = if (photo == null) emptyList() else photoHistory[step.id].orEmpty()
+            .filter { it.imageId != photo.imageId }.takeLast(2) + photo
+        val version = if (vision) COOKING_VISION_PROMPT_VERSION +
+            if (ai.cookingPromptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) BILINGUAL_PROMPT_SUFFIX else ""
+            else ai.cookingPromptVersion
+        val withMemory = version.startsWith(COOKING_SESSION_PROMPT_VERSION)
+        val withActions = !vision && (withMemory || version == DIRECT_COOKING_PROMPT_VERSION)
+        val input = CookingPromptBuilder.build(question, preview.recipe, preview.rawText, snapshot.stepIndex, snapshot.timer,
+            sessionMemory, withMemory, withActions).let { text ->
+            if (!vision) text else buildJsonObject {
+                text.forEach { (key, value) -> put(key, value) }
+                putJsonArray("images") { images.forEach { add(it.wire(it.imageId == photo!!.imageId)) } }
+            }
+        }
+        val request = AiRequest(operation = "askCooking", promptVersion = version, context = AiContext(sourceVersion = preview.sourceVersion,
             previewId = preview.previewId, stepId = step.id, contextGeneration = snapshot.contextGeneration),
-            input = CookingPromptBuilder.build(question, preview.recipe, preview.rawText, snapshot.stepIndex, snapshot.timer,
-                sessionMemory, withMemory, withActions))
+            input = input)
+        if (vision && AiResponseParser.json.encodeToString(AiRequest.serializer(), request).toByteArray().size > COOKING_VISION_REQUEST_LIMIT) {
+            mutableState.update { it.copy(notice = "The photo request is too large. Your input is kept.") }; return
+        }
         val questionId = sessionMemory.question(question, step.id)
         if (question.length <= 200 && Regex("^(请|麻烦你)?记住|^(?i:remember)(?: (?i:that))?\\b").containsMatchIn(question))
             sessionMemory.remember(questionId, question, step.id, listOf(question), pinned = true)
-        mutableState.update { it.copy(question = if (clearEditor) "" else it.question,
+        mutableState.update { it.copy(question = if (clearEditor && !vision) "" else it.question,
             inputRevision = it.inputRevision + if (clearEditor) 1 else 0,
-            messages = (it.messages + ChatMessage(question, true)).takeLast(20), notice = null) }
+            messages = (it.messages + ChatMessage(question, true, photoCount = images.size)).takeLast(20), notice = null) }
+        if (photo != null) {
+            photoHistory[step.id] = (photoHistory[step.id].orEmpty().filter { it.imageId != photo.imageId } + photo).takeLast(2)
+        }
         val editorRevision = state.value.inputRevision
         val current = { state.value.previewId == preview.previewId && state.value.step?.id == step.id &&
             state.value.contextGeneration == snapshot.contextGeneration && !state.value.completed }
         task.start(request, current, { current() && state.value.inputRevision == editorRevision }) { reply ->
             val answer = AiResponseParser.answer(reply, step.id, question)
+            if (vision && answer.proposedAction != null) throw AiFailure("INVALID_CONTENT", "Photo analysis cannot change cooking controls.")
+            if (photo != null && state.value.pendingPhoto?.imageId == photo.imageId && state.value.inputRevision == editorRevision)
+                mutableState.update { it.copy(pendingPhoto = null, historyPhotos = photoHistory[step.id].orEmpty(),
+                    question = if (clearEditor) "" else it.question) }
             if (withMemory) sessionMemory.remember(questionId, question, step.id, answer.memoryQuotes)
             val action = answer.proposedAction
             if (action != null && (state.value.inputRevision != editorRevision || !executeAiAction(action))) {

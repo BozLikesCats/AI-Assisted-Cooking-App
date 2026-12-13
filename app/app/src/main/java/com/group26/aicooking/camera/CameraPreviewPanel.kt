@@ -30,9 +30,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.AppDependencies
 import com.group26.aicooking.ui.components.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 
 @Composable
-fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
+fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String,
+    onCaptured: ((ByteArray, Long) -> Unit)? = null, captureEnabled: Boolean = true) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val camera = remember(dependencies, owner) { dependencies.createCamera(context.applicationContext) }
@@ -43,6 +47,17 @@ fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
     val currentContext by rememberUpdatedState(contextIdentity)
     var permissionNotice by remember { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val captureCallback by rememberUpdatedState(onCaptured)
+    LaunchedEffect(state.frame?.sensorTimestampNs, contextIdentity) {
+        val frame = state.frame ?: return@LaunchedEffect
+        if (captureCallback == null) return@LaunchedEffect
+        val identity = contextIdentity
+        try {
+            val bytes = withContext(Dispatchers.Default) { encodeCookingPhoto(frame) }
+            if (identity == currentContext) captureCallback?.invoke(bytes, frame.wallClockMs)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { permissionNotice = "No image was captured. Please take another photo." }
+    }
     fun open(identity: Pair<Long, String>) {
         if (identity.first == round && identity.second == currentContext && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) camera.open(owner, view)
     }
@@ -86,7 +101,7 @@ fun CameraPreviewPanel(dependencies: AppDependencies, contextIdentity: String) {
                 TonalToolButton(stringResource(R.string.camera_capture_short), camera::capture,
                     { Icon(painterResource(R.drawable.ic_capture_frame), null, Modifier.size(20.dp)) },
                     Modifier.weight(1f).testTag("camera-capture").semantics { contentDescription = captureLabel },
-                    enabled = state.open && !state.capturing)
+                    enabled = state.open && !state.capturing && captureEnabled)
                 TonalToolButton(stringResource(R.string.camera_pause_short), { round++; pending = null; camera.pause() },
                     { Icon(painterResource(R.drawable.ic_control_pause), null, Modifier.size(20.dp)) },
                     Modifier.weight(1f).testTag("camera-pause").semantics { contentDescription = pauseLabel })

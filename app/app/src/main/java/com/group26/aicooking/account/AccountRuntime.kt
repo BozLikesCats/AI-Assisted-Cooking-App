@@ -166,6 +166,7 @@ class AccountRuntime internal constructor(context: Context,
             override val label = "Account AI"
             private val suffix = if (bilingual) BILINGUAL_PROMPT_SUFFIX else ""
             override val cookingPromptVersion = COOKING_SESSION_PROMPT_VERSION + suffix
+            override val cookingVisionEnabled = true
             override val ingredientPromptVersion = RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION + suffix
             override val cookieRecipeSearch = true
             override val recipeStepsPromptVersion = RECIPE_STEPS_PROMPT_VERSION + suffix

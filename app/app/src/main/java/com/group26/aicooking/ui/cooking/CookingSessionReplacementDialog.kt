@@ -8,7 +8,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
@@ -22,16 +21,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group26.aicooking.R
 import com.group26.aicooking.ui.components.RecipeConfirmationDialog
-import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun CookingSessionReplacementDialog(
     cooking: CookingViewModel, activePreviewId: String, cancelHint: String,
     onReplace: () -> Unit, onCancel: () -> Unit,
 ) {
-    fun willCancelTimer(state: CookingUiState) = state.previewId == activePreviewId && state.hasActiveTimer
-    val cancelsTimer by remember(cooking, activePreviewId) { cooking.state.map(::willCancelTimer) }
-        .collectAsStateWithLifecycle(initialValue = willCancelTimer(cooking.state.value))
+    val state by cooking.state.collectAsStateWithLifecycle()
+    val cancelsTimer = state.previewId == activePreviewId && state.hasActiveTimer
     val colors = MaterialTheme.colorScheme
 
     RecipeConfirmationDialog(

@@ -26,6 +26,7 @@ from email_validator import validate_email, EmailNotValidError
 from pwdlib import PasswordHash
 
 from model_api import (AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH,
+                       VISION_REQUEST_LIMIT, VISION_VERSIONS,
                        INGREDIENT_VOICE_PATH, IngredientVoiceRequest, ingredient_voice_content,
                        CookingRequest, DiscoveryRequest, ModelFailure, ModelSettings, ModelStudio,
                        PreparationRequest, RecipeStepsRequest, cooking_content, discovery_content,
@@ -374,12 +375,21 @@ def create_app(settings=None, mailer=None, clock=time.time, *, model_transport=N
     async def bounds(request, call_next):
         if request.method == "POST":
             ai_paths = {AI_PATH, PREPARATION_PATH, DISCOVERY_PATH, RECIPE_STEPS_PATH, INGREDIENT_VOICE_PATH}
-            limit = AI_REQUEST_LIMIT if request.url.path.rstrip("/") in ai_paths else 2 * 1024 * 1024
+            path = request.url.path.rstrip("/")
+            limit = VISION_REQUEST_LIMIT if path == AI_PATH else AI_REQUEST_LIMIT if path in ai_paths else 2 * 1024 * 1024
             data = bytearray()
             async for chunk in request.stream():
                 if len(data) + len(chunk) > limit:
                     return JSONResponse({"detail": "REQUEST_TOO_LARGE"}, 413, headers={"Cache-Control": "no-store"})
                 data.extend(chunk)
+            if path == AI_PATH and len(data) > AI_REQUEST_LIMIT:
+                try:
+                    root = json.loads(data)
+                    vision = isinstance(root, dict) and root.get("promptVersion") in VISION_VERSIONS
+                except (ValueError, TypeError, RecursionError):
+                    vision = False
+                if not vision:
+                    return JSONResponse({"detail": "REQUEST_TOO_LARGE"}, 413, headers={"Cache-Control": "no-store"})
             request._body = bytes(data)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"

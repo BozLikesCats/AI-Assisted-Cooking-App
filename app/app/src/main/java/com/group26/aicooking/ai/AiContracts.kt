@@ -8,6 +8,10 @@ import java.util.UUID
 
 const val AI_PROMPT_VERSION = "w6-text-v1"
 const val COOKING_SESSION_PROMPT_VERSION = "cooking-session-v4"
+const val COOKING_VISION_PROMPT_VERSION = "cooking-session-v4-vision-v1"
+const val COOKING_VISION_REQUEST_LIMIT = 1_048_576L
+const val COOKING_IMAGE_LIMIT = 163_840
+const val COOKING_IMAGE_MAX_EDGE = 1280
 const val RECIPE_DISCOVERY_PROMPT_VERSION = "recipe-discovery-v1"
 const val RECIPE_DISCOVERY_FLAVOR_PROMPT_VERSION = "recipe-discovery-v2"
 const val RECIPE_DISCOVERY_CONDITIONS_PROMPT_VERSION = "recipe-discovery-v3"
@@ -115,6 +119,7 @@ class AiFailure(val code: String, override val message: String, val retryable: B
 interface AiGatewayClient {
     val label: String
     val cookingPromptVersion: String get() = "alpha-ask-v1"
+    val cookingVisionEnabled: Boolean get() = false
     val ingredientPromptVersion: String get() = AI_PROMPT_VERSION
     val cookieRecipeSearch: Boolean get() = false
     val recipeStepsPromptVersion: String get() = AI_PROMPT_VERSION

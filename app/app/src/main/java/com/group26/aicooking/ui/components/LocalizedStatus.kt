@@ -51,6 +51,13 @@ internal fun LocalizedSnackbarHost(state: SnackbarHostState, modifier: Modifier 
 private val addedShoppingItems = Regex("Added ([0-9]+) items to shopping list")
 
 private val statusResources = mapOf(
+    "No image was captured. Please take another photo." to R.string.cooking_photo_invalid,
+    "The photo is too large. Please take another photo." to R.string.cooking_photo_too_large,
+    "The photo request is too large. Your input is kept." to R.string.cooking_photo_request_too_large,
+    "The AI request is too large. Your input is kept." to R.string.cooking_photo_request_too_large,
+    "Photo analysis is unavailable. Your input is kept." to R.string.cooking_photo_unavailable,
+    "Photo analysis is unavailable on this server. Your photo and question are kept." to R.string.cooking_photo_server_unavailable,
+    "Photo analysis cannot change cooking controls." to R.string.cooking_photo_controls_unchanged,
     "Removed from saved recipes" to R.string.saved_recipe_removed,
     "Recipe is saved" to R.string.saved_recipe_already_saved,
     "Could not remove recipe" to R.string.saved_remove_failed,

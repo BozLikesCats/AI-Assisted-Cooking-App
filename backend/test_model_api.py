@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import io
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
@@ -8,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import uuid
+from PIL import Image
 
 from fastapi.testclient import TestClient
 import httpx
@@ -15,6 +18,7 @@ import httpx
 from model_api import AI_PATH, AI_REQUEST_LIMIT, DISCOVERY_PATH, PREPARATION_PATH, RECIPE_STEPS_PATH, CookingRequest, cooking_content, ModelSettings, ModelStudio
 from model_api import DiscoveryRequest, discovery_content, INGREDIENT_VOICE_PATH
 from service import AI_LOG, Settings, create_app
+from model_api import VISION_PROMPT_VERSION, VISION_REQUEST_LIMIT
 
 
 def question(**overrides):
@@ -30,6 +34,24 @@ def question(**overrides):
             "steps": [{"id": "first", "instruction": "Toast the bread."}], "history": [],
         },
     } | overrides
+
+
+def vision_question(count=1, large=False):
+    payload = question(promptVersion=VISION_PROMPT_VERSION)
+    payload["input"]["currentStepNumber"] = 1
+    session = str(uuid.uuid4())
+    images = []
+    for index in range(count):
+        buffer = io.BytesIO()
+        Image.new("RGB", (32, 24), (index * 60, 40, 100)).save(buffer, "JPEG")
+        pixels = buffer.getvalue()
+        if large:
+            pixels += b"\0" * (150 * 1024 - len(pixels))
+        images.append({"imageId": str(uuid.uuid4()), "sessionId": session, "previewId": "fixture-preview",
+            "stepId": "first", "capturedAt": 1000 + index, "role": "current" if index == count - 1 else "history",
+            "mediaType": "image/jpeg", "dataBase64": base64.b64encode(pixels).decode("ascii")})
+    payload["input"]["images"] = images
+    return payload
 
 
 def preparation(**overrides):
@@ -90,6 +112,25 @@ def provider_completion(content):
 
 
 class ModelApiTest(unittest.TestCase):
+    def test_vision_route_accepts_three_images_above_text_limit_without_raising_reply_limits(self):
+        self.provider = lambda _: httpx.Response(200, json=provider_completion({
+            "message": "The current onions look more translucent.", "proposedAction": None, "memoryQuotes": []}))
+        payload = vision_question(3, large=True)
+        self.assertGreater(len(json.dumps(payload).encode()), AI_REQUEST_LIMIT)
+        response = self.ask(self.a, payload)
+        self.assertEqual(200, response.status_code, response.text)
+        sent = json.loads(self.requests[-1].content)
+        self.assertEqual(3, sum(part["type"] == "image_url" for part in sent["messages"][1]["content"]))
+        self.assertEqual(payload["context"], {key: response.json()["context"][key] for key in payload["context"]})
+        text_payload = question()
+        text_payload["input"]["title"] = "x" * AI_REQUEST_LIMIT
+        self.assertEqual(413, self.ask(self.a, text_payload).status_code)
+        self.assertEqual(413, self.client.post(AI_PATH, headers=self.a, content=b"x" * (VISION_REQUEST_LIMIT + 1)).status_code)
+        self.provider = lambda _: httpx.Response(200, content=b"x" * (AI_REQUEST_LIMIT + 1))
+        response = self.ask(self.a, vision_question())
+        self.assertEqual(502, response.status_code)
+        self.assertEqual("AI_INVALID_RESPONSE", response.json()["detail"])
+
     def test_versioned_temporary_flavor_contract_and_evidence(self):
         description = DISCOVERY_DESCRIPTION + " I want spicy food."
         request = DiscoveryRequest.model_validate(discovery(promptVersion="recipe-discovery-v2", input={"description": description}))

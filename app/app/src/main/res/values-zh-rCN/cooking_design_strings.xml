@@ -4,4 +4,15 @@
     <string name="cooking_return_to_step">返回第 %1$d 步</string>
     <string name="cooking_ask_assistant">问问 AI</string>
     <string name="cooking_step_to_next">完成，下一步</string>
+    <string name="cooking_photo_send_hint">照片将与问题一起发送，并自动附上本步骤最近的历史照片。</string>
+    <string name="cooking_photo_current">当前照片</string>
+    <string name="cooking_photo_history">历史照片</string>
+    <string name="cooking_photo_remove">移除当前照片</string>
+    <string name="cooking_photo_sent_count">附带 %1$d 张照片</string>
+    <string name="cooking_photo_invalid">没有获取到照片，请重新拍摄。</string>
+    <string name="cooking_photo_too_large">照片过大，请重新拍摄。</string>
+    <string name="cooking_photo_request_too_large">请求内容过大，照片和问题已保留。</string>
+    <string name="cooking_photo_unavailable">照片分析暂不可用，输入内容已保留。</string>
+    <string name="cooking_photo_server_unavailable">当前服务器尚不支持照片分析，照片和问题已保留。</string>
+    <string name="cooking_photo_controls_unchanged">照片分析不能更改步骤或计时。</string>
 </resources>

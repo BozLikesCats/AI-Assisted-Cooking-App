@@ -17,6 +17,40 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AccountCookingCompatibilityTest {
+    @Test fun vision422NeverDropsPhotosOrPoisonsLaterTextCompatibility() = runBlocking {
+        val sent = mutableListOf<AiRequest>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = AiResponseParser.json.decodeFromString<AiRequest>(Buffer().also {
+                checkNotNull(chain.request().body).writeTo(it)
+            }.readUtf8())
+            sent += request
+            val payload = if (request.promptVersion.startsWith(COOKING_VISION_PROMPT_VERSION))
+                "{\"detail\":\"INVALID_INPUT\"}" else AiResponseParser.json.encodeToString(AiReply(1,
+                request.requestId, request.operation, request.promptVersion, request.context, "test-text", "stop",
+                buildJsonObject { put("message", "Keep stirring."); put("proposedAction", JsonNull); putJsonArray("memoryQuotes") { } }))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(if (request.promptVersion.startsWith(COOKING_VISION_PROMPT_VERSION)) 422 else 200)
+                .message("Offline test").body(payload.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        try {
+            val recipe = Recipe("recipe", "Soup", steps = listOf(Step("step", "Stir the soup.")))
+            val input = CookingPromptBuilder.build("Is it changing?", recipe, "Stir the soup.", 0,
+                null, CookingSessionMemory("session"), withMemory = true)
+            val photo = buildJsonObject { input.forEach { (key, value) -> put(key, value) }
+                putJsonArray("images") { add(buildJsonObject { put("imageId", "test-photo") }) } }
+            val request = AiRequest(operation = "askCooking", promptVersion = COOKING_VISION_PROMPT_VERSION,
+                context = AiContext(previewId = "preview", stepId = "step"), input = photo)
+            val api = AccountApi("https://offline.example/", client)
+            try { api.completeAi("test-token", request); fail("Vision must fail explicitly") }
+            catch (error: AiFailure) { assertEquals("VISION_NOT_SUPPORTED", error.code) }
+            assertEquals(1, sent.size)
+            assertEquals(photo, sent.single().input)
+            api.completeAi("test-token", request.copy(promptVersion = COOKING_SESSION_PROMPT_VERSION, input = input))
+            assertEquals(COOKING_SESSION_PROMPT_VERSION, sent.last().promptVersion)
+            assertEquals(2, sent.size)
+        } finally { client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll() }
+    }
+
     @Test fun currentAccountReplyCanCarryAValidatedAction() = runBlocking {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val sent = AiResponseParser.json.decodeFromString<AiRequest>(Buffer().also {

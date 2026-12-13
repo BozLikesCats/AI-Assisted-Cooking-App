@@ -157,6 +157,7 @@ object AiResponseParser {
             require(it.jsonObject.keys == setOf("type", "stepId", "quote", "durationSeconds", "targetStepNumber"))
         }
         decode<CookingAnswer>(reply.content).also { answer ->
+            require(!reply.promptVersion.startsWith(COOKING_VISION_PROMPT_VERSION) || answer.proposedAction == null)
             require(answer.message.isNotBlank() && answer.message.length <= 8000)
             if (reply.promptVersion.endsWith(BILINGUAL_PROMPT_SUFFIX)) {
                 require(answer.messageZh.completeTranslation(8000))

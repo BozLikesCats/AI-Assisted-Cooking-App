@@ -1,5 +1,12 @@
 # AI-Assisted Cooking — Android app
 
+Account cooking AI supports photo questions: capture a frame, type or dictate the question, then press Send.
+The current step's two most recent submitted photos are included automatically. The attachment can be
+removed or replaced; requests keep the original photos on retry. Photos stay in the current cooking
+session's memory and are cleared on completion, restart, sign-out or process death. The server must support
+`cooking-session-v4-vision-v1`; an old server fails explicitly rather than silently discarding images.
+See the [photo protocol and verification guide](../contracts/ai/cooking-vision-v1.md).
+
 Open **`Group_26/app`** in Android Studio. This is the Gradle project root; its `app/` child is the application module.
 
 ## Build and run

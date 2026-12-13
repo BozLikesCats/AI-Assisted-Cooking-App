@@ -1,5 +1,12 @@
 # Account service, Android synchronization and cooking AI
 
+Cooking photo questions use `cooking-session-v4-vision-v1` (and its bilingual suffix) on the existing
+`askCooking` route. They carry the current JPEG and up to two earlier images from the same step.
+Image requests have a separate 1 MiB limit; normal text requests and upstream responses retain
+their 256 KiB limits. Install the updated requirements before deploying. See the
+[photo protocol and verification guide](../contracts/ai/cooking-vision-v1.md), including `test_cooking_vision`
+and the explicit real-provider `vision_smoke.py` check. Update the backend before the Android app.
+
 Cookie recipe search uses `POST /v1/ai/interpretIngredients` with prompt version `ingredient-voice-v3`. The route also supports `ingredient-voice-v2` for ingredient-only clients.
 Its input contains `transcript`, `language` (`zh-CN` or `en-US`) and `previousIngredients` in that language.
 It returns `ingredients` objects with an English catalogue `name` and a `displayName` in the requested language.
@@ -42,7 +49,7 @@ Each current prompt version also accepts the `-bilingual` suffix. Cooking answer
 
 For `cooking-session-v4`, the model decides `proposedAction` before writing its user-facing message. A request to start a configured timer may use `durationSeconds: null`; an explicit duration uses seconds. The app still validates and executes the action.
 
-The server chooses the prompt and Beijing `qwen3.8-flash` model. Each route has a 256 KiB request and upstream response limit. Account AI keeps a 25-second upstream cap for requests with a client timeout of up to 30 seconds. Only `prepareRecipe` accepts up to 60 seconds. Extended requests use an upstream cap of 45 seconds and reserve at least five seconds of the client timeout for the response path. The updated app gives step organization 60 seconds for both the HTTP call and reading its response. Deploy the updated backend before distributing that app. Upstream redirects and automatic retries are disabled. Android requests step organization and preparation suggestions when the user selects the respective action.
+The server chooses the prompt and Beijing `qwen3.8-flash` model. Text requests and all upstream responses have a 256 KiB limit; the versioned cooking photo request has a separate 1 MiB inbound limit. Account AI keeps a 25-second upstream cap for requests with a client timeout of up to 30 seconds. Only `prepareRecipe` accepts up to 60 seconds. Extended requests use an upstream cap of 45 seconds and reserve at least five seconds of the client timeout for the response path. The updated app gives step organization 60 seconds for both the HTTP call and reading its response. Deploy the updated backend before distributing that app. Upstream redirects and automatic retries are disabled. Android requests step organization and preparation suggestions when the user selects the respective action.
 
 Step organization uses strict JSON Schema output generated from its response models, including required fields, evidence values, source paragraph IDs and bilingual fields. Source quotations and timing are still validated after generation. Contradictory optional timer annotations are cleared and reported for review, while instructions must still pass source validation. If a reply cannot be verified, Android retains the previous draft or offers editable original recipe steps without another model call; it labels that recovery explicitly. The provider's [structured output documentation](https://help.aliyun.com/en/model-studio/qwen-structured-output) describes the schema mode.
 

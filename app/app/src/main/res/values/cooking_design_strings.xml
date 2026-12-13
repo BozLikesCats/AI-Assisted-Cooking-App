@@ -4,4 +4,15 @@
     <string name="cooking_return_to_step">Return to step %1$d</string>
     <string name="cooking_ask_assistant">Ask AI</string>
     <string name="cooking_step_to_next">Done · next step</string>
+    <string name="cooking_photo_send_hint">Send this photo with your question; recent photos from this step are included automatically.</string>
+    <string name="cooking_photo_current">Current photo</string>
+    <string name="cooking_photo_history">Earlier photo</string>
+    <string name="cooking_photo_remove">Remove current photo</string>
+    <string name="cooking_photo_sent_count">%1$d photo(s) attached</string>
+    <string name="cooking_photo_invalid">No image was captured. Please take another photo.</string>
+    <string name="cooking_photo_too_large">The photo is too large. Please take another photo.</string>
+    <string name="cooking_photo_request_too_large">The request is too large. Your photo and question are kept.</string>
+    <string name="cooking_photo_unavailable">Photo analysis is unavailable. Your input is kept.</string>
+    <string name="cooking_photo_server_unavailable">This server does not support photo analysis. Your photo and question are kept.</string>
+    <string name="cooking_photo_controls_unchanged">Photo analysis cannot change the step or timer.</string>
 </resources>
