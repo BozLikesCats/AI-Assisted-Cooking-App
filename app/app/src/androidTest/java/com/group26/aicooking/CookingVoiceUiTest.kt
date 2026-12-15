@@ -418,7 +418,8 @@ class CookingVoiceUiTest {
         compose.setContent { CookingTheme {
             com.group26.aicooking.ui.whatcanicook.WhatCanICookScreen(state, {}) {}
         } }
-        compose.onNodeWithText("No recipes match your preferences.").performScrollTo().assertIsDisplayed()
+        compose.scrollToNode("ingredients-screen", hasText("No recipes match your preferences."))
+        compose.onNodeWithText("No recipes match your preferences.").assertIsDisplayed()
         compose.onNodeWithText("Unverified recipe").assertDoesNotExist()
         compose.onNodeWithTag("ingredient-unverified-results").assertDoesNotExist()
         compose.onNodeWithTag("edit-temporary-flavors").assertDoesNotExist()
@@ -433,7 +434,8 @@ class CookingVoiceUiTest {
         compose.setContent { CookingTheme {
             com.group26.aicooking.ui.whatcanicook.WhatCanICookScreen(state, {}) {}
         } }
-        compose.onNodeWithText("No recipes match your preferences.").performScrollTo().assertIsDisplayed()
+        compose.scrollToNode("ingredients-screen", hasText("No recipes match your preferences."))
+        compose.onNodeWithText("No recipes match your preferences.").assertIsDisplayed()
         compose.onNodeWithText("Unverified recipe").assertDoesNotExist()
         compose.onNodeWithTag("ingredient-unverified-results").assertDoesNotExist()
         compose.onNodeWithTag("ingredient-input").assertDoesNotExist()
